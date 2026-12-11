@@ -1,0 +1,495 @@
+/**
+ * DOM/CSS interface layer (spec §11). Builds every screen once, then shows/hides them from the
+ * GameApp phase/overlay state. Pointer events are disabled on the overlay root except on menus.
+ * The UI never owns authoritative game state; it reads GameApp/stores and calls GameApp actions.
+ *
+ * M0 styling is intentionally clean and simple; chunk 13 polishes HUD/menus.
+ */
+import { DIFFICULTIES, DIFFICULTY_ORDER, type DifficultyId } from '../config/difficulty';
+import { ACTIONS, DEFAULT_BINDINGS, codeLabel, type Action } from '../app/InputState';
+import type { GameApp, GameView, LoadingProgress } from '../app/GameApp';
+import type { ResourceScope } from '../app/ResourceScope';
+import {
+  QUALITY_LEVELS, SETTING_RANGES, SPRINT_MODES,
+  type BooleanSettingKey, type NumericSettingKey, type Settings,
+} from '../app/SettingsStore';
+import { MAX_SEED_INPUT_LENGTH } from '../math/seededRandom';
+import { button, el } from './dom';
+
+type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits';
+
+const ACTION_LABELS: Readonly<Record<Action, string>> = {
+  moveForward: 'Move forward', moveBack: 'Move back', moveLeft: 'Strafe left', moveRight: 'Strafe right',
+  jump: 'Jump / hold on launch pad to transfer', sprint: 'Sprint', dash: 'Dash', reload: 'Reload',
+  interact: 'Interact / launch', fire: 'Fire weapon', mine: 'Mine (hold)',
+  weapon1: 'Weapon 1', weapon2: 'Weapon 2', weapon3: 'Weapon 3', weaponNext: 'Next weapon', weaponPrev: 'Previous weapon',
+  map: 'Belt map',
+};
+
+const NUMERIC_SETTINGS: readonly { key: NumericSettingKey; label: string; format: (v: number) => string }[] = [
+  { key: 'masterVolume', label: 'Master volume', format: (v) => `${Math.round(v)}` },
+  { key: 'musicVolume', label: 'Music volume', format: (v) => `${Math.round(v)}` },
+  { key: 'sfxVolume', label: 'SFX volume', format: (v) => `${Math.round(v)}` },
+  { key: 'sensitivity', label: 'Mouse sensitivity', format: (v) => `${v.toFixed(2)}×` },
+  { key: 'fov', label: 'Field of view', format: (v) => `${Math.round(v)}°` },
+  { key: 'renderScale', label: 'Render scale', format: (v) => `${Math.round(v * 100)}%` },
+];
+
+const BOOLEAN_SETTINGS: readonly { key: BooleanSettingKey; label: string }[] = [
+  { key: 'invertY', label: 'Invert Y' },
+  { key: 'reducedMotion', label: 'Reduced motion' },
+  { key: 'cameraShake', label: 'Camera shake' },
+  { key: 'headBob', label: 'Head bob' },
+  { key: 'damageNumbers', label: 'Damage numbers' },
+  { key: 'hints', label: 'Hints' },
+  { key: 'systemMessages', label: 'System messages' },
+  { key: 'highContrast', label: 'High-contrast colours' },
+];
+
+const BRIEFING_LINES = [
+  'VANTA EXTRACTION // CONTRACT 07',
+  'Locate three high-purity Mycelite cores.',
+  'Recover your samples. Reach the extraction beacon.',
+  'Local biological activity: negligible.',
+];
+
+export class UIManager implements GameView {
+  readonly root: HTMLElement;
+  private readonly screens = new Map<ScreenId, HTMLElement>();
+  private visible = new Set<ScreenId>();
+  private pendingConfirm: 'restart' | 'menu' | null = null;
+  private hudAccumulator = 0;
+
+  // Elements updated dynamically.
+  private loadingLabel!: HTMLElement;
+  private loadingBar!: HTMLElement;
+  private loadingCount!: HTMLElement;
+  private errorText!: HTMLElement;
+  private bestLine!: HTMLElement;
+  private storageWarning!: HTMLElement;
+  private seedInput!: HTMLInputElement;
+  private difficultyInputs = new Map<DifficultyId, HTMLInputElement>();
+  private pauseHeading!: HTMLElement;
+  private pauseNote!: HTMLElement;
+  private resumeButton!: HTMLButtonElement;
+  private confirmBox!: HTMLElement;
+  private confirmText!: HTMLElement;
+  private hudTimer!: HTMLElement;
+  private hudSeed!: HTMLElement;
+  private settingsNote!: HTMLElement;
+  private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
+  private booleanInputs = new Map<BooleanSettingKey, HTMLInputElement>();
+  private qualitySelect!: HTMLSelectElement;
+  private sprintSelect!: HTMLSelectElement;
+
+  constructor(private readonly game: GameApp, mount: HTMLElement, scope: ResourceScope) {
+    this.root = el('div', { id: 'ui-root', attrs: { 'aria-live': 'polite' } });
+    mount.append(this.root);
+    scope.add(() => this.root.remove());
+
+    this.buildLoading();
+    this.buildError();
+    this.buildTitle();
+    this.buildNewRun();
+    this.buildBriefing();
+    this.buildHud();
+    this.buildPause();
+    this.buildSettings();
+    this.buildHowTo();
+    this.buildCredits();
+
+    scope.listen(this.root, 'click', (ev) => this.onClick(ev));
+    scope.listen(this.root, 'input', (ev) => this.onInput(ev));
+    scope.listen(this.root, 'change', (ev) => this.onInput(ev));
+    this.sync();
+  }
+
+  // ---------------------------------------------------------------- build
+
+  private addScreen(id: ScreenId, node: HTMLElement): HTMLElement {
+    node.dataset.screen = id;
+    node.hidden = true;
+    this.screens.set(id, node);
+    this.root.append(node);
+    return node;
+  }
+
+  private buildLoading(): void {
+    this.loadingLabel = el('div', { className: 'loading-label', text: 'Starting…' });
+    this.loadingCount = el('div', { className: 'loading-count', text: '' });
+    this.loadingBar = el('div', { className: 'loading-bar-fill' });
+    this.addScreen('loading', el('section', { className: 'screen screen-center loading' }, [
+      el('div', { className: 'wordmark', text: 'SPOREFALL' }),
+      el('div', { className: 'loading-bar', attrs: { role: 'progressbar', 'aria-label': 'Loading' } }, [this.loadingBar]),
+      this.loadingLabel,
+      this.loadingCount,
+    ]));
+  }
+
+  private buildError(): void {
+    this.errorText = el('p', { className: 'error-text', text: '' });
+    this.addScreen('error', el('section', { className: 'screen screen-center menu panel error', attrs: { role: 'alertdialog', 'aria-labelledby': 'error-title' } }, [
+      el('h2', { id: 'error-title', text: 'SOMETHING WENT WRONG' }),
+      this.errorText,
+      el('p', { className: 'muted', text: 'Retry usually fixes temporary problems. If it keeps failing, reload the page or update your browser and graphics drivers.' }),
+      button('RETRY', 'retry', { className: 'btn btn-primary', autofocus: true }),
+    ]));
+  }
+
+  private buildTitle(): void {
+    this.bestLine = el('p', { className: 'best-line', text: '' });
+    this.storageWarning = el('p', { className: 'storage-warning', text: 'Local storage is unavailable: settings and scores will not be saved this session.' });
+    this.addScreen('title', el('section', { className: 'screen title-screen menu' }, [
+      el('div', { className: 'title-panel' }, [
+        el('h1', { className: 'wordmark', text: 'SPOREFALL' }),
+        el('p', { className: 'subtitle', text: 'THE BELT IS ALIVE' }),
+        el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Main menu' } }, [
+          button('START CONTRACT', 'start-contract', { className: 'btn btn-primary btn-large', autofocus: true }),
+          button('SETTINGS', 'open-settings'),
+          button('HOW TO PLAY', 'open-howto'),
+          button('CREDITS', 'open-credits'),
+        ]),
+        this.bestLine,
+        this.storageWarning,
+        el('p', { className: 'version', text: `VANTA EXTRACTION // build ${__SPOREFALL_VERSION__}` }),
+      ]),
+    ]));
+  }
+
+  private buildNewRun(): void {
+    const options = DIFFICULTY_ORDER.map((id) => {
+      const d = DIFFICULTIES[id];
+      const input = el('input', { attrs: { type: 'radio', name: 'difficulty', value: id } });
+      this.difficultyInputs.set(id, input);
+      return el('label', { className: 'difficulty-option' }, [
+        input,
+        el('span', { className: 'difficulty-name', text: `${d.name.toUpperCase()} (${d.label})` }),
+        el('span', { className: 'difficulty-desc', text: d.description }),
+      ]);
+    });
+    this.seedInput = el('input', {
+      id: 'seed-input',
+      attrs: { type: 'text', maxlength: String(MAX_SEED_INPUT_LENGTH), placeholder: 'Random', autocomplete: 'off', spellcheck: 'false' },
+    });
+    this.addScreen('newRun', el('section', { className: 'screen screen-center menu panel', attrs: { role: 'dialog', 'aria-labelledby': 'newrun-title' } }, [
+      el('h2', { id: 'newrun-title', text: 'NEW CONTRACT' }),
+      el('fieldset', { className: 'difficulty' }, [el('legend', { text: 'Difficulty (fixed for the whole run)' }), ...options]),
+      el('label', { className: 'seed-label', attrs: { for: 'seed-input' }, text: 'Belt seed (optional — a number or short text; blank for random)' }),
+      this.seedInput,
+      el('div', { className: 'row' }, [
+        button('START', 'begin-run', { className: 'btn btn-primary', autofocus: true }),
+        button('BACK', 'back'),
+      ]),
+    ]));
+  }
+
+  private buildBriefing(): void {
+    const lines = BRIEFING_LINES.map((t, i) => el('p', { className: `briefing-line line-${i}`, text: t }));
+    this.addScreen('briefing', el('section', { className: 'screen briefing menu', dataset: { action: 'skip-briefing' } }, [
+      el('div', { className: 'briefing-text' }, lines),
+      button('SKIP ▸', 'skip-briefing', { className: 'btn btn-ghost briefing-skip', autofocus: true }),
+      el('p', { className: 'briefing-hint', text: 'Click, Space or Enter to deploy' }),
+    ]));
+  }
+
+  private buildHud(): void {
+    this.hudTimer = el('span', { className: 'hud-timer', text: '00:00' });
+    this.hudSeed = el('span', { className: 'hud-seed', text: '' });
+    this.addScreen('hud', el('section', { className: 'screen hud' }, [
+      el('div', { className: 'hud-top-left' }, [
+        el('div', { className: 'hud-world', text: 'SPOREFALL / TEST SCENE' }),
+        el('div', { className: 'hud-temp', text: 'TEMPORARY M0 SCENE — mouse look, WASD fly, Space/Shift up/down' }),
+      ]),
+      el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' })]),
+      el('div', { className: 'crosshair', attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'hud-bottom-left' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
+      el('div', { className: 'hud-bottom-right' }, [this.hudSeed]),
+    ]));
+  }
+
+  private buildPause(): void {
+    this.pauseHeading = el('h2', { id: 'pause-title', text: 'PAUSED' });
+    this.pauseNote = el('p', { className: 'pause-note', text: '' });
+    this.resumeButton = button('RESUME', 'resume', { className: 'btn btn-primary btn-large', autofocus: true });
+    this.confirmText = el('p', { text: '' });
+    this.confirmBox = el('div', { className: 'confirm', attrs: { role: 'alertdialog' } }, [
+      this.confirmText,
+      el('div', { className: 'row' }, [button('CONFIRM', 'confirm-yes', { className: 'btn btn-danger' }), button('CANCEL', 'confirm-no')]),
+    ]);
+    this.confirmBox.hidden = true;
+    const b = (a: Action) => DEFAULT_BINDINGS[a].map(codeLabel).join('/');
+    this.addScreen('pause', el('section', { className: 'screen screen-center menu panel pause', attrs: { role: 'dialog', 'aria-labelledby': 'pause-title' } }, [
+      this.pauseHeading,
+      this.pauseNote,
+      this.resumeButton,
+      el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Pause menu' } }, [
+        button('SETTINGS', 'open-settings'),
+        button('HOW TO PLAY', 'open-howto'),
+        button('RESTART CONTRACT', 'restart'),
+        button('MAIN MENU', 'main-menu'),
+      ]),
+      this.confirmBox,
+      el('div', { className: 'pause-guide' }, [
+        el('p', { text: 'OBJECTIVE: Recover 3 Mycelite cores, then reach the extraction beacon.' }),
+        el('p', { className: 'muted', text: `Move WASD · Look mouse · Fire LMB · Mine RMB · Jump ${b('jump')} · Sprint ${b('sprint')} · Dash ${b('dash')} · Interact ${b('interact')} · Esc pause` }),
+      ]),
+    ]));
+  }
+
+  private buildSettings(): void {
+    const sliders = NUMERIC_SETTINGS.map(({ key, label }) => {
+      const r = SETTING_RANGES[key];
+      const id = `set-${key}`;
+      const input = el('input', { id, attrs: { type: 'range', min: String(r.min), max: String(r.max), step: String(r.step) }, dataset: { setting: key } });
+      const value = el('span', { className: 'setting-value', text: '' });
+      this.numericInputs.set(key, { input, value });
+      return el('div', { className: 'setting' }, [el('label', { attrs: { for: id }, text: label }), input, value]);
+    });
+    const toggles = BOOLEAN_SETTINGS.map(({ key, label }) => {
+      const id = `set-${key}`;
+      const input = el('input', { id, attrs: { type: 'checkbox' }, dataset: { setting: key } });
+      this.booleanInputs.set(key, input);
+      return el('div', { className: 'setting setting-toggle' }, [input, el('label', { attrs: { for: id }, text: label })]);
+    });
+    this.qualitySelect = el('select', { id: 'set-quality', dataset: { setting: 'quality' } },
+      QUALITY_LEVELS.map((q) => el('option', { attrs: { value: q }, text: q[0]?.toUpperCase() + q.slice(1) })));
+    this.sprintSelect = el('select', { id: 'set-sprintMode', dataset: { setting: 'sprintMode' } },
+      SPRINT_MODES.map((m) => el('option', { attrs: { value: m }, text: m === 'hold' ? 'Hold' : 'Toggle' })));
+    this.settingsNote = el('p', { className: 'muted settings-note', text: '' });
+    this.addScreen('settings', el('section', { className: 'screen screen-center menu panel settings', attrs: { role: 'dialog', 'aria-labelledby': 'settings-title' } }, [
+      el('h2', { id: 'settings-title', text: 'SETTINGS' }),
+      el('div', { className: 'settings-grid' }, [
+        el('div', { className: 'settings-col' }, [
+          el('h3', { text: 'Audio & controls' }),
+          ...sliders.slice(0, 4),
+          el('div', { className: 'setting' }, [el('label', { attrs: { for: 'set-sprintMode' }, text: 'Sprint' }), this.sprintSelect]),
+        ]),
+        el('div', { className: 'settings-col' }, [
+          el('h3', { text: 'Display' }),
+          ...sliders.slice(4),
+          el('div', { className: 'setting' }, [el('label', { attrs: { for: 'set-quality' }, text: 'Quality' }), this.qualitySelect]),
+          el('h3', { text: 'Comfort & accessibility' }),
+          ...toggles,
+        ]),
+      ]),
+      this.settingsNote,
+      el('div', { className: 'row' }, [
+        button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
+        button('RESET DEFAULTS', 'reset-settings'),
+        button('RESET TUTORIAL HINTS', 'reset-tutorial'),
+      ]),
+    ]));
+  }
+
+  private buildHowTo(): void {
+    const bindings = DEFAULT_BINDINGS;
+    const rows = ACTIONS.map((a) => el('tr', {}, [
+      el('th', { attrs: { scope: 'row' }, text: ACTION_LABELS[a] }),
+      el('td', { text: bindings[a].map(codeLabel).join(' / ') }),
+    ]));
+    rows.push(el('tr', {}, [el('th', { attrs: { scope: 'row' }, text: 'Pause / release mouse' }), el('td', { text: 'Esc' })]));
+    rows.push(el('tr', {}, [el('th', { attrs: { scope: 'row' }, text: 'Diagnostics overlay' }), el('td', { text: 'F3' })]));
+    this.addScreen('howTo', el('section', { className: 'screen screen-center menu panel howto', attrs: { role: 'dialog', 'aria-labelledby': 'howto-title' } }, [
+      el('h2', { id: 'howto-title', text: 'HOW TO PLAY' }),
+      el('p', { text: 'Mine glowing Mycelite crystals for currency, fight the wildlife that responds, buy upgrades at VANTA terminals and launch between tiny planets from springcap pads. Harvest three fungal hearts, then reach the extraction beacon on Last Light and survive until the shuttle opens.' }),
+      el('p', { className: 'muted', text: 'Click the game to capture the mouse. Esc releases it and pauses; click Resume to continue.' }),
+      el('table', { className: 'controls' }, [el('tbody', {}, rows)]),
+      button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
+    ]));
+  }
+
+  private buildCredits(): void {
+    this.addScreen('credits', el('section', { className: 'screen screen-center menu panel credits', attrs: { role: 'dialog', 'aria-labelledby': 'credits-title' } }, [
+      el('h2', { id: 'credits-title', text: 'CREDITS' }),
+      el('p', { text: 'SPOREFALL — an original game. VANTA Extraction is a fictional company.' }),
+      el('p', { text: 'All models, materials, sound and music are original and generated procedurally in code. No third-party art or audio assets are used.' }),
+      el('h3', { text: 'Software' }),
+      el('ul', {}, [
+        el('li', { text: 'PlayCanvas Engine — MIT License, © 2011–present PlayCanvas Ltd.' }),
+        el('li', { text: 'Built with Vite and TypeScript (build tools, not shipped at runtime).' }),
+      ]),
+      el('p', { className: 'muted', text: 'Full licence texts: see THIRD_PARTY_NOTICES in the distribution.' }),
+      button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
+    ]));
+  }
+
+  // ---------------------------------------------------------------- events
+
+  private onClick(ev: MouseEvent): void {
+    const target = ev.target instanceof Element ? ev.target.closest<HTMLElement>('[data-action]') : null;
+    if (!target) return;
+    const action = target.dataset.action;
+    const g = this.game;
+    switch (action) {
+      case 'start-contract': g.openOverlay('newRun'); break;
+      case 'open-settings': this.settingsNote.textContent = ''; g.openOverlay('settings'); break;
+      case 'open-howto': g.openOverlay('howTo'); break;
+      case 'open-credits': g.openOverlay('credits'); break;
+      case 'back': g.closeOverlay(); break;
+      case 'begin-run': {
+        const difficulty = DIFFICULTY_ORDER.find((d) => this.difficultyInputs.get(d)?.checked) ?? g.settings.values.lastDifficulty;
+        g.startRun(difficulty, this.seedInput.value);
+        break;
+      }
+      case 'skip-briefing': ev.stopPropagation(); g.skipBriefing(true); break;
+      case 'resume': g.resume(); break;
+      case 'restart': this.askConfirm('restart'); break;
+      case 'main-menu': this.askConfirm('menu'); break;
+      case 'confirm-yes': {
+        const what = this.pendingConfirm;
+        this.hideConfirm();
+        if (what === 'restart') {
+          g.input?.requestCapture();
+          g.restartRun();
+        } else if (what === 'menu') {
+          g.quitToTitle();
+        }
+        break;
+      }
+      case 'confirm-no': this.hideConfirm(); this.resumeButton.focus(); break;
+      case 'retry': g.retryAfterError(); break;
+      case 'reset-settings': g.settings.resetDefaults(); this.settingsNote.textContent = 'Settings reset to defaults.'; break;
+      case 'reset-tutorial': g.tutorial.reset(); this.settingsNote.textContent = 'Tutorial hints will show again on your next contract.'; break;
+      default: break;
+    }
+  }
+
+  private onInput(ev: Event): void {
+    const t = ev.target;
+    if (!(t instanceof HTMLInputElement || t instanceof HTMLSelectElement)) return;
+    const key = t.dataset.setting as keyof Settings | undefined;
+    if (!key) return;
+    const s = this.game.settings;
+    if (t instanceof HTMLSelectElement) {
+      s.update({ [key]: t.value } as Partial<Settings>);
+    } else if (t.type === 'checkbox') {
+      s.update({ [key]: t.checked } as Partial<Settings>);
+    } else if (t.type === 'range') {
+      s.update({ [key]: Number(t.value) } as Partial<Settings>);
+    }
+  }
+
+  private askConfirm(what: 'restart' | 'menu'): void {
+    this.pendingConfirm = what;
+    this.confirmText.textContent = what === 'restart'
+      ? 'Restart this contract? Current run progress will be lost.'
+      : 'Abandon this contract and return to the main menu?';
+    this.confirmBox.hidden = false;
+    this.confirmBox.querySelector<HTMLButtonElement>('[data-action="confirm-no"]')?.focus();
+  }
+
+  private hideConfirm(): void {
+    this.pendingConfirm = null;
+    this.confirmBox.hidden = true;
+  }
+
+  // ---------------------------------------------------------------- GameView
+
+  setLoading(p: LoadingProgress): void {
+    const pct = p.total > 0 ? Math.round((p.index / p.total) * 100) : 0;
+    this.loadingBar.style.width = `${pct}%`;
+    this.loadingBar.parentElement?.setAttribute('aria-valuenow', String(pct));
+    this.loadingLabel.textContent = p.label;
+    this.loadingCount.textContent = p.index < p.total ? `Stage ${p.index + 1} of ${p.total}` : 'Complete';
+  }
+
+  setError(message: string): void {
+    this.errorText.textContent = message;
+  }
+
+  sync(): void {
+    const g = this.game;
+    const phase = g.phase;
+    const overlay = g.overlay;
+    const next = new Set<ScreenId>();
+    if (phase === 'boot' || phase === 'loading') next.add('loading');
+    if (phase === 'error') next.add('error');
+    if (phase === 'title' && overlay === 'none') next.add('title');
+    if (phase === 'briefing') next.add('briefing');
+    if (g.phases.isActivePhase) next.add('hud');
+    if (overlay === 'pause') next.add('pause');
+    if (overlay === 'newRun') next.add('newRun');
+    if (overlay === 'settings') next.add('settings');
+    if (overlay === 'howTo') next.add('howTo');
+    if (overlay === 'credits') next.add('credits');
+
+    const newlyShown: ScreenId[] = [];
+    for (const [id, node] of this.screens) {
+      const show = next.has(id);
+      if (show && node.hidden) newlyShown.push(id);
+      node.hidden = !show;
+    }
+    this.visible = next;
+    if (overlay !== 'pause') this.hideConfirm();
+
+    const s = g.settings.values;
+    document.documentElement.classList.toggle('high-contrast', s.highContrast);
+    document.documentElement.classList.toggle('reduced-motion', s.reducedMotion);
+    document.documentElement.dataset.phase = phase;
+    document.documentElement.dataset.overlay = overlay;
+    this.syncTitle();
+    this.syncPause();
+    this.syncSettings(s);
+    if (newlyShown.includes('newRun')) {
+      const d = s.lastDifficulty;
+      for (const [id, input] of this.difficultyInputs) input.checked = id === d;
+    }
+    // Move keyboard focus into the top-most newly shown menu.
+    const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'pause', 'briefing', 'title'];
+    const target = focusOrder.find((id) => newlyShown.includes(id));
+    if (target) {
+      const node = this.screens.get(target);
+      node?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+    }
+  }
+
+  private syncTitle(): void {
+    const g = this.game;
+    const d = g.settings.values.lastDifficulty;
+    const best = g.scores.best(d);
+    this.bestLine.textContent = best ? `PERSONAL BEST (${DIFFICULTIES[d].name.toUpperCase()}): ${best.score}` : '';
+    this.bestLine.hidden = !best;
+    this.storageWarning.hidden = g.storage.available;
+  }
+
+  private syncPause(): void {
+    const g = this.game;
+    const deploy = g.pauseReason === 'deploy';
+    this.pauseHeading.textContent = deploy ? 'READY TO DEPLOY' : 'PAUSED';
+    if (g.lockDenied) {
+      this.pauseNote.textContent = 'The browser did not grant mouse capture. Click to resume (wait a moment after pressing Esc).';
+      this.resumeButton.textContent = 'CLICK TO RESUME';
+    } else {
+      this.pauseNote.textContent = deploy ? 'Click to capture the mouse and begin.' : 'Simulation frozen. Click Resume to recapture the mouse.';
+      this.resumeButton.textContent = deploy ? 'CLICK TO DEPLOY' : 'RESUME';
+    }
+  }
+
+  private syncSettings(s: Readonly<Settings>): void {
+    const active = document.activeElement;
+    for (const { key, format } of NUMERIC_SETTINGS) {
+      const entry = this.numericInputs.get(key);
+      if (!entry) continue;
+      if (entry.input !== active) entry.input.value = String(s[key]);
+      entry.value.textContent = format(s[key]);
+    }
+    for (const [key, input] of this.booleanInputs) input.checked = s[key];
+    if (this.qualitySelect !== active) this.qualitySelect.value = s.quality;
+    if (this.sprintSelect !== active) this.sprintSelect.value = s.sprintMode;
+  }
+
+  frame(realDt: number): void {
+    if (!this.visible.has('hud')) return;
+    this.hudAccumulator += realDt;
+    if (this.hudAccumulator < 0.1) return; // HUD text at ~10 Hz (§14.4 step 7)
+    this.hudAccumulator = 0;
+    const session = this.game.session;
+    const t = Math.floor(session?.activeSeconds ?? 0);
+    this.hudTimer.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    this.hudSeed.textContent = session ? `SEED ${session.config.seedLabel} · ${DIFFICULTIES[session.config.difficulty].name.toUpperCase()}` : '';
+  }
+
+  isVisible(id: ScreenId): boolean {
+    return this.visible.has(id);
+  }
+}
