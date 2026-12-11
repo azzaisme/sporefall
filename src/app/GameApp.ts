@@ -506,8 +506,9 @@ export class GameApp {
       return;
     }
     if (code === 'Tab') {
-      // Tab never moves browser focus during a run: it toggles the belt map.
-      if (this.phases.isActivePhase) {
+      // During play (and in the map) Tab toggles the belt map instead of moving browser focus;
+      // inside other menus (pause, settings…) it keeps its normal keyboard-navigation role.
+      if (this.phases.isActivePhase && (this.overlay === 'none' || this.overlay === 'map')) {
         ev.preventDefault();
         if (!ev.repeat) this.toggleMap(true);
       }

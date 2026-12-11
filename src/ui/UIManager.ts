@@ -283,7 +283,7 @@ export class UIManager implements GameView {
       this.confirmBox,
       el('div', { className: 'pause-guide' }, [
         el('p', { text: 'OBJECTIVE: Recover 3 Mycelite cores, then reach the extraction beacon.' }),
-        el('p', { className: 'muted', text: `Move WASD · Look mouse · Fire LMB · Mine RMB · Jump ${b('jump')} · Sprint ${b('sprint')} · Dash ${b('dash')} · Interact ${b('interact')} · Esc pause` }),
+        el('p', { className: 'muted', text: `Move WASD · Look mouse · Fire LMB · Mine RMB · Jump ${b('jump')} · Sprint ${b('sprint')} · Dash ${b('dash')} · Interact / launch ${b('interact')} · Map ${b('map')} · Esc pause` }),
       ]),
     ]));
   }
