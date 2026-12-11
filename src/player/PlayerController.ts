@@ -224,6 +224,20 @@ export class PlayerController {
     this.snapInterpolation();
   }
 
+  /**
+   * Aim the view at a world point (heading toward its tangent projection + clamped pitch).
+   * Scenario/QA helper for tests (equivalent to the player turning with the mouse).
+   */
+  lookAt(point: ReadonlyV3): void {
+    const d = sub(this.tmp, point, this.eye);
+    const len = length(d);
+    if (!(len > 1e-6)) return;
+    const vr = dot(d, this.up) / len;
+    this.frame.reset(this.up, d, Math.asin(Math.max(-1, Math.min(1, vr))));
+    this.computeView();
+    this.snapInterpolation();
+  }
+
   /** Switch the tracked gravity body (transfer/capture, chunk 07). */
   setBody(body: GravityBody): void {
     this.body = body;

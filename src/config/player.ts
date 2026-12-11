@@ -119,6 +119,11 @@ export const MINING = {
   enemyDamageFraction: 0.2,
   weaponVsDepositFraction: 0.25,
   depositHp: { standard: 40, rich: 72, rare: 110 },
+  /** Damage stages as fractions of max HP dealt: first hit = fissures, ≥ 50 % = deeper cracks. */
+  crackStage2Fraction: 0.5,
+  /** Beam attack / release (s) for the visual + audio envelope. */
+  beamAttackSeconds: 0.08,
+  beamReleaseSeconds: 0.14,
 } as const;
 
 /** Economy (spec §3.4, §6.2, §8.2). */
@@ -132,4 +137,27 @@ export const ECONOMY = {
   pickupsPerReward: { min: 2, max: 5 },
   maxActivePickups: 120,
   healthPack: { heal: 20, everyNormalKills: 8, belowHp: 70 },
+  /** Orb count range per deposit tier (inclusive); always 2–5 overall (§6.2). */
+  orbsPerTier: { standard: [2, 3], rich: [3, 4], rare: [4, 5] },
+  /** Pickups only magnetise after this age (lets the outward burst read first). */
+  pickupMinAgeBeforeMagnet: 0.35,
+  /** Hover height of resting pickups above the surface (m) and their bob amplitude. */
+  pickupFloatHeight: 0.38,
+  pickupBobAmplitude: 0.06,
+  /** Outward burst: tangential speed range and radial (up) speed range (m/s). */
+  pickupBurstTangent: [1.6, 3.2],
+  pickupBurstUp: [2.6, 4.2],
+  /** Gravity applied to scattering pickups (m/s²) and ground friction (1/s). */
+  pickupGravity: 14,
+  pickupFriction: 5,
+  /** Merge radius used when the pickup cap is reached (m). */
+  pickupMergeRadius: 8,
+  /** Height on the player that magnetised pickups fly to (m above the foot). */
+  pickupTargetHeight: 1.0,
+  /** Floating `+N M` feedback aggregation window (s). */
+  rewardAggregateSeconds: 0.7,
+  /** High-Yield Refining: +15 % per rank on future crystal payouts (rounded). */
+  refineryPerRank: 0.15,
+  /** Magnet Array: +2 m per rank. */
+  magnetPerRank: 2,
 } as const;
