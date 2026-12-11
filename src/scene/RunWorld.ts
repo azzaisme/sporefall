@@ -1,19 +1,23 @@
 /**
- * RunWorld — the in-run 3D scene for M1: one real generated planet (Safehaven), its sky and
- * lighting, plus the TEMPORARY survey camera (chunk 03 replaces the camera with the radial
- * player controller). Owns no state outside its ResourceScope.
+ * RunWorld — the in-run 3D scene: one real generated planet (Safehaven until chunk 06), its sky
+ * and lighting, the first-person RadialCamera and the Viewmodel (on their own layer/camera).
+ * Rendering only: the authoritative player state lives in the RunSession's PlayerController.
+ * Owns nothing outside its ResourceScope.
  */
-import { Color, Entity, type AppBase } from 'playcanvas';
-import type { InputSnapshot } from '../app/InputState';
+import { Color, Entity, Vec3, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import { Lighting, sunDirectionForSpawn } from '../art/Lighting';
 import { Sky } from '../art/Sky';
+import { PLAYER } from '../config/player';
 import { deriveSeed } from '../math/seededRandom';
-import { addScaled, cross, v3, type ReadonlyV3 } from '../math/vec3';
+import { addScaled, cross, v3, type V3 } from '../math/vec3';
+import type { PlayerController } from '../player/PlayerController';
+import { RadialCamera, type CameraFxSettings } from '../player/RadialCamera';
+import { Viewmodel } from '../player/Viewmodel';
 import { generatePlanet, safehavenSpec, type PlanetData } from '../world/Planet';
 import { PlanetView } from '../world/PlanetView';
-import { PLAYER } from '../config/player';
-import { SurveyCamera, type SurveyLook } from './SurveyCamera';
+
+export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge';
 
 export class RunWorld {
   readonly root: Entity;
@@ -21,33 +25,36 @@ export class RunWorld {
   readonly view: PlanetView;
   readonly sky: Sky;
   readonly lighting: Lighting;
-  readonly survey: SurveyCamera;
+  readonly camera: RadialCamera;
+  readonly viewmodel: Viewmodel;
+  readonly sunDir: V3;
 
   constructor(app: AppBase, scope: ResourceScope, runSeed: number) {
     this.root = scope.own(new Entity('run-root'));
     app.root.addChild(this.root);
     this.planet = generatePlanet(safehavenSpec(runSeed));
-    const { layout, spec, biome } = this.planet;
-    const c = spec.center;
-    const spawnUp = layout.spawn.dir;
-    const sunDir = sunDirectionForSpawn(spawnUp, layout.spawn.forward);
+    const { layout, biome } = this.planet;
+    this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward);
 
     this.view = new PlanetView(app, scope, this.planet);
     this.root.addChild(this.view.root);
-    this.lighting = new Lighting(app, scope, { sunDir });
+    this.lighting = new Lighting(app, scope, { sunDir: this.sunDir });
     this.root.addChild(this.lighting.root);
-    this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
+    this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir: this.sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
     this.root.addChild(this.sky.root);
 
-    this.survey = new SurveyCamera(this.root, this.planet.collision, new Color(0.031, 0.051, 0.114));
-    const eye = v3(c.x + layout.spawn.position.x, c.y + layout.spawn.position.y, c.z + layout.spawn.position.z);
-    addScaled(eye, eye, spawnUp, PLAYER.cameraHeight);
-    this.survey.place(eye, layout.spawn.forward, -0.12);
-    this.render(1);
+    this.camera = new RadialCamera(app, scope, this.root, new Color(0.031, 0.051, 0.114), this.sunDir);
+    this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
   }
 
-  get camera(): Entity {
-    return this.survey.camera;
+  /** World-space spawn foot position. */
+  spawnFoot(out: V3 = v3()): V3 {
+    const c = this.planet.spec.center;
+    const p = this.planet.layout.spawn.position;
+    out.x = c.x + p.x;
+    out.y = c.y + p.y;
+    out.z = c.z + p.z;
+    return out;
   }
 
   setActive(active: boolean): void {
@@ -56,31 +63,46 @@ export class RunWorld {
   }
 
   setFov(fov: number): void {
-    this.survey.setFov(fov);
+    this.camera.setFov(fov);
   }
 
-  tick(dt: number, input: InputSnapshot, look: SurveyLook): void {
-    this.survey.tick(dt, input, look);
+  setFx(fx: CameraFxSettings): void {
+    this.camera.setFx(fx);
+    this.viewmodel.reducedMotion = fx.reducedMotion;
   }
 
-  render(alpha: number): void {
-    this.survey.render(alpha);
-    const p = this.survey.worldPosition;
+  /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
+  render(player: PlayerController, alpha: number, dt: number, look: { yawRate: number; pitchRate: number }): void {
+    this.camera.render(player, alpha, dt);
+    this.viewmodel.update({
+      dt,
+      speed: player.grounded ? player.tangentSpeed : 0,
+      grounded: player.grounded,
+      yawRate: look.yawRate,
+      pitchRate: look.pitchRate,
+      radialSpeed: player.radialSpeed,
+    }, PLAYER.walkSpeed);
+    const p = this.camera.worldPosition;
     this.sky.follow(p);
     this.view.updateLod(p);
   }
 
   /**
-   * QA framing presets (test hooks only): 'spawn-wide' pulls back and up behind the spawn to show
-   * the landmark cluster and curvature; 'ridge' is a low grazing view across the surface; 'orbit'
-   * frames the whole planet from space.
+   * QA framing presets (test hooks only): detach the camera to a world pose for screenshots.
+   * 'spawn-wide' pulls back and up behind the spawn; 'ridge' is a low grazing view; 'orbit'
+   * frames the whole planet. `null` returns to the first-person view.
    */
-  framePreset(preset: 'spawn-wide' | 'orbit' | 'ridge'): boolean {
+  framePreset(preset: FramePreset | null): boolean {
+    if (preset === null) {
+      this.camera.setOverride(null);
+      this.viewmodel.setVisible(true);
+      return true;
+    }
     const { layout, spec } = this.planet;
     const c = spec.center;
     const up = layout.spawn.dir;
     const f = layout.spawn.forward;
-    const base = v3(c.x + layout.spawn.position.x, c.y + layout.spawn.position.y, c.z + layout.spawn.position.z);
+    const base = this.spawnFoot();
     const pos = v3();
     const target = v3();
     if (preset === 'spawn-wide') {
@@ -100,14 +122,8 @@ export class RunWorld {
       addScaled(pos, pos, f, -R * 0.8);
       addScaled(target, c, up, R * 0.15);
     }
-    this.frameView(pos, target);
+    this.camera.setOverride(new Vec3(pos.x, pos.y, pos.z), new Vec3(target.x, target.y, target.z), new Vec3(up.x, up.y, up.z));
+    this.viewmodel.setVisible(false);
     return true;
-  }
-
-  /** Test/QA framing: put the survey camera at `pos` looking at `target` (world space). */
-  frameView(pos: ReadonlyV3, target: ReadonlyV3): void {
-    this.survey.place(pos, this.survey.heading, 0);
-    this.survey.lookAt(target);
-    this.render(1);
   }
 }

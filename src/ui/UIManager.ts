@@ -76,6 +76,11 @@ export class UIManager implements GameView {
   private confirmText!: HTMLElement;
   private hudTimer!: HTMLElement;
   private hudSeed!: HTMLElement;
+  private hudWorld!: HTMLElement;
+  private hudVitals!: HTMLElement;
+  private hudShield!: { value: HTMLElement; fill: HTMLElement };
+  private hudHealth!: { value: HTMLElement; fill: HTMLElement };
+  private hudDash!: HTMLElement;
   private settingsNote!: HTMLElement;
   private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
   private booleanInputs = new Map<BooleanSettingKey, HTMLInputElement>();
@@ -195,14 +200,29 @@ export class UIManager implements GameView {
   private buildHud(): void {
     this.hudTimer = el('span', { className: 'hud-timer', text: '00:00' });
     this.hudSeed = el('span', { className: 'hud-seed', text: '' });
+    this.hudWorld = el('div', { className: 'hud-world', text: 'SPOREFALL' });
+    const meter = (kind: 'shield' | 'health', label: string): { value: HTMLElement; fill: HTMLElement } => {
+      const value = el('span', { className: 'hud-meter-value', text: '' });
+      const fill = el('div', { className: 'hud-meter-fill' });
+      this.hudVitals.append(el('div', { className: `hud-meter hud-${kind}` }, [
+        el('span', { className: 'hud-meter-label', text: label }),
+        value,
+        el('div', { className: 'hud-meter-bar', attrs: { 'aria-hidden': 'true' } }, [fill]),
+      ]));
+      return { value, fill };
+    };
+    this.hudVitals = el('div', { className: 'hud-vitals' });
+    this.hudShield = meter('shield', 'SHIELD');
+    this.hudHealth = meter('health', 'HEALTH');
+    this.hudDash = el('div', { className: 'hud-dash', text: 'DASH ◉ READY' });
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
       el('div', { className: 'hud-top-left' }, [
-        el('div', { className: 'hud-world', text: 'SPOREFALL / TEST SCENE' }),
-        el('div', { className: 'hud-temp', text: 'SURVEY MODE (temporary until the player controller lands) — mouse look, WASD fly, Space/Shift up/down' }),
+        this.hudWorld,
+        el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
       ]),
       el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' })]),
       el('div', { className: 'crosshair', attrs: { 'aria-hidden': 'true' } }),
-      el('div', { className: 'hud-bottom-left' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
+      el('div', { className: 'hud-bottom-left' }, [this.hudVitals, this.hudDash]),
       el('div', { className: 'hud-bottom-right' }, [this.hudSeed]),
     ]));
   }
@@ -487,6 +507,24 @@ export class UIManager implements GameView {
     const t = Math.floor(session?.activeSeconds ?? 0);
     this.hudTimer.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     this.hudSeed.textContent = session ? `SEED ${session.config.seedLabel} · ${DIFFICULTIES[session.config.difficulty].name.toUpperCase()}` : '';
+    if (!session) return;
+    // Real values read from the authoritative vitals / controller (§11.3; chunk 13 polishes).
+    const v = session.vitals;
+    const p = session.player;
+    this.hudWorld.textContent = `SPOREFALL / ${session.world.planet.spec.name.toUpperCase()}`;
+    this.setMeter(this.hudShield, v.shield, v.maxShield, v.shieldRegenerating);
+    this.setMeter(this.hudHealth, v.health, v.maxHealth, false);
+    this.hudHealth.fill.parentElement?.parentElement?.classList.toggle('low', v.health / v.maxHealth < 0.3);
+    const ready = p.dashReady;
+    this.hudDash.textContent = ready ? 'DASH ◉ READY' : `DASH ○ ${p.dashCooldownLeft.toFixed(1)}s`;
+    this.hudDash.classList.toggle('cooling', !ready);
+  }
+
+  private setMeter(m: { value: HTMLElement; fill: HTMLElement }, value: number, max: number, regen: boolean): void {
+    const v = Math.max(0, Math.ceil(value - 1e-6));
+    m.value.textContent = `${v}/${Math.round(max)}`;
+    m.fill.style.width = `${max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0}%`;
+    m.fill.classList.toggle('regen', regen);
   }
 
   isVisible(id: ScreenId): boolean {

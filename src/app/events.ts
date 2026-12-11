@@ -11,4 +11,6 @@ export interface GameEvents {
   /** Emitted once per fixed simulation step by the active RunSession. */
   simTick: { sessionId: number; tick: number; activeSeconds: number };
   systemMessage: { text: string };
+  /** The player's vitals reached zero (fired once per run; defeat flow arrives in chunk 10). */
+  playerDied: { sessionId: number; source: string | null };
 }

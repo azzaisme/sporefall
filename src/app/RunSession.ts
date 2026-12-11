@@ -3,16 +3,19 @@
  * subscriptions, the active clock and run configuration. `dispose()` tears all of it down so a
  * restart can never leave duplicate loops, listeners, entities or stale callbacks behind.
  *
- * Chunk 02: the run owns one real generated planet (Safehaven) via `RunWorld`, viewed through the
- * TEMPORARY survey camera until chunk 03 adds the radial player controller.
+ * Chunk 03: the run owns the generated Safehaven (`RunWorld`), the radial `PlayerController`
+ * (authoritative movement), `PlayerVitals` (health/shield) and the first-person camera/viewmodel.
  */
 import type { AppBase } from 'playcanvas';
-import type { DifficultyId } from '../config/difficulty';
+import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import type { EventBus, EventScope } from './EventBus';
 import type { GameEvents } from './events';
 import type { InputSnapshot } from './InputState';
 import { ResourceScope } from './ResourceScope';
 import type { Settings } from './SettingsStore';
+import { emptyIntent, PlayerController, type MotionMode, type PlayerSnapshot } from '../player/PlayerController';
+import { intentFromInput, type LookSettings } from '../player/PlayerInput';
+import { PlayerVitals } from '../player/PlayerVitals';
 import { RunWorld } from '../scene/RunWorld';
 
 export interface RunConfig {
@@ -30,6 +33,7 @@ export interface ViewState {
   fov: number;
   up: [number, number, number];
   heading: [number, number, number];
+  /** Camera (eye) height above the terrain directly below it. */
   altitude: number;
 }
 
@@ -53,6 +57,19 @@ export interface WorldState {
   highLod: boolean;
 }
 
+export interface PlayerState extends PlayerSnapshot {
+  health: number;
+  maxHealth: number;
+  shield: number;
+  maxShield: number;
+  dead: boolean;
+  shieldRegenerating: boolean;
+  mining: boolean;
+  sprintMode: 'hold' | 'toggle';
+  camera: { bob: number; dip: number; shake: number; overridden: boolean };
+  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number };
+}
+
 export const runSessionStats = {
   created: 0,
   disposed: 0,
@@ -70,7 +87,16 @@ export class RunSession {
   ticks = 0;
   private disposed = false;
   readonly world: RunWorld;
-  private look = { sensitivity: 1, invertY: false };
+  readonly player: PlayerController;
+  readonly vitals: PlayerVitals;
+  private look: LookSettings = { sensitivity: 1, invertY: false };
+  private readonly intent = emptyIntent();
+  /** Smoothed look rates (rad/s) for viewmodel sway. */
+  private yawRate = 0;
+  private pitchRate = 0;
+  /** Look deltas (radians) accumulated by ticks since the last rendered frame. */
+  private yawAccum = 0;
+  private pitchAccum = 0;
 
   constructor(
     app: AppBase,
@@ -84,7 +110,22 @@ export class RunSession {
     this.events = bus.scope();
     this.scope.add(this.events);
     this.world = new RunWorld(app, this.scope, config.seed);
+
+    const planet = this.world.planet;
+    this.player = new PlayerController({ id: planet.spec.id, collision: planet.collision });
+    this.player.spawn(this.world.spawnFoot(), planet.layout.spawn.forward, -0.08);
+    this.player.listener = {
+      onLand: (speed) => {
+        this.world.camera.landingImpulse(speed);
+        this.world.viewmodel.landingImpulse(speed);
+      },
+    };
+    this.vitals = PlayerVitals.forDifficulty(DIFFICULTIES[config.difficulty]);
+    this.scope.add(this.vitals.onDeath((source) => this.events.emit('playerDied', { sessionId: this.id, source })));
+    this.scope.add(() => (this.player.listener = null));
+
     this.applySettings(settings);
+    this.world.render(this.player, 1, 0, { yawRate: 0, pitchRate: 0 });
     this.setCameraActive(false);
   }
 
@@ -93,24 +134,51 @@ export class RunSession {
   }
 
   get camera() {
-    return this.world.camera;
+    return this.world.camera.entity;
   }
 
-  /** Snapshot of the (temporary survey) camera state for tests/diagnostics. */
+  /** Snapshot of the first-person view for tests/diagnostics. */
   get viewState(): ViewState {
-    const s = this.world.survey;
-    const p = s.position;
+    const cam = this.world.camera.state;
+    const p = this.player;
+    const up = p.frame.up({ x: 0, y: 0, z: 0 });
+    const f = p.frame.forward({ x: 0, y: 0, z: 0 });
     return {
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      yaw: s.yaw,
-      pitch: s.pitch,
-      fov: s.camera.camera?.fov ?? 0,
-      up: [s.up.x, s.up.y, s.up.z],
-      heading: [s.heading.x, s.heading.y, s.heading.z],
-      altitude: s.altitude,
+      x: cam.x,
+      y: cam.y,
+      z: cam.z,
+      yaw: p.yawTotal,
+      pitch: p.frame.pitch,
+      fov: cam.fov,
+      up: [up.x, up.y, up.z],
+      heading: [f.x, f.y, f.z],
+      altitude: this.world.planet.collision.terrainHeightAbove({ x: cam.x, y: cam.y, z: cam.z }),
     };
+  }
+
+  /** Read-only player snapshot (movement + vitals + presentation) for tests/diagnostics/HUD. */
+  get playerState(): PlayerState {
+    const v = this.vitals;
+    const cam = this.world.camera.state;
+    const vm = this.world.viewmodel;
+    const vs = vm.state;
+    return {
+      ...this.player.snapshot(),
+      health: v.health,
+      maxHealth: v.maxHealth,
+      shield: v.shield,
+      maxShield: v.maxShield,
+      dead: v.dead,
+      shieldRegenerating: v.shieldRegenerating,
+      mining: this.player.mining,
+      sprintMode: this.player.sprintMode,
+      camera: { bob: cam.bob, dip: cam.dip, shake: cam.shake, overridden: cam.overridden },
+      viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride },
+    };
+  }
+
+  get motionMode(): MotionMode {
+    return this.player.mode;
   }
 
   /** Read-only summary of the generated world for tests/diagnostics. */
@@ -142,24 +210,45 @@ export class RunSession {
   applySettings(s: Readonly<Settings>): void {
     this.look = { sensitivity: s.sensitivity, invertY: s.invertY };
     this.world.setFov(s.fov);
+    this.world.setFx({ reducedMotion: s.reducedMotion, headBob: s.headBob, cameraShake: s.cameraShake });
+    this.player.sprintMode = s.sprintMode;
   }
 
   setCameraActive(active: boolean): void {
     this.world.setActive(active);
   }
 
-  /** One fixed simulation step (spec §14.4 order; M1: survey camera over the real world). */
+  /** One fixed simulation step (spec §14.4 order: player movement/orientation, then vitals). */
   tick(dt: number, input: InputSnapshot): void {
     if (this.disposed) throw new Error(`RunSession ${this.id} ticked after dispose`);
-    this.world.tick(dt, input, this.look);
+    const intent = intentFromInput(input, this.look, this.intent);
+    if (this.vitals.dead) {
+      // No new player actions once dead (defeat flow arrives in chunk 10): keep looking only.
+      intent.moveX = 0;
+      intent.moveY = 0;
+      intent.jumpPressed = false;
+      intent.dashPressed = false;
+    }
+    this.player.tick(intent, dt);
+    this.yawAccum += intent.yawDelta;
+    this.pitchAccum += intent.pitchDelta;
+    this.vitals.tick(dt);
     this.ticks++;
     this.activeSeconds += dt;
     this.events.emit('simTick', { sessionId: this.id, tick: this.ticks, activeSeconds: this.activeSeconds });
   }
 
-  render(alpha: number): void {
+  /** Render: `alpha` interpolates sim states; `dt` is real frame time while simulating, else 0. */
+  render(alpha: number, dt = 0): void {
     if (this.disposed) return;
-    this.world.render(alpha);
+    if (dt > 0) {
+      const k = Math.min(1, dt * 12);
+      this.yawRate += (this.yawAccum / dt - this.yawRate) * k;
+      this.pitchRate += (this.pitchAccum / dt - this.pitchRate) * k;
+      this.yawAccum = 0;
+      this.pitchAccum = 0;
+    }
+    this.world.render(this.player, alpha, dt, { yawRate: this.yawRate, pitchRate: this.pitchRate });
   }
 
   dispose(): void {
@@ -170,3 +259,4 @@ export class RunSession {
     this.scope.dispose();
   }
 }
+

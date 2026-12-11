@@ -210,7 +210,21 @@ html.reduced-motion .briefing-line { animation: none; opacity: 1; }
 .hud-bottom-left { position: absolute; bottom: var(--gutter); left: var(--gutter); }
 .hud-bottom-right { position: absolute; bottom: var(--gutter); right: var(--gutter); color: var(--muted); font-size: 0.85em; }
 .hud-world { font-family: var(--font-display); letter-spacing: 0.15em; }
-.hud-temp { color: var(--industrial); font-size: 0.8em; margin-top: 0.3rem; }
+.hud-clock { font-size: 0.85em; margin-top: 0.3rem; }
+.hud-vitals { display: grid; gap: 0.35rem; min-width: 15em; }
+.hud-meter { display: grid; grid-template-columns: 4.8em 4.6em 1fr; align-items: center; gap: 0.5rem; font-size: 0.9em; }
+.hud-meter-label { color: var(--muted); letter-spacing: 0.08em; }
+.hud-meter-value { text-align: right; font-variant-numeric: tabular-nums; }
+.hud-meter-bar { height: 0.45em; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; min-width: 6em; }
+.hud-meter-fill { height: 100%; width: 100%; transition: width 0.12s linear; }
+.hud-shield .hud-meter-fill { background: var(--mycelite); }
+.hud-shield .hud-meter-fill.regen { background: var(--mycelite-hi); }
+.hud-health .hud-meter-fill { background: #e8eef5; }
+.hud-health.low .hud-meter-fill { background: var(--danger); }
+.hud-health.low .hud-meter-value { color: var(--danger); }
+.hud-dash { margin-top: 0.45rem; font-size: 0.9em; letter-spacing: 0.08em; color: var(--mycelite-hi); }
+.hud-dash.cooling { color: var(--muted); }
+html.reduced-motion .hud-meter-fill { transition: none; }
 .hud-objective { font-family: var(--font-display); letter-spacing: 0.12em; color: var(--mycelite-hi); }
 .crosshair {
   position: absolute;

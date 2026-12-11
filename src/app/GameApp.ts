@@ -248,7 +248,7 @@ export class GameApp {
         if (this.briefingRemaining <= 0) this.beginPlaying(false);
       }
       const result = this.loop.frame(realDt, this.simulating);
-      this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1);
+      this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1, this.simulating ? result.clampedDelta : 0);
       this.backdrop?.update(realDt);
       this.view?.frame(realDt);
       this.diagnostics?.frame(this, realDt);
