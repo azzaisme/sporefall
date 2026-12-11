@@ -16,8 +16,11 @@ import {
 import { MAX_SEED_INPUT_LENGTH } from '../math/seededRandom';
 import { button, el } from './dom';
 import { CombatHud } from './CombatHud';
+import { MapOverlay } from './MapOverlay';
+import { TravelHud } from './TravelHud';
+import type { WorldId } from '../config/world';
 
-type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'defeat';
+type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'defeat' | 'map';
 
 const ACTION_LABELS: Readonly<Record<Action, string>> = {
   moveForward: 'Move forward', moveBack: 'Move back', moveLeft: 'Strafe left', moveRight: 'Strafe right',
@@ -86,6 +89,9 @@ export class UIManager implements GameView {
   private hudHealth!: { value: HTMLElement; fill: HTMLElement };
   private hudDash!: HTMLElement;
   private readonly combat = new CombatHud();
+  readonly travelHud = new TravelHud();
+  readonly map = new MapOverlay();
+  private mapAcc = 0;
   private settingsNote!: HTMLElement;
   private defeatCause!: HTMLElement;
   private defeatTime!: HTMLElement;
@@ -112,10 +118,16 @@ export class UIManager implements GameView {
     this.buildHowTo();
     this.buildCredits();
     this.buildDefeat();
+    this.addScreen('map', this.map.root);
 
     scope.listen(this.root, 'click', (ev) => this.onClick(ev));
     scope.listen(this.root, 'input', (ev) => this.onInput(ev));
     scope.listen(this.root, 'change', (ev) => this.onInput(ev));
+    scope.listen(window, 'keydown', (ev) => {
+      if (this.game.overlay !== 'map') return;
+      if (ev.code === 'ArrowDown' || ev.code === 'ArrowRight') { ev.preventDefault(); this.map.moveFocus(1); }
+      else if (ev.code === 'ArrowUp' || ev.code === 'ArrowLeft') { ev.preventDefault(); this.map.moveFocus(-1); }
+    });
     this.sync();
   }
 
@@ -233,12 +245,15 @@ export class UIManager implements GameView {
     this.hudDash = el('div', { className: 'hud-dash', text: 'DASH ◉ READY' });
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
       this.combat.overlay,
+      this.travelHud.markers.root,
+      this.travelHud.notices,
       el('div', { className: 'hud-top-left' }, [
         this.hudWorld,
         el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
       ]),
       el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' }), this.hudSeed]),
       this.combat.centre,
+      this.travelHud.prompt,
       el('div', { className: 'hud-bottom-left' }, [this.hudVitals, this.hudDash]),
       el('div', { className: 'hud-bottom-right hud-bottom-right-combat' }, [this.combat.bottomRight]),
     ]));
@@ -408,6 +423,17 @@ export class UIManager implements GameView {
       case 'retry': g.retryAfterError(); break;
       case 'retry-run': g.input?.requestCapture(); g.restartRun(); break;
       case 'defeat-menu': g.quitToTitle(); break;
+      case 'map-select': {
+        const id = target.dataset.world as WorldId | undefined;
+        if (id && g.session) {
+          const t = g.session.travel;
+          t.setWaypoint(t.waypoint === id ? null : id);
+          this.map.sync(g.session);
+        }
+        break;
+      }
+      case 'map-clear': g.session?.travel.setWaypoint(null); if (g.session) this.map.sync(g.session); break;
+      case 'map-resume': g.closeMap(true); break;
       case 'reset-settings': g.settings.resetDefaults(); this.settingsNote.textContent = 'Settings reset to defaults.'; break;
       case 'reset-tutorial': g.tutorial.reset(); this.settingsNote.textContent = 'Tutorial hints will show again on your next contract.'; break;
       default: break;
@@ -472,6 +498,7 @@ export class UIManager implements GameView {
     if (overlay === 'settings') next.add('settings');
     if (overlay === 'howTo') next.add('howTo');
     if (overlay === 'credits') next.add('credits');
+    if (overlay === 'map') next.add('map');
     if (phase === 'defeat' && overlay === 'none') next.add('defeat');
 
     const newlyShown: ScreenId[] = [];
@@ -497,7 +524,8 @@ export class UIManager implements GameView {
       for (const [id, input] of this.difficultyInputs) input.checked = id === d;
     }
     // Move keyboard focus into the top-most newly shown menu.
-    const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'pause', 'defeat', 'briefing', 'title'];
+    if (newlyShown.includes('map') && g.session) this.map.sync(g.session);
+    const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'map', 'pause', 'defeat', 'briefing', 'title'];
     const target = focusOrder.find((id) => newlyShown.includes(id));
     if (target) {
       const node = this.screens.get(target);
@@ -563,11 +591,21 @@ export class UIManager implements GameView {
       if (this.chartingNotice.textContent !== text) this.chartingNotice.textContent = text;
     }
     if (this.chartingNotice.hidden === charting) this.chartingNotice.hidden = !charting;
+    if (this.visible.has('map') && this.game.session) {
+      this.mapAcc += realDt;
+      if (this.mapAcc > 0.5) {
+        this.mapAcc = 0;
+        this.map.sync(this.game.session);
+      }
+    }
     if (!this.visible.has('hud')) return;
     const live = this.game.session;
     if (live) {
       // Paused: freeze HUD animation (simulation time is frozen too).
       const sdt = this.game.simulating ? realDt : 0;
+      this.travelHud.enabledHints = this.game.settings.values.hints;
+      this.travelHud.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS);
+      this.combat.suppressHint = this.travelHud.active;
       this.combat.enabledHints = this.game.settings.values.hints;
       this.combat.reducedMotion = this.game.settings.values.reducedMotion;
       this.combat.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, live.world.camera.fov || this.game.settings.values.fov, this.game.settings.values.damageNumbers);

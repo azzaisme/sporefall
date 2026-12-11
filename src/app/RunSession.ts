@@ -167,6 +167,8 @@ export class RunSession {
   private previewRoute: TransferRoute | null = null;
   /** Frame-time samples (ms) around world switches (tests: no hitch). */
   readonly travelFrames: { t: number; ms: number; mode: string }[] = [];
+  private lastFrameWall = 0;
+  private travelTail = 0;
 
   constructor(
     app: AppBase,
@@ -694,10 +696,14 @@ export class RunSession {
       else if (e.type === 'arrive') this.world.setPads(this.travel.pads.pads);
     }
     this.world.renderTravel(dt, this.travelVisualState(), tev);
-    if (dt > 0 && (this.travel.flying || tev.length > 0)) {
-      this.travelFrames.push({ t: this.activeSeconds, ms: dt * 1000, mode: this.player.mode });
+    // Real (unclamped) frame intervals around travel: world switches / view builds must not hitch.
+    const wall = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (dt > 0 && this.lastFrameWall > 0 && (this.travel.flying || tev.length > 0 || this.travelTail > 0)) {
+      this.travelFrames.push({ t: this.activeSeconds, ms: wall - this.lastFrameWall, mode: this.player.mode });
       if (this.travelFrames.length > 600) this.travelFrames.splice(0, this.travelFrames.length - 600);
     }
+    this.travelTail = this.travel.flying ? 1.5 : Math.max(0, this.travelTail - dt);
+    this.lastFrameWall = wall;
     if (this.audio && this.sound) {
       const cam = this.world.camera.entity;
       const p = cam.getPosition();

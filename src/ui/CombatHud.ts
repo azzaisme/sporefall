@@ -64,6 +64,8 @@ export class CombatHud {
   private rewardAge = 99;
   private rewardPopup: Popup | null = null;
   enabledHints = true;
+  /** Another HUD prompt (launch / flight) owns the centre hint line this frame. */
+  suppressHint = false;
   reducedMotion = false;
   /** Full-screen layers (damage numbers, damage feedback, threat marker) under the HUD text. */
   readonly overlay: HTMLElement;
@@ -230,7 +232,7 @@ export class CombatHud {
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
     } else this.target.hidden = true;
     // Hints.
-    const hint = this.enabledHints ? computeHint(s, g.counters, bindings) : null;
+    const hint = this.enabledHints && !this.suppressHint ? computeHint(s, g.counters, bindings) : null;
     this.hint.hidden = !hint;
     if (hint) {
       this.hint.textContent = hint.text;

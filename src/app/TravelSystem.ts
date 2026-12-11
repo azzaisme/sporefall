@@ -50,7 +50,7 @@ export interface FlightRecord {
 }
 
 /** Distance at which a pad's destination view is built ahead of a launch (m). */
-const PREPARE_RANGE = 10;
+const PREPARE_RANGE = 6;
 /** Nearest-heart guidance shows this long after a landing when no waypoint is set (s). */
 const GUIDANCE_SECONDS = 10;
 

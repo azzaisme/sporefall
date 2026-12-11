@@ -1,0 +1,195 @@
+/**
+ * Travel HUD (spec §4.4, §11.1, §11.3, §11.4): the launch prompt on a pad (`E — JUMP TO GLASS
+ * REEF` with distance, role, heart/terminal status and the hold-Space alternative — real bindings),
+ * the lock explanation, a choice line if pads overlap, the brief in-flight steering hint, travel
+ * notices (cancelled route, arrival, nearest-heart guidance; max two, by priority) and the marker
+ * targets for `WorldMarkers` (waypoint world, next pad / onboarding springcap, nearest interactable).
+ * Reads authoritative state; owns nothing.
+ */
+import type { Bindings } from '../app/InputState';
+import type { RunSession } from '../app/RunSession';
+import type { TravelFeedback } from '../app/TravelSystem';
+import type { WorldId } from '../config/world';
+import type { LaunchPad } from '../world/LaunchPads';
+import { el } from './dom';
+import { bindingLabel } from './hints';
+import { MAX_MARKERS, WorldMarkers, type MarkerTarget } from './WorldMarkers';
+
+interface Notice {
+  text: string;
+  kind: 'warn' | 'info' | 'guide';
+  priority: number;
+  age: number;
+  life: number;
+}
+
+const ROLE_TAG: Readonly<Record<string, string>> = { start: 'SAFEHAVEN · TERMINAL', resource: 'RESOURCE · TERMINAL', heart: 'FUNGAL HEART', extraction: 'EXTRACTION · TERMINAL' };
+
+export class TravelHud {
+  readonly prompt: HTMLElement;
+  private readonly promptMain: HTMLElement;
+  private readonly promptSub: HTMLElement;
+  readonly notices: HTMLElement;
+  private readonly noticeNodes: HTMLElement[] = [];
+  private readonly queue: Notice[] = [];
+  readonly markers = new WorldMarkers();
+  private readonly events: TravelFeedback[] = [];
+  private session: RunSession | null = null;
+  private flightsHinted = 0;
+  private lastFlightCount = 0;
+  /** True while the travel prompt owns the centre hint line (CombatHud hides its hint). */
+  active = false;
+  enabledHints = true;
+  /** Tests/diagnostics: last prompt text + notices shown. */
+  promptText = '';
+  noticeTexts: string[] = [];
+
+  constructor() {
+    this.promptMain = el('div', { className: 'travel-prompt-main', text: '' });
+    this.promptSub = el('div', { className: 'travel-prompt-sub', text: '' });
+    this.prompt = el('div', { className: 'travel-prompt', attrs: { 'aria-live': 'polite' } }, [this.promptMain, this.promptSub]);
+    this.prompt.hidden = true;
+    this.notices = el('div', { className: 'travel-notices', attrs: { 'aria-live': 'polite' } });
+    for (let i = 0; i < 2; i++) {
+      const n = el('div', { className: 'travel-notice', text: '' });
+      n.hidden = true;
+      this.notices.append(n);
+      this.noticeNodes.push(n);
+    }
+  }
+
+  private notify(text: string, kind: Notice['kind'], priority: number, life = 4): void {
+    const existing = this.queue.find((q) => q.text === text);
+    if (existing) {
+      existing.age = 0;
+      return;
+    }
+    this.queue.push({ text, kind, priority, age: 0, life });
+    this.queue.sort((a, b) => b.priority - a.priority);
+    if (this.queue.length > 6) this.queue.length = 6;
+  }
+
+  frame(dt: number, session: RunSession, bindings: Bindings): void {
+    if (this.session !== session) {
+      this.session = session;
+      this.queue.length = 0;
+      this.flightsHinted = 0;
+      this.lastFlightCount = 0;
+    }
+    const t = session.travel;
+    const names = (id: WorldId) => session.belt.worlds.find((w) => w.id === id)?.name.toUpperCase() ?? id;
+    for (const e of session.drainTravelHud(this.events)) {
+      if (e.type === 'cancel') this.notify(`ROUTE UNSTABLE — LAUNCH CANCELLED (${e.reason.toUpperCase()})`, 'warn', 3, 4);
+      else if (e.type === 'land') {
+        this.notify(`ARRIVED · ${names(e.to)}${e.fallback ? ' (SAFE LANDING PAD)' : ''}`, 'info', 1, 3);
+        if (this.enabledHints && !t.waypoint && t.guidance) {
+          const h = t.nearestHeart();
+          if (h) this.notify(`NEAREST HEART: ${names(h.id)} — ${h.jumps} JUMP${h.jumps === 1 ? '' : 'S'} · ${bindingLabel(bindings, 'map')} — MAP`, 'guide', 2, 8);
+        }
+      }
+    }
+    this.events.length = 0;
+    this.updateNotices(dt);
+
+    // --- prompt
+    let main = '';
+    let sub = '';
+    const interact = bindingLabel(bindings, 'interact');
+    const jump = bindingLabel(bindings, 'jump');
+    if (t.flying) {
+      const tc = t.transfer!;
+      if (t.flights !== this.lastFlightCount) {
+        this.lastFlightCount = t.flights;
+        this.flightsHinted++;
+      }
+      if (this.enabledHints && this.flightsHinted <= 2 && tc.phase !== 'capture' && tc.phase !== 'landed') {
+        const mv = `${bindingLabel(bindings, 'moveForward')}${bindingLabel(bindings, 'moveLeft')}${bindingLabel(bindings, 'moveBack')}${bindingLabel(bindings, 'moveRight')}`;
+        main = `${mv} — STEER`;
+        sub = `LANDING ON ${names(tc.route.to)}`;
+      }
+    } else {
+      const pad = t.pads.selected;
+      if (pad) {
+        if (t.pads.locked) {
+          main = 'LAUNCH LOCKED';
+          sub = (t.pads.lockReason ?? '').toUpperCase();
+        } else {
+          main = `${interact} — JUMP TO ${pad.toName.toUpperCase()}`;
+          sub = this.padDetails(session, pad, jump);
+          const alts = t.pads.candidates.filter((c) => c !== pad);
+          if (alts.length > 0) sub = `AIM TO CHOOSE: ${alts.map((c) => c.toName.toUpperCase()).join(' / ')} · ${sub}`;
+        }
+      }
+    }
+    this.active = main !== '';
+    this.promptText = main ? `${main}${sub ? ` | ${sub}` : ''}` : '';
+    this.prompt.hidden = !main;
+    if (main) {
+      if (this.promptMain.textContent !== main) this.promptMain.textContent = main;
+      if (this.promptSub.textContent !== sub) this.promptSub.textContent = sub;
+      this.prompt.classList.toggle('locked', t.pads.locked && !t.flying);
+      this.prompt.classList.toggle('flight', t.flying);
+    }
+
+    // --- markers
+    this.markers.frame(dt, session, this.markerTargets(session, bindings));
+  }
+
+  private padDetails(session: RunSession, pad: LaunchPad, jump: string): string {
+    const st = session.gameplay.worldStates.get(pad.to);
+    const tags: string[] = [`${Math.round(pad.distance)} m`, ROLE_TAG[pad.toRole] ?? pad.toRole.toUpperCase()];
+    if (pad.toRole === 'heart') tags.push(st.heart?.harvested ? 'HARVESTED' : 'HEART INTACT');
+    if (!st.visited) tags.push('UNVISITED');
+    tags.push(`OR HOLD ${jump}`);
+    return tags.join(' · ');
+  }
+
+  /** Marker targets, by priority: waypoint world, route/onboarding pad, nearest interactable. */
+  markerTargets(session: RunSession, bindings: Bindings): MarkerTarget[] {
+    const t = session.travel;
+    const out: MarkerTarget[] = [];
+    const used = new Set<string>();
+    const guide = t.guideTarget;
+    if (guide) {
+      const w = session.belt.worlds.find((x) => x.id === guide)!;
+      const role = w.role === 'heart' ? 'HEART' : w.role === 'extraction' ? 'EXTRACTION' : w.role === 'resource' ? 'RESOURCE' : 'SAFEHAVEN';
+      out.push({ id: `world-${w.id}`, kind: 'waypoint', label: `${w.name.toUpperCase()} · ${role}`, x: w.center.x, y: w.center.y, z: w.center.z, occlusion: false });
+    }
+    if (!t.flying) {
+      const pad = session.beckonPad;
+      if (pad && t.pads.selected !== pad) {
+        const onboarding = !t.nextPad && session.readyToTravel;
+        const label = onboarding ? `${bindingLabel(bindings, 'interact')} — JUMP TO ${pad.toName.toUpperCase()}` : `PAD → ${pad.toName.toUpperCase()}`;
+        const id = `pad-${pad.worldId}-${pad.index}`;
+        out.push({ id, kind: 'pad', label, x: pad.foot.x + pad.up.x * 1.6, y: pad.foot.y + pad.up.y * 1.6, z: pad.foot.z + pad.up.z * 1.6, occlusion: true });
+        used.add(id);
+      }
+      const near = session.interactables.nearest(t.worldId, session.player.position, 30, used);
+      if (near && out.length < MAX_MARKERS && !(near.item.kind === 'pad' && t.pads.selected && near.item.id === `pad-${t.pads.selected.worldId}-${t.pads.selected.index}`)) {
+        const i = near.item;
+        out.push({ id: i.id, kind: 'interact', label: i.label, x: i.position.x + i.up.x * 1.4, y: i.position.y + i.up.y * 1.4, z: i.position.z + i.up.z * 1.4, occlusion: true });
+      }
+    }
+    return out.slice(0, MAX_MARKERS);
+  }
+
+  private updateNotices(dt: number): void {
+    for (const q of this.queue) q.age += dt;
+    for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i]!.age >= this.queue[i]!.life) this.queue.splice(i, 1);
+    this.noticeTexts = [];
+    for (let i = 0; i < this.noticeNodes.length; i++) {
+      const n = this.noticeNodes[i]!;
+      const q = this.queue[i];
+      if (!q) {
+        n.hidden = true;
+        continue;
+      }
+      n.hidden = false;
+      if (n.textContent !== q.text) n.textContent = q.text;
+      n.className = `travel-notice ${q.kind}`;
+      const fade = q.age > q.life - 0.5 ? Math.max(0, (q.life - q.age) / 0.5) : 1;
+      n.style.opacity = fade.toFixed(2);
+      this.noticeTexts.push(q.text);
+    }
+  }
+}

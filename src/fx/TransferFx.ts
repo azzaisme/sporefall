@@ -313,7 +313,7 @@ export class TransferFx {
         if (alive >= want) break;
         if (st.alive) continue;
         const ang = R.range(0, Math.PI * 2);
-        const rad = R.range(2.2, 5.5);
+        const rad = R.range(3.2, 6.5);
         addScaled(st.p, s.playerPos, this.dir, R.range(8, 14));
         addScaled(st.p, st.p, this.t1, Math.cos(ang) * rad);
         addScaled(st.p, st.p, this.t2, Math.sin(ang) * rad);
@@ -322,12 +322,12 @@ export class TransferFx {
         st.alive = true;
         alive++;
       }
-      const len = Math.min(3.2, speed * 0.07);
+      const len = Math.min(1.3, speed * 0.035);
       for (const st of this.streaks) {
         if (!st.alive || !f) continue;
-        const fade = Math.sin(Math.min(1, st.age / st.life) * Math.PI) * 0.45;
+        const fade = Math.sin(Math.min(1, st.age / st.life) * Math.PI) * 0.32;
         addScaled(this.b, st.p, this.dir, -len);
-        this.batch.segment(st.p, this.b, 0.03, 0.012, 0.75 * fade, 0.9 * fade, 1 * fade);
+        this.batch.segment(st.p, this.b, 0.02, 0.008, 0.75 * fade, 0.9 * fade, 1 * fade);
         this.streaksDrawn++;
       }
     }

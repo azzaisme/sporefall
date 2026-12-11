@@ -16,7 +16,7 @@ import type { FramePreset } from '../scene/RunWorld';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -61,6 +61,29 @@ export interface SporefallTestApi {
   networkPulse(worldId: string): boolean;
   /** Scenario: enable/disable the ambient spawner (default on). */
   setAmbientSpawning(on: boolean): boolean;
+  /**
+   * Scenario: stand `distance` m from the launch pad toward world `to` (null = first pad) on the
+   * active world, facing its destination. Launching still needs the real E / held Space input.
+   */
+  approachPad(to: string | null, distance?: number): { to: string; index: number } | null;
+  /** Scenario: deposit currency into the ledger (onboarding beats need "some currency"). */
+  grantCurrency(amount: number): number;
+  /** Test API for chunk 10's lock: lock/unlock all launch pads with a reason. */
+  lockLaunch(key: string, reason: string | null): boolean;
+}
+
+/** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */
+export interface UiSnapshot {
+  travelPrompt: string;
+  notices: string[];
+  markers: { id: string; kind: string; label: string; offscreen: boolean; muted: boolean; x: number; y: number }[];
+  map: { nodes: { id: string; name: string; current: boolean; visited: boolean; available: boolean; status: string }[]; edges: string[]; route: string[]; nextPad: string | null };
+  hudWorld: string;
+}
+
+export interface UiProbe {
+  readonly travelHud: { promptText: string; noticeTexts: string[]; markers: { shown: UiSnapshot['markers'] } };
+  readonly map: { drawn: UiSnapshot['map'] };
 }
 
 declare global {
@@ -69,7 +92,7 @@ declare global {
   }
 }
 
-export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolean): void {
+export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolean, ui: UiProbe | null = null): void {
   const press = (action: Action, down: boolean): boolean => {
     const state = game.input?.state;
     const code = state?.getBindings()[action][0];
@@ -91,6 +114,14 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       belt: game.session?.beltState ?? null,
       player: game.session?.playerState ?? null,
       gameplay: game.session?.gameplayState ?? null,
+      travel: game.session?.travelState ?? null,
+      ui: ui ? {
+        travelPrompt: ui.travelHud.promptText,
+        notices: ui.travelHud.noticeTexts.slice(),
+        markers: ui.travelHud.markers.shown.slice(),
+        map: ui.map.drawn,
+        hudWorld: document.querySelector('.hud-world')?.textContent ?? '',
+      } : null,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
     }),
@@ -138,6 +169,20 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       const g = game.session?.gameplay;
       if (g) g.ambientSpawning = on;
       return !!g;
+    },
+    approachPad: (to, distance) => game.session?.scenarioApproachPad(to as never, distance ?? 1.2) ?? null,
+    grantCurrency: (amount) => {
+      const g = game.session?.gameplay;
+      if (!g) return 0;
+      g.ledger.credit(Math.max(0, Math.floor(amount)), 'test');
+      return g.ledger.balance;
+    },
+    lockLaunch: (key, reason) => {
+      const t = game.session?.travel;
+      if (!t) return false;
+      if (reason) t.lockLaunch(key, reason);
+      else t.unlockLaunch(key);
+      return true;
     },
   };
   Object.defineProperty(window, '__SPOREFALL_TEST__', { value: Object.freeze(api), configurable: false, writable: false });

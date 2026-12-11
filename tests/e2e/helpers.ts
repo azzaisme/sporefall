@@ -60,6 +60,8 @@ export interface Snapshot {
   belt: BeltSnap | null;
   player: PlayerSnap | null;
   gameplay: GameplaySnap | null;
+  travel: TravelSnap | null;
+  ui: UiSnap | null;
   audio: { state: string; contextsCreated: number; voices: number; loops: number; played: number; paused: boolean; dropped: number };
   diagnosticsVisible: boolean;
   drawCalls: number;
@@ -80,6 +82,51 @@ export interface BeltSnap {
   edges: { id: string; a: string; b: string; length: number; corridorMargin: number }[];
   firstView: { id: string; elevationDeg: number; azimuthDeg: number; distance: number }[];
   render: { worlds: number; distant: number; distantTriangles: number; distantDrawCalls: number; strands: number; strandTriangles: number };
+}
+
+export interface TravelSnap {
+  activeWorldId: string;
+  bodyId: string;
+  flying: boolean;
+  phase: string | null;
+  progress: number;
+  flightFrom: string | null;
+  flightTo: string | null;
+  protected: boolean;
+  selectedPad: { to: string; index: number; name: string } | null;
+  candidates: string[];
+  holdTime: number;
+  armed: boolean;
+  locked: boolean;
+  lockReason: string | null;
+  requests: number;
+  flights: number;
+  landings: number;
+  cancels: number;
+  fallbacks: number;
+  lastCancel: string | null;
+  lastFlight: { from: string; to: string; seconds: number; maxOffset: number; fallback: boolean; fallbackReason: string | null; landing: [number, number, number] } | null;
+  waypoint: string | null;
+  guideTarget: string | null;
+  route: string[] | null;
+  nextPad: { to: string; index: number } | null;
+  beckon: string | null;
+  readyToTravel: boolean;
+  pads: { to: string; index: number; foot: [number, number, number] }[];
+  fullViews: string[];
+  worldSwitches: number;
+  lastPrepareMs: number;
+  lastRebindMs: number;
+  visited: string[];
+  frames: { t: number; ms: number; mode: string }[];
+}
+
+export interface UiSnap {
+  travelPrompt: string;
+  notices: string[];
+  markers: { id: string; kind: string; label: string; offscreen: boolean; muted: boolean; x: number; y: number }[];
+  map: { nodes: { id: string; name: string; current: boolean; visited: boolean; available: boolean; status: string }[]; edges: string[]; route: string[]; nextPad: string | null };
+  hudWorld: string;
 }
 
 export interface GameplaySnap {
@@ -144,6 +191,9 @@ type Hooks = {
   tapAction(a: string): boolean;
   damagePlayer(n: number): number;
   poseViewmodel(p: null): boolean;
+  setAmbientSpawning(on: boolean): boolean;
+  approachPad(to: string | null, distance?: number): { to: string; index: number } | null;
+  grantCurrency(n: number): number;
 };
 
 /** Call a test hook by name inside the page. */

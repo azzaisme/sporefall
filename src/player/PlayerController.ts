@@ -26,7 +26,7 @@ import { qCopy, qRotate, quat, type Q } from '../math/quat';
 import { addScaled, copy, cross, dot, isFiniteV3, length, normalize, scale, set, sub, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import { FOOTPRINT_SCALE } from '../world/NavigationGraph';
 import { CollisionLayer, createMoveResult, createSweepHit, SOLID_MASK, type CollisionWorld, type MoveResult } from '../world/CollisionWorld';
-import { RadialFrame } from './RadialFrame';
+import { clampPitch, RadialFrame } from './RadialFrame';
 
 export type MotionMode = 'surface' | 'localAir' | 'transfer' | 'capture' | 'recovery';
 export type SprintMode = 'hold' | 'toggle';
@@ -269,12 +269,47 @@ export class PlayerController {
    * External-motion helpers (transfer/capture): rotate the heading + radial up to `newUp`
    * (parallel transport, deterministic antiparallel fallback) and apply this tick's look input.
    */
-  orientExternal(newUp: ReadonlyV3, intent: PlayerIntent): void {
-    this.frame.transportTo(newUp);
-    copy(this.up, newUp);
+  orientExternal(newUp: ReadonlyV3, intent: PlayerIntent, keepView = true): void {
     this.frame.yaw(intent.yawDelta);
     if (Number.isFinite(intent.yawDelta)) this.yawTotal += intent.yawDelta;
     this.frame.addPitch(intent.pitchDelta);
+    if (!keepView) {
+      this.frame.transportTo(newUp);
+      copy(this.up, newUp);
+      return;
+    }
+    // Keep the world-space view direction while the radial up blends: the camera does not turn
+    // by itself in flight (only the player's mouse turns it), so the destination stays where it
+    // was aimed and the horizon never swings. Heading/pitch are re-derived around the new up.
+    const v = this.frame.viewDir(this.tmp2);
+    this.frame.transportTo(newUp);
+    copy(this.up, newUp);
+    const s = dot(v, newUp);
+    set(this.sd, v.x - newUp.x * s, v.y - newUp.y * s, v.z - newUp.z * s);
+    if (length(this.sd) > 1e-3) this.frame.reset(newUp, this.sd, Math.asin(Math.max(-1, Math.min(1, s))));
+    else this.frame.pitch = clampPitch(Math.sign(s) * Math.PI / 2);
+  }
+
+  /**
+   * Turn the view toward unit world direction `dir` by at most `maxAngle` radians (heading + pitch
+   * re-derived around the current up; pitch stays clamped). External-motion look assist.
+   */
+  turnViewToward(dir: ReadonlyV3, maxAngle: number): void {
+    const v = this.frame.viewDir(this.tmp2);
+    const c = Math.max(-1, Math.min(1, dot(v, dir)));
+    const ang = Math.acos(c);
+    if (!(ang > 1e-5) || !(maxAngle > 0)) return;
+    const k = Math.min(1, maxAngle / ang);
+    // Slerp v → dir by k.
+    const s0 = Math.sin((1 - k) * ang) / Math.sin(ang);
+    const s1 = Math.sin(k * ang) / Math.sin(ang);
+    set(this.sd, v.x * s0 + dir.x * s1, v.y * s0 + dir.y * s1, v.z * s0 + dir.z * s1);
+    normalize(this.sd, this.sd);
+    const up = this.up;
+    const s = dot(this.sd, up);
+    const vy = s;
+    set(this.sd, this.sd.x - up.x * s, this.sd.y - up.y * s, this.sd.z - up.z * s);
+    if (length(this.sd) > 1e-3) this.frame.reset(up, this.sd, Math.asin(Math.max(-1, Math.min(1, vy))));
   }
 
   /** Recompute the eye/camera from the current position, up and heading (external motions). */

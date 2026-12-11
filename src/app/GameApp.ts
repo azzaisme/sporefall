@@ -419,6 +419,31 @@ export class GameApp {
     this.input?.requestCapture();
   }
 
+  /**
+   * Belt map (spec §11.4): Tab opens it during play (pauses the run and frees the mouse so nodes
+   * can be clicked). Tab again / Resume closes it and re-requests pointer lock from that gesture;
+   * Esc closes it to the pause menu. The run only resumes once capture is regained.
+   */
+  toggleMap(fromGesture: boolean): void {
+    if (this.overlay === 'map') {
+      this.closeMap(fromGesture);
+      return;
+    }
+    if (!this.phases.isActivePhase || this.overlay !== 'none' || !this.session?.beltReady || this.defeatIn >= 0) return;
+    if (this.phases.openOverlay('map')) this.input?.releaseCapture();
+  }
+
+  /** Close the map; without capture the pause menu shows ("click to resume"). */
+  closeMap(requestLock: boolean): void {
+    if (this.overlay !== 'map') return;
+    this.phases.closeOverlay();
+    if (!this.captured && this.phases.isActivePhase) {
+      this.pauseReason = 'paused';
+      this.phases.openOverlay('pause');
+      if (requestLock) this.input?.requestCapture();
+    }
+  }
+
   /** Restart the current contract with the same seed and difficulty. */
   restartRun(): void {
     if (!this.lastRun || !this.session) return;
@@ -477,6 +502,15 @@ export class GameApp {
     if (code === 'Escape') {
       const o = this.overlay;
       if (o === 'settings' || o === 'howTo' || o === 'credits' || o === 'newRun') this.phases.closeOverlay();
+      else if (o === 'map') this.closeMap(false);
+      return;
+    }
+    if (code === 'Tab') {
+      // Tab never moves browser focus during a run: it toggles the belt map.
+      if (this.phases.isActivePhase) {
+        ev.preventDefault();
+        if (!ev.repeat) this.toggleMap(true);
+      }
       return;
     }
     if (this.phase === 'briefing' && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) {

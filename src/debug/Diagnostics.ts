@@ -101,5 +101,20 @@ function beltLines(game: GameApp): string[] {
     `belt       v${b.version} seed ${b.seed}  attempts ${b.attempts}${b.usedFallback ? ' FALLBACK' : ''}  ${b.ready ? 'ready' : b.progress.label}  gen ${b.generationMs} ms (worst slice ${b.longestSliceMs} ms)  issues ${b.issues.length}`,
     `belt view  active ${b.activeWorldId}  distant ${r.distant} (${r.distantTriangles} tris, ${r.distantDrawCalls} draws)  strands ${r.strands} (${r.strandTriangles} tris)`,
     `worlds     ${b.worlds.map((w) => `${w.id}${w.generated ? '' : '…'}:${w.view[0]}${w.valid ? '' : '!'}`).join(' ')}  edges ${b.edges.map((e) => e.id).join(' ')}`,
+    ...travelLines(session),
+  ];
+}
+
+function travelLines(session: NonNullable<GameApp['session']>): string[] {
+  const t = session.travel;
+  const tc = t.transfer;
+  const g = session.gameplay;
+  const flight = tc ? `${tc.route.from}→${tc.route.to} ${tc.phase} ${(tc.progress * 100).toFixed(0)}% ${tc.speed.toFixed(1)} m/s offset ${tc.offset.x.toFixed(1)}` : 'grounded';
+  const sel = t.pads.selected;
+  const recent = session.travelFrames.slice(-120);
+  const worst = recent.reduce((m, f) => Math.max(m, f.ms), 0);
+  return [
+    `travel     ${flight}  pad ${sel ? `→${sel.to} hold ${t.pads.holdTime.toFixed(2)}` : '-'}${t.pads.locked ? ` LOCKED (${t.pads.lockReason})` : ''}  flights ${t.flights} landed ${t.landings} cancels ${t.cancels} fallbacks ${t.fallbacks}`,
+    `worlds     full views ${session.world.fullViews.join(',')}  switches ${session.world.worldSwitches}  build ${session.world.lastPrepareMs.toFixed(0)} ms rebind ${session.world.lastRebindMs.toFixed(0)} ms  worst travel frame ${worst.toFixed(0)} ms  waypoint ${t.waypoint ?? '-'}  grace ${g.spawnGrace.toFixed(1)}`,
   ];
 }

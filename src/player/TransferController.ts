@@ -50,6 +50,11 @@ const START_BLEND = 0.7;
 /** Final touch-down: position this far above the ground, moving down at this speed. */
 const TOUCHDOWN_HEIGHT = 0.03;
 const TOUCHDOWN_VELOCITY = 2.4;
+/** Capture: steep downward views relax toward this pitch (rad) at this rate (rad/s). */
+const CAPTURE_MIN_PITCH = -0.35;
+const PITCH_RELAX_RATE = 1.6;
+/** Look assist only when the view is within this angle of the destination (rad). */
+const ASSIST_CONE = (50 * Math.PI) / 180;
 
 export interface TransferOptions {
   readonly reducedMotion?: boolean;
@@ -150,6 +155,8 @@ export class TransferController implements ExternalMotion {
 
   /** Current speed along the path (m/s) — presentation (speed lines, rush loop). */
   speed = 0;
+  /** Look-assist weight this tick (0 = off). */
+  private lookAssist = 0;
 
   step(p: PlayerController, intent: PlayerIntent, dt: number): 'continue' | 'complete' | 'abort' {
     const r = this.route;
@@ -172,6 +179,7 @@ export class TransferController implements ExternalMotion {
       this.steer(p, intent, dt, u, false);
       addScaled(this.pos, this.base, this.offset, 1);
       this.blendUp(u, this.newUp);
+      this.lookAssist = this.phase === 'transit' && Math.abs(intent.yawDelta) + Math.abs(intent.pitchDelta) < 1e-9 ? 1 - smoothstep(0.55, 0.8, u) : 0;
       if (!this.arrived && u >= ARRIVE_FRACTION) {
         this.arrived = true;
         p.setBody(this.target);
@@ -189,6 +197,8 @@ export class TransferController implements ExternalMotion {
       this.steer(p, intent, dt, 1, true);
       addScaled(this.pos, this.base, this.offset, 1);
       copy(this.newUp, r.landing.up);
+      // Level out for the landing: a view pitched steeply down eases up to −20° (no snap).
+      if (p.frame.pitch < CAPTURE_MIN_PITCH) p.frame.addPitch(Math.min(CAPTURE_MIN_PITCH - p.frame.pitch, PITCH_RELAX_RATE * dt));
       // Obstruction check on the destination's solids (capture failure → verified pad).
       const C = this.target.collision;
       sub(this.tmp, this.pos, this.prev);
@@ -218,6 +228,19 @@ export class TransferController implements ExternalMotion {
     if (!Number.isFinite(this.pos.x + this.pos.y + this.pos.z) || !Number.isFinite(this.newUp.x + this.newUp.y + this.newUp.z)) return 'abort';
     copy(p.position, this.pos);
     p.orientExternal(this.newUp, intent);
+    // Look assist (transit, no mouse input this tick, view already roughly on the destination):
+    // ease the view onto the destination so it stays framed while it grows; never fights the
+    // mouse, never turns a player who looks elsewhere (> ASSIST_CONE), off under reduced motion
+    // it is gentler. Fades out before capture.
+    if (this.lookAssist > 0) {
+      const c = this.target.collision.center;
+      set(this.tmp, c.x - p.position.x, c.y - p.position.y, c.z - p.position.z);
+      normalize(this.tmp, this.tmp);
+      const v = p.frame.viewDir(this.lift);
+      if (Math.acos(Math.max(-1, Math.min(1, dot(v, this.tmp)))) < ASSIST_CONE) {
+        p.turnViewToward(this.tmp, (this.reducedMotion ? 0.35 : 0.8) * this.lookAssist * dt);
+      }
+    }
     // Velocity from the motion itself (camera, viewmodel, audio read it).
     set(p.velocity, (this.pos.x - this.prev.x) / dt, (this.pos.y - this.prev.y) / dt, (this.pos.z - this.prev.z) / dt);
     this.speed = length(p.velocity);

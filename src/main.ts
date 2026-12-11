@@ -44,7 +44,7 @@ function boot(): void {
   game.diagnostics = diagnostics;
 
   if (__SPOREFALL_TEST_HOOKS__) {
-    void import('./debug/TestHooks').then((m) => m.installTestHooks(game, () => diagnostics.isVisible));
+    void import('./debug/TestHooks').then((m) => m.installTestHooks(game, () => diagnostics.isVisible, ui));
   }
 
   void game.load();
