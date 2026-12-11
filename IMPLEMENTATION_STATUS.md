@@ -489,7 +489,9 @@ npm test             → Test Files 25 passed (25), Tests 237 passed (237), ~21�
                        3 runs alongside 3 parallel production builds green (25–27 s),
                        2 runs with 4 busy-looping CPU hogs green (~39 s)
 npm run build        → exit 0
-npm run test:e2e     → E2E_RESULT_PLACEHOLDER
+npm run test:e2e     → builds dist + dist-test, 36 passed (10.6 m), exit 0 (final run)
+npx playwright test belt.spec:50 player.spec:143 run.spec:197 --repeat-each 3 → 9 passed
+npx playwright test player.spec enemies.spec --repeat-each 2 → 20 passed
 ```
 New unit file `belt.test.ts` (13). New e2e file `belt.spec.ts` (3). Per-world generation in node: S ~130 ms, G/X ~150 ms, C/A/B/D ~200–260 ms (navigation is ~85 % of it: placement for a whole belt is ~40 ms).
 
@@ -518,6 +520,8 @@ Reproduced: `planet.test.ts › places two easy deposits near the arrival …` t
 - Distant worlds show landmark silhouettes but not decor/deposits; signature props are 2–5 m tall, so from > 150 m the identity is carried mostly by terrain palette and limb silhouettes.
 - A distant world's mid LOD uses per-facet strata colours, which read slightly "pixelated" at 100–150 m (stylised; chunk 11 art pass may smooth colours on far LODs).
 - The first frame after deploy compiles the new distant/network shaders (~1–2 s under SwiftShader; much faster on GPUs).
+- E2E under SwiftShader is heavier now (first-view frames ~120 ms, sim ~0.65× real time). Before the helper fix, the late real pointer-lock grant raced the 2 s emulation fallback (E12 / shield-regen flakes); `ensureCaptured` now waits 8 s. In one earlier full run (before the fix + diagnostics) `waitForBelt` also timed out once at 1920×1080 and could not be reproduced in 20 + 9 targeted repeats or the final full run; `waitForBelt`/player waits now print a state line (phase, capture, belt progress, visibility) if it recurs.
+- E12 needs ~1.5 min (8 belt generations) — test timeout raised to 180 s.
 
 ## 14. Hand-off notes for chunk 07 (transfer flight, launch pads, map, per-world persistence, world switching)
 
