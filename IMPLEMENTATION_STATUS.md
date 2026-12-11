@@ -434,7 +434,7 @@ Iterated on: Skitter proportions (first pass read as a stilt-legged spider: lowe
 - Pre-existing heavy tests in `playerSimulation.test.ts` got explicit 60 s timeouts (they hit the 5 s default under the larger parallel suite); `audio.test.ts` asserts per buffer instead of per sample (same checks, ~10× faster).
 
 ### 11.6 Known issues / limitations
-- All tuning (AI speeds, ring radius, stagger poise, damage feel, animation amplitudes, sound mix) judged from headless SwiftShader screenshots/waveforms and simulations only — no human playtest yet. With 3 Skitters + a Sporeling the Normal player can lose 100 HP in ~10 s when standing still; balance pass in chunk 14.
+- All tuning (AI speeds, ring radius, stagger poise, damage feel, animation amplitudes, sound mix) judged from headless SwiftShader screenshots/waveforms and simulations only — no human playtest yet. In a headless smoke run, 3 Skitters + 1 Sporeling dealt ~200 damage in ~11 s to a player who never moved or fired (so the 140 shield+HP pool lasts ~8 s when ignoring them); balance pass in chunk 14.
 - Sound bank synthesis now takes ~0.5 s once at the first user gesture (Start click) on a fast machine; consider rendering in idle slices if it stutters on slow laptops.
 - `LMB — FIRE` keys on "fewer than 3 shots that hit wildlife", so a player who keeps missing keeps the prompt until then.
 - Enemy hitboxes are spheres placed in the body frame (pose offsets for crouch/lunge only), not per-bone; good enough for these silhouettes.
