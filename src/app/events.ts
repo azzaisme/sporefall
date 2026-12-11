@@ -1,0 +1,14 @@
+/** Typed events on the GameApp bus. Run-local subscribers use a RunSession-owned EventScope. */
+import type { DifficultyId } from '../config/difficulty';
+import type { GamePhase, Overlay } from './PhaseMachine';
+
+export interface GameEvents {
+  phaseChanged: { from: GamePhase; to: GamePhase };
+  overlayChanged: { from: Overlay; to: Overlay };
+  captureChanged: { captured: boolean };
+  runStarted: { sessionId: number; seed: number; seedLabel: string; difficulty: DifficultyId };
+  runDisposed: { sessionId: number };
+  /** Emitted once per fixed simulation step by the active RunSession. */
+  simTick: { sessionId: number; tick: number; activeSeconds: number };
+  systemMessage: { text: string };
+}
