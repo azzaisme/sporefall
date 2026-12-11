@@ -1,0 +1,207 @@
+/**
+ * Planet generation (spec §5.2 steps 3–8 for ONE world): seeded terrain sampler → reserved
+ * circles + flattening masks → prop catalogue → placement → collision → navigation → validation.
+ * Pure (no GPU); `PlanetView` renders the result. Chunk 06's belt generator calls
+ * `generatePlanet` once per world with the role, template key, radius, centre, seed and pad
+ * directions toward graph neighbours.
+ */
+import { biomeFor, type Biome } from '../config/biomes';
+import { BELT, type WorldRoleId } from '../config/world';
+import { buildModelCatalog, type ModelDef, type ShapeDef } from '../art/ProceduralModels';
+import { deriveSeed } from '../math/seededRandom';
+import { angleBetween } from '../math/sphere';
+import { set, v3, type ReadonlyV3, type V3 } from '../math/vec3';
+import { CollisionLayer, CollisionWorld } from './CollisionWorld';
+import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
+import { masksFor, placeContent, placeReserved, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
+import { TerrainSampler } from './TerrainSampler';
+
+export interface PlanetSpec {
+  readonly id: string;
+  /** World template key (S, G, C, A, B, D, X) — selects the biome. */
+  readonly templateKey: string;
+  readonly role: WorldRoleId;
+  readonly name: string;
+  readonly radius: number;
+  /** Planet seed (derive from the run seed + world id). */
+  readonly seed: number;
+  readonly center: ReadonlyV3;
+  /** Launch/landing pads, one per graph neighbour. */
+  readonly padCount: number;
+  /** Optional planet-local unit directions toward neighbours (pads are placed near them). */
+  readonly padDirections?: readonly ReadonlyV3[];
+}
+
+export interface PlanetValidation {
+  readonly ok: boolean;
+  readonly issues: readonly string[];
+}
+
+export interface PlanetData {
+  readonly spec: PlanetSpec;
+  readonly biome: Biome;
+  readonly sampler: TerrainSampler;
+  readonly layout: PlanetLayout;
+  readonly catalog: ReadonlyMap<string, ModelDef>;
+  readonly collision: CollisionWorld;
+  readonly nav: NavigationGraph;
+  readonly validation: PlanetValidation;
+  /** Shape handles per prop id (for removal when deposits deplete). */
+  readonly propShapes: ReadonlyMap<string, readonly number[]>;
+  readonly timings: { readonly totalMs: number; readonly attempts: number };
+}
+
+/** Transform a model-space point by a placed prop's frame/scale/position into world space. */
+export function propToWorld(prop: PropInstance, center: ReadonlyV3, p: readonly [number, number, number], out: V3): V3 {
+  const f = prop.frame;
+  const s = prop.scale;
+  return set(
+    out,
+    center.x + prop.position.x + (f.right.x * p[0] + f.up.x * p[1] + f.forward.x * p[2]) * s,
+    center.y + prop.position.y + (f.right.y * p[0] + f.up.y * p[1] + f.forward.y * p[2]) * s,
+    center.z + prop.position.z + (f.right.z * p[0] + f.up.z * p[1] + f.forward.z * p[2]) * s,
+  );
+}
+
+function registerShape(world: CollisionWorld, prop: PropInstance, def: ShapeDef, layer: number): number {
+  const c = world.center;
+  const s = prop.scale;
+  if (def.type === 'sphere') return world.addSphere(propToWorld(prop, c, def.c, v3()), def.r * s, layer, prop.id);
+  if (def.type === 'capsule') return world.addCapsule(propToWorld(prop, c, def.a, v3()), propToWorld(prop, c, def.b, v3()), def.r * s, layer, prop.id);
+  const f = prop.frame;
+  const cy = Math.cos(def.yaw);
+  const sy = Math.sin(def.yaw);
+  // Model-space box axes rotated by yaw around +Y, then into the prop frame.
+  const toWorldDir = (x: number, y: number, z: number): V3 => {
+    const o = v3(f.right.x * x + f.up.x * y + f.forward.x * z, f.right.y * x + f.up.y * y + f.forward.y * z, f.right.z * x + f.up.z * y + f.forward.z * z);
+    const l = Math.hypot(o.x, o.y, o.z);
+    return set(o, o.x / l, o.y / l, o.z / l);
+  };
+  return world.addBox(
+    propToWorld(prop, c, def.c, v3()),
+    toWorldDir(cy, 0, -sy),
+    toWorldDir(0, 1, 0),
+    toWorldDir(sy, 0, cy),
+    v3(def.half[0] * s, def.half[1] * s, def.half[2] * s),
+    layer,
+    prop.id,
+  );
+}
+
+export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): { world: CollisionWorld; propShapes: Map<string, number[]> } {
+  const world = new CollisionWorld(center, sampler);
+  const propShapes = new Map<string, number[]>();
+  for (const prop of layout.props) {
+    if (!prop.solid) continue;
+    const def = catalog.get(prop.model);
+    if (!def) continue;
+    const layer = prop.category === 'deposit' ? CollisionLayer.DEPOSIT : CollisionLayer.PROP;
+    const handles = def.shapes.map((sh) => registerShape(world, prop, sh, layer));
+    propShapes.set(prop.id, handles);
+  }
+  return { world, propShapes };
+}
+
+/** Validate reachability/clearance of the mandatory points (spec §5.2 step 8). */
+export function validatePlanet(layout: PlanetLayout, world: CollisionWorld, nav: NavigationGraph): PlanetValidation {
+  const issues: string[] = [];
+  const c = world.center;
+  const R = world.sampler.radius;
+  const p = v3();
+  const tolerance = DEFAULT_NAV_OPTIONS.spacing * 2.2;
+  const reach = (label: string, dir: ReadonlyV3, extra = 0): void => {
+    const r = world.sampler.surfaceRadius(dir);
+    set(p, c.x + dir.x * r, c.y + dir.y * r, c.z + dir.z * r);
+    const d = nav.distanceToGraph(p);
+    if (d > tolerance + extra) issues.push(`${label} unreachable (${d.toFixed(1)} m from nav graph)`);
+  };
+  for (const rc of layout.reserved) reach(`reserved ${rc.id}`, rc.dir);
+  for (const prop of layout.props) if (prop.category === 'deposit') reach(`deposit ${prop.id}`, prop.dir, prop.footprint);
+  for (const a of layout.anchors) reach(`anchor ${a.id}`, a.dir);
+  // Spawn body must be clear.
+  const sp = layout.spawn.position;
+  set(p, c.x + sp.x + layout.spawn.dir.x * 0.9, c.y + sp.y + layout.spawn.dir.y * 0.9, c.z + sp.z + layout.spawn.dir.z * 0.9);
+  const hits: number[] = [];
+  if (world.overlapSphere(p, 0.5, CollisionLayer.PROP | CollisionLayer.DEPOSIT, hits) > 0) issues.push('spawn overlaps a solid prop');
+  // Solid props never intrude into reserved circles.
+  for (const prop of layout.props) {
+    if (!prop.solid) continue;
+    for (const rc of layout.reserved) {
+      const d = angleBetween(prop.dir, rc.dir) * R;
+      if (d < rc.radius + prop.footprint * 0.5) issues.push(`${prop.id} intrudes into ${rc.id}`);
+    }
+  }
+  if (nav.mainComponentSize < nav.nodeCount * 0.85) issues.push(`nav graph fragmented (${nav.mainComponentSize}/${nav.nodeCount} in main component)`);
+  return { ok: issues.length === 0, issues };
+}
+
+const MAX_ATTEMPTS = 4;
+
+/** Generate one planet. Deterministic for a given spec. Bounded retries; never loops forever. */
+export function generatePlanet(spec: PlanetSpec): PlanetData {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const biome = biomeFor(spec.templateKey);
+  const base = new TerrainSampler({ radius: spec.radius, seed: deriveSeed(spec.seed, 'terrain'), shape: biome.terrain });
+  const reserved: ReservedCircle[] = placeReserved({ role: spec.role, seed: spec.seed, padCount: spec.padCount, ...(spec.padDirections ? { padDirections: spec.padDirections } : {}) }, spec.radius);
+  const sampler = base.withMasks(masksFor(reserved));
+  const catalog = buildModelCatalog(biome.props);
+  const input = { role: spec.role, biome, seed: spec.seed, padCount: spec.padCount, catalog, ...(spec.padDirections ? { padDirections: spec.padDirections } : {}) };
+  let layout: PlanetLayout | null = null;
+  let world: CollisionWorld | null = null;
+  let propShapes = new Map<string, number[]>();
+  let nav: NavigationGraph | null = null;
+  let validation: PlanetValidation = { ok: false, issues: ['not generated'] };
+  let attempts = 0;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    attempts++;
+    layout = placeContent(input, sampler, reserved, attempt);
+    ({ world, propShapes } = buildCollision(sampler, spec.center, layout, catalog));
+    nav = NavigationGraph.build(world);
+    validation = validatePlanet(layout, world, nav);
+    if (validation.ok) break;
+  }
+  if (!validation.ok && layout && world && nav) {
+    // Deterministic fallback: drop solid cluster props one at a time (nearest to a problem first
+    // is not needed for correctness) until valid, then rebuild.
+    let props = layout.props.slice();
+    const clusters = props.filter((p) => p.category === 'cluster');
+    for (const victim of clusters) {
+      props = props.filter((p) => p.clusterId !== victim.clusterId);
+      layout = { ...layout, props };
+      ({ world, propShapes } = buildCollision(sampler, spec.center, layout, catalog));
+      nav = NavigationGraph.build(world);
+      validation = validatePlanet(layout, world, nav);
+      attempts++;
+      if (validation.ok) break;
+    }
+  }
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    spec,
+    biome,
+    sampler,
+    layout: layout as PlanetLayout,
+    catalog,
+    collision: world as CollisionWorld,
+    nav: nav as NavigationGraph,
+    validation,
+    propShapes,
+    timings: { totalMs: t1 - t0, attempts },
+  };
+}
+
+/** Default Safehaven spec for a run seed (chunk 06 replaces with the belt generator). */
+export function safehavenSpec(runSeed: number): PlanetSpec {
+  return {
+    id: 'S',
+    templateKey: 'S',
+    role: 'start',
+    name: 'Safehaven',
+    radius: 18,
+    seed: deriveSeed(runSeed, 'world.S'),
+    center: { x: 0, y: 0, z: 0 },
+    padCount: 2,
+  };
+}
+
+export { BELT };
