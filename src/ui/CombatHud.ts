@@ -15,6 +15,8 @@ import { createRayHit, SOLID_MASK } from '../world/CollisionWorld';
 import type { ReadonlyV3 } from '../math/vec3';
 import { computeHint } from './hints';
 import { el } from './dom';
+import { weaponIcon } from './icons';
+import { WEAPON_HUD, WEAPON_ORDER, type WeaponId } from '../config/weapons';
 import { DamageNumberPool, DamageNumbersView, type NumberProjector } from './DamageNumbers';
 import { PlayerFeedbackHud } from './PlayerFeedbackHud';
 
@@ -43,6 +45,9 @@ export class CombatHud {
   private readonly currency: HTMLElement;
   private readonly currencyBlock: HTMLElement;
   private readonly weaponName: HTMLElement;
+  private readonly weaponIcons = new Map<WeaponId, SVGSVGElement>();
+  private readonly loadoutChips = new Map<WeaponId, HTMLElement>();
+  private lastLoadout = '';
   private readonly ammo: HTMLElement;
   private readonly ammoMax: HTMLElement;
   private readonly reloadBar: HTMLElement;
@@ -142,10 +147,25 @@ export class CombatHud {
     this.reloadFill = el('div', { className: 'reload-fill' });
     this.reloadBar = el('div', { className: 'reload-bar' }, [this.reloadFill]);
     this.reloadBar.hidden = true;
+    // Weapon icon (the equipped weapon's silhouette) + owned-weapon strip with selection keys.
+    const iconBox = el('span', { className: 'hud-weapon-icon', attrs: { 'aria-hidden': 'true' } });
+    const strip = el('div', { className: 'hud-loadout', attrs: { 'aria-label': 'Owned weapons' } });
+    for (const id of WEAPON_ORDER) {
+      const hud = WEAPON_HUD[id];
+      const icon = weaponIcon(id, hud.accent, 'weapon-icon');
+      icon.style.color = '#dfe7f1';
+      iconBox.append(icon);
+      this.weaponIcons.set(id, icon);
+      const slot = el('span', { className: 'loadout-chip', dataset: { weapon: id } }, [el('span', { className: 'chip-key', text: String(hud.slot) }), el('span', { className: 'chip-name', text: hud.short })]);
+      slot.style.setProperty('--chip-accent', hud.accent);
+      strip.append(slot);
+      this.loadoutChips.set(id, slot);
+    }
     this.bottomRight = el('div', { className: 'hud-weapon-block' }, [
       this.currencyBlock,
-      el('div', { className: 'hud-weapon' }, [this.weaponName, el('span', { className: 'ammo' }, [this.ammo, this.ammoMax])]),
+      el('div', { className: 'hud-weapon' }, [iconBox, this.weaponName, el('span', { className: 'ammo' }, [this.ammo, this.ammoMax])]),
       this.reloadBar,
+      strip,
     ]);
   }
 
@@ -204,6 +224,16 @@ export class CombatHud {
     this.textAcc = 0;
     const w = s.weapon;
     this.weaponName.textContent = w.name.toUpperCase();
+    const loadoutKey = `${w.id}|${w.owned.join(',')}`;
+    if (loadoutKey !== this.lastLoadout) {
+      this.lastLoadout = loadoutKey;
+      for (const [id, icon] of this.weaponIcons) icon.style.display = id === w.id ? '' : 'none';
+      for (const [id, chip] of this.loadoutChips) {
+        chip.hidden = !w.owned.includes(id);
+        chip.classList.toggle('equipped', id === w.id);
+      }
+      this.bottomRight.dataset.weapon = w.id;
+    }
     this.ammo.textContent = String(w.ammo);
     this.ammoMax.textContent = ` / ${w.magazine}`;
     this.ammo.classList.toggle('low', w.ammo <= Math.floor(w.magazine * 0.25));

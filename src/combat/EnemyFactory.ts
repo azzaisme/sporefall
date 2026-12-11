@@ -4,6 +4,7 @@
  * `HitTargetRegistry`, and one sphere hitbox per `SpeciesAi.hitboxes` entry placed in the model's
  * body frame (weakspots flagged), so hits land where the creature's parts are drawn.
  */
+import { enemyMaxHp } from '../config/difficulty';
 import { ENEMIES, speciesAi, type EnemyId } from '../config/enemies';
 import { addScaled, copy, cross, normalize, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import type { HitTarget, HitTargetRegistry } from './DamageSystem';
@@ -45,7 +46,7 @@ export function bodyPoint(out: V3, foot: ReadonlyV3, up: ReadonlyV3, forward: Re
 export function createEnemy(o: CreateEnemyOptions, registry: HitTargetRegistry): Enemy {
   const tuning = ENEMIES[o.species];
   const ai = speciesAi(o.species);
-  const maxHp = o.maxHp ?? Math.max(1, Math.round(tuning.hp * o.scales.hp));
+  const maxHp = o.maxHp ?? enemyMaxHp(tuning.hp, o.scales.hp);
   const target: HitTarget = { id: o.id, kind: 'enemy', hp: Math.min(maxHp, o.hp ?? maxHp), maxHp, alive: true };
   const e = createEnemyRecord({
     id: o.id, serial: o.serial, species: o.species, tuning, ai, target,

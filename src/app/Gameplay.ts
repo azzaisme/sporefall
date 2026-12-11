@@ -34,10 +34,14 @@ import { MiningController } from '../player/MiningController';
 import type { PlayerController } from '../player/PlayerController';
 import type { PlayerVitals } from '../player/PlayerVitals';
 import { emptyWeaponInput, WeaponController, type WeaponEvent, type WeaponInput } from '../player/WeaponController';
+import { UpgradeService } from '../player/UpgradeService';
+import type { ChainCandidate } from '../combat/WeaponFire';
+import { isActive } from '../combat/Enemy';
+
 import type { PlanetData } from '../world/Planet';
 import { RunWorldStates } from '../world/WorldRunState';
 import type { DepositTier } from '../art/ProceduralModels';
-import { DIFFICULTIES, type DifficultyTuning } from '../config/difficulty';
+import { combinedEnemyScales, DIFFICULTIES, type DifficultyTuning } from '../config/difficulty';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { GLOBAL_TIERS } from '../config/hostility';
 import { PLAYER } from '../config/player';
@@ -53,7 +57,7 @@ import { HealthPackRule, killOrbCount } from '../economy/KillRewards';
 export type FeedbackEvent =
   | { readonly type: 'shot'; readonly record: ShotRecord }
   | { readonly type: 'dryFire' }
-  | { readonly type: 'reloadStart'; readonly duration: number }
+  | { readonly type: 'reloadStart'; readonly duration: number; readonly weapon: WeaponId }
   | { readonly type: 'reloadComplete' }
   | { readonly type: 'reloadCancelled' }
   | { readonly type: 'swapStart'; readonly to: WeaponId; readonly duration: number }
@@ -86,7 +90,9 @@ export interface AimInfo {
 }
 
 export interface GameplayState {
-  weapon: { id: WeaponId; name: string; ammo: number; magazine: number; reloading: boolean; reloadProgress: number | null; swapping: boolean; spreadDeg: number; shotsFired: number; owned: WeaponId[] };
+  weapon: { id: WeaponId; displayed: WeaponId; name: string; ammo: number; magazine: number; reloading: boolean; reloadProgress: number | null; swapping: boolean; spreadDeg: number; shotsFired: number; owned: WeaponId[]; ammoByWeapon: Partial<Record<WeaponId, number>>; damage: number; fireRate: number; reloadSeconds: number };
+  accuracy: { eligibleShots: number; enemyHitShots: number; ratio: number | null; byWeapon: Partial<Record<WeaponId, { shots: number; hits: number }>> };
+  upgrades: { purchases: number; spent: number; rejected: number; ranks: Record<string, number> };
   mining: { active: boolean; targetId: string | null; beamHit: boolean; beamDistance: number; ticks: number };
   currency: number;
   earned: number;
@@ -167,10 +173,18 @@ export class Gameplay {
   playerHits = 0;
   private sinceShot = Infinity;
   private wasRegenerating = false;
-  /** Upgrade hooks (chunk 08): ranks read live. */
+  /** Upgrade ranks read live by mining / pickups / deposits (written by `upgrades.apply()`). */
   magnetRank = 0;
   refineryRank = 0;
   extractionCoilRank = 0;
+  /** Terminal purchases (spec §10.1). */
+  readonly upgrades: UpgradeService;
+  /**
+   * Accuracy (§10.3): every hitscan shot is eligible (all three weapons are hitscan); a shot
+   * counts as a hit if at least one pellet / the arc struck an enemy.
+   */
+  readonly accuracy = { eligibleShots: 0, enemyHitShots: 0, byWeapon: {} as Partial<Record<WeaponId, { shots: number; hits: number }>> };
+  private readonly chainCandidates: ChainCandidate[] = [];
   readonly aim: AimInfo = { hit: false, distance: 0, targetId: null, targetKind: null, depositTier: null, enemySpecies: null, hp: 0, maxHp: 0, inMiningRange: false };
   private readonly aimHit: ShotHit = createShotHit();
   private readonly viewDir = v3();
@@ -192,8 +206,23 @@ export class Gameplay {
       this.player.notifyShotFired();
       this.counters.shotsFired++;
       this.sinceShot = 0;
-      if (rec.pellets.some((p) => p.hit && p.targetKind === 'enemy')) this.counters.enemyHits++;
+      if (rec.hitEnemy) this.counters.enemyHits++;
+      const acc = this.accuracy;
+      acc.eligibleShots++;
+      if (rec.hitEnemy) acc.enemyHitShots++;
+      const bw = (acc.byWeapon[stats.id] ??= { shots: 0, hits: 0 });
+      bw.shots++;
+      if (rec.hitEnemy) bw.hits++;
       this.feedback.push({ type: 'shot', record: rec });
+    });
+    this.upgrades = new UpgradeService({
+      ledger: this.ledger,
+      weapons: this.weapons,
+      vitals,
+      movement: player,
+      economy: this,
+      baseMaxHealth: vitals.maxHealth,
+      baseMaxShield: vitals.maxShield,
     });
     this.bindPlanet(planet);
   }
@@ -211,7 +240,7 @@ export class Gameplay {
     this.registry = new HitTargetRegistry(planet.collision);
     this.damage = new DamageSystem(this.registry);
     this.hitscan = new Hitscan(planet.collision, this.registry);
-    this.weaponFire = new WeaponFire(this.hitscan, this.damage, deriveSeed(runSeed, 'weapon-spread'));
+    this.weaponFire = new WeaponFire(this.hitscan, this.damage, deriveSeed(runSeed, 'weapon-spread'), () => this.livingEnemies());
     this.mining = new MiningController(this.hitscan, this.damage);
     this.mining.modifiers = () => ({ dps: 1 + 0.35 * this.extractionCoilRank });
     this.pickups = new PickupSystem(planet.collision, this.ledger, new Rng(deriveSeed(runSeed, `pickups-${id}-${visit}`)), {
@@ -238,7 +267,8 @@ export class Gameplay {
       maxMeleeWindups: difficulty.id === 'easy' ? 2 : 3,
       scales: () => {
         const tier = GLOBAL_TIERS[Math.max(0, Math.min(GLOBAL_TIERS.length - 1, this.globalTier))]!;
-        return { hp: difficulty.enemyHp * tier.enemyHp, damage: difficulty.enemyDamage * tier.enemyDamage, speed: 1 };
+        const sc = combinedEnemyScales(difficulty, tier);
+        return { hp: sc.hp, damage: sc.damage, speed: 1 };
       },
     });
     this.enemies.onPlayerHit = (amount, src, from, kind) => this.applyPlayerDamage(amount, src.species, from, kind);
@@ -312,6 +342,17 @@ export class Gameplay {
     this.spawnGrace = AI.reentryGraceSeconds;
     this.detached = false;
     return { restoredEnemies, restoredPickups: this.pickups.activeCount, revisit };
+  }
+
+  /** Arc chain candidates: the active planet's living, interactive enemies (not emerging / dying). */
+  private livingEnemies(): readonly ChainCandidate[] {
+    const out = this.chainCandidates;
+    out.length = 0;
+    for (const e of this.enemies.enemies) {
+      if (!e.target.alive || !isActive(e)) continue;
+      out.push({ id: e.id, centre: this.enemies.centre(e, v3()) });
+    }
+    return out;
   }
 
   private resetAim(): void {
@@ -440,8 +481,15 @@ export class Gameplay {
     const w = this.weapons;
     const tot = this.totals;
     const st = w.stats();
+    const acc = this.accuracy;
+    const ammoByWeapon: Partial<Record<WeaponId, number>> = {};
+    for (const id of w.owned) ammoByWeapon[id] = w.ammo(id);
+    const ranks: Record<string, number> = {};
+    for (const h of this.upgrades.history) ranks[h.id] = Math.max(ranks[h.id] ?? 0, h.rank);
     return {
-      weapon: { id: w.equipped, name: st.name, ammo: w.ammo(), magazine: st.magazine, reloading: w.reloading, reloadProgress: w.reloadProgress, swapping: w.swapping, spreadDeg: w.spreadDeg, shotsFired: w.shotsFired, owned: w.owned },
+      weapon: { id: w.equipped, displayed: w.displayed, name: st.name, ammo: w.ammo(), magazine: st.magazine, reloading: w.reloading, reloadProgress: w.reloadProgress, swapping: w.swapping, spreadDeg: w.spreadDeg, shotsFired: w.shotsFired, owned: w.owned, ammoByWeapon, damage: st.damage, fireRate: st.fireRate, reloadSeconds: st.reloadSeconds },
+      accuracy: { eligibleShots: acc.eligibleShots, enemyHitShots: acc.enemyHitShots, ratio: acc.eligibleShots > 0 ? acc.enemyHitShots / acc.eligibleShots : null, byWeapon: JSON.parse(JSON.stringify(acc.byWeapon)) as GameplayState['accuracy']['byWeapon'] },
+      upgrades: { purchases: this.upgrades.purchases, spent: this.upgrades.spent, rejected: this.upgrades.rejected, ranks },
       mining: { active: this.mining.active, targetId: this.mining.beam.target?.id ?? null, beamHit: this.mining.beam.hit, beamDistance: this.mining.beam.distance, ticks: this.mining.ticksDelivered },
       currency: this.ledger.balance,
       earned: this.ledger.earned,
@@ -510,7 +558,7 @@ export class Gameplay {
     for (const e of this.weapons.drainEvents(this.weaponEvents)) {
       switch (e.type) {
         case 'dryFire': f.push({ type: 'dryFire' }); break;
-        case 'reloadStart': f.push({ type: 'reloadStart', duration: e.duration }); break;
+        case 'reloadStart': f.push({ type: 'reloadStart', duration: e.duration, weapon: e.weapon }); break;
         case 'reloadComplete': f.push({ type: 'reloadComplete' }); break;
         case 'reloadCancelled': f.push({ type: 'reloadCancelled' }); break;
         case 'swapStart': f.push({ type: 'swapStart', to: e.to, duration: e.duration }); break;

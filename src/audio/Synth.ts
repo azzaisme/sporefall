@@ -650,3 +650,174 @@ export const launchDenied: Recipe = (sr, seed) => {
   lowpass(o, sr, 2400);
   return finish(o, sr, 0.55);
 };
+
+// ---------------------------------------------------------------- chunk 08: weapons + terminal UI
+
+/**
+ * Scatter Drill: a heavy layered BOOM — sub-bass punch, wide low-mid blast body, rattling pellet
+ * spray (many tiny bright grains spreading over ~60 ms), drill-motor whine-down and a rolling
+ * outdoor tail. Much lower and wider than the carbine crack.
+ */
+export const scatterShot: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.9);
+  const v = r();
+  noiseBurst(o, sr, r, { start: 0, dur: 0.02, attack: 0.0004, decay: 0.005, gain: 1.6, f: 3600, q: 0.6 });
+  sweep(o, sr, { start: 0, dur: 0.24, f0: 120 + v * 14, f1: 34, attack: 0.001, decay: 0.07, gain: 1.5, drive: 3 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.3, attack: 0.001, decay: 0.05 + v * 0.01, gain: 1.9, f: 520, q: 0.7, sweepTo: 180 });
+  noiseBurst(o, sr, r, { start: 0.002, dur: 0.16, attack: 0.001, decay: 0.03, gain: 1.0, f: 1400, q: 0.9, sweepTo: 600 });
+  // Pellet spray: grains scattered over the first ~60 ms.
+  for (let k = 0; k < 14; k++) {
+    const st = 0.004 + r() * 0.06;
+    modes(o, sr, st, [[3800 + r() * 3000, 0.06, 0.003], [7200 + r() * 1500, 0.035, 0.002]]);
+  }
+  // Drill motor whine spinning down after the shot.
+  const whine = buf(sr, 0.9);
+  sweep(whine, sr, { start: 0.05, dur: 0.45, f0: 880, f1: 260, attack: 0.02, decay: 0.16, gain: 0.16 });
+  sweep(whine, sr, { start: 0.05, dur: 0.45, f0: 1760, f1: 520, attack: 0.02, decay: 0.12, gain: 0.06 });
+  for (let i = 0; i < o.length; i++) o[i]! += whine[i]!;
+  // Mechanical drum index clack.
+  modes(o, sr, 0.17 + r() * 0.02, [[1900, 0.3, 0.012], [3100, 0.2, 0.008], [640, 0.3, 0.03]]);
+  const tail = buf(sr, 0.9);
+  noiseBurst(tail, sr, r, { start: 0.01, dur: 0.85, attack: 0.01, decay: 0.22, gain: 0.55, f: 300, q: 0.5 });
+  lowpass(tail, sr, 900);
+  for (let i = 0; i < o.length; i++) o[i]! += tail[i]!;
+  return finish(o, sr, 0.95);
+};
+
+/**
+ * Arc Driver: capacitor whump + electric CRACKLE — a sharp snap, a buzzing arc (harsh square-ish
+ * tone with random-rate crackle bursts), a rising zap sweep and an ozone fizz tail.
+ */
+export const arcShot: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.55);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.008, attack: 0.0002, decay: 0.0018, gain: 1.4, f: 7000, q: 0.8 });
+  sweep(o, sr, { start: 0, dur: 0.1, f0: 160, f1: 60, attack: 0.001, decay: 0.03, gain: 0.8, drive: 2 });
+  // Buzzing arc body (pulse wave with jittered pitch) + crackle grains.
+  const n = Math.ceil(0.2 * sr);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const f = 118 + 40 * Math.sin(t * 90) + (r() - 0.5) * 60;
+    ph += (TAU * f) / sr;
+    const sq = Math.tanh(Math.sin(ph) * 6) * 0.35 + Math.sin(ph * 3.01) * 0.12;
+    o[i]! += sq * env(t, 0.002, 0.06);
+  }
+  for (let k = 0; k < 26; k++) {
+    const st = r() * 0.22;
+    noiseBurst(o, sr, r, { start: st, dur: 0.006, attack: 0.0002, decay: 0.0015, gain: 0.55 * (1 - st * 3), f: 2500 + r() * 5000, q: 1.2 });
+  }
+  sweep(o, sr, { start: 0.004, dur: 0.12, f0: 700, f1: 3200, attack: 0.002, decay: 0.04, gain: 0.22 });
+  const fizz = buf(sr, 0.55);
+  noiseBurst(fizz, sr, r, { start: 0.04, dur: 0.48, attack: 0.02, decay: 0.12, gain: 0.3, f: 5200, q: 0.8 });
+  for (let i = 0; i < o.length; i++) o[i]! += fizz[i]! * (0.6 + 0.4 * Math.sin((i / sr) * TAU * 37));
+  return finish(o, sr, 0.9);
+};
+
+/** Arc chain jump: short bright zap (one per chained target, spatial). */
+export const arcChain: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.22);
+  for (let k = 0; k < 9; k++) {
+    const st = r() * 0.08;
+    noiseBurst(o, sr, r, { start: st, dur: 0.006, attack: 0.0002, decay: 0.0015, gain: 0.7, f: 3000 + r() * 4500, q: 1.4 });
+  }
+  sweep(o, sr, { start: 0, dur: 0.07, f0: 1800, f1: 4200, attack: 0.001, decay: 0.03, gain: 0.25 });
+  noiseBurst(o, sr, r, { start: 0.01, dur: 0.2, attack: 0.005, decay: 0.05, gain: 0.2, f: 6000, q: 0.8 });
+  return finish(o, sr, 0.7);
+};
+
+/** Scatter reload 1: drum unlatches and swings out (heavy ratchet + hinge). */
+export const scatterOpen: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.35);
+  for (let k = 0; k < 5; k++) modes(o, sr, k * 0.022, [[1500 + k * 60, 0.3, 0.008], [2700, 0.18, 0.005]]);
+  noiseBurst(o, sr, r, { start: 0.08, dur: 0.2, attack: 0.02, decay: 0.06, gain: 0.45, f: 900, q: 1.2, sweepTo: 600 });
+  modes(o, sr, 0.24, [[520, 0.4, 0.03], [1300, 0.25, 0.015]]);
+  return finish(o, sr, 0.6);
+};
+
+/** Scatter reload 2: shells pushed into the drum (two quick thunks with brass ring). */
+export const shellIn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.3);
+  for (const st of [0, 0.11]) {
+    sweep(o, sr, { start: st, dur: 0.05, f0: 300, f1: 140, attack: 0.001, decay: 0.015, gain: 0.5 });
+    modes(o, sr, st + 0.003, [[3300 + r() * 200, 0.22, 0.02], [5200, 0.12, 0.012]]);
+  }
+  return finish(o, sr, 0.6);
+};
+
+/** Scatter reload 3: drum slams home + drill spin-up chirp. */
+export const scatterClose: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.4);
+  sweep(o, sr, { start: 0, dur: 0.07, f0: 220, f1: 80, attack: 0.001, decay: 0.025, gain: 0.8 });
+  modes(o, sr, 0, [[1100, 0.35, 0.02], [2400, 0.25, 0.01]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.03, attack: 0.0005, decay: 0.008, gain: 0.5, f: 1600, q: 1 });
+  sweep(o, sr, { start: 0.08, dur: 0.25, f0: 300, f1: 1100, attack: 0.03, decay: 0.12, gain: 0.18 });
+  return finish(o, sr, 0.7);
+};
+
+/** Arc reload 1: spent capacitor cell ejects (hiss + latch). */
+export const cellOut: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.4);
+  modes(o, sr, 0, [[2100, 0.35, 0.01], [3600, 0.2, 0.006]]);
+  noiseBurst(o, sr, r, { start: 0.01, dur: 0.3, attack: 0.005, decay: 0.09, gain: 0.5, f: 4200, q: 0.9, sweepTo: 2000 });
+  return finish(o, sr, 0.55);
+};
+
+/** Arc reload 2: fresh cell seated (thunk + click). */
+export const cellIn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.25);
+  sweep(o, sr, { start: 0, dur: 0.06, f0: 260, f1: 110, attack: 0.001, decay: 0.02, gain: 0.6 });
+  modes(o, sr, 0.04, [[2600, 0.4, 0.008], [4100, 0.22, 0.005]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.04, attack: 0.0005, decay: 0.01, gain: 0.35, f: 1200, q: 1 });
+  return finish(o, sr, 0.6);
+};
+
+/** Arc reload 3: capacitor charge-up whine with a ready ping. */
+export const arcCharge: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.5);
+  sweep(o, sr, { start: 0, dur: 0.32, f0: 400, f1: 2400, attack: 0.08, decay: 0.2, gain: 0.3 });
+  sweep(o, sr, { start: 0, dur: 0.32, f0: 800, f1: 4800, attack: 0.08, decay: 0.15, gain: 0.1 });
+  modes(o, sr, 0.3, [[2637, 0.3, 0.06], [3951, 0.15, 0.04]]);
+  noiseBurst(o, sr, r, { start: 0.25, dur: 0.05, attack: 0.001, decay: 0.01, gain: 0.2, f: 6500, q: 1.5 });
+  return finish(o, sr, 0.55);
+};
+
+/** Upgrade purchase: VANTA register — mechanical latch, rising two-note confirm and a shimmer. */
+export const upgradeBuy: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.7);
+  modes(o, sr, 0, [[1800, 0.3, 0.01], [3000, 0.18, 0.006]]);
+  modes(o, sr, 0.04, [[659.3, 0.35, 0.12], [1318.5, 0.12, 0.08]]);
+  modes(o, sr, 0.13, [[987.8, 0.4, 0.22], [1975.5, 0.14, 0.12], [2963, 0.06, 0.08]]);
+  noiseBurst(o, sr, r, { start: 0.12, dur: 0.4, attack: 0.03, decay: 0.12, gain: 0.08, f: 7000, q: 2 });
+  sweep(o, sr, { start: 0, dur: 0.06, f0: 180, f1: 90, attack: 0.001, decay: 0.02, gain: 0.3 });
+  return finish(o, sr, 0.6);
+};
+
+/** Unaffordable / unavailable: muted double thud + low buzz (clearly negative, not harsh). */
+export const upgradeDenied: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.35);
+  for (const st of [0, 0.1]) {
+    sweep(o, sr, { start: st, dur: 0.06, f0: 180, f1: 120, attack: 0.002, decay: 0.03, gain: 0.5 });
+    modes(o, sr, st, [[233, 0.25, 0.05], [311, 0.12, 0.04]]);
+  }
+  noiseBurst(o, sr, r, { start: 0, dur: 0.2, attack: 0.002, decay: 0.05, gain: 0.08, f: 900, q: 1 });
+  return finish(o, sr, 0.5);
+};
+
+/** Menu focus / tab tick: tiny soft click. */
+export const uiFocus: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.08);
+  modes(o, sr, 0, [[2400 + r() * 100, 0.3, 0.008], [4800, 0.1, 0.004]]);
+  return finish(o, sr, 0.3);
+};

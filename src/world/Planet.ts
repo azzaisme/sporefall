@@ -15,6 +15,7 @@ import { CollisionLayer, CollisionWorld } from './CollisionWorld';
 import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
 import { masksFor, placeContentSteps, placeReserved, runToEnd, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
 import { TerrainSampler } from './TerrainSampler';
+import { addTerminalCollision, terminalFrame, type TerminalFrame } from './TerminalSite';
 
 export interface PlanetSpec {
   readonly id: string;
@@ -51,6 +52,8 @@ export interface PlanetData {
   readonly validation: PlanetValidation;
   /** Shape handles per prop id (for removal when deposits deplete). */
   readonly propShapes: ReadonlyMap<string, readonly number[]>;
+  /** VANTA supply station frame (start / resource / extraction worlds), or null. */
+  readonly terminal: TerminalFrame | null;
   readonly timings: { readonly totalMs: number; readonly attempts: number };
 }
 
@@ -91,7 +94,7 @@ function registerShape(world: CollisionWorld, prop: PropInstance, def: ShapeDef,
   );
 }
 
-export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): { world: CollisionWorld; propShapes: Map<string, number[]> } {
+export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): { world: CollisionWorld; propShapes: Map<string, number[]>; terminal: TerminalFrame | null } {
   const world = new CollisionWorld(center, sampler);
   const propShapes = new Map<string, number[]>();
   for (const prop of layout.props) {
@@ -102,7 +105,10 @@ export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layo
     const handles = def.shapes.map((sh) => registerShape(world, prop, sh, layer));
     propShapes.set(prop.id, handles);
   }
-  return { world, propShapes };
+  // The upgrade station on its reserved site is solid (walk around it; shots stop on it).
+  const terminal = terminalFrame(layout, sampler, center);
+  if (terminal) addTerminalCollision(world, terminal);
+  return { world, propShapes, terminal };
 }
 
 /** Validate reachability/clearance of the mandatory points (spec §5.2 step 8). */
@@ -199,6 +205,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
   let layout: PlanetLayout | null = null;
   let world: CollisionWorld | null = null;
   let propShapes = new Map<string, number[]>();
+  let terminal: TerminalFrame | null = null;
   let nav: NavigationGraph | null = null;
   let validation: PlanetValidation = { ok: false, issues: ['not generated'] };
   let attempts = 0;
@@ -213,7 +220,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
       }
       yield* pause();
     }
-    ({ world, propShapes } = buildCollision(sampler, spec.center, layout, catalog));
+    ({ world, propShapes, terminal } = buildCollision(sampler, spec.center, layout, catalog));
     yield* pause();
     const navSteps = NavigationGraph.buildSteps(world);
     for (;;) {
@@ -236,7 +243,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
     for (const victim of clusters) {
       props = props.filter((p) => p.clusterId !== victim.clusterId);
       layout = { ...layout, props };
-      ({ world, propShapes } = buildCollision(sampler, spec.center, layout, catalog));
+      ({ world, propShapes, terminal } = buildCollision(sampler, spec.center, layout, catalog));
       nav = NavigationGraph.build(world);
       validation = validatePlanet(layout, world, nav);
       attempts++;
@@ -255,6 +262,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
     nav: nav as NavigationGraph,
     validation,
     propShapes,
+    terminal,
     timings: { totalMs: busy, attempts },
   };
 }

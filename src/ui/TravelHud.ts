@@ -97,6 +97,7 @@ export class TravelHud {
     // --- prompt
     let main = '';
     let sub = '';
+    let terminal = false;
     const interact = bindingLabel(bindings, 'interact');
     const jump = bindingLabel(bindings, 'jump');
     if (t.flying) {
@@ -122,6 +123,11 @@ export class TravelHud {
           const alts = t.pads.candidates.filter((c) => c !== pad);
           if (alts.length > 0) sub = `AIM TO CHOOSE: ${alts.map((c) => c.toName.toUpperCase()).join(' / ')} · ${sub}`;
         }
+      } else if (session.terminals.nearby && !session.vitals.dead) {
+        // §10.1 terminal prompt: one centre prompt at a time (pads win their own zone).
+        terminal = true;
+        main = `${interact} — UPGRADE TERMINAL`;
+        sub = `VANTA SUPPLY STATION · ${session.gameplay.ledger.balance} M AVAILABLE · SIMULATION PAUSES`;
       }
     }
     this.active = main !== '';
@@ -132,6 +138,7 @@ export class TravelHud {
       if (this.promptSub.textContent !== sub) this.promptSub.textContent = sub;
       this.prompt.classList.toggle('locked', t.pads.locked && !t.flying);
       this.prompt.classList.toggle('flight', t.flying);
+      this.prompt.classList.toggle('terminal', terminal);
     }
 
     // --- markers

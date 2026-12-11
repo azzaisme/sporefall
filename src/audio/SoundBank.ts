@@ -14,7 +14,9 @@ export type SoundId =
   | 'sporelingSpawn' | 'sporelingStep' | 'sporelingTelegraph' | 'sporelingSpit' | 'sporelingHit' | 'sporelingDeath'
   | 'sporeImpact' | 'hitCrit' | 'hitArmour' | 'killConfirm'
   | 'shieldHit' | 'shieldBreak' | 'shieldRegen' | 'hpDamage' | 'heal' | 'heartbeat' | 'threatCue'
-  | 'launchSwell' | 'flightRush' | 'captureRumble' | 'landingImpact' | 'padReady' | 'launchDenied';
+  | 'launchSwell' | 'flightRush' | 'captureRumble' | 'landingImpact' | 'padReady' | 'launchDenied'
+  | 'scatterShot' | 'arcShot' | 'arcChain' | 'scatterOpen' | 'shellIn' | 'scatterClose' | 'cellOut' | 'cellIn' | 'arcCharge'
+  | 'upgradeBuy' | 'upgradeDenied' | 'uiFocus';
 
 export interface SoundDef {
   readonly variants: number;
@@ -72,6 +74,18 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   landingImpact: { variants: 2, priority: 3, volume: 0.9, pitchVariation: 0.05, render: S.landingImpact },
   padReady: { variants: 1, priority: 3, volume: 0.45, pitchVariation: 0, render: S.padReady },
   launchDenied: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.launchDenied },
+  scatterShot: { variants: 3, priority: 2, volume: 0.8, pitchVariation: 0.05, render: S.scatterShot },
+  arcShot: { variants: 3, priority: 2, volume: 0.62, pitchVariation: 0.05, render: S.arcShot },
+  arcChain: { variants: 3, priority: 2, volume: 0.5, pitchVariation: 0.06, render: S.arcChain },
+  scatterOpen: { variants: 1, priority: 2, volume: 0.75, pitchVariation: 0.04, render: S.scatterOpen },
+  shellIn: { variants: 2, priority: 2, volume: 0.75, pitchVariation: 0.05, render: S.shellIn },
+  scatterClose: { variants: 1, priority: 2, volume: 0.8, pitchVariation: 0.04, render: S.scatterClose },
+  cellOut: { variants: 1, priority: 2, volume: 0.7, pitchVariation: 0.04, render: S.cellOut },
+  cellIn: { variants: 1, priority: 2, volume: 0.75, pitchVariation: 0.04, render: S.cellIn },
+  arcCharge: { variants: 1, priority: 2, volume: 0.6, pitchVariation: 0.03, render: S.arcCharge },
+  upgradeBuy: { variants: 1, priority: 3, volume: 0.7, pitchVariation: 0, render: S.upgradeBuy },
+  upgradeDenied: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.upgradeDenied },
+  uiFocus: { variants: 2, priority: 3, volume: 0.35, pitchVariation: 0.02, render: S.uiFocus },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

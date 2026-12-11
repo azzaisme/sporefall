@@ -7,7 +7,9 @@
  * (authoritative movement), `PlayerVitals` (health/shield) and the first-person camera/viewmodel.
  */
 import type { AppBase } from 'playcanvas';
-import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
+import { DIFFICULTIES, type DifficultyId, type DifficultyTuning, type RunRules } from '../config/difficulty';
+import { TerminalSystem } from './TerminalSystem';
+import { PLAYER } from '../config/player';
 import type { EventBus, EventScope } from './EventBus';
 import type { GameEvents } from './events';
 import type { InputSnapshot } from './InputState';
@@ -17,6 +19,8 @@ import { emptyIntent, PlayerController, type MotionMode, type PlayerSnapshot } f
 import { intentFromInput, type LookSettings } from '../player/PlayerInput';
 import { PlayerVitals } from '../player/PlayerVitals';
 import { RunWorld } from '../scene/RunWorld';
+import { WEAPON_RECOIL } from '../player/Viewmodel';
+import type { WeaponId } from '../config/weapons';
 import type { AudioManager } from '../audio/AudioManager';
 import { GameAudio } from '../audio/GameAudio';
 import { Gameplay, type FeedbackEvent, type GameplayState } from './Gameplay';
@@ -114,7 +118,7 @@ export interface PlayerState extends PlayerSnapshot {
   mining: boolean;
   sprintMode: 'hold' | 'toggle';
   camera: { bob: number; dip: number; shake: number; overridden: boolean };
-  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number; reload: number | null; swap: number; mining: number };
+  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number; reload: number | null; swap: number; mining: number; weapon: WeaponId; rigTriangles: Record<WeaponId, number> };
 }
 
 /** Feedback the HUD consumes (hit markers, rewards, numbers, damage indicators, markers). */
@@ -158,6 +162,11 @@ export class RunSession {
   private suspended = false;
   readonly interactables = new Interactables();
   readonly travel: TravelSystem;
+  /** VANTA supply stations (upgrade terminals, §10.1). */
+  readonly terminals: TerminalSystem;
+  /** Difficulty fixed for the whole run (§10.2): chosen before the run, never changed by settings. */
+  readonly difficulty: DifficultyTuning;
+  readonly rules: RunRules;
   private reducedMotion = false;
   /** Travel feedback since the last render (VFX/audio/HUD). */
   private readonly travelPending: TravelFeedback[] = [];
@@ -191,6 +200,10 @@ export class RunSession {
     this.builder = new BeltBuilder(this.belt, [start]);
     this.world = new RunWorld(app, this.scope, config.seed, this.belt, start);
     this.builder.onWorldReady((p) => this.world.addPlanet(p));
+    this.terminals = new TerminalSystem(this.interactables);
+    this.terminals.addWorld(start);
+    this.builder.onWorldReady((p) => this.terminals.addWorld(p));
+    this.scope.add(() => this.terminals.dispose());
 
     const planet = this.world.planet;
     this.player = new PlayerController({ id: planet.spec.id, collision: planet.collision });
@@ -201,11 +214,20 @@ export class RunSession {
         this.world.viewmodel.landingImpulse(speed);
       },
     };
-    this.vitals = PlayerVitals.forDifficulty(DIFFICULTIES[config.difficulty]);
+    this.difficulty = DIFFICULTIES[config.difficulty];
+    this.vitals = PlayerVitals.forDifficulty(this.difficulty);
+    this.rules = Object.freeze({
+      difficulty: this.difficulty.id,
+      name: this.difficulty.name,
+      escapeSeconds: this.difficulty.escapeSeconds,
+      omitOneBasicPerWave: this.difficulty.omitOneBasicPerWave,
+      shieldRegenDelay: this.difficulty.shieldRegenDelay ?? PLAYER.shieldRegenDelay,
+      initialMaxHealth: this.vitals.maxHealth,
+    });
     this.scope.add(this.vitals.onDeath((source) => this.events.emit('playerDied', { sessionId: this.id, source })));
     this.scope.add(() => (this.player.listener = null));
 
-    this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed, DIFFICULTIES[config.difficulty]);
+    this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed, this.difficulty);
     this.gameplay.worldStates.initBelt(this.belt.worlds);
     this.world.attachGameplay(this.gameplay);
     this.travel = new TravelSystem(this.belt, this.builder.planets, this.player, this.gameplay, {
@@ -342,7 +364,7 @@ export class RunSession {
       mining: this.player.mining,
       sprintMode: this.player.sprintMode,
       camera: { bob: cam.bob, dip: cam.dip, shake: cam.shake, overridden: cam.overridden },
-      viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride, reload: vs.reload, swap: vs.swap, mining: vs.mining },
+      viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride, reload: vs.reload, swap: vs.swap, mining: vs.mining, weapon: vs.weapon, rigTriangles: vm.rigTriangles },
     };
   }
 
@@ -501,6 +523,39 @@ export class RunSession {
     return { to: pad.to, index: pad.index };
   }
 
+  /**
+   * Scenario setup (test hooks only): stand `distance` m in front of the active world's upgrade
+   * station, facing it. Opening it still requires walking into reach and pressing the real E key.
+   */
+  scenarioApproachTerminal(distance: number): { worldId: string; distance: number } | null {
+    const site = this.terminals.sites.get(this.travel.worldId);
+    if (!site) return null;
+    const f = site.frame;
+    const C = this.world.planet.collision;
+    const d = Math.max(0.6, distance);
+    const foot = v3(f.front.x + f.facing.x * d + f.up.x * 1.5, f.front.y + f.facing.y * d + f.up.y * 1.5, f.front.z + f.facing.z * d + f.up.z * 1.5);
+    C.surfacePointBelow(foot, foot);
+    this.player.spawn(foot, v3(-f.facing.x, -f.facing.y, -f.facing.z));
+    this.player.lookAt(f.console);
+    return { worldId: site.worldId, distance: Math.hypot(foot.x - f.front.x, foot.y - f.front.y, foot.z - f.front.z) };
+  }
+
+  /** Terminal snapshot (tests / diagnostics). */
+  get terminalState() {
+    const t = this.terminals;
+    const u = this.gameplay.upgrades;
+    return {
+      sites: [...t.sites.values()].map((s) => ({ id: s.id, worldId: s.worldId, base: [s.frame.base.x, s.frame.base.y, s.frame.base.z] as [number, number, number] })),
+      nearby: t.nearby?.id ?? null,
+      distance: Number.isFinite(t.distance) ? t.distance : null,
+      inRange: t.inRange,
+      lineOfSight: t.lineOfSight,
+      opens: t.opens,
+      purchases: u.history.map((h) => ({ ...h })),
+      rules: { ...this.rules },
+    };
+  }
+
   /** Read-only travel snapshot (tests / diagnostics / HUD). */
   get travelState() {
     const t = this.travel;
@@ -626,6 +681,10 @@ export class RunSession {
     const mode = this.player.mode;
     const inFlight = mode === 'transfer' || mode === 'capture';
     const canAct = !dead && (mode === 'surface' || mode === 'localAir');
+    // §10.1 terminal: in reach (2.5 m + line of sight); E opens the upgrade overlay (GameApp)
+    // unless a launch pad zone owns the key.
+    this.terminals.update(this.travel.worldId, this.player.position, this.player.eye, this.world.planet.collision, canAct && !this.travel.flying);
+    if (canAct && input.pressed.has('interact') && !this.travel.pads.selected && !this.travel.flying) this.terminals.interact();
     // Nearby shots may still land during the launch window; protected in transit/capture.
     const targetable = canAct || (inFlight && !dead && !(this.travel.transfer?.protected ?? true));
     this.gameplay.tick(dt, input, canAct, inFlight, targetable);
@@ -656,8 +715,9 @@ export class RunSession {
     const vm = this.world.viewmodel;
     for (const e of events) {
       if (e.type === 'shot') {
-        vm.kick(1);
-        this.world.camera.addShake(0.08);
+        const r = WEAPON_RECOIL[e.record.weapon as WeaponId] ?? WEAPON_RECOIL.rivetCarbine;
+        vm.kick(r.kick, r.pitch);
+        this.world.camera.addShake(r.shake);
       } else if (e.type === 'playerDamaged') {
         // Stagger feedback without taking control: view shake + weapon jolt (visual only).
         this.world.camera.addShake(e.healthDamage > 0 ? 0.34 : 0.18);
@@ -665,6 +725,7 @@ export class RunSession {
         if (e.killed) this.world.camera.landingImpulse(14);
       }
     }
+    vm.setWeapon(g.weapons.displayed);
     vm.setReloadProgress(g.weapons.reloadProgress);
     const sp = g.weapons.swapProgress;
     // Dead: the weapon drops out of view during the death beat.

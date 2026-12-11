@@ -41,17 +41,22 @@ export interface WeaponStats {
   readonly spreadMovingDeg: number;
   readonly falloffStart: number;
   readonly falloffMin: number;
+  /** Arc Driver chain: damage per chained enemy (scaled like `damage`), max extra targets, hop radius. */
+  readonly chainDamage: number;
+  readonly chainTargets: number;
+  readonly chainRadius: number;
 }
 
 /** Effective stats = base table × modifiers (magazine rounds up, §10.1). */
 export function computeWeaponStats(id: WeaponId, m: WeaponModifiers = BASE_MODIFIERS): WeaponStats {
   const t = WEAPONS[id];
   const fireRate = t.fireRate * Math.max(0.05, m.fireRate);
+  const dmg = Math.max(0, m.damage);
   return {
     id,
     name: t.name,
     fireMode: t.fireMode,
-    damage: t.damage * Math.max(0, m.damage),
+    damage: t.damage * dmg,
     pellets: t.pellets,
     fireRate,
     interval: 1 / fireRate,
@@ -62,6 +67,9 @@ export function computeWeaponStats(id: WeaponId, m: WeaponModifiers = BASE_MODIF
     spreadMovingDeg: t.spreadDeg[1],
     falloffStart: t.falloff.start,
     falloffMin: t.falloff.minFraction,
+    chainDamage: t.chain ? t.chain.damage * dmg : 0,
+    chainTargets: t.chain ? t.chain.maxTargets : 0,
+    chainRadius: t.chain ? t.chain.radius : 0,
   };
 }
 
@@ -109,6 +117,8 @@ interface Slot {
 export class WeaponController {
   private readonly slots = new Map<WeaponId, Slot>();
   private equippedId: WeaponId;
+  /** Weapon being lowered during a swap (the viewmodel shows it for the first half). */
+  private previousId: WeaponId;
   /** Seconds until the next shot may fire (≤ 0 = ready). */
   cooldown = 0;
   /** Reload seconds left (0 = not reloading) and its total duration. */
@@ -128,6 +138,7 @@ export class WeaponController {
   constructor(private readonly onShot: ShotHandler, owned: readonly WeaponId[] = [STARTING_WEAPON]) {
     for (const id of owned) this.own(id, false);
     this.equippedId = owned[0] ?? STARTING_WEAPON;
+    this.previousId = this.equippedId;
     if (!this.slots.has(this.equippedId)) this.own(this.equippedId, false);
   }
 
@@ -135,6 +146,11 @@ export class WeaponController {
 
   get equipped(): WeaponId {
     return this.equippedId;
+  }
+
+  /** The weapon in the hands right now: the old one while it is being lowered, then the new one. */
+  get displayed(): WeaponId {
+    return this.swapLeft > 0 && this.swapProgress < 0.5 ? this.previousId : this.equippedId;
   }
 
   get owned(): WeaponId[] {
@@ -298,6 +314,8 @@ export class WeaponController {
     if (!this.slots.has(to) || to === this.equippedId) return;
     this.cancelReload();
     const from = this.equippedId;
+    // Swapping back mid-swap (the old weapon still lowering): keep showing what is in the hands.
+    this.previousId = this.swapLeft > 0 ? this.displayed : from;
     this.equippedId = to;
     this.swapLeft = WEAPON_STATE.swapSeconds;
     this.semiBuffer = 0;

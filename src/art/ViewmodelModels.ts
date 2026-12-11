@@ -9,6 +9,7 @@
  * can transform the pieces independently.
  */
 import { GeoBuilder, affine, mixColor, rgb, shade, type Affine, type P3, type RGBA } from './GeoBuilder';
+import type { WeaponId } from '../config/weapons';
 
 export type VmMaterial = 'metal' | 'matte' | 'glow';
 
@@ -17,6 +18,21 @@ export interface VmPart {
   readonly name: string;
   readonly pivot: P3;
   readonly mesh: Record<VmMaterial, GeoBuilder>;
+  /** Parent part name (default: the weapon node). Pivot is then relative to the parent's pivot. */
+  readonly parent?: string;
+}
+
+/**
+ * Generic first-person weapon rig (all three weapons): parts by name (the Viewmodel animates the
+ * named moving parts per weapon), mount points and triangle count. Every rig has `body`,
+ * `rightHand`, `leftHand`, `emitter` (+ child `lens`) and `muzzleGlow`.
+ */
+export interface WeaponRigModel {
+  readonly id: WeaponId;
+  readonly parts: readonly VmPart[];
+  readonly muzzle: P3;
+  readonly emitterTip: P3;
+  readonly triangleCount: number;
 }
 
 export interface RivetCarbineModel {
@@ -356,4 +372,254 @@ export function buildRivetCarbine(): RivetCarbineModel {
     emitterTip: [0, -0.042, -0.445],
     triangleCount: tris,
   };
+}
+
+
+// ---------------------------------------------------------------- chunk 08: shared emitter + rigs
+
+const ORANGE = rgb('#e0782e');
+const ORANGE_GLOW = rgb('#ff8a2a');
+const ORANGE_HI = rgb('#ffd08a');
+const ARC = rgb('#8fb4ff');
+const ARC_HI = rgb('#e8f0ff');
+const ARC_DEEP = rgb('#5a6fd6');
+const PALE_ALLOY = rgb('#8a95a3');
+
+/** Mining emitter (housing, fins, hazard ring) + its lens as a child part, at `pivot`. */
+function emitterParts(pivot: P3, scale = 1): { emitter: VmPart; lens: VmPart; tip: P3 } {
+  const emitter = newPart('emitter', pivot);
+  const k = scale;
+  put(emitter.mesh.metal, prism(0.018 * k, 0.016 * k, 0.05 * k, -0.06 * k, 10, ALLOY, ALLOY_DARK), [0, 0, 0]);
+  put(emitter.mesh.metal, prism(0.0215 * k, 0.0215 * k, -0.06 * k, -0.072 * k, 10, HAZARD), [0, 0, 0]);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+    put(emitter.mesh.metal, bevelBox(0.003 * k, 0.012 * k, 0.028 * k, 0.0012, ALLOY_DARK), [Math.cos(a) * 0.02 * k, Math.sin(a) * 0.02 * k, -0.03 * k], 0, 0, a - Math.PI / 2);
+  }
+  put(emitter.mesh.glow, bevelBox(0.0025, 0.0025, 0.035 * k, 0.001, CYAN), [0.0165 * k, 0, -0.005]);
+  const lens: VmPart = { ...newPart('lens', [0, 0, 0]), parent: 'emitter' };
+  put(lens.mesh.glow, prism(0.012 * k, 0.009 * k, -0.072 * k, -0.08 * k, 10, mixColor(CYAN, CYAN_HI, 0.4)), [0, 0, 0]);
+  return { emitter, lens, tip: [pivot[0], pivot[1], pivot[2] - 0.085 * k] };
+}
+
+/** Move a part built in weapon space so its geometry is relative to `pivot`. */
+function rebase(name: string, built: VmPart, pivot: P3): VmPart {
+  const out = newPart(name, pivot);
+  for (const k of ['metal', 'matte', 'glow'] as VmMaterial[]) put(out.mesh[k], built.mesh[k], [-pivot[0], -pivot[1], -pivot[2]]);
+  return out;
+}
+
+function countTris(parts: readonly VmPart[]): number {
+  let t = 0;
+  for (const p of parts) for (const k of ['metal', 'matte', 'glow'] as VmMaterial[]) t += p.mesh[k].triangleCount;
+  return t;
+}
+
+/** Shared pistol grip + trigger group (same hold for every weapon). */
+function gripGroup(M: GeoBuilder, R: GeoBuilder, guardZ = -0.105): void {
+  put(R, bevelBox(0.019, 0.052, 0.024, 0.006, RUBBER), [0, -0.075, -0.06], 0, 0.28);
+  for (let i = 0; i < 4; i++) put(R, bevelBox(0.0195, 0.003, 0.025, 0.001, ALLOY_DARK), [0, -0.05 - i * 0.017, -0.055 + i * 0.0048], 0, 0.28);
+  put(M, bevelBox(0.004, 0.003, 0.03, 0.0012, ALLOY_DARK), [0, -0.052, guardZ]);
+  put(M, bevelBox(0.004, 0.017, 0.003, 0.0012, ALLOY_DARK), [0, -0.038, guardZ - 0.029]);
+  put(M, bevelBox(0.003, 0.012, 0.004, 0.001, HAZARD), [0, -0.036, -0.1]);
+}
+
+/**
+ * Scatter Drill: a short, heavy, wide close-range breaker. Boxy armoured receiver with orange heat
+ * strips, a six-chamber rotary DRUM on the left (swings out on a hinge to reload), a three-bore
+ * DRILL HEAD (rotating barrel cluster with a toothed crown) under a vented top shroud, and an
+ * under-barrel PUMP grip racked at the end of a reload. ~7–9k triangles.
+ */
+export function buildScatterDrill(): WeaponRigModel {
+  const body = newPart('body', [0, 0, 0]);
+  const M = body.mesh.metal;
+  const R = body.mesh.matte;
+  const G = body.mesh.glow;
+  // Receiver: wide armoured block + raised top deck + rear back-plate.
+  put(M, bevelBox(0.043, 0.042, 0.115, 0.01, ALLOY), [0, -0.002, -0.14]);
+  put(M, bevelBox(0.038, 0.014, 0.12, 0.006, ALLOY_LIGHT), [0, 0.047, -0.15]);
+  put(M, bevelBox(0.046, 0.03, 0.03, 0.008, ALLOY_DARK), [0, -0.006, -0.015]);
+  put(R, bevelBox(0.03, 0.03, 0.022, 0.007, RUBBER), [0, -0.004, 0.025]);
+  // Orange hazard armour panels + heat strips (emissive) on both sides.
+  for (const s of [-1, 1]) {
+    put(M, bevelBox(0.005, 0.026, 0.06, 0.003, ORANGE), [s * 0.045, 0.004, -0.1]);
+    for (let i = 0; i < 3; i++) put(M, bevelBox(0.0052, 0.004, 0.012, 0.001, HAZARD_DARK), [s * 0.0455, 0.004 + (i - 1) * 0.014, -0.1]);
+    put(G, bevelBox(0.0024, 0.003, 0.07, 0.0012, ORANGE_GLOW), [s * 0.0462, 0.03, -0.17]);
+    put(G, bevelBox(0.003, 0.007, 0.007, 0.0015, ORANGE_HI), [s * 0.047, 0.03, -0.245]);
+  }
+  // Rivets.
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) put(M, prism(0.0038, 0.0038, 0, 0.003, 6, COPPER), [s * 0.0385, 0.053, -0.06 - i * 0.04], s * Math.PI / 2);
+  // Vented top shroud over the drill head + chunky sight bridge.
+  put(M, bevelBox(0.036, 0.016, 0.09, 0.008, ALLOY_DARK), [0, 0.05, -0.33]);
+  for (let i = 0; i < 6; i++) put(M, bevelBox(0.037, 0.003, 0.006, 0.001, ALLOY_LIGHT), [0, 0.066, -0.265 - i * 0.025]);
+  put(M, bevelBox(0.014, 0.012, 0.012, 0.004, ALLOY_DARK), [0, 0.072, -0.1]);
+  put(M, bevelBox(0.004, 0.012, 0.004, 0.0015, ALLOY_DARK), [-0.009, 0.088, -0.1]);
+  put(M, bevelBox(0.004, 0.012, 0.004, 0.0015, ALLOY_DARK), [0.009, 0.088, -0.1]);
+  put(G, bevelBox(0.0025, 0.0025, 0.0025, 0.0008, ORANGE_HI), [0, 0.07, -0.41]);
+  // Collar ring where the drill head meets the receiver (motor housing).
+  put(M, prism(0.045, 0.043, -0.245, -0.275, 12, ALLOY, ALLOY_DARK, Math.PI / 12), [0, 0.008, 0]);
+  put(M, prism(0.0465, 0.0465, -0.255, -0.262, 12, ORANGE), [0, 0.008, 0]);
+  // Drum hinge arm (left) + drum window frame.
+  put(M, bevelBox(0.008, 0.01, 0.04, 0.003, ALLOY_DARK), [-0.05, 0.03, -0.17]);
+  gripGroup(M, R, -0.09);
+
+  // Rotary drum (pivot = hinge on the upper left; swings out to the left during reload).
+  const drumW = newPart('drumBuild', [0, 0, 0]);
+  const dc: P3 = [-0.052, -0.012, -0.165];
+  put(drumW.mesh.metal, prism(0.044, 0.044, -0.045, 0.045, 12, ALLOY_DARK, ALLOY, Math.PI / 12), dc);
+  put(drumW.mesh.metal, prism(0.046, 0.046, -0.032, -0.026, 12, ORANGE), dc);
+  put(drumW.mesh.metal, prism(0.046, 0.046, 0.026, 0.032, 12, ORANGE), dc);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const x = dc[0] + Math.cos(a) * 0.027, y = dc[1] + Math.sin(a) * 0.027;
+    put(drumW.mesh.metal, prism(0.0095, 0.0095, -0.047, -0.05, 8, COPPER, ORANGE_HI), [x, y, dc[2]]);
+    put(drumW.mesh.metal, bevelBox(0.0018, 0.012, 0.036, 0.001, ALLOY_LIGHT), [dc[0] + Math.cos(a + Math.PI / 6) * 0.044, dc[1] + Math.sin(a + Math.PI / 6) * 0.044, dc[2]], 0, 0, a + Math.PI / 6 - Math.PI / 2);
+  }
+  put(drumW.mesh.glow, prism(0.012, 0.012, -0.048, 0.048, 8, ORANGE_GLOW), dc);
+  const drum = rebase('drum', drumW, dc);
+
+  // Drill head: three bores around the axis with a toothed crown (spins on fire).
+  const drillAxis: P3 = [0, 0.008, -0.36];
+  const drillW = newPart('drillBuild', [0, 0, 0]);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+    const x = Math.cos(a) * 0.019, y = drillAxis[1] + Math.sin(a) * 0.019;
+    put(drillW.mesh.metal, prism(0.0145, 0.013, -0.27, -0.46, 8, ALLOY_DARK, ALLOY, Math.PI / 8), [x, y, 0]);
+    put(drillW.mesh.metal, prism(0.009, 0.009, -0.46, -0.465, 8, RUBBER), [x, y, 0]);
+    put(drillW.mesh.glow, prism(0.0075, 0.0075, -0.459, -0.4625, 8, ORANGE_GLOW), [x, y, 0]);
+  }
+  // Spiral flutes (angled ribs) along the cluster.
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.9;
+    put(drillW.mesh.metal, bevelBox(0.004, 0.0035, 0.016, 0.001, ALLOY_LIGHT), [Math.cos(a) * 0.036, drillAxis[1] + Math.sin(a) * 0.036, -0.29 - i * 0.017], 0.5, 0, a);
+  }
+  put(drillW.mesh.metal, prism(0.04, 0.04, -0.3, -0.31, 10, ALLOY), [0, drillAxis[1], 0]);
+  put(drillW.mesh.metal, prism(0.04, 0.04, -0.4, -0.41, 10, ALLOY), [0, drillAxis[1], 0]);
+  // Crown + teeth.
+  put(drillW.mesh.metal, prism(0.043, 0.04, -0.445, -0.47, 10, HAZARD, HAZARD_DARK), [0, drillAxis[1], 0]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    put(drillW.mesh.metal, prism(0.008, 0.0012, -0.468, -0.492, 4, ALLOY_LIGHT, ALLOY_LIGHT, Math.PI / 4), [Math.cos(a) * 0.036, drillAxis[1] + Math.sin(a) * 0.036, 0]);
+  }
+  const drill = rebase('drill', drillW, drillAxis);
+
+  // Pump grip under the drill head (left hand), racked at the end of a reload.
+  const pumpW = newPart('pumpBuild', [0, 0, 0]);
+  put(pumpW.mesh.matte, bevelBox(0.026, 0.018, 0.055, 0.007, RUBBER), [0, -0.05, -0.32]);
+  for (let i = 0; i < 4; i++) put(pumpW.mesh.metal, bevelBox(0.0265, 0.0035, 0.005, 0.001, ORANGE), [0, -0.05, -0.29 - i * 0.02]);
+  put(pumpW.mesh.metal, bevelBox(0.008, 0.012, 0.06, 0.003, ALLOY_DARK), [0, -0.03, -0.33]);
+  const pump = rebase('pump', pumpW, [0, -0.05, -0.32]);
+
+  const { emitter, lens, tip } = emitterParts([0.052, -0.02, -0.3], 0.9);
+  const muzzleGlow = newPart('muzzleGlow', [0, drillAxis[1], -0.47]);
+  put(muzzleGlow.mesh.glow, prism(0.041, 0.041, -0.002, 0.002, 12, ORANGE_HI), [0, 0, 0]);
+
+  const rightHand = newPart('rightHand', [0, 0, 0]);
+  buildHand(rightHand, [0.004, -0.07, -0.035], [0.13, -0.24, 0.32], 1, 0.28);
+  const leftW = newPart('leftBuild', [0, 0, 0]);
+  buildHand(leftW, [-0.006, -0.058, -0.3], [-0.2, -0.36, -0.02], -1, 0.08);
+  const leftHand = rebase('leftHand', leftW, [0, -0.05, -0.32]);
+
+  const parts = [body, drum, drill, pump, emitter, lens, muzzleGlow, rightHand, leftHand];
+  return { id: 'scatterDrill', parts, muzzle: [0, drillAxis[1], -0.5], emitterTip: tip, triangleCount: countTris(parts) };
+}
+
+/**
+ * Arc Driver: a sleek coil-gun. Pale alloy tapered receiver with violet-blue power lines, a glass
+ * CAPACITOR CELL on top (ejects up and back to reload), four glowing COIL rings around a thin
+ * core rod and two forked PRONGS at the muzzle that flare open on fire and during the charge.
+ * ~6–8k triangles.
+ */
+export function buildArcDriver(): WeaponRigModel {
+  const body = newPart('body', [0, 0, 0]);
+  const M = body.mesh.metal;
+  const R = body.mesh.matte;
+  const G = body.mesh.glow;
+  put(M, bevelBox(0.03, 0.036, 0.12, 0.009, PALE_ALLOY), [0, -0.004, -0.13]);
+  put(M, bevelBox(0.026, 0.012, 0.11, 0.006, ALLOY_LIGHT), [0, 0.038, -0.14]);
+  put(M, bevelBox(0.032, 0.028, 0.04, 0.008, ALLOY_DARK), [0, -0.006, -0.01]);
+  put(R, bevelBox(0.024, 0.026, 0.02, 0.006, RUBBER), [0, -0.004, 0.035]);
+  // Tapered nose plate leading to the coils.
+  put(M, prism(0.03, 0.018, -0.24, -0.29, 6, ALLOY, ALLOY_DARK, Math.PI / 6), [0, 0.004, 0]);
+  // Cell cradle on top (open rails) + contacts.
+  for (const s of [-1, 1]) {
+    put(M, bevelBox(0.004, 0.012, 0.075, 0.002, ALLOY_DARK), [s * 0.026, 0.056, -0.15]);
+    put(G, bevelBox(0.0022, 0.003, 0.1, 0.001, ARC), [s * 0.031, 0.02, -0.14]);
+    put(G, bevelBox(0.003, 0.006, 0.006, 0.0015, ARC_HI), [s * 0.0315, 0.02, -0.2]);
+    put(M, bevelBox(0.004, 0.018, 0.04, 0.003, ARC_DEEP), [s * 0.031, -0.01, -0.09]);
+  }
+  put(M, bevelBox(0.012, 0.01, 0.008, 0.003, COPPER), [0, 0.054, -0.085]);
+  put(M, bevelBox(0.012, 0.01, 0.008, 0.003, COPPER), [0, 0.054, -0.215]);
+  // Core rod through the coils (glowing).
+  put(M, prism(0.011, 0.011, -0.28, -0.5, 8, ALLOY_DARK), [0, 0.004, 0]);
+  put(G, prism(0.0055, 0.0055, -0.28, -0.505, 6, ARC_HI), [0, 0.004, 0]);
+  // Prong mounting yoke.
+  put(M, bevelBox(0.04, 0.014, 0.018, 0.005, ALLOY), [0, 0.004, -0.5]);
+  put(M, bevelBox(0.041, 0.004, 0.012, 0.0015, ARC_DEEP), [0, 0.004, -0.5]);
+  // Rear sight + front ring sight.
+  put(M, bevelBox(0.01, 0.008, 0.008, 0.003, ALLOY_DARK), [0, 0.054, -0.03]);
+  put(G, bevelBox(0.002, 0.002, 0.002, 0.0008, ARC_HI), [0, 0.064, -0.03]);
+  gripGroup(M, R);
+
+  // Coils (separate part so their glow can pulse with the charge).
+  const coilsW = newPart('coilsBuild', [0, 0, 0]);
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 - i * 0.05;
+    put(coilsW.mesh.metal, prism(0.032, 0.032, z, z - 0.016, 14, COPPER, ALLOY_DARK, 0, 0.35), [0, 0.004, 0]);
+    put(coilsW.mesh.glow, prism(0.0335, 0.0335, z - 0.005, z - 0.011, 14, ARC), [0, 0.004, 0]);
+  }
+  for (const s of [-1, 1]) put(coilsW.mesh.metal, bevelBox(0.004, 0.005, 0.09, 0.0015, ALLOY_DARK), [s * 0.03, 0.004, -0.37]);
+  const coils = rebase('coils', coilsW, [0, 0.004, -0.37]);
+
+  // Capacitor cell on top (glass tube with glowing core, end caps).
+  const cellC: P3 = [0, 0.066, -0.15];
+  const cellW = newPart('cellBuild', [0, 0, 0]);
+  put(cellW.mesh.metal, prism(0.02, 0.02, -0.06, -0.045, 10, ALLOY, ALLOY_DARK), cellC);
+  put(cellW.mesh.metal, prism(0.02, 0.02, 0.045, 0.06, 10, ALLOY, ALLOY_DARK), cellC);
+  put(cellW.mesh.metal, prism(0.0215, 0.0215, 0.05, 0.054, 10, HAZARD), cellC);
+  put(cellW.mesh.glow, prism(0.0165, 0.0165, -0.046, 0.046, 10, mixColor(ARC, ARC_HI, 0.35)), cellC);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    put(cellW.mesh.metal, bevelBox(0.0022, 0.0022, 0.046, 0.0008, ALLOY_DARK), [cellC[0] + Math.cos(a) * 0.0185, cellC[1] + Math.sin(a) * 0.0185, cellC[2]]);
+  }
+  const cell = rebase('cell', cellW, cellC);
+
+  // Prongs: forked emitter arms, pivot at their roots on the yoke (open outward on fire/charge).
+  const prong = (side: number): VmPart => {
+    const root: P3 = [side * 0.03, 0.004, -0.505];
+    const w = newPart('prongBuild', [0, 0, 0]);
+    limb(w.mesh.metal, root, [side * 0.024, 0.016, -0.58], 0.0085, 0.006, 6, ALLOY_LIGHT, ALLOY);
+    limb(w.mesh.metal, [side * 0.024, 0.016, -0.58], [side * 0.012, 0.012, -0.615], 0.006, 0.0035, 6, ALLOY_LIGHT, COPPER);
+    put(w.mesh.glow, bevelBox(0.0018, 0.0025, 0.04, 0.0008, ARC_HI), [side * 0.02, 0.012, -0.56], -side * 0.12);
+    put(w.mesh.metal, bevelBox(0.006, 0.008, 0.01, 0.002, ARC_DEEP), [side * 0.03, 0.004, -0.52]);
+    return rebase(side < 0 ? 'prongL' : 'prongR', w, root);
+  };
+  const prongL = prong(-1);
+  const prongR = prong(1);
+
+  const { emitter, lens, tip } = emitterParts([0, -0.045, -0.26], 0.9);
+  const muzzleGlow = newPart('muzzleGlow', [0, 0.01, -0.6]);
+  put(muzzleGlow.mesh.glow, prism(0.012, 0.012, -0.002, 0.002, 10, ARC_HI), [0, 0, 0]);
+
+  const rightHand = newPart('rightHand', [0, 0, 0]);
+  buildHand(rightHand, [0.004, -0.07, -0.035], [0.13, -0.24, 0.32], 1, 0.28);
+  // Left hand under the coils on a short foregrip.
+  const leftW = newPart('leftBuild', [0, 0, 0]);
+  put(body.mesh.metal, bevelBox(0.016, 0.03, 0.022, 0.006, ALLOY_DARK), [0, -0.04, -0.27]);
+  buildHand(leftW, [-0.006, -0.05, -0.255], [-0.2, -0.36, 0.0], -1, 0.06);
+  const leftHand = rebase('leftHand', leftW, [0, -0.04, -0.27]);
+
+  const parts = [body, coils, cell, prongL, prongR, emitter, lens, muzzleGlow, rightHand, leftHand];
+  return { id: 'arcDriver', parts, muzzle: [0, 0.012, -0.62], emitterTip: tip, triangleCount: countTris(parts) };
+}
+
+/** The Rivet Carbine as a generic rig (magazine + bolt moving parts). */
+export function carbineRig(): WeaponRigModel {
+  const m = buildRivetCarbine();
+  const lens: VmPart = { ...m.lens, pivot: [0, 0, 0], parent: 'emitter' };
+  const parts = [m.body, m.magazine, m.bolt, m.emitter, lens, m.muzzleGlow, m.rightHand, m.leftHand];
+  return { id: 'rivetCarbine', parts, muzzle: m.muzzle, emitterTip: m.emitterTip, triangleCount: m.triangleCount };
+}
+
+export function buildWeaponRig(id: WeaponId): WeaponRigModel {
+  return id === 'scatterDrill' ? buildScatterDrill() : id === 'arcDriver' ? buildArcDriver() : carbineRig();
 }

@@ -17,6 +17,7 @@ import { GeoBuilder, rgb, shade, type P3, type RGBA } from '../art/GeoBuilder';
 import { createMesh, createMeshWithUvs } from '../art/MeshFactory';
 import { crystalPrism } from '../art/ProceduralModels';
 import { CAMERA_FX } from '../config/player';
+import { WEAPON_ORDER, WEAPONS, type WeaponId } from '../config/weapons';
 import { Rng } from '../math/seededRandom';
 import { v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import type { RadialCamera } from '../player/RadialCamera';
@@ -29,6 +30,9 @@ import { additiveMaterial, FxBatch, glowTexture } from './FxBatch';
 
 const CYAN: [number, number, number] = [0.35, 1, 1];
 const TRACER: [number, number, number] = [1, 0.72, 0.38];
+const PELLET: [number, number, number] = [1, 0.58, 0.22];
+const ARC_CORE: [number, number, number] = [0.85, 0.92, 1];
+const ARC_GLOW: [number, number, number] = [0.42, 0.55, 1];
 
 interface Chunk {
   readonly entity: Entity;
@@ -57,9 +61,11 @@ interface Ring {
 
 export class FxSystem {
   readonly world: FxBatch;
-  private readonly flashEntity: Entity;
+  /** One muzzle flash per weapon, parented to that weapon's muzzle mount. */
+  private readonly flashEntities = new Map<WeaponId, Entity>();
   private readonly flashMat: StandardMaterial;
   private flash = 0;
+  private flashWeapon: WeaponId = 'rivetCarbine';
   private flashRoll = 0;
   private readonly chunks: Chunk[] = [];
   private readonly rings: Ring[] = [];
@@ -102,19 +108,18 @@ export class FxSystem {
     const c = planet.spec.center;
     this.world.gravityCenter.set(c.x, c.y, c.z);
 
-    // Muzzle flash: three crossed soft quads + a forward star, viewmodel layer only.
+    // Muzzle flashes (viewmodel layer only), distinct per weapon: carbine = warm crossed star;
+    // scatter = big wide orange bloom with six petals; arc = blue-white star with a ring.
     this.flashMat = additiveMaterial('muzzle-flash', glowTexture(device, scope), 3.2, scope);
-    const fb = new GeoBuilder();
-    const warm = rgb('#ffcf8a');
-    const hot = rgb('#fff4dc');
-    quadUV(fb, [-0.05, -0.05, 0], [0.05, -0.05, 0], [0.05, 0.05, 0], [-0.05, 0.05, 0], hot);
-    quadUV(fb, [-0.025, 0, 0.005], [0.025, 0, 0.005], [0.025, 0, -0.16], [-0.025, 0, -0.16], warm);
-    quadUV(fb, [0, -0.025, 0.005], [0, 0.025, 0.005], [0, 0.025, -0.16], [0, -0.025, -0.16], warm);
-    const flashMesh = createMeshWithUvs(device, fb.build(), flashUvs(fb.vertexCount), scope);
-    this.flashEntity = new Entity('muzzle-flash');
-    this.flashEntity.addComponent('render', { meshInstances: [new MeshInstance(flashMesh, this.flashMat)], layers: [camera.viewmodelLayer.id], castShadows: false, receiveShadows: false });
-    viewmodel.muzzleMount.addChild(this.flashEntity);
-    this.flashEntity.enabled = false;
+    for (const id of WEAPON_ORDER) {
+      const fb = buildFlash(id);
+      const flashMesh = createMeshWithUvs(device, fb.build(), flashUvs(fb.vertexCount), scope);
+      const e = new Entity(`muzzle-flash-${id}`);
+      e.addComponent('render', { meshInstances: [new MeshInstance(flashMesh, this.flashMat)], layers: [camera.viewmodelLayer.id], castShadows: false, receiveShadows: false });
+      viewmodel.mountFor(id).addChild(e);
+      e.enabled = false;
+      this.flashEntities.set(id, e);
+    }
 
     // Crystal chunks (shards in the biome crystal palette, glow material).
     const pal = planet.biome.props.crystal;
@@ -195,14 +200,16 @@ export class FxSystem {
     for (const e of events) this.onEvent(e, gameplay);
 
     // Muzzle flash: shown for the frame after a shot (even at low frame rates), then decays.
-    if (this.flash > 0) {
-      const f = this.flash;
-      this.flashEntity.enabled = this.viewmodel.visible;
-      const s = 0.65 + f * 0.6;
-      this.flashEntity.setLocalScale(s, s, s * (0.8 + f * 0.5));
-      this.flashEntity.setLocalEulerAngles(0, 0, this.flashRoll);
-      this.flash = Math.max(0, this.flash - Math.min(dt, 0.05) * 22);
-    } else this.flashEntity.enabled = false;
+    for (const [id, fe] of this.flashEntities) {
+      if (this.flash > 0 && id === this.flashWeapon) {
+        const f = this.flash;
+        fe.enabled = this.viewmodel.visible;
+        const s = 0.65 + f * 0.6;
+        fe.setLocalScale(s, s, s * (0.8 + f * 0.5));
+        fe.setLocalEulerAngles(0, 0, this.flashRoll);
+      } else fe.enabled = false;
+    }
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - Math.min(dt, 0.05) * (this.flashWeapon === 'scatterDrill' ? 16 : 22));
 
     this.updateBeam(dt, gameplay);
     this.updateChunks(dt);
@@ -217,12 +224,12 @@ export class FxSystem {
     return { muzzle: [m.x, m.y, m.z], fromCamera: Math.hypot(m.x - this.camPos.x, m.y - this.camPos.y, m.z - this.camPos.z) };
   }
 
-  get stats(): { quads: number; sprites: number; ribbons: number; chunks: number; pickups: number; tracers: number; impacts: number; shatters: number } {
+  get stats(): { quads: number; sprites: number; ribbons: number; chunks: number; pickups: number; tracers: number; impacts: number; shatters: number; pellets: number; arcs: number; chainLinks: number; flashWeapon: string } {
     let chunks = 0;
     for (const c of this.chunks) if (c.alive) chunks++;
     let pickups = 0;
     for (const e of this.orbEntities) if (e.enabled) pickups++;
-    return { quads: this.world.lastQuadCount, sprites: this.world.activeSprites, ribbons: this.world.activeRibbons, chunks, pickups, tracers: this.tracers, impacts: this.impacts, shatters: this.shatters };
+    return { quads: this.world.lastQuadCount, sprites: this.world.activeSprites, ribbons: this.world.activeRibbons, chunks, pickups, tracers: this.tracers, impacts: this.impacts, shatters: this.shatters, pellets: this.weaponFx.pellets, arcs: this.weaponFx.arcs, chainLinks: this.weaponFx.chainLinks, flashWeapon: this.weaponFx.lastWeapon };
   }
 
   clear(): void {
@@ -235,16 +242,28 @@ export class FxSystem {
     this.flash = 0;
   }
 
+  /** Diagnostics: per-weapon VFX counters (pellet streaks, arc bolts, chain links). */
+  readonly weaponFx = { pellets: 0, arcs: 0, chainLinks: 0, lastWeapon: '' as string };
+
   // ---------------------------------------------------------------- events
 
   private onEvent(e: FeedbackEvent, gameplay: Gameplay): void {
     switch (e.type) {
       case 'shot': {
-        this.flash = 1;
+        const weapon = e.record.weapon as WeaponId;
+        this.flash = weapon === 'scatterDrill' ? 1.3 : 1;
+        this.flashWeapon = weapon;
         this.flashRoll = this.rng.range(0, 360);
+        this.weaponFx.lastWeapon = weapon;
         const muzzle = this.muzzleWorld;
+        if (weapon === 'arcDriver') {
+          this.arcShot(muzzle, e.record);
+          break;
+        }
+        if (weapon === 'scatterDrill') this.scatterBlast(muzzle, e.record.origin);
         for (const p of e.record.pellets) {
-          this.tracer(muzzle, p.point, p.distance, gameplay);
+          if (weapon === 'scatterDrill') this.pellet(muzzle, p.point, p.distance);
+          else this.tracer(muzzle, p.point, p.distance, gameplay);
           // Enemy hits get species ichor from CombatFx (driven by the resolved damage event).
           if (p.hit && p.targetKind !== 'enemy') this.impact(p.point, p.normal, p.layer, p.targetKind === 'deposit');
         }
@@ -292,6 +311,109 @@ export class FxSystem {
     this.world.ribbon(muzzle, end, 0.02, 0.04, TRACER[0], TRACER[1], TRACER[2], 0.08, 1);
     this.tracers++;
     void gameplay;
+  }
+
+  /**
+   * Scatter pellet streak: shorter, hotter, slightly thinner than the carbine tracer; each pellet
+   * of the pattern draws one, clipped against solids like the tracer.
+   */
+  private pellet(muzzle: V3, hitPoint: V3, eyeDistance: number): void {
+    if (eyeDistance < 1.1) return;
+    const C = this.planet.collision;
+    const dx = hitPoint.x - muzzle.x, dy = hitPoint.y - muzzle.y, dz = hitPoint.z - muzzle.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (!(len > 0.3)) return;
+    const dir = v3(dx / len, dy / len, dz / len);
+    C.raycast(muzzle, dir, Math.max(0, len - 0.05), SOLID_MASK, this.ray);
+    const end = this.ray.hit ? this.ray.point : hitPoint;
+    this.world.ribbon(muzzle, end, 0.012, 0.03, PELLET[0], PELLET[1], PELLET[2], 0.07, 1);
+    this.weaponFx.pellets++;
+  }
+
+  /** Scatter muzzle blast in the world: hot sparks spraying forward + a short smoke puff. */
+  private scatterBlast(muzzle: V3, eye: V3): void {
+    const fx = muzzle.x - eye.x, fy = muzzle.y - eye.y, fz = muzzle.z - eye.z;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    const f = v3(fx / fl, fy / fl, fz / fl);
+    const r = this.rng;
+    for (let i = 0; i < 9; i++) {
+      const sp = r.range(5, 11);
+      const vx = f.x + r.range(-0.35, 0.35), vy = f.y + r.range(-0.35, 0.35), vz = f.z + r.range(-0.35, 0.35);
+      const l = Math.hypot(vx, vy, vz) || 1;
+      this.world.spawn({ x: muzzle.x, y: muzzle.y, z: muzzle.z, vx: (vx / l) * sp, vy: (vy / l) * sp, vz: (vz / l) * sp, life: r.range(0.08, 0.16), size: r.range(0.025, 0.045), grow: 0.3, r: 1, g: r.range(0.55, 0.8), b: 0.25, drag: 6 });
+    }
+    for (let i = 0; i < 3; i++) {
+      this.world.spawn({ x: muzzle.x + f.x * 0.2, y: muzzle.y + f.y * 0.2, z: muzzle.z + f.z * 0.2, vx: f.x * r.range(0.6, 1.4) + r.range(-0.2, 0.2), vy: f.y * r.range(0.6, 1.4) + r.range(-0.2, 0.2), vz: f.z * r.range(0.6, 1.4) + r.range(-0.2, 0.2), life: r.range(0.35, 0.55), size: r.range(0.12, 0.2), grow: 2.4, r: 0.16, g: 0.14, b: 0.13, drag: 2.5 });
+    }
+  }
+
+  /**
+   * Arc Driver: a jagged lightning bolt from the muzzle to the struck point (core + glow + a thin
+   * fork), lasting 0.1–0.18 s, then one bolt per chain link between the enemy bodies, with a halo
+   * flash at each struck target. Visual only — damage was applied once in the simulation.
+   */
+  private arcShot(muzzle: V3, rec: { pellets: readonly { point: V3; normal: V3; hit: boolean; distance: number; layer: number; targetKind: string | null }[]; chain: readonly { from: V3; to: V3 }[] }): void {
+    const p = rec.pellets[0];
+    if (!p) return;
+    const [lo, hi] = WEAPONS.arcDriver.visualSeconds;
+    const r = this.rng;
+    const life = r.range(lo, hi);
+    let end = p.point;
+    if (p.distance >= 1.1) {
+      // Never through a wall between the muzzle and the centre-ray hit.
+      const dx = p.point.x - muzzle.x, dy = p.point.y - muzzle.y, dz = p.point.z - muzzle.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len > 0.3) {
+        this.planet.collision.raycast(muzzle, v3(dx / len, dy / len, dz / len), Math.max(0, len - 0.05), SOLID_MASK, this.ray);
+        if (this.ray.hit) end = copyTo(v3(), this.ray.point.x, this.ray.point.y, this.ray.point.z);
+      }
+      this.bolt(muzzle, end, life, 1);
+    }
+    this.weaponFx.arcs++;
+    this.world.spawn({ x: end.x, y: end.y, z: end.z, life: life * 1.2, size: 0.7, grow: 1.5, r: ARC_GLOW[0], g: ARC_GLOW[1], b: ARC_GLOW[2] });
+    if (p.hit) this.sparks(end, p.normal, 8, ARC_CORE, 5, 0.22, 0.05);
+    for (const link of rec.chain) {
+      this.bolt(link.from, link.to, r.range(lo, hi), 0.75);
+      this.world.spawn({ x: link.to.x, y: link.to.y, z: link.to.z, life: 0.16, size: 0.6, grow: 1.6, r: ARC_GLOW[0], g: ARC_GLOW[1], b: ARC_GLOW[2] });
+      this.weaponFx.chainLinks++;
+    }
+  }
+
+  /** Jagged bolt a→b: offsets ⟂ to the segment and the view, a bright core over a wide glow. */
+  private bolt(a: V3, b: V3, life: number, width: number): void {
+    const r = this.rng;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (!(len > 0.05)) return;
+    const d = v3(dx / len, dy / len, dz / len);
+    const vx = a.x - this.camPos.x, vy = a.y - this.camPos.y, vz = a.z - this.camPos.z;
+    let px = d.y * vz - d.z * vy, py = d.z * vx - d.x * vz, pz = d.x * vy - d.y * vx;
+    let pl = Math.hypot(px, py, pz);
+    if (pl < 1e-5) {
+      px = this.camUp.x; py = this.camUp.y; pz = this.camUp.z; pl = 1;
+    }
+    px /= pl; py /= pl; pz /= pl;
+    const qx = d.y * pz - d.z * py, qy = d.z * px - d.x * pz, qz = d.x * py - d.y * px;
+    const n = Math.max(4, Math.min(12, Math.round(len / 1.4)));
+    const amp = Math.min(0.45, 0.08 + len * 0.035);
+    const pts: V3[] = [a];
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const env = Math.sin(t * Math.PI);
+      const o1 = r.range(-1, 1) * amp * env, o2 = r.range(-1, 1) * amp * env * 0.5;
+      pts.push(v3(a.x + dx * t + px * o1 + qx * o2, a.y + dy * t + py * o1 + qy * o2, a.z + dz * t + pz * o1 + qz * o2));
+    }
+    pts.push(b);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i]!, p1 = pts[i + 1]!;
+      this.world.ribbon(p0, p1, 0.16 * width, 0.16 * width, ARC_GLOW[0] * 0.55, ARC_GLOW[1] * 0.55, ARC_GLOW[2] * 0.55, life);
+      this.world.ribbon(p0, p1, 0.035 * width, 0.035 * width, ARC_CORE[0], ARC_CORE[1], ARC_CORE[2], life);
+    }
+    // A short fork off a middle joint.
+    const j = pts[Math.max(1, Math.floor(pts.length / 2))]!;
+    const fl = Math.min(1.2, len * 0.25);
+    const fork = v3(j.x + (d.x * 0.5 + px * r.range(-1, 1)) * fl, j.y + (d.y * 0.5 + py * r.range(-1, 1)) * fl, j.z + (d.z * 0.5 + pz * r.range(-1, 1)) * fl);
+    this.world.ribbon(j, fork, 0.025 * width, 0.005, ARC_CORE[0], ARC_CORE[1], ARC_CORE[2], life * 0.8);
   }
 
   private impact(p: V3, n: V3, layer: number, crystal: boolean): void {
@@ -658,4 +780,40 @@ function buildHealthPack(): GeoBuilder {
   box(-a, hh, -s, a, hh + t, s, green);
   box(-s, hh, -a, s, hh + t, a, green);
   return b;
+}
+
+/** Per-weapon muzzle flash geometry (camera space at the muzzle mount, −Z forward). */
+function buildFlash(id: WeaponId): GeoBuilder {
+  const fb = new GeoBuilder();
+  if (id === 'scatterDrill') {
+    const hot = rgb('#fff0c8');
+    const orange = rgb('#ff9a3c');
+    quadUV(fb, [-0.09, -0.09, 0], [0.09, -0.09, 0], [0.09, 0.09, 0], [-0.09, 0.09, 0], hot);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      const w = 0.03;
+      // Petal: a quad leaning out of the muzzle plane.
+      quadUV(fb, [-s * w, c * w, 0.005], [s * w, -c * w, 0.005], [s * w + c * 0.11, -c * w + s * 0.11, -0.14], [-s * w + c * 0.11, c * w + s * 0.11, -0.14], orange);
+    }
+    quadUV(fb, [-0.04, 0, 0.005], [0.04, 0, 0.005], [0.04, 0, -0.22], [-0.04, 0, -0.22], hot);
+    quadUV(fb, [0, -0.04, 0.005], [0, 0.04, 0.005], [0, 0.04, -0.22], [0, -0.04, -0.22], hot);
+  } else if (id === 'arcDriver') {
+    const core = rgb('#f2f6ff');
+    const blue = rgb('#7f9dff');
+    quadUV(fb, [-0.06, -0.06, 0], [0.06, -0.06, 0], [0.06, 0.06, 0], [-0.06, 0.06, 0], core);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const c = Math.cos(a) * 0.13, s = Math.sin(a) * 0.13;
+      quadUV(fb, [-s * 0.08, c * 0.08, 0], [s * 0.08, -c * 0.08, 0], [s * 0.08 + c, -c * 0.08 + s, -0.01], [-s * 0.08 + c, c * 0.08 + s, -0.01], blue);
+    }
+    quadUV(fb, [-0.012, 0, 0.004], [0.012, 0, 0.004], [0.012, 0, -0.12], [-0.012, 0, -0.12], core);
+  } else {
+    const warm = rgb('#ffcf8a');
+    const hot = rgb('#fff4dc');
+    quadUV(fb, [-0.05, -0.05, 0], [0.05, -0.05, 0], [0.05, 0.05, 0], [-0.05, 0.05, 0], hot);
+    quadUV(fb, [-0.025, 0, 0.005], [0.025, 0, 0.005], [0.025, 0, -0.16], [-0.025, 0, -0.16], warm);
+    quadUV(fb, [0, -0.025, 0.005], [0, 0.025, 0.005], [0, 0.025, -0.16], [0, -0.025, -0.16], warm);
+  }
+  return fb;
 }

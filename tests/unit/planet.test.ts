@@ -3,6 +3,7 @@
  * reserved circles), placement budgets (§5.3), navigation connectivity (§5.2 step 7),
  * procedural model sanity (§12.3) and a generation performance budget.
  */
+import { TERMINAL_OWNER } from '../../src/world/TerminalSite';
 import { describe, expect, it } from 'vitest';
 import { buildModel, buildModelCatalog, allModelKeys, boulder, column, crystalPrism, lathe, slabLayer } from '../../src/art/ProceduralModels';
 import { GeoBuilder, rgb } from '../../src/art/GeoBuilder';
@@ -121,7 +122,11 @@ describe('generatePlanet (Safehaven)', () => {
           const l = length(dir);
           const d = v3(dir.x / l, dir.y / l, dir.z / l);
           addScaled(pt, c, d, p.sampler.surfaceRadius(d) + 0.9);
-          expect(w.overlapSphere(pt, 0.5, CollisionLayer.PROP | CollisionLayer.DEPOSIT, hits), `${r.id} seed ${seed}`).toBe(0);
+          // The terminal circle holds the VANTA station itself (its own solid shapes, chunk 08).
+          hits.length = 0;
+          w.overlapSphere(pt, 0.5, CollisionLayer.PROP | CollisionLayer.DEPOSIT, hits);
+          const foreign = hits.filter((h) => !(r.kind === 'terminal' && w.owner(h) === TERMINAL_OWNER));
+          expect(foreign.length, `${r.id} seed ${seed}`).toBe(0);
         }
       }
       // Decor is never solid.

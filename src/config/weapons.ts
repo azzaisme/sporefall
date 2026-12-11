@@ -12,7 +12,11 @@ export interface WeaponTuning {
   readonly magazine: number;
   readonly reloadSeconds: number;
   readonly range: number;
-  /** Spread in degrees: [stationary, moving] for single-shot weapons, total cone for scatter. */
+  /**
+   * Spread half-angle in degrees: [stationary, moving]. Single-pellet weapons deflect the centre
+   * ray randomly inside it; the Scatter Drill lays its fixed pellet pattern inside it (5° half =
+   * the ~10° total cone of §7.1).
+   */
   readonly spreadDeg: readonly [number, number];
   /** Damage falloff: full damage up to `start` metres, scaling linearly to `minFraction` at range. */
   readonly falloff: { readonly start: number; readonly minFraction: number };
@@ -50,7 +54,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponTuning>> = {
     magazine: 6,
     reloadSeconds: 1.35,
     range: 20,
-    spreadDeg: [10, 10],
+    spreadDeg: [5, 5],
     falloff: { start: 8, minFraction: 0.45 },
     chain: null,
     unlockCost: 70,
@@ -75,6 +79,32 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponTuning>> = {
 };
 
 export const WEAPON_ORDER: readonly WeaponId[] = ['rivetCarbine', 'scatterDrill', 'arcDriver'];
+
+/** Short HUD labels and accent colours per weapon (HUD icon, owned-weapon strip, menu). */
+export const WEAPON_HUD: Readonly<Record<WeaponId, { readonly short: string; readonly accent: string; readonly slot: number }>> = {
+  rivetCarbine: { short: 'CARBINE', accent: '#2ad9e7', slot: 1 },
+  scatterDrill: { short: 'SCATTER', accent: '#ff9a3c', slot: 2 },
+  arcDriver: { short: 'ARC', accent: '#9fb8ff', slot: 3 },
+};
+
+/**
+ * Scatter Drill pellet pattern (§7.1 "deterministic pattern per shot"): one centre pellet and a
+ * ring of seven alternating between 90 % and 55 % of the spread radius (unit disc, scaled by
+ * tan(half-angle)). Each shot rotates the whole pattern by a seeded angle and nudges every pellet
+ * by at most `jitter` (fraction of the radius) — the same (seed, shot index) always gives the
+ * same eight rays, and the pattern never collapses or leaves the cone.
+ */
+export const SCATTER_PATTERN = {
+  points: [
+    [0, 0],
+    ...Array.from({ length: 7 }, (_, k) => {
+      const r = k % 2 === 0 ? 0.9 : 0.55;
+      const a = (k / 7) * Math.PI * 2;
+      return [Math.cos(a) * r, Math.sin(a) * r] as const;
+    }),
+  ] as readonly (readonly [number, number])[],
+  jitter: 0.08,
+} as const;
 export const STARTING_WEAPON: WeaponId = 'rivetCarbine';
 /** Weakspot / head damage multiplier (§7.1). */
 export const WEAKSPOT_MULTIPLIER = 1.5;

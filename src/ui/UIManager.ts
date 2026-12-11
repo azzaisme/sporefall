@@ -18,9 +18,11 @@ import { button, el } from './dom';
 import { CombatHud } from './CombatHud';
 import { MapOverlay } from './MapOverlay';
 import { TravelHud } from './TravelHud';
+import { UpgradeOverlay } from './UpgradeOverlay';
+import type { UpgradeId, UpgradeTab } from '../config/upgrades';
 import type { WorldId } from '../config/world';
 
-type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'defeat' | 'map';
+type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'defeat' | 'map' | 'upgrades';
 
 const ACTION_LABELS: Readonly<Record<Action, string>> = {
   moveForward: 'Move forward', moveBack: 'Move back', moveLeft: 'Strafe left', moveRight: 'Strafe right',
@@ -91,6 +93,7 @@ export class UIManager implements GameView {
   private readonly combat = new CombatHud();
   readonly travelHud = new TravelHud();
   readonly map = new MapOverlay();
+  readonly upgrades = new UpgradeOverlay();
   private mapAcc = 0;
   private settingsNote!: HTMLElement;
   private defeatCause!: HTMLElement;
@@ -119,11 +122,18 @@ export class UIManager implements GameView {
     this.buildCredits();
     this.buildDefeat();
     this.addScreen('map', this.map.root);
+    this.addScreen('upgrades', this.upgrades.root);
 
     scope.listen(this.root, 'click', (ev) => this.onClick(ev));
     scope.listen(this.root, 'input', (ev) => this.onInput(ev));
+    // UI focus/click cue inside the upgrade menu (spec §13 rewards/UI).
+    scope.listen(this.upgrades.root, 'focusin', () => this.game.audio.play('uiFocus', { volume: 0.5 }));
     scope.listen(this.root, 'change', (ev) => this.onInput(ev));
     scope.listen(window, 'keydown', (ev) => {
+      if (this.game.overlay === 'upgrades') {
+        this.onUpgradeKey(ev);
+        return;
+      }
       if (this.game.overlay !== 'map') return;
       if (ev.code === 'ArrowDown' || ev.code === 'ArrowRight') { ev.preventDefault(); this.map.moveFocus(1); }
       else if (ev.code === 'ArrowUp' || ev.code === 'ArrowLeft') { ev.preventDefault(); this.map.moveFocus(-1); }
@@ -434,8 +444,53 @@ export class UIManager implements GameView {
       }
       case 'map-clear': g.session?.travel.setWaypoint(null); if (g.session) this.map.sync(g.session); break;
       case 'map-resume': g.closeMap(true); break;
+      case 'upg-tab': {
+        const tab = target.dataset.tab as UpgradeTab | undefined;
+        if (tab) {
+          this.upgrades.setTab(tab);
+          if (g.session) this.upgrades.sync(g.session);
+          g.audio.play('uiFocus', { volume: 0.7 });
+        }
+        break;
+      }
+      case 'upg-buy': this.buyUpgrade(target.dataset.upgrade as UpgradeId | undefined); break;
+      case 'upg-resume': g.closeUpgrades(true); break;
       case 'reset-settings': g.settings.resetDefaults(); this.settingsNote.textContent = 'Settings reset to defaults.'; break;
       case 'reset-tutorial': g.tutorial.reset(); this.settingsNote.textContent = 'Tutorial hints will show again on your next contract.'; break;
+      default: break;
+    }
+  }
+
+  /** Atomic purchase through the run's UpgradeService (rapid clicks are each validated). */
+  private buyUpgrade(id: UpgradeId | undefined): void {
+    const g = this.game;
+    const session = g.session;
+    if (!id || !session || g.overlay !== 'upgrades') return;
+    const result = session.gameplay.upgrades.purchase(id);
+    g.audio.play(result.ok ? 'upgradeBuy' : 'upgradeDenied');
+    this.upgrades.feedback(result);
+    this.upgrades.sync(session);
+  }
+
+  private onUpgradeKey(ev: KeyboardEvent): void {
+    const u = this.upgrades;
+    const g = this.game;
+    switch (ev.code) {
+      case 'ArrowLeft': ev.preventDefault(); u.moveTab(-1); if (g.session) u.sync(g.session); break;
+      case 'ArrowRight': ev.preventDefault(); u.moveTab(1); if (g.session) u.sync(g.session); break;
+      case 'ArrowDown': ev.preventDefault(); u.moveFocus(1); break;
+      case 'ArrowUp': ev.preventDefault(); u.moveFocus(-1); break;
+      case 'Digit1': case 'Digit2': case 'Digit3': {
+        const tab = (['weapons', 'suit', 'extraction'] as const)[Number(ev.code.slice(5)) - 1]!;
+        u.setTab(tab);
+        if (g.session) u.sync(g.session);
+        u.focusFirst();
+        break;
+      }
+      case 'KeyE':
+        // E (the interact key that opened it) also closes the terminal and recaptures the mouse.
+        if (!ev.repeat) g.closeUpgrades(true);
+        break;
       default: break;
     }
   }
@@ -499,6 +554,7 @@ export class UIManager implements GameView {
     if (overlay === 'howTo') next.add('howTo');
     if (overlay === 'credits') next.add('credits');
     if (overlay === 'map') next.add('map');
+    if (overlay === 'upgrades') next.add('upgrades');
     if (phase === 'defeat' && overlay === 'none') next.add('defeat');
 
     const newlyShown: ScreenId[] = [];
@@ -525,6 +581,11 @@ export class UIManager implements GameView {
     }
     // Move keyboard focus into the top-most newly shown menu.
     if (newlyShown.includes('map') && g.session) this.map.sync(g.session);
+    if (newlyShown.includes('upgrades') && g.session) {
+      this.upgrades.opened();
+      this.upgrades.sync(g.session);
+      this.upgrades.focusFirst();
+    }
     const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'map', 'pause', 'defeat', 'briefing', 'title'];
     const target = focusOrder.find((id) => newlyShown.includes(id));
     if (target) {

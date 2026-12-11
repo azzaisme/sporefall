@@ -12,6 +12,7 @@ import type { ReadonlyV3 } from '../math/vec3';
 import type { AudioManager } from './AudioManager';
 import { pickupSound, type SoundId } from './SoundBank';
 import type { TravelFeedback } from '../app/TravelSystem';
+import type { WeaponId } from '../config/weapons';
 
 /** Per-species cue set (spec §13 "each distinct spawn, movement, telegraph, attack, damage and death"). */
 const SPECIES_CUES: Readonly<Partial<Record<EnemyId, { spawn: SoundId; move: SoundId; telegraph: SoundId; attack: SoundId; hit: SoundId; death: SoundId; moveEvery: number }>>> = {
@@ -27,11 +28,22 @@ export interface AudioContextInfo {
   readonly dead: boolean;
 }
 
-const RELOAD_CUES: readonly [number, 'reloadOut' | 'reloadIn' | 'reloadBolt'][] = [[0.08, 'reloadOut'], [0.52, 'reloadIn'], [0.82, 'reloadBolt']];
+/**
+ * Reload phase cues per weapon at fractions of the REAL reload (any duration, Quick Loader
+ * included) — the same fractions the viewmodel choreography uses (`Viewmodel` reload bands).
+ */
+export const RELOAD_CUES: Readonly<Record<WeaponId, readonly (readonly [number, SoundId])[]>> = {
+  rivetCarbine: [[0.08, 'reloadOut'], [0.52, 'reloadIn'], [0.82, 'reloadBolt']],
+  scatterDrill: [[0.06, 'scatterOpen'], [0.3, 'shellIn'], [0.55, 'shellIn'], [0.84, 'scatterClose']],
+  arcDriver: [[0.08, 'cellOut'], [0.5, 'cellIn'], [0.78, 'arcCharge']],
+};
+
+const SHOT_SOUND: Readonly<Record<WeaponId, SoundId>> = { rivetCarbine: 'carbineShot', scatterDrill: 'scatterShot', arcDriver: 'arcShot' };
 
 export class GameAudio {
   private reloadCue = 0;
   private reloading = false;
+  private reloadWeapon: WeaponId = 'rivetCarbine';
   private pickupStep = 0;
   private lastPickupAt = -10;
   private time = 0;
@@ -78,10 +90,18 @@ export class GameAudio {
     for (const e of events) {
       switch (e.type) {
         case 'shot': {
-          a.play('carbineShot');
-          const p = e.record.pellets[0];
-          // Impacts are spatial; every other one is enough at 8 shots/s (voice budget).
-          if (p && p.hit && this.impactToggle++ % 2 === 0) a.play(p.targetKind === 'deposit' ? 'impactCrystal' : 'impactRock', { position: p.point, volume: 0.9 });
+          const weapon = e.record.weapon as WeaponId;
+          a.play(SHOT_SOUND[weapon] ?? 'carbineShot');
+          // Impacts are spatial; every other one is enough at 8 shots/s (voice budget). Scatter:
+          // up to two impact voices for the whole pattern.
+          let impacts = 0;
+          for (const p of e.record.pellets) {
+            if (!p.hit || p.targetKind === 'enemy') continue;
+            if (weapon === 'rivetCarbine' && this.impactToggle++ % 2 !== 0) break;
+            a.play(p.targetKind === 'deposit' ? 'impactCrystal' : 'impactRock', { position: p.point, volume: weapon === 'scatterDrill' ? 0.7 : 0.9 });
+            if (++impacts >= (weapon === 'scatterDrill' ? 2 : 1)) break;
+          }
+          for (const link of e.record.chain) a.play('arcChain', { position: link.to });
           break;
         }
         case 'dryFire':
@@ -90,13 +110,17 @@ export class GameAudio {
         case 'reloadStart':
           this.reloading = true;
           this.reloadCue = 0;
+          this.reloadWeapon = e.weapon;
           break;
         case 'reloadCancelled':
           this.reloading = false;
           break;
         case 'reloadComplete':
           // Play any remaining phase cues (e.g. a very short reload).
-          while (this.reloading && this.reloadCue < RELOAD_CUES.length) a.play(RELOAD_CUES[this.reloadCue++]![1]);
+          {
+            const cues = RELOAD_CUES[this.reloadWeapon];
+            while (this.reloading && this.reloadCue < cues.length) a.play(cues[this.reloadCue++]![1]);
+          }
           this.reloading = false;
           break;
         case 'swapStart':
@@ -168,7 +192,8 @@ export class GameAudio {
     if (world && dt > 0) this.continuous(dt, world);
     // Reload phases follow the actual progress (so they match any reload duration).
     if (this.reloading && reloadProgress !== null) {
-      while (this.reloadCue < RELOAD_CUES.length && reloadProgress >= RELOAD_CUES[this.reloadCue]![0]) a.play(RELOAD_CUES[this.reloadCue++]![1]);
+      const cues = RELOAD_CUES[this.reloadWeapon];
+      while (this.reloadCue < cues.length && reloadProgress >= cues[this.reloadCue]![0]) a.play(cues[this.reloadCue++]![1]);
     }
   }
 

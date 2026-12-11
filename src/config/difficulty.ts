@@ -41,3 +41,34 @@ export const DEFAULT_DIFFICULTY: DifficultyId = 'normal';
 export function isDifficultyId(value: unknown): value is DifficultyId {
   return value === 'easy' || value === 'normal' || value === 'hard';
 }
+
+/**
+ * Enemy multipliers for a NEW spawn (§10.2 + §8.4): difficulty × global tier, combined
+ * multiplicatively. HP is rounded exactly once, from the base value (`enemyMaxHp`), never from an
+ * already-rounded intermediate. Spawn-rate scaling applies to director budgets/intervals.
+ */
+export function combinedEnemyScales(d: DifficultyTuning, tier: { readonly enemyHp: number; readonly enemyDamage: number }): { hp: number; damage: number; spawnRate: number } {
+  return { hp: d.enemyHp * tier.enemyHp, damage: d.enemyDamage * tier.enemyDamage, spawnRate: d.spawnRate };
+}
+
+/** Max HP of a newly spawned enemy: base × combined multiplier, rounded once (min 1). */
+export function enemyMaxHp(baseHp: number, hpScale: number): number {
+  return Math.max(1, Math.round(baseHp * hpScale));
+}
+
+/** Run rules a difficulty fixes for the whole run (chunk 10 reads escape / wave rules). */
+export interface RunRules {
+  readonly difficulty: DifficultyId;
+  readonly name: string;
+  readonly escapeSeconds: number;
+  /** Surveyor: scripted waves may omit one basic enemy per wave (never below one). */
+  readonly omitOneBasicPerWave: boolean;
+  readonly shieldRegenDelay: number;
+  readonly initialMaxHealth: number;
+}
+
+/** Number of basic enemies a scripted wave actually spawns under the difficulty's rule. */
+export function waveBasicCount(d: DifficultyTuning, authored: number): number {
+  const n = Math.max(0, Math.floor(authored));
+  return d.omitOneBasicPerWave && n > 1 ? n - 1 : n;
+}

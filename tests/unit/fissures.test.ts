@@ -36,7 +36,9 @@ describe('buildFissures', () => {
 
 describe('contextual hints (§11.1)', () => {
   const base = (): GameplayState => ({
-    weapon: { id: 'rivetCarbine', name: 'Rivet Carbine', ammo: 24, magazine: 24, reloading: false, reloadProgress: null, swapping: false, spreadDeg: 1.2, shotsFired: 0, owned: ['rivetCarbine'] },
+    weapon: { id: 'rivetCarbine', displayed: 'rivetCarbine', name: 'Rivet Carbine', ammo: 24, magazine: 24, reloading: false, reloadProgress: null, swapping: false, spreadDeg: 1.2, shotsFired: 0, owned: ['rivetCarbine'], ammoByWeapon: { rivetCarbine: 24 }, damage: 14, fireRate: 8, reloadSeconds: 1.15 },
+    accuracy: { eligibleShots: 0, enemyHitShots: 0, ratio: null, byWeapon: {} },
+    upgrades: { purchases: 0, spent: 0, rejected: 0, ranks: {} },
     mining: { active: false, targetId: null, beamHit: false, beamDistance: 0, ticks: 0 },
     currency: 0, earned: 0, pickups: { active: 0, pending: 0, credited: 0, positions: [] }, deposits: [], depletions: 0,
     damage: { applied: 0, ignored: 0, kills: 0 },

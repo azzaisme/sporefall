@@ -287,8 +287,14 @@ export class GameApp {
         this.wasSimulating = sim;
         this.session?.setSuspended(!sim);
       }
-      this.audio.setPaused(this.session !== null && !sim);
+      // The upgrade overlay keeps the (silent, loop-free) context running for its purchase cues.
+      this.audio.setPaused(this.session !== null && !sim && this.overlay !== 'upgrades');
       const result = this.loop.frame(realDt, sim);
+      // §10.1: E at a terminal (in reach) → upgrade overlay, pausing the run from this frame on.
+      if (this.session) {
+        const req = this.session.terminals.takeRequest();
+        if (req) this.openUpgrades();
+      }
       this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1, this.simulating ? result.clampedDelta : 0);
       this.backdrop?.update(realDt);
       this.view?.frame(realDt);
@@ -444,6 +450,29 @@ export class GameApp {
     }
   }
 
+  /**
+   * Upgrade terminal (spec §10.1): opens the overlay, pausing the simulation and freeing the mouse
+   * so the menu can be clicked. Resume (a trusted click) closes it and re-requests pointer lock;
+   * Esc closes it to the visible pause menu ("click to resume") — never a hidden modal.
+   */
+  openUpgrades(): boolean {
+    if (!this.phases.isActivePhase || this.overlay !== 'none' || !this.session || this.defeatIn >= 0 || this.session.vitals.dead) return false;
+    if (!this.phases.openOverlay('upgrades')) return false;
+    this.input?.releaseCapture();
+    return true;
+  }
+
+  /** Close the upgrade overlay; without capture the pause menu shows ("click to resume"). */
+  closeUpgrades(requestLock: boolean): void {
+    if (this.overlay !== 'upgrades') return;
+    this.phases.closeOverlay();
+    if (!this.captured && this.phases.isActivePhase) {
+      this.pauseReason = 'paused';
+      this.phases.openOverlay('pause');
+      if (requestLock) this.input?.requestCapture();
+    }
+  }
+
   /** Restart the current contract with the same seed and difficulty. */
   restartRun(): void {
     if (!this.lastRun || !this.session) return;
@@ -503,6 +532,7 @@ export class GameApp {
       const o = this.overlay;
       if (o === 'settings' || o === 'howTo' || o === 'credits' || o === 'newRun') this.phases.closeOverlay();
       else if (o === 'map') this.closeMap(false);
+      else if (o === 'upgrades') this.closeUpgrades(false);
       return;
     }
     if (code === 'Tab') {

@@ -4,7 +4,10 @@
  * grouped per model × material class (one draw call per group, shadow casting on the active
  * LOD). All entities, meshes, vertex buffers and materials are owned by the given scope.
  */
-import { BoundingBox, Entity, MeshInstance, Vec3, type AppBase } from 'playcanvas';
+import { BoundingBox, Entity, MeshInstance, Quat, Vec3, type AppBase } from 'playcanvas';
+import { buildTerminalModel } from '../art/TerminalModel';
+import { qFromBasis, quat } from '../math/quat';
+import { cross, normalize, v3 } from '../math/vec3';
 import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh, createInstanced } from '../art/MeshFactory';
 import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
@@ -30,6 +33,8 @@ export class PlanetView {
   private readonly high: Entity;
   private readonly low: Entity | null;
   readonly props: Entity;
+  /** The VANTA supply station (worlds with a terminal site), or null. */
+  terminalEntity: Entity | null = null;
   private lodHigh = true;
 
   /**
@@ -101,6 +106,24 @@ export class PlanetView {
     this.props.addComponent('render', { meshInstances, castShadows: false, receiveShadows: true });
     for (const mi of casters) mi.castShadow = true;
     if (this.props.render) this.props.render.customAabb = bounds;
+    // VANTA supply station on the terminal site (spec §10.1) — matches TerminalSite collision.
+    const tf = planet.terminal;
+    if (tf) {
+      const parts = buildTerminalModel();
+      const mis = [
+        new MeshInstance(createMesh(device, parts.matte.build(), scope), this.materials.byClass.matte),
+        new MeshInstance(createMesh(device, parts.glow.build(), scope), this.materials.byClass.glow),
+      ];
+      const station = new Entity('vanta-terminal');
+      station.addComponent('render', { meshInstances: mis, castShadows: true, receiveShadows: true });
+      const xAxis = normalize(v3(), cross(v3(), tf.up, tf.facing));
+      const q = qFromBasis(quat(), xAxis, tf.up, tf.facing);
+      station.setLocalPosition(tf.base.x - spec.center.x, tf.base.y - spec.center.y, tf.base.z - spec.center.z);
+      station.setLocalRotation(new Quat(q.x, q.y, q.z, q.w));
+      this.root.addChild(station);
+      this.terminalEntity = station;
+      propTris += parts.triangleCount;
+    }
     this.stats = {
       terrainTrianglesHigh: geodesicTriangleCount(fHigh),
       terrainTrianglesLow: geodesicTriangleCount(PLANET_LOD_LOW),

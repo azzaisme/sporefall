@@ -135,6 +135,9 @@ export class PlayerController {
   // ---- movement modifier flags (set by mining / weapon systems) ----
   /** True while the mining beam is active: movement target speed × miningMoveMultiplier. */
   mining = false;
+  /** Upgrade multipliers (Sprint Actuator / Dash Capacitor, §10.1), recomputed from ranks. */
+  speedMultiplier = 1;
+  dashCooldownMultiplier = 1;
 
   // ---- timers ----
   jumpBufferLeft = 0;
@@ -423,7 +426,7 @@ export class PlayerController {
       if (wishLen > 0.1) normalize(this.dashDir, this.wish);
       else copy(this.dashDir, this.fwd);
       this.dashLeft = T.dashDuration;
-      this.dashCooldownLeft = T.dashCooldown;
+      this.dashCooldownLeft = T.dashCooldown * this.dashCooldownMultiplier;
       if (vr < 0) vr = 0; // an air dash briefly holds altitude instead of continuing the fall
       this.dashes++;
       this.listener?.onDash?.();
@@ -439,12 +442,12 @@ export class PlayerController {
       if (this.dashLeft <= 1e-9) {
         this.dashLeft = 0;
         // Exit: shed the dash surplus down to the fastest normal speed.
-        const cap = T.sprintSpeed;
+        const cap = T.sprintSpeed * this.speedMultiplier;
         const s = length(this.vt);
         if (s > cap) scale(this.vt, this.vt, cap / s);
       }
     } else if (wasGrounded) {
-      let target = this.sprintingNow ? T.sprintSpeed : T.walkSpeed;
+      let target = (this.sprintingNow ? T.sprintSpeed : T.walkSpeed) * this.speedMultiplier;
       if (this.mining) target *= T.miningMoveMultiplier;
       scale(this.tmp, this.wish, target);
       const rate = wishLen > 0.01 ? T.groundAcceleration : T.groundDeceleration;
@@ -452,7 +455,7 @@ export class PlayerController {
     } else if (wishLen > 0.01) {
       // Air control: accelerate toward the wish direction; never brakes momentum beyond the
       // target (dash/sprint carry is preserved), never adds speed beyond the air target.
-      let target = this.airSprint ? T.sprintSpeed : T.walkSpeed;
+      let target = (this.airSprint ? T.sprintSpeed : T.walkSpeed) * this.speedMultiplier;
       if (this.mining) target *= T.miningMoveMultiplier;
       const cur = length(this.vt);
       scale(this.tmp, this.wish, Math.max(target * wishLen, cur) / wishLen);

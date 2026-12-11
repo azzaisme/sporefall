@@ -514,3 +514,81 @@ html:not(.reduced-motion) .threat-marker[hidden] { display: none; }
 .map-buttons { margin-top: auto; flex-wrap: wrap; }
 .map-help { font-size: 0.75em; margin: 0; }
 @media (max-width: 900px) { .map-panel { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- chunk 08: weapons HUD */
+.hud-weapon-icon { display: inline-flex; align-items: center; justify-content: flex-end; height: 1.9em; }
+.hud-weapon-icon .weapon-icon { height: 1.9em; width: auto; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)); }
+.hud-loadout { display: flex; justify-content: flex-end; gap: 0.35em; margin-top: 0.35rem; font-family: var(--font-mono); font-size: 0.68em; letter-spacing: 0.08em; }
+.loadout-chip { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1em 0.45em; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 2px; color: var(--muted); background: rgba(6, 10, 22, 0.45); }
+.loadout-chip[hidden] { display: none; }
+.loadout-chip .chip-key { color: var(--text); opacity: 0.8; }
+.loadout-chip.equipped { color: #ffffff; border-color: var(--chip-accent); box-shadow: 0 0 8px color-mix(in srgb, var(--chip-accent) 45%, transparent); }
+.loadout-chip.equipped .chip-key { color: var(--chip-accent); opacity: 1; }
+.hud-weapon-block[data-weapon="scatterDrill"] .weapon-name { color: #ffc48a; }
+.hud-weapon-block[data-weapon="arcDriver"] .weapon-name { color: #c8d6ff; }
+.travel-prompt.terminal { border-color: rgba(211, 164, 95, 0.7); box-shadow: 0 0 18px rgba(211, 164, 95, 0.22); }
+.travel-prompt.terminal .travel-prompt-main { color: #ffe0b0; text-shadow: 0 0 8px rgba(211, 164, 95, 0.55); }
+
+/* ---------------------------------------------------------------- chunk 08: upgrade terminal overlay */
+.upgrade-screen { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, rgba(30, 22, 10, 0.55), rgba(4, 7, 16, 0.8) 70%); }
+.upgrade-screen[hidden] { display: none; }
+.upgrade-panel { transform: none; position: relative; top: auto; left: auto; display: flex; flex-direction: column; gap: 0.7rem; width: min(1180px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 2 * var(--gutter)); padding: 1rem 1.25rem 0.9rem; overflow: auto; border-color: rgba(211, 164, 95, 0.45); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 220, 160, 0.08); }
+.upgrade-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid rgba(211, 164, 95, 0.28); padding-bottom: 0.6rem; }
+.upgrade-brand { display: flex; align-items: center; gap: 0.8rem; text-align: left; min-width: 0; }
+.upgrade-brand h2 { margin: 0; font-size: 1.15em; letter-spacing: 0.2em; color: #ffe0b0; }
+.upgrade-sub { margin: 0.1rem 0 0; font-family: var(--font-mono); font-size: 0.72em; letter-spacing: 0.08em; }
+.terminal-icon { width: 2.6em; height: 2.6em; color: #3d444f; flex: none; }
+.upgrade-wallet { display: grid; justify-items: end; font-family: var(--font-display); letter-spacing: 0.12em; }
+.upgrade-currency-label { color: var(--muted); font-size: 0.75em; }
+.upgrade-currency-value { font-size: 1.7em; color: var(--mycelite-hi); font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(42, 217, 231, 0.45); }
+.upgrade-currency-value.spent { animation: upg-spent 0.5s ease-out; }
+.upgrade-difficulty { font-family: var(--font-mono); font-size: 0.7em; color: var(--industrial); letter-spacing: 0.1em; }
+@keyframes upg-spent { 0% { color: #ffffff; transform: scale(1.12); } 100% { color: var(--mycelite-hi); transform: scale(1); } }
+.upgrade-tabs { display: flex; gap: 0.4rem; }
+.upgrade-tab { font-family: var(--font-display); letter-spacing: 0.22em; font-size: 0.95em; padding: 0.5em 1.4em; color: var(--muted); background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.14); border-bottom: 3px solid transparent; border-radius: 3px 3px 0 0; cursor: pointer; }
+.upgrade-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.upgrade-tab.active { color: #ffffff; border-color: rgba(255, 255, 255, 0.22); border-bottom-color: var(--tab-accent); background: rgba(255, 255, 255, 0.08); }
+.upgrade-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.upgrade-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 0.7rem; align-content: start; min-height: 18rem; }
+.upgrade-card { display: flex; flex-direction: column; gap: 0.45rem; text-align: left; padding: 0.7rem 0.75rem 0.75rem; background: linear-gradient(160deg, rgba(36, 44, 60, 0.7), rgba(12, 17, 32, 0.8)); border: 1px solid rgba(255, 255, 255, 0.12); border-left: 3px solid var(--card-accent); border-radius: 4px; position: relative; }
+.upgrade-card:focus-within { border-color: var(--focus); border-left-color: var(--focus); }
+.upgrade-card.maxed { opacity: 0.72; }
+.upgrade-card.bought { animation: upg-bought 0.65s ease-out; }
+.upgrade-card.denied { animation: upg-denied 0.35s ease-in-out; }
+@keyframes upg-bought { 0% { box-shadow: 0 0 0 2px var(--card-accent), 0 0 24px var(--card-accent); background: rgba(255, 255, 255, 0.16); } 100% { box-shadow: none; } }
+@keyframes upg-denied { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.reduced-motion .upgrade-card.denied { animation: none; outline: 2px solid var(--danger); }
+.upgrade-card-head { display: flex; align-items: center; gap: 0.6rem; }
+.upgrade-icon-wrap { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 3px; background: rgba(6, 10, 22, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); color: #c9d2de; }
+.upgrade-icon { width: 1.7rem; height: 1.7rem; }
+.upgrade-icon.wide { width: 2.4rem; height: auto; }
+.upgrade-name { margin: 0; font-family: var(--font-display); letter-spacing: 0.14em; font-size: 0.92em; color: #ffffff; }
+.upgrade-rank-row { display: flex; align-items: center; gap: 0.5em; margin-top: 0.15rem; }
+.upgrade-pips { display: inline-flex; gap: 3px; }
+.upgrade-pips .pip { width: 10px; height: 10px; border: 1px solid var(--card-accent); transform: skewX(-15deg); background: transparent; }
+.upgrade-pips .pip.on { background: var(--card-accent); box-shadow: 0 0 6px var(--card-accent); }
+.upgrade-rank { font-family: var(--font-mono); font-size: 0.72em; color: var(--muted); letter-spacing: 0.06em; }
+.upgrade-effect { margin: 0; font-size: 0.82em; color: #c9d2de; }
+.upgrade-lines { display: grid; grid-template-columns: auto 1fr; gap: 0.12rem 0.6rem; margin: 0; font-family: var(--font-mono); font-size: 0.74em; }
+.upgrade-lines dt { color: var(--muted); letter-spacing: 0.04em; }
+.upgrade-lines dd { margin: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.upgrade-lines .after { color: #9ff5b0; font-weight: 600; }
+.upgrade-lines .arrow { color: var(--muted); }
+.upgrade-buy { margin-top: auto; width: 100%; font-size: 0.85em; letter-spacing: 0.12em; border-color: var(--card-accent); color: #ffffff; background: color-mix(in srgb, var(--card-accent) 18%, transparent); }
+.upgrade-buy:hover { background: color-mix(in srgb, var(--card-accent) 32%, transparent); }
+.upgrade-buy.disabled { cursor: not-allowed; color: var(--muted); border-color: rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.03); }
+.upgrade-card.unaffordable .upgrade-buy { color: #ffb39a; }
+.upgrade-footer { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.4rem 1rem; border-top: 1px solid rgba(211, 164, 95, 0.22); padding-top: 0.6rem; }
+.upgrade-loadout { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-family: var(--font-mono); font-size: 0.72em; }
+.upgrade-loadout-label { color: var(--muted); letter-spacing: 0.12em; }
+.loadout-slot { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.15em 0.5em; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 2px; color: #59626f; }
+.loadout-slot.owned { color: #dfe7f1; }
+.loadout-slot.equipped { border-color: var(--mycelite); box-shadow: 0 0 8px rgba(42, 217, 231, 0.35); }
+.loadout-slot .slot-key { opacity: 0.7; }
+.weapon-icon.small { height: 1.2em; width: auto; }
+.upgrade-status { grid-column: 1 / -1; min-height: 1.3em; margin: 0; font-family: var(--font-display); letter-spacing: 0.12em; font-size: 0.85em; }
+.upgrade-status.ok { color: #9ff5b0; }
+.upgrade-status.denied { color: #ffb39a; }
+.upgrade-buttons { grid-row: 1; grid-column: 2; margin: 0; }
+.upgrade-help { grid-column: 1 / -1; font-size: 0.72em; margin: 0; }
+@media (max-width: 900px) { .upgrade-header { flex-direction: column; align-items: flex-start; } .upgrade-wallet { justify-items: start; } }
