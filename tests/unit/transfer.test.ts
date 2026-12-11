@@ -313,6 +313,30 @@ describe('U06 transfer — real flights on a generated belt', () => {
     expect(rig.travel.flights).toBe(1);
   }, 30_000);
 
+  it('§11.1 first-travel beat: the springcap toward an unvisited neighbour beckons once the player has currency and has fought', () => {
+    const rig = travelRig(FIRST_SEED);
+    const t = rig.travel;
+    const pos = rig.player.position;
+    expect(t.onboardingPad(0, true, pos)).toBeNull();
+    expect(t.onboardingPad(50, false, pos)).toBeNull();
+    const pad = t.onboardingPad(12, true, pos)!;
+    expect(pad).not.toBeNull();
+    expect(rig.gameplay.worldStates.get(pad.to).visited).toBe(false);
+    expect(t.beckonPad(12, true)).toBe(pad);
+    // A map waypoint's route takes priority (next pad on the route).
+    const far = rig.belt.worlds.find((w) => w.role === 'heart' && shortestPath(rig.belt, 'S', w.id)!.jumps >= 2)!;
+    t.setWaypoint(far.id);
+    expect(t.beckonPad(12, true)?.to).toBe(nextHop(rig.belt, 'S', far.id));
+    t.setWaypoint(null);
+    // After the first flight the onboarding beat is done; nearest-heart guidance takes over.
+    rig.standAtPad(pad.to);
+    tap(rig, 'KeyE');
+    rig.flyUntilLanded();
+    expect(t.onboardingPad(12, true, rig.player.position)).toBeNull();
+    expect(t.guidance?.target).toBe(t.nearestHeart()?.id);
+    expect(rig.belt.worlds.find((w) => w.id === t.guidance!.target)!.role).toBe('heart');
+  }, 30_000);
+
   it('reload and shield regeneration continue in flight; protected transit ignores wildlife', () => {
     const rig = travelRig(FIRST_SEED);
     rig.standAtPad();

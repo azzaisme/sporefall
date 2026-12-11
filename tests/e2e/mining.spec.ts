@@ -59,7 +59,8 @@ test.describe('E03 mining, loot, currency and the Rivet Carbine', () => {
     console.log(`[e2e] pointer capture mode: ${mode}`);
     const s0 = await snap(page);
     expect(s0.audio.contextsCreated).toBe(1);
-    expect(s0.audio.state).toBe('running');
+    // The context resumes asynchronously once the simulation runs (resume() is a promise).
+    await expect.poll(async () => (await snap(page)).audio.state, { timeout: 3_000 }).toBe('running');
     expect(s0.gameplay!.currency).toBe(0);
     expect(s0.gameplay!.weapon.ammo).toBe(24);
     await expect(page.locator('.currency-value')).toHaveText('0');

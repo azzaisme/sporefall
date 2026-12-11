@@ -621,7 +621,11 @@ export class UIManager implements GameView {
     // Real values read from the authoritative vitals / controller (§11.3; chunk 13 polishes).
     const v = session.vitals;
     const p = session.player;
-    this.hudWorld.textContent = `SPOREFALL / ${session.world.planet.spec.name.toUpperCase()}`;
+    // World name switches on arrival (landing); in flight it shows the destination.
+    const tc = session.travel.transfer;
+    const dest = tc ? session.belt.worlds.find((w) => w.id === tc.route.to)?.name.toUpperCase() : null;
+    const worldText = dest ? `SPOREFALL / IN FLIGHT → ${dest}` : `SPOREFALL / ${session.world.planet.spec.name.toUpperCase()}`;
+    if (this.hudWorld.textContent !== worldText) this.hudWorld.textContent = worldText;
     this.setMeter(this.hudShield, v.shield, v.maxShield, v.shieldRegenerating);
     this.setMeter(this.hudHealth, v.health, v.maxHealth, false);
     this.hudHealth.fill.parentElement?.parentElement?.classList.toggle('low', v.health / v.maxHealth < 0.3);

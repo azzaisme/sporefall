@@ -445,33 +445,16 @@ export class RunSession {
     return this.previewRoute;
   }
 
-  /** Pad to highlight: the guided route's next pad, else (onboarding) the nearest pad once the player is ready to travel. */
+  /** Pad to highlight: the guided route's next pad, else the §11.1 first-travel pad. */
   get beckonPad(): LaunchPad | null {
-    const t = this.travel;
-    if (t.flying) return null;
-    const next = t.nextPad;
-    if (next) return next;
-    if (!this.readyToTravel) return null;
-    return this.onboardingPad;
+    const g = this.gameplay;
+    return this.travel.beckonPad(g.ledger.balance, g.totals.killed > 0 || g.counters.enemyHits > 0);
   }
 
   /** §11.1 beat: the player has some currency and has fought → the nearby springcap glows. */
   get readyToTravel(): boolean {
     const g = this.gameplay;
-    return g.ledger.balance >= 12 && (g.totals.killed > 0 || g.counters.enemyHits > 0) && this.travel.landings === 0;
-  }
-
-  /** The pad suggested to a first-time traveller: toward an unvisited neighbour (nearest pad otherwise). */
-  get onboardingPad(): LaunchPad | null {
-    const t = this.travel;
-    const p = this.player.position;
-    let best: { pad: LaunchPad; d: number } | null = null;
-    for (const pad of t.pads.pads) {
-      const unvisited = !this.gameplay.worldStates.get(pad.to).visited;
-      const d = Math.hypot(pad.foot.x - p.x, pad.foot.y - p.y, pad.foot.z - p.z) - (unvisited ? 1000 : 0);
-      if (!best || d < best.d) best = { pad, d };
-    }
-    return best?.pad ?? null;
+    return this.travel.onboardingPad(g.ledger.balance, g.totals.killed > 0 || g.counters.enemyHits > 0, this.player.position) !== null;
   }
 
   private travelVisualState(): TravelVisualState {

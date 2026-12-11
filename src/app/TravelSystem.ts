@@ -53,6 +53,8 @@ export interface FlightRecord {
 const PREPARE_RANGE = 6;
 /** Nearest-heart guidance shows this long after a landing when no waypoint is set (s). */
 const GUIDANCE_SECONDS = 10;
+/** "Some currency" for the first-travel beat (one standard deposit's payout). */
+export const ONBOARDING_CURRENCY = 12;
 
 export class TravelSystem {
   readonly pads = new LaunchPads();
@@ -142,6 +144,28 @@ export class TravelSystem {
     if (this.flying) return null;
     const r = this.route;
     return r && r.worlds.length > 1 ? this.pads.padTo(r.worlds[1] as WorldId) : null;
+  }
+
+  /**
+   * §11.1 onboarding beat: once the player has some currency and has fought (and has not
+   * travelled yet), the springcap toward an unvisited neighbour (nearest such pad; any pad if all
+   * neighbours were visited) is highlighted with `E — JUMP TO <NEIGHBOUR>`.
+   */
+  onboardingPad(currency: number, fought: boolean, from: { x: number; y: number; z: number }): LaunchPad | null {
+    if (this.flying || this.landings > 0 || currency < ONBOARDING_CURRENCY || !fought) return null;
+    let best: { pad: LaunchPad; d: number } | null = null;
+    for (const pad of this.pads.pads) {
+      const unvisited = !this.gameplay.worldStates.get(pad.to).visited;
+      const d = Math.hypot(pad.foot.x - from.x, pad.foot.y - from.y, pad.foot.z - from.z) - (unvisited ? 1e4 : 0);
+      if (!best || d < best.d) best = { pad, d };
+    }
+    return best?.pad ?? null;
+  }
+
+  /** Pad to highlight: the guided route's next pad, else the onboarding pad (or null). */
+  beckonPad(currency: number, fought: boolean): LaunchPad | null {
+    if (this.flying) return null;
+    return this.nextPad ?? this.onboardingPad(currency, fought, this.player.position);
   }
 
   /** Nearest unharvested heart from the active world by jumps (ties → distance), or null. */
