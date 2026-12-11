@@ -9,6 +9,7 @@
 import { Application, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, type Entity } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import { TIMING } from '../config/timing';
+import { FIRST_RUN_SEED_LABEL } from '../config/world';
 import { parseSeedInput, randomSeed } from '../math/seededRandom';
 import { TitleBackdrop } from '../scene/TitleBackdrop';
 import { EventBus } from './EventBus';
@@ -28,6 +29,9 @@ export interface LoadingStage {
   readonly id: string;
   readonly label: string;
 }
+
+/** Per-frame time budget for background belt generation while not simulating (ms). */
+export const BELT_FRAME_BUDGET_MS = 12;
 
 export const LOADING_STAGES: readonly LoadingStage[] = [
   { id: 'graphics', label: 'Creating WebGL2 renderer' },
@@ -271,6 +275,13 @@ export class GameApp {
         if (this.defeatIn < 0) this.phases.transition('defeat');
       }
       const sim = this.simulating;
+      // Belt generation (spec §14.6): spread across frames during the briefing / deploy screen;
+      // the simulation never starts on an incomplete belt (finish synchronously if needed).
+      const session = this.session;
+      if (session && !session.beltReady) {
+        if (sim) session.finishGeneration();
+        else session.advanceGeneration(BELT_FRAME_BUDGET_MS);
+      }
       if (sim !== this.wasSimulating) {
         this.wasSimulating = sim;
         this.session?.setSuspended(!sim);
@@ -371,7 +382,8 @@ export class GameApp {
   /** Start a new contract from the New Run screen. */
   startRun(difficulty: DifficultyId, seedText: string): void {
     if (this.phase !== 'title') return;
-    const parsed = parseSeedInput(seedText);
+    // Empty seed: the curated onboarding belt on the very first contract, random afterwards.
+    const parsed = parseSeedInput(seedText) ?? (this.tutorial.firstRunComplete ? null : parseSeedInput(FIRST_RUN_SEED_LABEL));
     const seed = parsed ? parsed.seed : randomSeed();
     const config: RunConfig = {
       seed,
@@ -392,6 +404,9 @@ export class GameApp {
   }
 
   private beginPlaying(fromGesture: boolean): void {
+    // Deploying: any remaining belt generation completes now (inside the gesture, so pointer
+    // lock can still be requested right after).
+    this.session?.finishGeneration();
     if (fromGesture) this.input?.requestCapture();
     this.phases.transition('playing');
   }
@@ -541,6 +556,7 @@ export class GameApp {
       rejectedTransitions: this.phases.rejected,
       runtimeErrors: [...this.runtimeErrors],
       storageAvailable: this.storage.available,
+      beltGeneration: this.session ? { ready: this.session.beltReady, label: this.session.generationProgress.label } : null,
       audio: { state: this.audio.state, contextsCreated: this.audio.contextsCreated, voices: this.audio.activeVoices, loops: this.audio.activeLoops, played: this.audio.played, paused: this.audio.isPaused, dropped: this.audio.dropped },
     };
   }

@@ -1,0 +1,137 @@
+/**
+ * NetworkVisuals (spec §12.3 "interplanetary threads", §12.4 "Fungal network") — renders the
+ * strands from `NetworkGeometry` with one shared material whose emissive shader chunk drives a
+ * slow pulse travelling along every strand (uniforms only; no per-frame geometry work). A global
+ * pulse (`triggerGlobalPulse(worldId)`, called by chunks 09/10 after each heart harvest) runs
+ * outward from a world along the graph, hop by hop. Non-colliding: never part of CollisionWorld.
+ */
+import { Color, Entity, MeshInstance, SHADERLANGUAGE_GLSL, StandardMaterial, type AppBase } from 'playcanvas';
+import type { ResourceScope } from '../app/ResourceScope';
+import type { WorldId } from '../config/world';
+import type { BeltLayout } from '../world/BeltGenerator';
+import type { PlanetSurvey } from '../world/Planet';
+import { createMesh } from './MeshFactory';
+import { buildNetworkGeometry, type StrandGeometry } from './NetworkGeometry';
+
+const PULSE_CHUNK = /* glsl */ `
+uniform float material_emissiveIntensity;
+uniform float uNetTime;
+uniform float uNetIntensity;
+uniform float uNetGlobalTime;
+uniform float uEdgeDelay;
+uniform float uEdgeDir;
+void getEmission() {
+  float t = vVertexColor.a;
+  // Two slow pulses per strand drifting a → b.
+  float local = fract(t * 2.0 - uNetTime * 0.07);
+  float band = smoothstep(0.0, 0.04, local) * (1.0 - smoothstep(0.04, 0.2, local));
+  // Global pulse: a bright front crossing each edge one hop after the previous one.
+  float tg = uEdgeDir > 0.0 ? t : 1.0 - t;
+  float front = (uNetGlobalTime - uEdgeDelay) * 0.9;
+  float g = (1.0 - smoothstep(0.0, 0.16, abs(tg - front))) * step(-0.2, front) * step(front, 1.25);
+  dEmission = vVertexColor.rgb * material_emissiveIntensity * uNetIntensity * (0.2 + 0.85 * band + 3.0 * g);
+}
+`;
+
+interface EdgeRender {
+  readonly a: WorldId;
+  readonly b: WorldId;
+  readonly mi: MeshInstance;
+}
+
+export class NetworkVisuals {
+  readonly root: Entity;
+  readonly geometry: readonly StrandGeometry[];
+  private readonly material: StandardMaterial;
+  private readonly edges: EdgeRender[] = [];
+  private time = 0;
+  private globalTime = -1000;
+  /** Base glow multiplier (global hostility tier hook, chunk 09). */
+  intensity = 1;
+  readonly triangles: number;
+
+  constructor(app: AppBase, scope: ResourceScope, private readonly belt: BeltLayout, planets: ReadonlyMap<WorldId, PlanetSurvey>) {
+    const device = app.graphicsDevice;
+    this.root = scope.own(new Entity('fungal-network'));
+    const m = new StandardMaterial();
+    m.name = 'fungal-network';
+    m.diffuse = new Color(0.55, 0.55, 0.55);
+    m.diffuseVertexColor = true;
+    m.vertexColorGamma = true;
+    m.emissive = new Color(1, 1, 1);
+    m.emissiveVertexColor = true;
+    m.emissiveIntensity = 1;
+    m.useMetalness = true;
+    m.metalness = 0;
+    m.gloss = 0.45;
+    m.shaderChunksVersion = '2.24';
+    m.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', PULSE_CHUNK);
+    m.setParameter('uNetTime', 0);
+    m.setParameter('uNetIntensity', 1);
+    m.setParameter('uNetGlobalTime', this.globalTime);
+    m.update();
+    scope.own(m);
+    this.material = m;
+    this.geometry = buildNetworkGeometry(belt, planets);
+    let tris = 0;
+    for (const s of this.geometry) {
+      if (!s.mesh) continue;
+      const mi = new MeshInstance(createMesh(device, s.mesh, scope), m);
+      mi.setParameter('uEdgeDelay', 0);
+      mi.setParameter('uEdgeDir', 1);
+      const e = new Entity(`strand-${s.edgeId}`);
+      e.addComponent('render', { meshInstances: [mi], castShadows: false, receiveShadows: false });
+      this.root.addChild(e);
+      this.edges.push({ a: s.a, b: s.b, mi });
+      tris += s.mesh.indices.length / 3;
+    }
+    this.triangles = tris;
+  }
+
+  get strandCount(): number {
+    return this.edges.length;
+  }
+
+  /** Seconds since the last global pulse (negative = none yet). */
+  get globalPulseAge(): number {
+    return this.globalTime < -999 ? -1 : this.globalTime;
+  }
+
+  /**
+   * Global pulse after a heart harvest (spec §12.4): a bright front leaves `from` and crosses
+   * the graph edge by edge (one hop ≈ 1.1 s). Hook for chunks 09/10.
+   */
+  triggerGlobalPulse(from: WorldId): void {
+    const hops = new Map<WorldId, number>([[from, 0]]);
+    const q: WorldId[] = [from];
+    while (q.length) {
+      const n = q.shift() as WorldId;
+      for (const e of this.belt.edges) {
+        const m = e.a === n ? e.b : e.b === n ? e.a : null;
+        if (m && !hops.has(m)) {
+          hops.set(m, (hops.get(n) as number) + 1);
+          q.push(m);
+        }
+      }
+    }
+    for (const e of this.edges) {
+      const ha = hops.get(e.a) ?? 99;
+      const hb = hops.get(e.b) ?? 99;
+      e.mi.setParameter('uEdgeDelay', Math.min(ha, hb) * 1.1);
+      e.mi.setParameter('uEdgeDir', ha <= hb ? 1 : -1);
+    }
+    this.globalTime = 0;
+  }
+
+  /** Per-frame (real time while the run renders; frozen while paused by passing dt = 0). */
+  update(dt: number): void {
+    this.time += dt;
+    if (this.globalTime > -999) {
+      this.globalTime += dt;
+      if (this.globalTime > 30) this.globalTime = -1000;
+    }
+    this.material.setParameter('uNetTime', this.time);
+    this.material.setParameter('uNetIntensity', this.intensity);
+    this.material.setParameter('uNetGlobalTime', this.globalTime);
+  }
+}

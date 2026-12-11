@@ -10,13 +10,13 @@
  */
 import type { GameApp, GameStats } from '../app/GameApp';
 import type { Action } from '../app/InputState';
-import type { PlayerState, RunSession, ViewState, WorldState } from '../app/RunSession';
+import type { BeltState, PlayerState, RunSession, ViewState, WorldState } from '../app/RunSession';
 import type { ViewmodelPose } from '../player/Viewmodel';
 import type { FramePreset } from '../scene/RunWorld';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; diagnosticsVisible: boolean; drawCalls: number };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -26,7 +26,7 @@ export interface SporefallTestApi {
   lookAt(x: number, y: number, z: number): boolean;
   /**
    * QA framing for screenshots only: detach the camera to a preset world pose ('spawn-wide',
-   * 'ridge', 'orbit'), or `null` to return to the first-person view.
+   * 'ridge', 'orbit', 'belt' = overview of all seven worlds), or `null` to return to first person.
    */
   frameCamera(preset: FramePreset | null): boolean;
   /** Emulate pointer lock acquired/lost (headless browsers cannot always grant real pointer lock). */
@@ -51,6 +51,14 @@ export interface SporefallTestApi {
   frameEnemy(id: string | null, distance?: number, azimuthDeg?: number, height?: number): boolean;
   /** QA only: freeze wildlife simulation (framed screenshots). */
   freezeEnemies(on: boolean): boolean;
+  /** QA framing: camera at a world-space point looking at another (`null` = first person). */
+  frameAt(pos: [number, number, number] | null, target?: [number, number, number], up?: [number, number, number]): boolean;
+  /** QA only: show/hide every distant world and the network (screenshot A/B visibility checks). */
+  setBeltVisible(on: boolean): boolean;
+  /** QA framing: look at a belt world from `distance` m on its sun side (`null` = first person). */
+  frameWorld(id: string | null, distance?: number): boolean;
+  /** Test/debug: fire the fungal network's global pulse from a world (chunk 09/10 hook). */
+  networkPulse(worldId: string): boolean;
   /** Scenario: enable/disable the ambient spawner (default on). */
   setAmbientSpawning(on: boolean): boolean;
 }
@@ -80,12 +88,27 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       ...game.stats(),
       view: game.session?.viewState ?? null,
       world: game.session?.worldState ?? null,
+      belt: game.session?.beltState ?? null,
       player: game.session?.playerState ?? null,
       gameplay: game.session?.gameplayState ?? null,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
     }),
     frameCamera: (preset) => game.session?.world.framePreset(preset) ?? false,
+    frameAt: (pos, target, up) => {
+      const w = game.session?.world;
+      if (!w) return false;
+      if (!pos || !target) w.frameLook(null);
+      else w.frameLook({ x: pos[0], y: pos[1], z: pos[2] }, { x: target[0], y: target[1], z: target[2] }, up ? { x: up[0], y: up[1], z: up[2] } : { x: 0, y: 1, z: 0 });
+      return true;
+    },
+    setBeltVisible: (on) => game.session?.world.setBeltVisible(on) ?? false,
+    frameWorld: (id, distance) => game.session?.world.frameWorld(id as never, distance ?? 70) ?? false,
+    networkPulse: (id) => {
+      const n = game.session?.world.network;
+      n?.triggerGlobalPulse(id as never);
+      return !!n;
+    },
     simulateCapture: (on) => game.input?.simulateCapture(on),
     requestRealCapture: () => game.input?.requestCapture(),
     mouseMove: (dx, dy) => game.input?.state.mouseMove(dx, dy),

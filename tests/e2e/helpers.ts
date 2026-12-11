@@ -57,11 +57,29 @@ export interface Snapshot {
     instanceGroups: number;
     highLod: boolean;
   } | null;
+  belt: BeltSnap | null;
   player: PlayerSnap | null;
   gameplay: GameplaySnap | null;
   audio: { state: string; contextsCreated: number; voices: number; loops: number; played: number; paused: boolean; dropped: number };
   diagnosticsVisible: boolean;
   drawCalls: number;
+}
+
+export interface BeltSnap {
+  seed: number;
+  version: number;
+  attempts: number;
+  usedFallback: boolean;
+  ready: boolean;
+  progress: { completed: number; total: number; label: string; done: boolean };
+  activeWorldId: string;
+  issues: string[];
+  generationMs: number;
+  longestSliceMs: number;
+  worlds: { id: string; name: string; role: string; radius: number; center: [number, number, number]; neighbors: string[]; generated: boolean; valid: boolean; generationMs: number; view: 'full' | 'distant' | 'hidden'; pads: number; landings: number }[];
+  edges: { id: string; a: string; b: string; length: number; corridorMargin: number }[];
+  firstView: { id: string; elevationDeg: number; azimuthDeg: number; distance: number }[];
+  render: { worlds: number; distant: number; distantTriangles: number; distantDrawCalls: number; strands: number; strandTriangles: number };
 }
 
 export interface GameplaySnap {
@@ -118,7 +136,10 @@ export interface PlayerSnap {
 
 type Hooks = {
   mouseMove(x: number, y: number): void;
-  frameCamera(p: 'spawn-wide' | 'ridge' | 'orbit' | null): boolean;
+  frameCamera(p: 'spawn-wide' | 'ridge' | 'orbit' | 'belt' | null): boolean;
+  setBeltVisible(on: boolean): boolean;
+  frameWorld(id: string | null, distance?: number): boolean;
+  networkPulse(id: string): boolean;
   holdAction(a: string, down: boolean): boolean;
   tapAction(a: string): boolean;
   damagePlayer(n: number): number;

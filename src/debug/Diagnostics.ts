@@ -61,6 +61,7 @@ export class Diagnostics implements DiagnosticsSink {
       p ? `actions    sprint ${p.sprinting ? 'on' : 'off'} (${p.sprintMode})  dash ${p.dashReady ? 'ready' : p.dashCooldown.toFixed(2) + ' s'}  jumps ${p.jumps} dashes ${p.dashes} landings ${p.landings} steps ${p.steps} recoveries ${p.recoveries}` : 'actions    -',
       p ? `vitals     HP ${p.health.toFixed(0)}/${p.maxHealth}  shield ${p.shield.toFixed(0)}/${p.maxShield}${p.shieldRegenerating ? ' (regen)' : ''}  viewmodel ${p.viewmodel.triangles} tris` : 'vitals     -',
       w ? `world      ${w.name} r${w.radius} seed ${w.seed}  gen ${w.generationMs} ms  valid ${w.valid}  lod ${w.highLod ? 'high' : 'low'}` : 'world      -',
+      ...beltLines(game),
       w ? `content    deposits ${w.deposits}  solid ${w.solidProps}  decor ${w.decor}  anchors ${w.anchors}  nav ${w.navMain}/${w.navNodes}` : 'content    -',
       w ? `triangles  terrain ${w.terrainTriangles}  props ${w.propTriangles}  instanced groups ${w.instanceGroups}` : 'triangles  -',
       ...wildlifeLines(game),
@@ -88,5 +89,17 @@ function wildlifeLines(game: GameApp): string[] {
     `wildlife   alive ${sys.aliveCount}  spawned ${st.spawned} killed ${st.killed}  windups ${sys.windupCount}/${sys.maxMeleeWindups} (peak ${st.maxWindups})  ${states}`,
     `combat     projectiles ${sys.projectiles.activeCount}/64 fired ${sys.projectiles.fired}  bites ${st.meleeHits}/${st.meleeHits + st.meleeMisses}  spawner ${g.spawner.stage}  alarm ${g.worldStates.get(g.planet.spec.id).alarm.toFixed(0)}`,
     `ai         nav queries ${st.navQueries}  max stuck ${st.maxStuck.toFixed(1)} s  relocations ${st.relocations} recoveries ${st.recoveries}  enemy tris ${view?.triangles ?? 0}`,
+  ];
+}
+
+function beltLines(game: GameApp): string[] {
+  const session = game.session;
+  if (!session) return [];
+  const b = session.beltState;
+  const r = b.render;
+  return [
+    `belt       v${b.version} seed ${b.seed}  attempts ${b.attempts}${b.usedFallback ? ' FALLBACK' : ''}  ${b.ready ? 'ready' : b.progress.label}  gen ${b.generationMs} ms (worst slice ${b.longestSliceMs} ms)  issues ${b.issues.length}`,
+    `belt view  active ${b.activeWorldId}  distant ${r.distant} (${r.distantTriangles} tris, ${r.distantDrawCalls} draws)  strands ${r.strands} (${r.strandTriangles} tris)`,
+    `worlds     ${b.worlds.map((w) => `${w.id}${w.generated ? '' : '…'}:${w.view[0]}${w.valid ? '' : '!'}`).join(' ')}  edges ${b.edges.map((e) => e.id).join(' ')}`,
   ];
 }

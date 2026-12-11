@@ -60,6 +60,8 @@ export class UIManager implements GameView {
   private visible = new Set<ScreenId>();
   private pendingConfirm: 'restart' | 'menu' | null = null;
   private hudAccumulator = 0;
+  /** Honest belt-generation stage on the briefing screen ("Generating Glass Reef (3/7)"). */
+  private briefingStatus!: HTMLElement;
 
   // Elements updated dynamically.
   private loadingLabel!: HTMLElement;
@@ -201,6 +203,7 @@ export class UIManager implements GameView {
       el('div', { className: 'briefing-text' }, lines),
       button('SKIP ▸', 'skip-briefing', { className: 'btn btn-ghost briefing-skip', autofocus: true }),
       el('p', { className: 'briefing-hint', text: 'Click, Space or Enter to deploy' }),
+      (this.briefingStatus = el('p', { className: 'briefing-status', attrs: { 'aria-live': 'off' }, text: '' })),
     ]));
   }
 
@@ -543,6 +546,11 @@ export class UIManager implements GameView {
   }
 
   frame(realDt: number): void {
+    if (this.visible.has('briefing')) {
+      const p = this.game.session?.generationProgress;
+      const text = !p ? '' : p.done ? 'BELT SURVEY COMPLETE — 7 WORLDS CHARTED' : `CHARTING BELT · ${p.label.toUpperCase()}`;
+      if (this.briefingStatus.textContent !== text) this.briefingStatus.textContent = text;
+    }
     if (!this.visible.has('hud')) return;
     const live = this.game.session;
     if (live) {

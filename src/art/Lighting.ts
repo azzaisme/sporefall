@@ -32,10 +32,10 @@ function rotationWithUp(dir: ReadonlyV3): Quat {
  * Sun direction for a world: ~26° above the spawn horizon, 38° off the spawn facing, so the first
  * view shows the sun low in the sky with raking key light, long shadows and rim highlights.
  */
-export function sunDirectionForSpawn(up: ReadonlyV3, forward: ReadonlyV3, out: V3 = v3()): V3 {
+export function sunDirectionForSpawn(up: ReadonlyV3, forward: ReadonlyV3, out: V3 = v3(), azimuthDeg = 38, elevationDeg = 26): V3 {
   const side = normalize(v3(), cross(v3(), forward, up));
-  const el = (26 * Math.PI) / 180;
-  const az = (38 * Math.PI) / 180;
+  const el = (elevationDeg * Math.PI) / 180;
+  const az = (azimuthDeg * Math.PI) / 180;
   const ce = Math.cos(el);
   set(
     out,

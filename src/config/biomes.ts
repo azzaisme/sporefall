@@ -116,7 +116,7 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     key: 'G',
     signature: 'shelf',
     terrain: { amplitude: 1.1, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.65, ridgeFrequency: 1.25, ridgeWidth: 0.66, ridgeRarity: 0.45, ridgeMax: 2.2, terrace: 0.45, terraceStep: 0.5 },
-    strata: { low: '#1f3a48', high: '#5f93a6', band: '#2c5566', cliff: '#17262f', fleck: '#7ff3ff', moss: '#2a7680' },
+    strata: { low: '#173543', high: '#4a8597', band: '#225060', cliff: '#122129', fleck: '#7ff3ff', moss: '#1f9aa6' },
     props: {
       crystal: ['#1aa6c4', '#b5ffff', '#3ef0ff'],
       rock: ['#2d4352', '#5b8295'],
@@ -150,7 +150,7 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     key: 'A',
     signature: 'roots',
     terrain: { amplitude: 1.15, frequency: 1.28, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.1, ridgeWidth: 0.62, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.35, terraceStep: 0.5 },
-    strata: { low: '#24172a', high: '#5a3b5e', band: '#3a2440', cliff: '#160d19', fleck: '#d45ba8', moss: '#5a2453' },
+    strata: { low: '#1c1022', high: '#4a2b50', band: '#2e1a35', cliff: '#120a15', fleck: '#d45ba8', moss: '#6e2462' },
     props: {
       crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
       rock: ['#33263a', '#57455f'],

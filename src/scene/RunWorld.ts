@@ -1,20 +1,37 @@
 /**
- * RunWorld — the in-run 3D scene: one real generated planet (Safehaven until chunk 06), its sky
- * and lighting, the first-person RadialCamera and the Viewmodel (on their own layer/camera).
- * Rendering only: the authoritative player state lives in the RunSession's PlayerController.
- * Owns nothing outside its ResourceScope.
+ * RunWorld — the in-run 3D scene: the whole seven-world belt at true gameplay positions (spec
+ * §5.1, §14.5–14.6). The ACTIVE world renders in full detail (`PlanetView`: high-LOD terrain,
+ * instanced props, deposits, shadows); every other world renders as a `DistantPlanetView` (low
+ * LOD + baked landmark silhouettes, no shadows), and the active world swaps to its distant view
+ * beyond 4 R. Fungal network strands join the worlds along the graph edges. Plus the sky, the
+ * single shadow-casting sun, the first-person RadialCamera and the Viewmodel.
+ *
+ * Worlds other than the start world arrive progressively from the `BeltBuilder` (`addPlanet`);
+ * the network appears once all seven exist (`buildNetwork`). Rendering only: authoritative
+ * player/gameplay state lives in the RunSession. Owns nothing outside its ResourceScope.
+ *
+ * Active-world API (chunk 07): `activeId`, `planet`/`view` (active), `prepareWorld(id)` builds a
+ * world's full view ahead of arrival, `setActiveWorld(id)` swaps full/distant views. Gameplay-bound
+ * views (`deposits`, `fx`, `enemyView`, `combatFx`) are built for the active planet in
+ * `attachGameplay` and must be rebuilt by the caller after a switch.
  */
 import { Color, Entity, Vec3, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import { Lighting, sunDirectionForSpawn } from '../art/Lighting';
+import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
+import { NetworkVisuals } from '../art/NetworkVisuals';
 import { Sky } from '../art/Sky';
 import { PLAYER } from '../config/player';
+import type { WorldId } from '../config/world';
 import { deriveSeed } from '../math/seededRandom';
+import { fibonacciDirection } from '../math/sphere';
 import { addScaled, cross, v3, type V3 } from '../math/vec3';
 import type { PlayerController } from '../player/PlayerController';
 import { RadialCamera, type CameraFxSettings } from '../player/RadialCamera';
 import { Viewmodel } from '../player/Viewmodel';
-import { generatePlanet, safehavenSpec, type PlanetData } from '../world/Planet';
+import type { BeltLayout, BeltWorldDef } from '../world/BeltGenerator';
+import { DistantPlanetView } from '../world/DistantPlanetView';
+import type { PlanetData } from '../world/Planet';
 import { PlanetView } from '../world/PlanetView';
 import type { FeedbackEvent, Gameplay } from '../app/Gameplay';
 import { DepositView } from '../fx/DepositView';
@@ -22,32 +39,57 @@ import { FxSystem } from '../fx/FxSystem';
 import { EnemyView } from '../fx/EnemyView';
 import { CombatFx } from '../fx/CombatFx';
 
-export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge';
+/** Sun placement relative to the Safehaven first view (degrees). */
+const SUN_AZIMUTH_DEG = 100;
+const SUN_ELEVATION_DEG = 30;
+
+/** One belt world as rendered: distant view always (once generated), full view when active. */
+export interface WorldBody {
+  readonly def: BeltWorldDef;
+  planet: PlanetData | null;
+  far: DistantPlanetView | null;
+  near: PlanetView | null;
+  nearScope: ResourceScope | null;
+}
+
+export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge' | 'belt';
 
 export class RunWorld {
   readonly root: Entity;
-  readonly planet: PlanetData;
-  readonly view: PlanetView;
   readonly sky: Sky;
   readonly lighting: Lighting;
   readonly camera: RadialCamera;
   readonly viewmodel: Viewmodel;
   readonly sunDir: V3;
+  readonly bodies = new Map<WorldId, WorldBody>();
+  /** Shared vertex-colour materials for every distant world (one material set → fewer switches). */
+  private readonly farMaterials: WorldMaterials;
+  network: NetworkVisuals | null = null;
+  /** QA: distant worlds hidden for an A/B visibility check. */
+  private beltHidden = false;
+  activeId: WorldId;
   deposits: DepositView | null = null;
   fx: FxSystem | null = null;
   enemyView: EnemyView | null = null;
   combatFx: CombatFx | null = null;
   private reducedMotion = false;
 
-  constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number) {
+  constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number, readonly belt: BeltLayout, start: PlanetData) {
     this.root = scope.own(new Entity('run-root'));
     app.root.addChild(this.root);
-    this.planet = generatePlanet(safehavenSpec(runSeed));
-    const { layout, biome } = this.planet;
-    this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward);
+    this.farMaterials = createWorldMaterials(start.biome, scope);
+    for (const def of belt.worlds) this.bodies.set(def.id, { def, planet: null, far: null, near: null, nearScope: null });
+    this.activeId = start.spec.id as WorldId;
+    const { layout, biome } = start;
+    // Belt-wide sun: off to the side of the first view, away from the framed worlds, so the
+    // neighbouring worlds read half-lit with depth while the spawn terrain gets raking light.
+    const framedAz = belt.spawnView.visible.reduce((m, w) => m + w.azimuthDeg, 0);
+    this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward, v3(), framedAz > 0 ? -SUN_AZIMUTH_DEG : SUN_AZIMUTH_DEG, SUN_ELEVATION_DEG);
+    this.addPlanet(start);
+    this.prepareWorld(this.activeId);
+    const active = this.bodies.get(this.activeId) as WorldBody;
+    (active.near as PlanetView).root.enabled = true;
 
-    this.view = new PlanetView(app, scope, this.planet, true);
-    this.root.addChild(this.view.root);
     this.lighting = new Lighting(app, scope, { sunDir: this.sunDir });
     this.root.addChild(this.lighting.root);
     this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir: this.sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
@@ -55,6 +97,108 @@ export class RunWorld {
 
     this.camera = new RadialCamera(app, scope, this.root, new Color(0.031, 0.051, 0.114), this.sunDir);
     this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
+  }
+
+  /** The active world's generated data. */
+  get planet(): PlanetData {
+    return (this.bodies.get(this.activeId) as WorldBody).planet as PlanetData;
+  }
+
+  /** The active world's full-detail view. */
+  get view(): PlanetView {
+    return (this.bodies.get(this.activeId) as WorldBody).near as PlanetView;
+  }
+
+  /** A newly generated world: build its distant view (GPU) at its true position. */
+  addPlanet(planet: PlanetData): void {
+    const body = this.bodies.get(planet.spec.id as WorldId);
+    if (!body || body.planet) return;
+    body.planet = planet;
+    body.far = new DistantPlanetView(this.app, this.scope, planet, this.farMaterials);
+    body.far.visible = body.def.id !== this.activeId && !this.beltHidden;
+    this.root.addChild(body.far.root);
+  }
+
+  /** All seven worlds exist: grow the fungal network strands between them. */
+  buildNetwork(): void {
+    if (this.network) return;
+    const planets = new Map<WorldId, PlanetData>();
+    for (const [id, b] of this.bodies) if (b.planet) planets.set(id, b.planet);
+    if (planets.size !== this.bodies.size) return;
+    this.network = new NetworkVisuals(this.app, this.scope, this.belt, planets);
+    this.root.addChild(this.network.root);
+  }
+
+  /** Build a world's full-detail view ahead of time (e.g. during a transfer flight). Hidden until active. */
+  prepareWorld(id: WorldId): boolean {
+    const body = this.bodies.get(id);
+    if (!body?.planet) return false;
+    if (body.near) return true;
+    body.nearScope = this.scope.child(`world-${id}`);
+    body.near = new PlanetView(this.app, body.nearScope, body.planet, true, false);
+    body.near.root.enabled = false;
+    this.root.addChild(body.near.root);
+    return true;
+  }
+
+  /**
+   * Make `id` the active world (chunk 07): its full view shows (LOD by distance), the previous
+   * active world drops back to its distant view and its full view is released. Gameplay-bound
+   * views must be rebuilt by the caller (`attachGameplay`). Returns false if not generated.
+   */
+  setActiveWorld(id: WorldId): boolean {
+    if (id === this.activeId) return true;
+    if (!this.prepareWorld(id)) return false;
+    const prev = this.bodies.get(this.activeId) as WorldBody;
+    prev.nearScope?.dispose();
+    prev.near = null;
+    prev.nearScope = null;
+    if (prev.far) prev.far.visible = true;
+    this.activeId = id;
+    const next = this.bodies.get(id) as WorldBody;
+    (next.near as PlanetView).root.enabled = true;
+    if (next.far) next.far.visible = false;
+    return true;
+  }
+
+  /** QA only: hide/show every distant world view and the network (A/B screenshot checks). */
+  setBeltVisible(on: boolean): boolean {
+    this.beltHidden = !on;
+    for (const [id, b] of this.bodies) if (b.far && id !== this.activeId) b.far.root.enabled = on;
+    if (this.network) this.network.root.enabled = on;
+    return true;
+  }
+
+  /** QA framing: look at world `id` from `distance` m out on its sun-lit side (`null` = first person). */
+  frameWorld(id: WorldId | null, distance: number): boolean {
+    if (id === null) {
+      this.frameLook(null);
+      return true;
+    }
+    const w = this.belt.worlds.find((x) => x.id === id);
+    if (!w) return false;
+    const toSun = this.sunDir;
+    // Three-quarter view: between the sun and the belt's up so the lit face and limb both show.
+    const d = v3(toSun.x * 0.75, toSun.y * 0.75 + 0.5, toSun.z * 0.75);
+    const l = Math.hypot(d.x, d.y, d.z);
+    const pos = v3(w.center.x + (d.x / l) * distance, w.center.y + (d.y / l) * distance, w.center.z + (d.z / l) * distance);
+    this.frameLook(pos, v3(w.center.x, w.center.y, w.center.z), v3(0, 1, 0));
+    return true;
+  }
+
+  /** Render statistics for diagnostics/tests. */
+  get beltStats(): { worlds: number; distant: number; distantTriangles: number; distantDrawCalls: number; strands: number; strandTriangles: number } {
+    let worlds = 0, distant = 0, tris = 0, calls = 0;
+    for (const b of this.bodies.values()) {
+      if (!b.planet) continue;
+      worlds++;
+      if (b.far?.visible) {
+        distant++;
+        tris += b.far.triangles;
+        calls += b.far.drawCalls;
+      }
+    }
+    return { worlds, distant, distantTriangles: tris, distantDrawCalls: calls, strands: this.network?.strandCount ?? 0, strandTriangles: this.network?.triangles ?? 0 };
   }
 
   /** Create the per-deposit views and the VFX system once the gameplay systems exist. */
@@ -117,7 +261,17 @@ export class RunWorld {
     }, PLAYER.walkSpeed);
     const p = this.camera.worldPosition;
     this.sky.follow(p);
-    this.view.updateLod(p);
+    this.updateLod(p);
+    this.network?.update(dt);
+  }
+
+  /** Active world: full view near, distant view beyond 4 R; other worlds always distant. */
+  private updateLod(p: { x: number; y: number; z: number }): void {
+    for (const b of this.bodies.values()) b.far?.updateLod(p);
+    const body = this.bodies.get(this.activeId) as WorldBody;
+    if (!body.near) return;
+    const high = body.near.updateLod(p);
+    if (body.far) body.far.visible = !high;
   }
 
   /** QA framing: camera at `pos` looking at `target` (viewmodel hidden), or back to first person. */
@@ -158,6 +312,40 @@ export class RunWorld {
       addScaled(pos, base, up, 1.0);
       addScaled(target, base, f, 14);
       addScaled(target, target, up, -1.5);
+    } else if (preset === 'belt') {
+      // Overview of the whole belt: search viewpoints above the band for the one where the seven
+      // discs overlap least (every biome visible), looking at the centroid.
+      const cen = v3();
+      for (const w of this.belt.worlds) addScaled(cen, cen, w.center, 1 / this.belt.worlds.length);
+      let span = 0;
+      for (const w of this.belt.worlds) span = Math.max(span, Math.hypot(w.center.x - cen.x, w.center.y - cen.y, w.center.z - cen.z) + w.radius);
+      const dir = v3();
+      let best = -Infinity;
+      const N = 240;
+      for (let i = 0; i < N; i++) {
+        fibonacciDirection(i, N, dir);
+        if (dir.y < 0.3 || dir.y > 0.85) continue;
+        const cam = addScaled(v3(), cen, dir, span * 1.5);
+        const proj = this.belt.worlds.map((w) => {
+          const d = v3(w.center.x - cam.x, w.center.y - cam.y, w.center.z - cam.z);
+          const l = Math.hypot(d.x, d.y, d.z);
+          return { d: v3(d.x / l, d.y / l, d.z / l), r: Math.asin(Math.min(1, (w.radius + 2) / l)) };
+        });
+        let score = Infinity;
+        for (let a = 0; a < proj.length; a++) for (let b = a + 1; b < proj.length; b++) {
+          const pa = proj[a]!, pb = proj[b]!;
+          const sep = Math.acos(Math.max(-1, Math.min(1, pa.d.x * pb.d.x + pa.d.y * pb.d.y + pa.d.z * pb.d.z)));
+          score = Math.min(score, sep - pa.r - pb.r);
+        }
+        if (score > best) {
+          best = score;
+          pos.x = cam.x; pos.y = cam.y; pos.z = cam.z;
+        }
+      }
+      target.x = cen.x; target.y = cen.y; target.z = cen.z;
+      this.camera.setOverride(new Vec3(pos.x, pos.y, pos.z), new Vec3(target.x, target.y, target.z), new Vec3(0, 1, 0));
+      this.viewmodel.setVisible(false);
+      return true;
     } else {
       const R = spec.radius;
       const side = cross(v3(), f, up);

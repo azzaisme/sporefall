@@ -21,22 +21,24 @@ export interface PlanetViewStats {
 }
 
 /** Camera distance (in planet radii from the centre) beyond which the low LOD is shown. */
-const LOW_LOD_DISTANCE_RADII = 4;
+export const LOW_LOD_DISTANCE_RADII = 4;
 
 export class PlanetView {
   readonly root: Entity;
   readonly materials: WorldMaterials;
   readonly stats: PlanetViewStats;
   private readonly high: Entity;
-  private readonly low: Entity;
+  private readonly low: Entity | null;
   readonly props: Entity;
   private lodHigh = true;
 
   /**
    * @param separateDeposits when true, deposits are NOT instanced here: `DepositView` renders each
    *   one as its own entity so it can crack, shudder and shatter independently.
+   * @param lowLod when false, no low-LOD terrain is built: the owner shows a `DistantPlanetView`
+   *   instead beyond the LOD distance (belt worlds), and `updateLod` hides this whole view.
    */
-  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, separateDeposits = false) {
+  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, separateDeposits = false, lowLod = true) {
     const device = app.graphicsDevice;
     const { spec, sampler, biome, layout, catalog } = planet;
     this.root = scope.own(new Entity(`planet-${spec.id}`));
@@ -45,14 +47,16 @@ export class PlanetView {
 
     const fHigh = highLodFrequency(spec.radius);
     const highMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, fHigh), scope);
-    const lowMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, PLANET_LOD_LOW), scope);
     this.high = new Entity('terrain-high');
     this.high.addComponent('render', { meshInstances: [new MeshInstance(highMesh, this.materials.terrain)], castShadows: true, receiveShadows: true });
     this.root.addChild(this.high);
-    this.low = new Entity('terrain-low');
-    this.low.addComponent('render', { meshInstances: [new MeshInstance(lowMesh, this.materials.terrain)], castShadows: false, receiveShadows: true });
-    this.low.enabled = false;
-    this.root.addChild(this.low);
+    if (lowLod) {
+      const lowMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, PLANET_LOD_LOW), scope);
+      this.low = new Entity('terrain-low');
+      this.low.addComponent('render', { meshInstances: [new MeshInstance(lowMesh, this.materials.terrain)], castShadows: false, receiveShadows: true });
+      this.low.enabled = false;
+      this.root.addChild(this.low);
+    } else this.low = null;
 
     // Group prop instances by model and build per-material-class instanced draws.
     const groups = new Map<string, number[]>();
@@ -110,16 +114,19 @@ export class PlanetView {
     return this.lodHigh;
   }
 
-  /** Select terrain LOD and prop visibility from the camera position (world space). */
-  updateLod(cameraPos: Vec3): void {
+  /** Select terrain LOD and prop visibility from the camera position (world space). Returns true when high. */
+  updateLod(cameraPos: { x: number; y: number; z: number }): boolean {
     const c = this.planet.spec.center;
     const d = Math.hypot(cameraPos.x - c.x, cameraPos.y - c.y, cameraPos.z - c.z);
     const high = d < this.planet.spec.radius * LOW_LOD_DISTANCE_RADII;
-    if (high === this.lodHigh) return;
+    if (high === this.lodHigh) return high;
     this.lodHigh = high;
-    this.high.enabled = high;
-    this.low.enabled = !high;
-    this.props.enabled = high;
+    if (this.low) {
+      this.high.enabled = high;
+      this.low.enabled = !high;
+      this.props.enabled = high;
+    } else this.root.enabled = high;
+    return high;
   }
 
   setActive(active: boolean): void {

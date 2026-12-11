@@ -23,6 +23,9 @@ import { Gameplay, type FeedbackEvent, type GameplayState } from './Gameplay';
 import { v3 } from '../math/vec3';
 import type { EnemyId } from '../config/enemies';
 import { bodyPoint } from '../combat/EnemyFactory';
+import { generateBelt, type BeltLayout, type BeltWorldDef } from '../world/BeltGenerator';
+import { BeltBuilder, worldSpec, type BeltProgress } from '../world/BeltBuilder';
+import { generatePlanet } from '../world/Planet';
 
 export interface RunConfig {
   readonly seed: number;
@@ -63,6 +66,38 @@ export interface WorldState {
   highLod: boolean;
 }
 
+export interface BeltWorldState {
+  id: string;
+  name: string;
+  role: string;
+  radius: number;
+  center: [number, number, number];
+  neighbors: string[];
+  generated: boolean;
+  valid: boolean;
+  generationMs: number;
+  view: 'full' | 'distant' | 'hidden';
+  pads: number;
+  landings: number;
+}
+
+export interface BeltState {
+  seed: number;
+  version: number;
+  attempts: number;
+  usedFallback: boolean;
+  ready: boolean;
+  progress: BeltProgress;
+  activeWorldId: string;
+  issues: string[];
+  generationMs: number;
+  longestSliceMs: number;
+  worlds: BeltWorldState[];
+  edges: { id: string; a: string; b: string; length: number; corridorMargin: number }[];
+  firstView: { id: string; elevationDeg: number; azimuthDeg: number; distance: number }[];
+  render: RunWorld['beltStats'];
+}
+
 export interface PlayerState extends PlayerSnapshot {
   health: number;
   maxHealth: number;
@@ -96,6 +131,8 @@ export class RunSession {
   ticks = 0;
   private disposed = false;
   readonly world: RunWorld;
+  readonly belt: BeltLayout;
+  readonly builder: BeltBuilder;
   readonly player: PlayerController;
   readonly vitals: PlayerVitals;
   private look: LookSettings = { sensitivity: 1, invertY: false };
@@ -126,7 +163,15 @@ export class RunSession {
     this.scope = new ResourceScope(`run-${this.id}`);
     this.events = bus.scope();
     this.scope.add(this.events);
-    this.world = new RunWorld(app, this.scope, config.seed);
+    // Belt (spec §5.1–5.2): graph + centres are cheap and synchronous; the start world is
+    // generated now (needed for the spawn), the other six are generated across frames by the
+    // BeltBuilder (`advanceGeneration`) and always complete before simulation starts.
+    this.belt = generateBelt(config.seed);
+    const startDef = this.belt.worlds.find((w) => w.id === 'S') as BeltWorldDef;
+    const start = generatePlanet(worldSpec(startDef));
+    this.builder = new BeltBuilder(this.belt, [start]);
+    this.world = new RunWorld(app, this.scope, config.seed, this.belt, start);
+    this.builder.onWorldReady((p) => this.world.addPlanet(p));
 
     const planet = this.world.planet;
     this.player = new PlayerController({ id: planet.spec.id, collision: planet.collision });
@@ -157,6 +202,74 @@ export class RunSession {
 
   get isDisposed(): boolean {
     return this.disposed;
+  }
+
+  /** True once all seven worlds are generated, validated and visible. */
+  get beltReady(): boolean {
+    return this.builder.done && this.world.network !== null;
+  }
+
+  get generationProgress(): BeltProgress {
+    return this.builder.progress;
+  }
+
+  /** Advance belt generation by about `budgetMs` of work (called once per frame until ready). */
+  advanceGeneration(budgetMs: number): boolean {
+    if (this.disposed) return false;
+    if (this.builder.step(budgetMs)) this.onBeltComplete();
+    return this.beltReady;
+  }
+
+  /** Complete belt generation synchronously (play is about to start). */
+  finishGeneration(): void {
+    if (this.disposed || this.beltReady) return;
+    this.builder.finish();
+    this.onBeltComplete();
+  }
+
+  private onBeltComplete(): void {
+    if (this.world.network) return;
+    this.world.buildNetwork();
+    if (this.builder.issues.length > 0) console.warn(`[belt] seed ${this.belt.seed}: ${this.builder.issues.length} validation issue(s)\n  ${this.builder.issues.join('\n  ')}`);
+  }
+
+  /** Read-only belt snapshot (tests, diagnostics, chunk 07's map). */
+  get beltState(): BeltState {
+    const b = this.belt;
+    const stats = this.world.beltStats;
+    return {
+      seed: b.seed,
+      version: b.version,
+      attempts: b.attempts,
+      usedFallback: b.usedFallback,
+      ready: this.beltReady,
+      progress: this.builder.progress,
+      activeWorldId: this.world.activeId,
+      issues: this.builder.issues.slice(),
+      generationMs: Math.round(this.builder.busyMs),
+      longestSliceMs: Math.round(this.builder.longestSliceMs),
+      worlds: b.worlds.map((w) => {
+        const body = this.world.bodies.get(w.id);
+        const p = body?.planet ?? null;
+        return {
+          id: w.id,
+          name: w.name,
+          role: w.role,
+          radius: w.radius,
+          center: [w.center.x, w.center.y, w.center.z] as [number, number, number],
+          neighbors: w.neighbors.slice(),
+          generated: p !== null,
+          valid: p?.validation.ok ?? false,
+          generationMs: Math.round(this.builder.timings.get(w.id) ?? 0),
+          view: body?.near?.root.enabled ? 'full' : body?.far?.visible ? 'distant' : 'hidden',
+          pads: p ? p.layout.reserved.filter((r) => r.kind === 'pad').length : 0,
+          landings: p ? p.layout.reserved.filter((r) => r.kind === 'landing').length : 0,
+        };
+      }),
+      edges: b.edges.map((e) => ({ id: e.id, a: e.a, b: e.b, length: e.length, corridorMargin: e.corridorMargin })),
+      firstView: b.spawnView.visible.map((v) => ({ id: v.id, elevationDeg: v.elevationDeg, azimuthDeg: v.azimuthDeg, distance: v.distance })),
+      render: stats,
+    };
   }
 
   get camera() {
