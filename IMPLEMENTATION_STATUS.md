@@ -659,10 +659,15 @@ Iterated on: the flight camera (first pass transported the view with the up blen
 npm run typecheck    → tsc --noEmit, exit 0
 npm test             → Test Files 30 passed (30), Tests 287 passed (287), ~20 s
 npm run build        → exit 0 (single-chunk size warning as before)
-npm run test:e2e     → see 17.3 (full suite)
-npx playwright test upgrades.spec → 2 passed (~50 s), run 4× during development
+npm run test:e2e     → builds dist + dist-test, 40 passed, 2 skipped (QA-only framing helper), 12.0 m, exit 0 (final run)
+npx playwright test upgrades.spec → 2 passed (~50–75 s), run 6× during development
 ```
 New unit files: `arsenal.test.ts` (15), `upgrades.test.ts` (17), `terminal.test.ts` (4). New e2e: `upgrades.spec.ts` (E04, 2 serial tests, one run); `qa-station.spec.ts` is a QA framing helper, skipped unless `QA_STATION=1`.
+
+### 17.3 Full-suite history this chunk
+- Run 1: 39 passed, 1 failed — `player.spec` shield-regen: the sim clock reached only 2.65 s in the 12 s wall-clock wait (SwiftShader under suite load); passed alone in 19.7 s. Fix: 30 s wall-clock budget for its simulated-time waits (§17.5).
+- Run 2: 39 passed, 1 failed — my own E04 race (the 1.35 s reload finished during a slow screenshot before the wheel switch). Fix: switch immediately after the reload starts; reload screenshot on a later full reload.
+- Run 3 (final): 40 passed, 2 skipped, 12.0 m. Flight frames (E05) median 124 ms, p95 490 ms, max 740 ms (chunk 07 final: 129 / 248 / 284 ms — same median, noisier tail under SwiftShader; E05 bound < 1500 ms holds; real-GPU profiling is chunk 14).
 
 ### 17.4 Screenshots (real Playwright captures from `upgrades.spec.ts`, inspected)
 - `qa/screenshots/m4-terminal-station.png` — the VANTA station 5 m ahead on Safehaven (beacon mast, lit console, lamps, chevron, hazard plinth) with the `UPGRADE TERMINAL` marker.
