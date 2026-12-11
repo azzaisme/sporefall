@@ -12,7 +12,7 @@ import { deriveSeed, Rng } from '../../src/math/seededRandom';
 import { angleBetween } from '../../src/math/sphere';
 import { addScaled, cross, dot, length, sub, v3, type V3 } from '../../src/math/vec3';
 import { CollisionLayer } from '../../src/world/CollisionWorld';
-import { generatePlanet, safehavenSpec, type PlanetData, type PlanetSpec } from '../../src/world/Planet';
+import { generatePlanet, safehavenSpec, surveyPlanet, type PlanetData, type PlanetSpec } from '../../src/world/Planet';
 
 
 function summary(p: PlanetData): string {
@@ -72,9 +72,12 @@ describe('generatePlanet (Safehaven)', () => {
     }
   }, 30_000); // 40 generations (~0.1 s each) — slow under parallel workers
 
+  // Layout-only properties: surveyed (terrain + placement + collision, no nav graph) so 25 seeds
+  // take ~0.2 s instead of ~3.3 s. These two tests used to run full generation against the 5 s
+  // default timeout and were the source of a cold-start/under-load flake (chunk 06 housekeeping).
   it('places two easy deposits near the arrival, a landmark in view, and faces the player at it', () => {
     for (let seed = 1; seed <= 25; seed++) {
-      const p = generatePlanet(safehavenSpec(seed * 104729));
+      const p = surveyPlanet(safehavenSpec(seed * 104729));
       const sp = p.layout.spawn;
       const R = p.spec.radius;
       const near = p.layout.props.filter((q) => q.category === 'deposit' && angleBetween(q.dir, sp.dir) * R < 12.5);
@@ -95,7 +98,7 @@ describe('generatePlanet (Safehaven)', () => {
 
   it('anchors, deposits and the spawn are outside solid blockers; solids stay out of reserved circles', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const p = generatePlanet(safehavenSpec(seed * 31337));
+      const p = surveyPlanet(safehavenSpec(seed * 31337));
       const w = p.collision;
       const c = w.center;
       const hits: number[] = [];
