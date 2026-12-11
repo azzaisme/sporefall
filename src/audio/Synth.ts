@@ -294,3 +294,265 @@ export const hitTick: Recipe = (sr) => {
   modes(o, sr, 0, [[2400, 0.4, 0.008], [3600, 0.2, 0.005]]);
   return finish(o, sr, 0.4);
 };
+
+// ---------------------------------------------------------------- wildlife (chunk 05)
+
+/** Mix `src` into `out` at `start` seconds with `gain` (used for echoes / layering). */
+function mixIn(out: Float32Array, src: Float32Array, sr: number, start: number, gain: number): void {
+  const s0 = Math.floor(start * sr);
+  for (let i = 0; i < src.length && s0 + i < out.length; i++) out[s0 + i]! += src[i]! * gain;
+}
+
+/** Rapid chitin clicks (count, spacing jitter). */
+function clicks(out: Float32Array, sr: number, r: () => number, start: number, count: number, spacing: number, f: number, gain: number): void {
+  for (let k = 0; k < count; k++) {
+    const st = start + k * spacing * (0.7 + r() * 0.6);
+    modes(out, sr, st, [[f * (0.85 + r() * 0.3), 0.4 * gain, 0.004], [f * 1.7, 0.22 * gain, 0.003]]);
+    noiseBurst(out, sr, r, { start: st, dur: 0.006, attack: 0.0002, decay: 0.0015, gain: 0.25 * gain, f: f * 1.4, q: 1.5 });
+  }
+}
+
+/** Skitter burrowing out: rumble + gravel scrape + rising chitter. */
+export const skitterSpawn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.2);
+  sweep(o, sr, { start: 0, dur: 1.1, f0: 62, f1: 38, attack: 0.25, decay: 0.45, gain: 0.7, drive: 1.6 });
+  const grit = buf(sr, 1.2);
+  noiseBurst(grit, sr, r, { start: 0, dur: 1.1, attack: 0.3, decay: 0.35, gain: 0.9, f: 850, q: 0.9 });
+  for (let i = 0; i < grit.length; i++) grit[i]! *= 0.55 + 0.45 * Math.sin((i / sr) * TAU * 13);
+  for (let i = 0; i < o.length; i++) o[i]! += grit[i]!;
+  clicks(o, sr, r, 0.75, 7, 0.045, 3600, 0.9);
+  return finish(o, sr, 0.8);
+};
+
+/** Skitter movement: a quick chitter of claws. */
+export const skitterChitter: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.2);
+  clicks(o, sr, r, 0, 3 + Math.floor(r() * 3), 0.03, 3000 + r() * 1500, 1);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.15, attack: 0.01, decay: 0.04, gain: 0.12, f: 1800, q: 1 });
+  return finish(o, sr, 0.5);
+};
+
+/** Skitter telegraph: hiss + rising screech + rattle (clearly an attack warning). */
+export const skitterTelegraph: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.5);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.45, attack: 0.15, decay: 0.12, gain: 0.7, f: 5200, q: 0.9, sweepTo: 6800 });
+  sweep(o, sr, { start: 0.02, dur: 0.4, f0: 820, f1: 2300, attack: 0.18, decay: 0.12, gain: 0.45, drive: 3 });
+  clicks(o, sr, r, 0.05, 8, 0.04, 2600, 0.6);
+  return finish(o, sr, 0.75);
+};
+
+/** Skitter bite: sharp mandible snap + wet crunch. */
+export const skitterBite: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.22);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.012, attack: 0.0002, decay: 0.002, gain: 1.2, f: 4500, q: 0.8 });
+  modes(o, sr, 0, [[2500 + r() * 300, 0.45, 0.012], [4100, 0.3, 0.008], [1300, 0.25, 0.02]]);
+  noiseBurst(o, sr, r, { start: 0.008, dur: 0.12, attack: 0.002, decay: 0.03, gain: 0.7, f: 600, q: 0.8, sweepTo: 300 });
+  return finish(o, sr, 0.8);
+};
+
+/** Bullet into chitin + flesh. */
+export const skitterHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.18);
+  modes(o, sr, 0, [[1250 + r() * 400, 0.4, 0.01], [2100 + r() * 300, 0.25, 0.007]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.1, attack: 0.001, decay: 0.022, gain: 0.8, f: 700, q: 0.9, sweepTo: 350 });
+  return finish(o, sr, 0.6);
+};
+
+/** Skitter death: crunch + descending squeal + spore puff. */
+export const skitterDeath: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.95);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.1, attack: 0.001, decay: 0.03, gain: 1, f: 1400, q: 0.7 });
+  modes(o, sr, 0, [[900, 0.4, 0.02], [1700, 0.3, 0.015]]);
+  sweep(o, sr, { start: 0.03, dur: 0.5, f0: 1700, f1: 320, attack: 0.02, decay: 0.18, gain: 0.45, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0.15, dur: 0.75, attack: 0.1, decay: 0.22, gain: 0.45, f: 3000, q: 0.7 });
+  return finish(o, sr, 0.8);
+};
+
+/** Sporeling emergence: wet bubbling bloom + breathy swell. */
+export const sporelingSpawn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.5);
+  sweep(o, sr, { start: 0, dur: 1.3, f0: 48, f1: 92, attack: 0.4, decay: 0.5, gain: 0.6 });
+  const bub = buf(sr, 1.5);
+  noiseBurst(bub, sr, r, { start: 0, dur: 1.3, attack: 0.3, decay: 0.5, gain: 0.8, f: 520, q: 2.5, sweepTo: 900 });
+  for (let i = 0; i < bub.length; i++) bub[i]! *= 0.4 + 0.6 * Math.max(0, Math.sin((i / sr) * TAU * (7 + 4 * (i / bub.length))));
+  for (let i = 0; i < o.length; i++) o[i]! += bub[i]!;
+  noiseBurst(o, sr, r, { start: 0.5, dur: 0.9, attack: 0.4, decay: 0.25, gain: 0.35, f: 1600, q: 0.6 });
+  for (let k = 0; k < 6; k++) modes(o, sr, 0.2 + r() * 1.0, [[300 + r() * 500, 0.18, 0.03]]);
+  return finish(o, sr, 0.75);
+};
+
+/** Sporeling footstep: soft heavy thud + creak. */
+export const sporelingStep: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.25);
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 115 + r() * 20, f1: 48, attack: 0.002, decay: 0.04, gain: 0.8 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.08, attack: 0.002, decay: 0.02, gain: 0.35, f: 400, q: 0.8 });
+  modes(o, sr, 0.03, [[310 + r() * 80, 0.12, 0.04], [520, 0.08, 0.03]]);
+  return finish(o, sr, 0.5);
+};
+
+/** Sporeling telegraph: gurgling inhale swelling upward. */
+export const sporelingTelegraph: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.75);
+  const n = buf(sr, 0.75);
+  noiseBurst(n, sr, r, { start: 0, dur: 0.7, attack: 0.45, decay: 0.12, gain: 0.9, f: 420, q: 2, sweepTo: 1500 });
+  for (let i = 0; i < n.length; i++) n[i]! *= 0.5 + 0.5 * Math.sin((i / sr) * TAU * (11 + 10 * (i / n.length)));
+  for (let i = 0; i < o.length; i++) o[i]! += n[i]!;
+  sweep(o, sr, { start: 0, dur: 0.68, f0: 170, f1: 330, attack: 0.45, decay: 0.1, gain: 0.4 });
+  return finish(o, sr, 0.7);
+};
+
+/** Sporeling spit: the distinct launch hiss + pop + wet tail. */
+export const sporelingSpit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.55);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.35, attack: 0.004, decay: 0.08, gain: 1, f: 6000, q: 0.8, sweepTo: 2200 });
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 320, f1: 80, attack: 0.001, decay: 0.035, gain: 0.8, drive: 1.8 });
+  noiseBurst(o, sr, r, { start: 0.04, dur: 0.4, attack: 0.02, decay: 0.1, gain: 0.3, f: 900, q: 1.2 });
+  return finish(o, sr, 0.8);
+};
+
+/** Bullet into soft fungal flesh: wet thump. */
+export const sporelingHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.2);
+  sweep(o, sr, { start: 0, dur: 0.1, f0: 190 + r() * 30, f1: 70, attack: 0.001, decay: 0.03, gain: 0.8 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.12, attack: 0.002, decay: 0.03, gain: 0.6, f: 750, q: 1.2, sweepTo: 400 });
+  return finish(o, sr, 0.6);
+};
+
+/** Sporeling death: deflating groan, sac burst pop, long spore hiss. */
+export const sporelingDeath: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.15);
+  sweep(o, sr, { start: 0, dur: 0.7, f0: 170, f1: 55, attack: 0.03, decay: 0.3, gain: 0.6, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0.12, dur: 0.05, attack: 0.0005, decay: 0.012, gain: 1, f: 1800, q: 0.7 });
+  sweep(o, sr, { start: 0.12, dur: 0.08, f0: 400, f1: 90, attack: 0.001, decay: 0.03, gain: 0.7 });
+  noiseBurst(o, sr, r, { start: 0.16, dur: 0.95, attack: 0.08, decay: 0.3, gain: 0.5, f: 4200, q: 0.7 });
+  return finish(o, sr, 0.8);
+};
+
+/** Spore projectile splash: wet splat + acid fizz. */
+export const sporeImpact: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.45);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.08, attack: 0.001, decay: 0.02, gain: 0.9, f: 900, q: 0.8 });
+  noiseBurst(o, sr, r, { start: 0.01, dur: 0.42, attack: 0.02, decay: 0.12, gain: 0.45, f: 5200, q: 1.2 });
+  return finish(o, sr, 0.6);
+};
+
+/** Critical (weakspot) confirm: bright metallic ping over the hit. */
+export const hitCrit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.25);
+  modes(o, sr, 0, [[2640, 0.4, 0.06], [3960, 0.28, 0.04], [5280, 0.18, 0.03]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.02, attack: 0.0003, decay: 0.004, gain: 0.5, f: 6000, q: 1 });
+  return finish(o, sr, 0.55);
+};
+
+/** Armour deflect: inharmonic ping + ricochet whine (Bulwark shell in chunk 09). */
+export const hitArmour: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.3);
+  modes(o, sr, 0, [[1900, 0.4, 0.05], [4300, 0.25, 0.035], [6100, 0.15, 0.02]]);
+  sweep(o, sr, { start: 0.01, dur: 0.18, f0: 3200, f1: 1400, attack: 0.002, decay: 0.06, gain: 0.25 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.02, attack: 0.0003, decay: 0.004, gain: 0.4, f: 5000, q: 1 });
+  return finish(o, sr, 0.55);
+};
+
+/** Kill confirm: low thunk + two-note rising chime. */
+export const killConfirm: Recipe = (sr) => {
+  const o = buf(sr, 0.5);
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 150, f1: 55, attack: 0.001, decay: 0.04, gain: 0.7 });
+  modes(o, sr, 0.02, [[880, 0.3, 0.12], [1760, 0.08, 0.06]]);
+  modes(o, sr, 0.09, [[1318.5, 0.32, 0.16], [2637, 0.08, 0.07]]);
+  return finish(o, sr, 0.6);
+};
+
+/** Shield absorbs a hit: electric crackle buzz. */
+export const shieldHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.28);
+  const n = buf(sr, 0.28);
+  noiseBurst(n, sr, r, { start: 0, dur: 0.25, attack: 0.002, decay: 0.07, gain: 1, f: 3200, q: 1.5 });
+  for (let i = 0; i < n.length; i++) n[i]! *= r() < 0.35 ? 1 : 0.2;
+  for (let i = 0; i < o.length; i++) o[i]! += n[i]!;
+  sweep(o, sr, { start: 0, dur: 0.22, f0: 130, f1: 110, attack: 0.002, decay: 0.07, gain: 0.5, drive: 4 });
+  return finish(o, sr, 0.6);
+};
+
+/** Shield breaks: glassy electric shatter + falling sweep. */
+export const shieldBreak: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.8);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.25, attack: 0.001, decay: 0.06, gain: 1, f: 4200, q: 0.7 });
+  const f0 = 1500 + r() * 200;
+  modes(o, sr, 0, [[f0, 0.3, 0.12], [f0 * 2.6, 0.2, 0.08], [f0 * 4.1, 0.12, 0.05]]);
+  sweep(o, sr, { start: 0.02, dur: 0.6, f0: 1200, f1: 180, attack: 0.01, decay: 0.2, gain: 0.45, drive: 2 });
+  return finish(o, sr, 0.75);
+};
+
+/** Shield regeneration starts: rising shimmer. */
+export const shieldRegen: Recipe = (sr) => {
+  const o = buf(sr, 0.85);
+  sweep(o, sr, { start: 0, dur: 0.8, f0: 320, f1: 940, attack: 0.3, decay: 0.25, gain: 0.35 });
+  sweep(o, sr, { start: 0.05, dur: 0.75, f0: 1280, f1: 2400, attack: 0.35, decay: 0.2, gain: 0.12 });
+  return finish(o, sr, 0.45);
+};
+
+/** Health damage: dull body thud (felt, not seen). */
+export const hpDamage: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.32);
+  sweep(o, sr, { start: 0, dur: 0.18, f0: 95, f1: 38, attack: 0.002, decay: 0.07, gain: 1, drive: 1.5 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.12, attack: 0.002, decay: 0.03, gain: 0.5, f: 320, q: 0.7 });
+  return finish(o, sr, 0.75);
+};
+
+/** Heal: soft warm major chord. */
+export const heal: Recipe = (sr) => {
+  const o = buf(sr, 0.8);
+  modes(o, sr, 0, [[523.25, 0.3, 0.3], [1046.5, 0.06, 0.15]]);
+  modes(o, sr, 0.05, [[659.25, 0.26, 0.28]]);
+  modes(o, sr, 0.1, [[783.99, 0.24, 0.26], [1567.98, 0.05, 0.12]]);
+  return finish(o, sr, 0.5);
+};
+
+/** Low-health heartbeat (two low thumps). */
+export const heartbeat: Recipe = (sr) => {
+  const o = buf(sr, 0.6);
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 72, f1: 42, attack: 0.004, decay: 0.045, gain: 1 });
+  sweep(o, sr, { start: 0.22, dur: 0.1, f0: 64, f1: 40, attack: 0.004, decay: 0.04, gain: 0.7 });
+  lowpass(o, sr, 400);
+  return finish(o, sr, 0.7);
+};
+
+/** First-contact cue: a distant alien chitter-call with a long, echoing tail. */
+export const threatCue: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.8);
+  const call = buf(sr, 0.9);
+  let ph = 0;
+  for (let i = 0; i < call.length; i++) {
+    const t = i / sr;
+    const f = 1150 + 260 * Math.sin(TAU * 9 * t) + 300 * (t / 0.9);
+    ph += (TAU * f) / sr;
+    const gate = 0.5 + 0.5 * Math.sign(Math.sin(TAU * 16 * t));
+    call[i] = Math.tanh(Math.sin(ph) * 2) * env(t, 0.05, 0.35) * (0.35 + 0.65 * gate);
+  }
+  noiseBurst(call, sr, r, { start: 0, dur: 0.8, attack: 0.05, decay: 0.3, gain: 0.25, f: 2500, q: 2 });
+  lowpass(call, sr, 2600);
+  mixIn(o, call, sr, 0, 1);
+  mixIn(o, call, sr, 0.28, 0.45);
+  mixIn(o, call, sr, 0.56, 0.22);
+  mixIn(o, call, sr, 0.84, 0.1);
+  return finish(o, sr, 0.7);
+};

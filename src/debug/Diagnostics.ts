@@ -63,6 +63,7 @@ export class Diagnostics implements DiagnosticsSink {
       w ? `world      ${w.name} r${w.radius} seed ${w.seed}  gen ${w.generationMs} ms  valid ${w.valid}  lod ${w.highLod ? 'high' : 'low'}` : 'world      -',
       w ? `content    deposits ${w.deposits}  solid ${w.solidProps}  decor ${w.decor}  anchors ${w.anchors}  nav ${w.navMain}/${w.navNodes}` : 'content    -',
       w ? `triangles  terrain ${w.terrainTriangles}  props ${w.propTriangles}  instanced groups ${w.instanceGroups}` : 'triangles  -',
+      ...wildlifeLines(game),
       `errors     ${s.runtimeErrors.length}  rejectedTransitions ${s.rejectedTransitions}`,
     ];
     this.node.textContent = lines.join('\n');
@@ -71,4 +72,21 @@ export class Diagnostics implements DiagnosticsSink {
     this.frameTimeSum = 0;
     this.worstFrame = 0;
   }
+}
+
+/** Wildlife counters (chunk 05): population, states, windups, projectiles, spawner, nav/stuck. */
+function wildlifeLines(game: GameApp): string[] {
+  const g = game.session?.gameplay;
+  if (!g) return ['wildlife   -'];
+  const sys = g.enemies;
+  const st = sys.stats;
+  const byState = new Map<string, number>();
+  for (const e of sys.enemies) byState.set(e.state, (byState.get(e.state) ?? 0) + 1);
+  const states = [...byState].map(([k, n]) => `${k} ${n}`).join(' ') || 'none';
+  const view = game.session?.world.enemyView;
+  return [
+    `wildlife   alive ${sys.aliveCount}  spawned ${st.spawned} killed ${st.killed}  windups ${sys.windupCount}/${sys.maxMeleeWindups} (peak ${st.maxWindups})  ${states}`,
+    `combat     projectiles ${sys.projectiles.activeCount}/64 fired ${sys.projectiles.fired}  bites ${st.meleeHits}/${st.meleeHits + st.meleeMisses}  spawner ${g.spawner.stage}  alarm ${g.worldStates.get(g.planet.spec.id).alarm.toFixed(0)}`,
+    `ai         nav queries ${st.navQueries}  max stuck ${st.maxStuck.toFixed(1)} s  relocations ${st.relocations} recoveries ${st.recoveries}  enemy tris ${view?.triangles ?? 0}`,
+  ];
 }

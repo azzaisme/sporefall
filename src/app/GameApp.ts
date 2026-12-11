@@ -79,6 +79,10 @@ export class GameApp {
   /** Persistent mixer: the AudioContext is created only on the first trusted gesture. */
   readonly audio = new AudioManager();
   private wasSimulating = false;
+  /** Real seconds left of the death beat before the defeat screen (−1 = none). */
+  defeatIn = -1;
+  /** Seconds the death beat lasts (camera drop, weapon lowered) before the defeat screen. */
+  static readonly DEFEAT_DELAY = 1.4;
 
   app: Application | null = null;
   input: InputManager | null = null;
@@ -124,6 +128,10 @@ export class GameApp {
       this.view?.sync();
     });
     this.settings.onChange((s, changed) => this.applySettings(s, changed));
+    // Lethal damage → short death beat → defeat (spec §2.2; full results screen is chunk 10).
+    this.bus.on('playerDied', (e) => {
+      if (this.session && e.sessionId === this.session.id && this.phases.isActivePhase) this.defeatIn = GameApp.DEFEAT_DELAY;
+    });
 
     // Audio may only start after a user gesture (autoplay policy, §11.2/§13).
     const unlockAudio = (ev: Event) => {
@@ -258,6 +266,10 @@ export class GameApp {
         this.briefingRemaining -= realDt;
         if (this.briefingRemaining <= 0) this.beginPlaying(false);
       }
+      if (this.defeatIn >= 0) {
+        this.defeatIn -= realDt;
+        if (this.defeatIn < 0) this.phases.transition('defeat');
+      }
       const sim = this.simulating;
       if (sim !== this.wasSimulating) {
         this.wasSimulating = sim;
@@ -286,7 +298,13 @@ export class GameApp {
   private onPhaseChanged(from: GamePhase, to: GamePhase): void {
     this.loop.reset();
     this.lockDenied = false;
+    this.defeatIn = -1;
     switch (to) {
+      case 'defeat':
+        // Simulation stops (not an active phase); free the mouse for the defeat screen.
+        this.input?.releaseCapture();
+        this.input?.state.clear();
+        break;
       case 'title':
       case 'error':
       case 'loading':

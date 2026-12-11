@@ -17,7 +17,7 @@ import { MAX_SEED_INPUT_LENGTH } from '../math/seededRandom';
 import { button, el } from './dom';
 import { CombatHud } from './CombatHud';
 
-type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits';
+type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'defeat';
 
 const ACTION_LABELS: Readonly<Record<Action, string>> = {
   moveForward: 'Move forward', moveBack: 'Move back', moveLeft: 'Strafe left', moveRight: 'Strafe right',
@@ -84,6 +84,10 @@ export class UIManager implements GameView {
   private hudDash!: HTMLElement;
   private readonly combat = new CombatHud();
   private settingsNote!: HTMLElement;
+  private defeatCause!: HTMLElement;
+  private defeatTime!: HTMLElement;
+  private defeatCurrency!: HTMLElement;
+  private defeatKills!: HTMLElement;
   private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
   private booleanInputs = new Map<BooleanSettingKey, HTMLInputElement>();
   private qualitySelect!: HTMLSelectElement;
@@ -104,6 +108,7 @@ export class UIManager implements GameView {
     this.buildSettings();
     this.buildHowTo();
     this.buildCredits();
+    this.buildDefeat();
 
     scope.listen(this.root, 'click', (ev) => this.onClick(ev));
     scope.listen(this.root, 'input', (ev) => this.onInput(ev));
@@ -218,6 +223,7 @@ export class UIManager implements GameView {
     this.hudHealth = meter('health', 'HEALTH');
     this.hudDash = el('div', { className: 'hud-dash', text: 'DASH ◉ READY' });
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
+      this.combat.overlay,
       el('div', { className: 'hud-top-left' }, [
         this.hudWorld,
         el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
@@ -335,6 +341,27 @@ export class UIManager implements GameView {
     ]));
   }
 
+  /** Basic defeat screen (spec §2.2/§10.3; chunk 10 builds the full results). */
+  private buildDefeat(): void {
+    this.defeatCause = el('p', { className: 'defeat-cause', text: '' });
+    this.defeatTime = el('b', { text: '00:00' });
+    this.defeatCurrency = el('b', { text: '0' });
+    this.defeatKills = el('b', { text: '0' });
+    const box = (label: string, value: HTMLElement) => el('div', {}, [el('span', { text: label }), value]);
+    this.addScreen('defeat', el('section', { className: 'screen defeat menu', attrs: { role: 'alertdialog', 'aria-labelledby': 'defeat-title' } }, [
+      el('div', { className: 'panel defeat-panel' }, [
+        el('h2', { id: 'defeat-title', text: 'CONTRACT FAILED' }),
+        this.defeatCause,
+        el('div', { className: 'defeat-stats' }, [box('ACTIVE TIME', this.defeatTime), box('MYCELITE EARNED', this.defeatCurrency), box('WILDLIFE KILLED', this.defeatKills)]),
+        el('div', { className: 'row' }, [
+          button('RETRY SAME SEED', 'retry-run', { className: 'btn btn-primary btn-large', autofocus: true }),
+          button('MAIN MENU', 'defeat-menu'),
+        ]),
+        el('p', { className: 'defeat-note', text: 'Your suit telemetry was recovered. Full contract results arrive in a later build.' }),
+      ]),
+    ]));
+  }
+
   // ---------------------------------------------------------------- events
 
   private onClick(ev: MouseEvent): void {
@@ -370,6 +397,8 @@ export class UIManager implements GameView {
       }
       case 'confirm-no': this.hideConfirm(); this.resumeButton.focus(); break;
       case 'retry': g.retryAfterError(); break;
+      case 'retry-run': g.input?.requestCapture(); g.restartRun(); break;
+      case 'defeat-menu': g.quitToTitle(); break;
       case 'reset-settings': g.settings.resetDefaults(); this.settingsNote.textContent = 'Settings reset to defaults.'; break;
       case 'reset-tutorial': g.tutorial.reset(); this.settingsNote.textContent = 'Tutorial hints will show again on your next contract.'; break;
       default: break;
@@ -434,6 +463,7 @@ export class UIManager implements GameView {
     if (overlay === 'settings') next.add('settings');
     if (overlay === 'howTo') next.add('howTo');
     if (overlay === 'credits') next.add('credits');
+    if (phase === 'defeat' && overlay === 'none') next.add('defeat');
 
     const newlyShown: ScreenId[] = [];
     for (const [id, node] of this.screens) {
@@ -451,13 +481,14 @@ export class UIManager implements GameView {
     document.documentElement.dataset.overlay = overlay;
     this.syncTitle();
     this.syncPause();
+    if (next.has('defeat')) this.syncDefeat();
     this.syncSettings(s);
     if (newlyShown.includes('newRun')) {
       const d = s.lastDifficulty;
       for (const [id, input] of this.difficultyInputs) input.checked = id === d;
     }
     // Move keyboard focus into the top-most newly shown menu.
-    const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'pause', 'briefing', 'title'];
+    const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'pause', 'defeat', 'briefing', 'title'];
     const target = focusOrder.find((id) => newlyShown.includes(id));
     if (target) {
       const node = this.screens.get(target);
@@ -472,6 +503,17 @@ export class UIManager implements GameView {
     this.bestLine.textContent = best ? `PERSONAL BEST (${DIFFICULTIES[d].name.toUpperCase()}): ${best.score}` : '';
     this.bestLine.hidden = !best;
     this.storageWarning.hidden = g.storage.available;
+  }
+
+  private syncDefeat(): void {
+    const s = this.game.session;
+    if (!s) return;
+    const t = Math.floor(s.activeSeconds);
+    this.defeatTime.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    this.defeatCurrency.textContent = String(s.gameplay.ledger.earned);
+    this.defeatKills.textContent = String(s.gameplay.enemies.stats.killed);
+    const src = s.vitals.lastSource;
+    this.defeatCause.textContent = src ? `Suit integrity lost — ${src.toUpperCase()}` : 'Suit integrity lost';
   }
 
   private syncPause(): void {
@@ -508,7 +550,7 @@ export class UIManager implements GameView {
       const sdt = this.game.simulating ? realDt : 0;
       this.combat.enabledHints = this.game.settings.values.hints;
       this.combat.reducedMotion = this.game.settings.values.reducedMotion;
-      this.combat.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, live.world.camera.fov || this.game.settings.values.fov);
+      this.combat.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, live.world.camera.fov || this.game.settings.values.fov, this.game.settings.values.damageNumbers);
     }
     this.hudAccumulator += realDt;
     if (this.hudAccumulator < 0.1) return; // HUD text at ~10 Hz (§14.4 step 7)

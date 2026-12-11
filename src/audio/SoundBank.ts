@@ -9,7 +9,11 @@ export type SoundId =
   | 'carbineShot' | 'dryClick' | 'reloadOut' | 'reloadIn' | 'reloadBolt' | 'swap'
   | 'miningLoop' | 'miningSparks' | 'crystalFracture' | 'shatterChime'
   | 'pickup0' | 'pickup1' | 'pickup2' | 'pickup3' | 'pickup4' | 'pickup5' | 'pickup6' | 'pickup7'
-  | 'impactRock' | 'impactCrystal' | 'hitTick';
+  | 'impactRock' | 'impactCrystal' | 'hitTick'
+  | 'skitterSpawn' | 'skitterChitter' | 'skitterTelegraph' | 'skitterBite' | 'skitterHit' | 'skitterDeath'
+  | 'sporelingSpawn' | 'sporelingStep' | 'sporelingTelegraph' | 'sporelingSpit' | 'sporelingHit' | 'sporelingDeath'
+  | 'sporeImpact' | 'hitCrit' | 'hitArmour' | 'killConfirm'
+  | 'shieldHit' | 'shieldBreak' | 'shieldRegen' | 'hpDamage' | 'heal' | 'heartbeat' | 'threatCue';
 
 export interface SoundDef {
   readonly variants: number;
@@ -38,6 +42,29 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   impactRock: { variants: 4, priority: 1, volume: 0.45, pitchVariation: 0.06, render: S.impactRock },
   impactCrystal: { variants: 3, priority: 1, volume: 0.5, pitchVariation: 0.06, render: S.impactCrystal },
   hitTick: { variants: 1, priority: 3, volume: 0.4, pitchVariation: 0.03, render: S.hitTick },
+  skitterSpawn: { variants: 2, priority: 2, volume: 0.85, pitchVariation: 0.06, render: S.skitterSpawn },
+  skitterChitter: { variants: 4, priority: 1, volume: 0.42, pitchVariation: 0.06, render: S.skitterChitter },
+  skitterTelegraph: { variants: 2, priority: 3, volume: 0.8, pitchVariation: 0.05, render: S.skitterTelegraph },
+  skitterBite: { variants: 3, priority: 3, volume: 0.85, pitchVariation: 0.06, render: S.skitterBite },
+  skitterHit: { variants: 3, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.skitterHit },
+  skitterDeath: { variants: 2, priority: 2, volume: 0.85, pitchVariation: 0.05, render: S.skitterDeath },
+  sporelingSpawn: { variants: 2, priority: 2, volume: 0.85, pitchVariation: 0.05, render: S.sporelingSpawn },
+  sporelingStep: { variants: 3, priority: 1, volume: 0.5, pitchVariation: 0.06, render: S.sporelingStep },
+  sporelingTelegraph: { variants: 2, priority: 3, volume: 0.8, pitchVariation: 0.04, render: S.sporelingTelegraph },
+  sporelingSpit: { variants: 3, priority: 3, volume: 0.9, pitchVariation: 0.05, render: S.sporelingSpit },
+  sporelingHit: { variants: 3, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.sporelingHit },
+  sporelingDeath: { variants: 2, priority: 2, volume: 0.85, pitchVariation: 0.05, render: S.sporelingDeath },
+  sporeImpact: { variants: 3, priority: 2, volume: 0.65, pitchVariation: 0.06, render: S.sporeImpact },
+  hitCrit: { variants: 2, priority: 3, volume: 0.5, pitchVariation: 0.03, render: S.hitCrit },
+  hitArmour: { variants: 2, priority: 3, volume: 0.5, pitchVariation: 0.05, render: S.hitArmour },
+  killConfirm: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0.02, render: S.killConfirm },
+  shieldHit: { variants: 3, priority: 3, volume: 0.7, pitchVariation: 0.05, render: S.shieldHit },
+  shieldBreak: { variants: 1, priority: 3, volume: 0.85, pitchVariation: 0.02, render: S.shieldBreak },
+  shieldRegen: { variants: 1, priority: 2, volume: 0.45, pitchVariation: 0, render: S.shieldRegen },
+  hpDamage: { variants: 3, priority: 3, volume: 0.85, pitchVariation: 0.05, render: S.hpDamage },
+  heal: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.heal },
+  heartbeat: { variants: 1, priority: 3, volume: 0.7, pitchVariation: 0, render: S.heartbeat },
+  threatCue: { variants: 2, priority: 3, volume: 1, pitchVariation: 0.03, render: S.threatCue },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

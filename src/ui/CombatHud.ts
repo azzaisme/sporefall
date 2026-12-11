@@ -8,11 +8,23 @@
 import type { Bindings } from '../app/InputState';
 import type { FeedbackEvent } from '../app/Gameplay';
 import type { RunSession } from '../app/RunSession';
+import { Vec3 } from 'playcanvas';
 import { ECONOMY } from '../config/player';
+import { ENEMIES } from '../config/enemies';
+import { createRayHit, SOLID_MASK } from '../world/CollisionWorld';
+import type { ReadonlyV3 } from '../math/vec3';
 import { computeHint } from './hints';
 import { el } from './dom';
+import { DamageNumberPool, DamageNumbersView, type NumberProjector } from './DamageNumbers';
+import { PlayerFeedbackHud } from './PlayerFeedbackHud';
 
 const TIER_LABEL = { standard: 'STANDARD DEPOSIT', rich: 'RICH DEPOSIT', rare: 'RARE DEPOSIT' } as const;
+/** Heal numbers rise beside the crosshair (screen fractions). */
+const HEAL_ANCHOR = { x: 0.455, y: 0.585, z: 0 };
+
+function lift(p: ReadonlyV3, up: ReadonlyV3, h: number): { x: number; y: number; z: number } {
+  return { x: p.x + up.x * h, y: p.y + up.y * h, z: p.z + up.z * h };
+}
 
 interface Popup {
   readonly node: HTMLElement;
@@ -53,6 +65,40 @@ export class CombatHud {
   private rewardPopup: Popup | null = null;
   enabledHints = true;
   reducedMotion = false;
+  /** Full-screen layers (damage numbers, damage feedback, threat marker) under the HUD text. */
+  readonly overlay: HTMLElement;
+  readonly numbers = new DamageNumbersView(new DamageNumberPool());
+  readonly playerFx = new PlayerFeedbackHud();
+  private readonly wv = new Vec3();
+  private readonly sv = new Vec3();
+  private readonly ray = createRayHit();
+  private session: RunSession | null = null;
+  private readonly projector: NumberProjector = {
+    project: (p, out) => {
+      const s = this.session;
+      const cam = s?.world.camera.entity;
+      if (!s || !cam?.camera) return null;
+      const cp = cam.getPosition();
+      const f = cam.forward;
+      if ((p.x - cp.x) * f.x + (p.y - cp.y) * f.y + (p.z - cp.z) * f.z < 0.2) return null;
+      this.wv.set(p.x, p.y, p.z);
+      cam.camera.worldToScreen(this.wv, this.sv);
+      out.x = this.sv.x;
+      out.y = this.sv.y;
+      return out;
+    },
+    occluded: (p) => {
+      const s = this.session;
+      const cam = s?.world.camera.entity;
+      if (!s || !cam) return false;
+      const cp = cam.getPosition();
+      const dx = p.x - cp.x, dy = p.y - cp.y, dz = p.z - cp.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 0.5) return false;
+      const d = { x: dx / len, y: dy / len, z: dz / len };
+      return s.world.planet.collision.raycast({ x: cp.x, y: cp.y, z: cp.z }, d, len - 0.35, SOLID_MASK, this.ray);
+    },
+  };
 
   constructor() {
     const tick = (cls: string) => {
@@ -84,6 +130,7 @@ export class CombatHud {
       this.popups.push({ node, age: 0, life: 0.9, active: false });
     }
     this.centre = el('div', { className: 'hud-centre' }, [this.crosshair, popLayer, this.target, this.hint]);
+    this.overlay = el('div', { className: 'hud-overlay' }, [this.playerFx.root, this.numbers.layer]);
 
     this.currency = el('span', { className: 'currency-value', text: '0' });
     this.currencyBlock = el('div', { className: 'hud-currency' }, [el('span', { className: 'currency-label', text: 'MYCELITE' }), this.currency]);
@@ -100,17 +147,34 @@ export class CombatHud {
     ]);
   }
 
-  frame(dt: number, session: RunSession, bindings: Bindings, fovDeg: number): void {
+  frame(dt: number, session: RunSession, bindings: Bindings, fovDeg: number, damageNumbers = true): void {
     const g = session.gameplay;
     const s = g.state;
-    // --- feedback (hit markers, rewards) every frame
+    if (this.session !== session) {
+      this.session = session;
+      this.numbers.clear();
+    }
+    this.numbers.enabled = damageNumbers;
+    this.numbers.reducedMotion = this.reducedMotion;
+    this.playerFx.reducedMotion = this.reducedMotion;
+    // --- feedback (hit markers, rewards, damage numbers, damage indicators) every frame
+    const C = session.world.planet.collision;
     for (const e of session.drainHudFeedback(this.events)) {
       if (e.type === 'hitMarker' && e.targetKind !== 'deposit') this.showMarker(e.kill ? 'kill' : e.crit ? 'crit' : 'hit');
       else if (e.type === 'hitMarker') this.showMarker('hit-soft');
       else if (e.type === 'pickupCollected' && e.kind === 'currency') this.addReward(e.amount);
-      else if (e.type === 'pickupCollected' && e.kind === 'health') this.popup(`+${e.amount} HP`, 'heal');
+      else if (e.type === 'pickupCollected' && e.kind === 'health') this.numbers.pool.add(null, 'heal', e.amount, HEAL_ANCHOR, { screen: true });
+      else if (e.type === 'enemy' && e.ev.type === 'hit') {
+        const up = C.upAt(e.ev.position, { x: 0, y: 0, z: 0 });
+        this.numbers.pool.add(e.ev.id, e.ev.crit ? 'crit' : 'normal', e.ev.amount, lift(e.ev.position, up, 0.3), { kill: e.ev.killed });
+      } else if (e.type === 'depositShatter') {
+        const up = C.upAt(e.info.position, { x: 0, y: 0, z: 0 });
+        this.numbers.pool.add(`dep-${e.info.depositId}`, 'mining', e.info.reward, lift(e.info.position, up, 0.7));
+      }
     }
+    this.playerFx.frame(dt, this.events, session);
     this.events.length = 0;
+    this.numbers.frame(dt, this.projector, typeof window !== 'undefined' ? window.innerWidth : 1280, typeof window !== 'undefined' ? window.innerHeight : 720);
 
     // --- crosshair: gap from the actual spread half-angle and the camera FOV
     const h = typeof window !== 'undefined' ? window.innerHeight : 720;
@@ -156,6 +220,12 @@ export class CombatHud {
       this.target.hidden = false;
       this.target.dataset.tier = a.depositTier;
       this.targetLabel.textContent = TIER_LABEL[a.depositTier];
+      this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
+      this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
+    } else if (a.targetKind === 'enemy' && a.enemySpecies && a.maxHp > 0) {
+      this.target.hidden = false;
+      this.target.dataset.tier = 'enemy';
+      this.targetLabel.textContent = ENEMIES[a.enemySpecies].name.toUpperCase();
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
     } else this.target.hidden = true;

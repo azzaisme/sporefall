@@ -19,6 +19,8 @@ import { PlanetView } from '../world/PlanetView';
 import type { FeedbackEvent, Gameplay } from '../app/Gameplay';
 import { DepositView } from '../fx/DepositView';
 import { FxSystem } from '../fx/FxSystem';
+import { EnemyView } from '../fx/EnemyView';
+import { CombatFx } from '../fx/CombatFx';
 
 export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge';
 
@@ -33,6 +35,8 @@ export class RunWorld {
   readonly sunDir: V3;
   deposits: DepositView | null = null;
   fx: FxSystem | null = null;
+  enemyView: EnemyView | null = null;
+  combatFx: CombatFx | null = null;
   private reducedMotion = false;
 
   constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number) {
@@ -57,13 +61,18 @@ export class RunWorld {
   attachGameplay(gameplay: Gameplay): void {
     this.deposits = new DepositView(this.app, this.scope, this.planet, this.view, gameplay.deposits);
     this.fx = new FxSystem(this.app, this.scope, this.root, this.planet, this.view, this.camera, this.viewmodel, this.deposits);
+    this.enemyView = new EnemyView(this.app, this.scope, this.root, this.planet.collision);
+    this.enemyView.reducedMotion = this.reducedMotion;
+    this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera);
     this.deposits.reducedMotion = this.reducedMotion;
     this.fx.reducedMotion = this.reducedMotion;
   }
 
   /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
-  renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay): void {
+  renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay, alpha = 1): void {
     this.deposits?.update(dt);
+    this.enemyView?.update(gameplay.enemies.enemies, alpha, dt, gameplay.enemies.time, this.camera.worldPosition, this.combatFx?.batch ?? null);
+    this.combatFx?.update(dt, events, gameplay);
     this.fx?.update(dt, events, gameplay);
   }
 
@@ -92,6 +101,7 @@ export class RunWorld {
     this.reducedMotion = fx.reducedMotion;
     if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
     if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
+    if (this.enemyView) this.enemyView.reducedMotion = fx.reducedMotion;
   }
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
@@ -108,6 +118,17 @@ export class RunWorld {
     const p = this.camera.worldPosition;
     this.sky.follow(p);
     this.view.updateLod(p);
+  }
+
+  /** QA framing: camera at `pos` looking at `target` (viewmodel hidden), or back to first person. */
+  frameLook(pos: V3 | null, target?: V3, up?: V3): void {
+    if (!pos || !target || !up) {
+      this.camera.setOverride(null);
+      this.viewmodel.setVisible(true);
+      return;
+    }
+    this.camera.setOverride(new Vec3(pos.x, pos.y, pos.z), new Vec3(target.x, target.y, target.z), new Vec3(up.x, up.y, up.z));
+    this.viewmodel.setVisible(false);
   }
 
   /**

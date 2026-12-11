@@ -23,19 +23,21 @@ describe('SoundBank synthesis', () => {
       for (const v of vs) {
         let peak = 0;
         let energy = 0;
+        let bad = 0;
         for (const x of v) {
-          expect(Number.isFinite(x)).toBe(true);
+          if (!Number.isFinite(x)) bad++;
           peak = Math.max(peak, Math.abs(x));
           energy += x * x;
         }
-        expect(peak).toBeLessThanOrEqual(1);
-        expect(peak).toBeGreaterThan(0.2);
-        expect(energy / v.length).toBeGreaterThan(1e-4);
+        expect(bad, id).toBe(0);
+        expect(peak, id).toBeLessThanOrEqual(1);
+        expect(peak, id).toBeGreaterThan(0.2);
+        expect(energy / v.length, id).toBeGreaterThan(1e-4);
         // Fades out (no click at the end).
-        expect(Math.abs(v[v.length - 1]!)).toBeLessThan(0.01);
+        expect(Math.abs(v[v.length - 1]!), id).toBeLessThan(0.01);
       }
     }
-  });
+  }, 30_000);
 
   it('variations differ and the carbine shot is layered (broadband transient + low body)', () => {
     const shots = data.carbineShot;

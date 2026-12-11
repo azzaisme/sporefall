@@ -359,3 +359,80 @@ html.reduced-motion .reward-pop.bump { animation: none; }
 .hud-seed-line { margin-top: 0.3rem; color: var(--muted); font-size: 0.75em; }
 /* Bottom-right block sits over the viewmodel: soft dark backing keeps numbers readable. */
 .hud-bottom-right-combat { text-shadow: 0 0 6px rgba(2, 4, 10, 0.95), 0 0 12px rgba(2, 4, 10, 0.7), 0 1px 2px #000; }
+
+/* ---- Wildlife combat HUD (chunk 05) ---- */
+.hud-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.fx-layer { position: absolute; inset: 0; }
+/* Edge-only effects: the centre of the view always stays clear. */
+.fx-shield-shimmer, .fx-hurt, .fx-lowhp { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
+.fx-shield-shimmer {
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(42, 217, 231, 0.18) 78%, rgba(151, 255, 255, 0.5) 100%);
+  box-shadow: inset 0 0 0 2px rgba(151, 255, 255, 0.45);
+}
+.fx-shield-shimmer.broken {
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 50%, rgba(255, 255, 255, 0.12) 70%, rgba(151, 255, 255, 0.7) 100%),
+    repeating-linear-gradient(115deg, rgba(151, 255, 255, 0) 0 46px, rgba(151, 255, 255, 0.22) 46px 48px);
+}
+.fx-hurt { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(255, 70, 40, 0.28) 80%, rgba(200, 20, 10, 0.55) 100%); }
+.fx-lowhp { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(150, 10, 10, 0.25) 85%, rgba(110, 0, 0, 0.55) 100%); }
+html.high-contrast .fx-hurt, html.high-contrast .fx-lowhp { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(255, 40, 0, 0.6) 100%); }
+
+.dmg-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.dmg-wedge { position: absolute; left: -60px; top: -132px; width: 120px; height: 132px; transform-origin: 60px 132px; }
+.dmg-wedge::before {
+  content: ""; position: absolute; left: 22px; top: 0; width: 76px; height: 26px;
+  background: linear-gradient(180deg, rgba(255, 106, 64, 0.95), rgba(255, 60, 30, 0.35));
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%);
+  filter: drop-shadow(0 0 4px rgba(255, 80, 40, 0.8));
+}
+.dmg-wedge.shield::before { background: linear-gradient(180deg, rgba(255, 150, 70, 0.9), rgba(255, 120, 50, 0.3)); }
+.dmg-wedge-core { position: absolute; left: 50px; top: 5px; width: 20px; height: 6px; background: rgba(255, 230, 200, 0.85); border-radius: 2px; }
+.dmg-wedge.shield .dmg-wedge-core { background: rgba(151, 255, 255, 0.95); }
+
+.threat-marker { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0.45em; margin: -12px 0 0 -12px; font-family: var(--font-display); letter-spacing: 0.14em; font-size: 0.82em; color: #ffd2bf; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8); white-space: nowrap; }
+.threat-marker[hidden] { display: none; }
+.threat-diamond { display: block; width: 14px; height: 14px; border: 2px solid var(--danger); transform: rotate(45deg); background: rgba(255, 106, 64, 0.25); box-shadow: 0 0 8px rgba(255, 106, 64, 0.8); }
+.threat-arrow { display: none; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 11px solid var(--danger); }
+.threat-marker.offscreen .threat-arrow { display: block; }
+html:not(.reduced-motion) .threat-marker[hidden] { display: none; }
+.threat-diamond { animation: threat-pulse 1.2s ease-in-out infinite; }
+@keyframes threat-pulse { 50% { box-shadow: 0 0 2px rgba(255, 106, 64, 0.4); } }
+
+.dmg-layer { position: absolute; inset: 0; }
+.dmg-num {
+  position: absolute; left: 0; top: 0; will-change: transform, opacity;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(15px, 1.35vw, 24px); letter-spacing: 0.02em;
+  color: #ffffff; text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.dmg-num.crit { color: #ffd23f; font-size: clamp(18px, 1.65vw, 29px); text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 10px rgba(255, 190, 40, 0.55); }
+.dmg-num.kill { font-size: clamp(19px, 1.75vw, 31px); }
+.dmg-num.heal { color: #6dff97; text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 9px rgba(60, 240, 120, 0.5); }
+.dmg-num.mining { color: var(--mycelite-hi); text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 9px rgba(42, 217, 231, 0.6); }
+.dmg-num[hidden] { display: none; }
+
+.target-bar[data-tier="enemy"] .target-head { color: #ffb08f; }
+.target-bar[data-tier="enemy"] .target-fill { background: var(--danger); }
+
+/* Bottom-right weapon readout: compact and stacked so it sits right of the viewmodel at 720p+. */
+.hud-bottom-right-combat {
+  padding: 0.5rem 0 0 2.2rem;
+  background: radial-gradient(ellipse at 100% 100%, rgba(4, 7, 16, 0.55) 0%, rgba(4, 7, 16, 0) 70%);
+}
+.hud-weapon-block { min-width: 0; }
+.hud-weapon { flex-direction: column; align-items: flex-end; gap: 0; }
+.hud-weapon .weapon-name { font-size: 0.78em; }
+.hud-weapon .ammo-value { font-size: 1.6em; line-height: 1.1; }
+
+/* Defeat */
+.screen.defeat { display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(30, 4, 4, 0.35) 0%, rgba(6, 4, 10, 0.86) 75%); }
+.defeat-panel { position: relative; inset: auto; transform: none; top: auto; left: auto; text-align: center; border-color: rgba(255, 106, 64, 0.45); }
+.defeat-panel h2 { color: #ffb08f; font-size: 2rem; letter-spacing: 0.24em; }
+.defeat-cause { color: var(--muted); font-family: var(--font-mono); }
+.defeat-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.9rem 0; font-family: var(--font-mono); }
+.defeat-stats div { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 4px; padding: 0.5rem; }
+.defeat-stats span { display: block; color: var(--muted); font-size: 0.75em; letter-spacing: 0.12em; }
+.defeat-stats b { font-size: 1.3em; color: var(--text); font-weight: 600; }
+.defeat-note { color: var(--muted); font-size: 0.85em; }

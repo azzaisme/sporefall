@@ -21,6 +21,8 @@ import type { AudioManager } from '../audio/AudioManager';
 import { GameAudio } from '../audio/GameAudio';
 import { Gameplay, type FeedbackEvent, type GameplayState } from './Gameplay';
 import { v3 } from '../math/vec3';
+import type { EnemyId } from '../config/enemies';
+import { bodyPoint } from '../combat/EnemyFactory';
 
 export interface RunConfig {
   readonly seed: number;
@@ -73,6 +75,9 @@ export interface PlayerState extends PlayerSnapshot {
   camera: { bob: number; dip: number; shake: number; overridden: boolean };
   viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number; reload: number | null; swap: number; mining: number };
 }
+
+/** Feedback the HUD consumes (hit markers, rewards, numbers, damage indicators, markers). */
+const HUD_EVENTS: ReadonlySet<FeedbackEvent['type']> = new Set(['hitMarker', 'pickupCollected', 'shot', 'dryFire', 'enemy', 'playerDamaged', 'depositShatter', 'killReward', 'shieldRegen']);
 
 export const runSessionStats = {
   created: 0,
@@ -136,7 +141,7 @@ export class RunSession {
     this.scope.add(this.vitals.onDeath((source) => this.events.emit('playerDied', { sessionId: this.id, source })));
     this.scope.add(() => (this.player.listener = null));
 
-    this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed);
+    this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed, DIFFICULTIES[config.difficulty]);
     this.world.attachGameplay(this.gameplay);
     this.scope.add(this.gameplay.onDepositDepleted((d) => this.events.emit('depositDepleted', { sessionId: this.id, ...d })));
     this.sound = audio ? new GameAudio(audio) : null;
@@ -225,6 +230,56 @@ export class RunSession {
     const aim = v3(d.base.x + d.up.x * Math.min(0.45, d.height * 0.35), d.base.y + d.up.y * Math.min(0.45, d.height * 0.35), d.base.z + d.up.z * Math.min(0.45, d.height * 0.35));
     this.player.lookAt(aim);
     return { id: d.id, distance: Math.hypot(aim.x - this.player.eye.x, aim.y - this.player.eye.y, aim.z - this.player.eye.z) };
+  }
+
+  /**
+   * Scenario setup (test hooks only): spawn a creature on the surface `distance` m ahead of the
+   * player (offset sideways by `lateral` m). It then runs the real AI. Returns its id.
+   */
+  scenarioSpawnEnemy(species: EnemyId, distance: number, o: { lateral?: number; emerge?: boolean; aggro?: boolean; intro?: boolean } = {}): string | null {
+    const C = this.world.planet.collision;
+    const p = this.player;
+    const f = p.frame.forward(v3());
+    const r = p.frame.right(v3());
+    const pos = v3(p.position.x + f.x * distance + r.x * (o.lateral ?? 0), p.position.y + f.y * distance + r.y * (o.lateral ?? 0), p.position.z + f.z * distance + r.z * (o.lateral ?? 0));
+    const up = C.upAt(pos, v3());
+    pos.x += up.x * 2;
+    pos.y += up.y * 2;
+    pos.z += up.z * 2;
+    const e = this.gameplay.enemies.spawn(species, pos, { emerge: o.emerge ?? false, aggro: o.aggro ?? false, intro: o.intro ?? false, forward: v3(-f.x, -f.y, -f.z) });
+    return e?.id ?? null;
+  }
+
+  /** QA framing (screenshots only): orbit camera around an enemy (azimuth from its facing). */
+  frameEnemy(id: string | null, distance = 3, azimuthDeg = 30, height = 1.2): boolean {
+    if (id === null) {
+      this.world.frameLook(null);
+      return true;
+    }
+    const e = this.gameplay.enemies.get(id);
+    if (!e) return false;
+    const right = v3(e.forward.y * e.up.z - e.forward.z * e.up.y, e.forward.z * e.up.x - e.forward.x * e.up.z, e.forward.x * e.up.y - e.forward.y * e.up.x);
+    const a = (azimuthDeg * Math.PI) / 180;
+    const c = Math.cos(a), s = Math.sin(a);
+    const pos = v3(
+      e.foot.x + (e.forward.x * c + right.x * s) * distance + e.up.x * height,
+      e.foot.y + (e.forward.y * c + right.y * s) * distance + e.up.y * height,
+      e.foot.z + (e.forward.z * c + right.z * s) * distance + e.up.z * height,
+    );
+    const h = Math.min(0.9, e.ai.height * 0.5);
+    const target = v3(e.foot.x + e.up.x * h, e.foot.y + e.up.y * h, e.foot.z + e.up.z * h);
+    this.world.frameLook(pos, target, v3(e.up.x, e.up.y, e.up.z));
+    return true;
+  }
+
+  /** Scenario: aim at an enemy's body centre (or weakspot). */
+  scenarioAimAtEnemy(id: string, weakspot = false): boolean {
+    const e = this.gameplay.enemies.get(id);
+    if (!e) return false;
+    const hb = e.ai.hitboxes.find((h) => !!h.weakspot === weakspot) ?? e.ai.hitboxes[0]!;
+    const pt = bodyPoint(v3(), e.foot, e.up, e.forward, hb.offset[0], hb.offset[1], hb.offset[2]);
+    this.player.lookAt(pt);
+    return true;
   }
 
   /** UI: take the HUD feedback accumulated since the last call. */
@@ -330,22 +385,33 @@ export class RunSession {
       if (e.type === 'shot') {
         vm.kick(1);
         this.world.camera.addShake(0.08);
+      } else if (e.type === 'playerDamaged') {
+        // Stagger feedback without taking control: view shake + weapon jolt (visual only).
+        this.world.camera.addShake(e.healthDamage > 0 ? 0.34 : 0.18);
+        vm.landingImpulse(e.healthDamage > 0 ? 7 : 4);
+        if (e.killed) this.world.camera.landingImpulse(14);
       }
     }
     vm.setReloadProgress(g.weapons.reloadProgress);
     const sp = g.weapons.swapProgress;
-    vm.setSwapProgress(Math.abs(1 - 2 * sp));
+    // Dead: the weapon drops out of view during the death beat.
+    vm.setSwapProgress(this.vitals.dead ? 0 : Math.abs(1 - 2 * sp));
     vm.setMining(g.mining.active, g.mining.beam.hit ? 1 : 0.7);
-    this.world.renderFx(dt, events, g);
+    this.world.renderFx(dt, events, g, alpha);
     if (this.audio && this.sound) {
       const cam = this.world.camera.entity;
       const p = cam.getPosition();
       const f = cam.forward;
       const u = cam.up;
       this.audio.setListener(v3(p.x, p.y, p.z), v3(f.x, f.y, f.z), v3(u.x, u.y, u.z));
-      this.sound.update(dt, events, g.weapons.reloadProgress);
+      this.sound.update(dt, events, g.weapons.reloadProgress, {
+        enemies: g.enemies.enemies,
+        listener: v3(p.x, p.y, p.z),
+        healthFraction: this.vitals.health / this.vitals.maxHealth,
+        dead: this.vitals.dead,
+      });
     }
-    for (const e of events) if (e.type === 'hitMarker' || e.type === 'pickupCollected' || e.type === 'shot' || e.type === 'dryFire') this.hudQueue.push(e);
+    for (const e of events) if (HUD_EVENTS.has(e.type)) this.hudQueue.push(e);
     if (this.hudQueue.length > 256) this.hudQueue.splice(0, this.hudQueue.length - 256);
     events.length = 0;
   }

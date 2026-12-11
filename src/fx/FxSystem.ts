@@ -225,7 +225,8 @@ export class FxSystem {
         const muzzle = this.muzzleWorld;
         for (const p of e.record.pellets) {
           this.tracer(muzzle, p.point, p.distance, gameplay);
-          if (p.hit) this.impact(p.point, p.normal, p.layer, p.targetKind === 'deposit');
+          // Enemy hits get species ichor from CombatFx (driven by the resolved damage event).
+          if (p.hit && p.targetKind !== 'enemy') this.impact(p.point, p.normal, p.layer, p.targetKind === 'deposit');
         }
         break;
       }

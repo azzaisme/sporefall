@@ -27,6 +27,10 @@ export class GeoBuilder {
   private readonly nrm: number[] = [];
   private readonly col: number[] = [];
   private readonly idx: number[] = [];
+  /** Optional per-vertex bone index stream (rigid skinning for articulated creatures). */
+  private readonly bones: number[] = [];
+  /** Bone index assigned to vertices created from now on. */
+  bone = 0;
 
   get vertexCount(): number {
     return this.pos.length / 3;
@@ -42,6 +46,7 @@ export class GeoBuilder {
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     this.nrm.push(n[0] / l, n[1] / l, n[2] / l);
     this.col.push(clampByte(c[0]), clampByte(c[1]), clampByte(c[2]), clampByte(c[3]));
+    this.bones.push(this.bone);
     return i;
   }
 
@@ -82,6 +87,7 @@ export class GeoBuilder {
       this.nrm.push(tx / l, ty / l, tz / l);
     }
     for (const c of other.col) this.col.push(c);
+    for (let i = 0; i < other.bones.length; i++) this.bones.push(this.bone);
     for (const i of other.idx) this.idx.push(i + base);
   }
 
@@ -93,6 +99,11 @@ export class GeoBuilder {
       colors: new Uint8Array(this.col),
       indices: vc > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
     };
+  }
+
+  /** Per-vertex bone indices (one per vertex, rigid skinning). */
+  boneIndices(): Uint8Array {
+    return new Uint8Array(this.bones);
   }
 
   /** Axis-aligned bounds [minX,minY,minZ,maxX,maxY,maxZ]. */

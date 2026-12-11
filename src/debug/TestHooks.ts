@@ -43,6 +43,16 @@ export interface SporefallTestApi {
   poseViewmodel(pose: ViewmodelPose | null): boolean;
   /** Scenario: apply damage through the real PlayerVitals API. Returns applied amount. */
   damagePlayer(amount: number): number;
+  /** Scenario: spawn a creature `distance` m ahead of the player (real AI afterwards). */
+  spawnEnemy(species: 'skitter' | 'sporeling', distance: number, opts?: { lateral?: number; emerge?: boolean; aggro?: boolean; intro?: boolean }): string | null;
+  /** Scenario: turn the view to an enemy's body centre (or its weakspot). */
+  aimAtEnemy(id: string, weakspot?: boolean): boolean;
+  /** QA framing: orbit camera around an enemy (`null` returns to first person). */
+  frameEnemy(id: string | null, distance?: number, azimuthDeg?: number, height?: number): boolean;
+  /** QA only: freeze wildlife simulation (framed screenshots). */
+  freezeEnemies(on: boolean): boolean;
+  /** Scenario: enable/disable the ambient spawner (default on). */
+  setAmbientSpawning(on: boolean): boolean;
 }
 
 declare global {
@@ -93,6 +103,19 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       return !!p;
     },
     damagePlayer: (amount) => game.session?.vitals.damage(amount, 'test').applied ?? 0,
+    spawnEnemy: (species, distance, opts) => game.session?.scenarioSpawnEnemy(species, distance, opts ?? {}) ?? null,
+    aimAtEnemy: (id, weakspot) => game.session?.scenarioAimAtEnemy(id, !!weakspot) ?? false,
+    frameEnemy: (id, distance, az, h) => game.session?.frameEnemy(id, distance, az, h) ?? false,
+    freezeEnemies: (on) => {
+      const g = game.session?.gameplay;
+      if (g) g.enemiesFrozen = on;
+      return !!g;
+    },
+    setAmbientSpawning: (on) => {
+      const g = game.session?.gameplay;
+      if (g) g.ambientSpawning = on;
+      return !!g;
+    },
   };
   Object.defineProperty(window, '__SPOREFALL_TEST__', { value: Object.freeze(api), configurable: false, writable: false });
 }
