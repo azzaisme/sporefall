@@ -16,7 +16,7 @@ import type { FramePreset } from '../scene/RunWorld';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -70,6 +70,11 @@ export interface SporefallTestApi {
   grantCurrency(amount: number): number;
   /** Test API for chunk 10's lock: lock/unlock all launch pads with a reason. */
   lockLaunch(key: string, reason: string | null): boolean;
+  /**
+   * Scenario (chunk 08): stand `distance` m in front of the active world's upgrade station,
+   * facing it. Reaching it and opening it still need real movement + the real E key.
+   */
+  approachTerminal(distance: number): { worldId: string; distance: number } | null;
 }
 
 /** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */
@@ -79,6 +84,10 @@ export interface UiSnapshot {
   markers: { id: string; kind: string; label: string; offscreen: boolean; muted: boolean; x: number; y: number }[];
   map: { nodes: { id: string; name: string; current: boolean; visited: boolean; available: boolean; status: string }[]; edges: string[]; route: string[]; nextPad: string | null };
   hudWorld: string;
+  /** Upgrade overlay (chunk 08): active tab, cards (button label + disabled), currency, status. */
+  upgrades: { visible: boolean; tab: string; currency: string; status: string; cards: { id: string; label: string; disabled: boolean; rank: string; lines: string }[] };
+  /** HUD weapon block: name, ammo text, owned chips shown. */
+  weapon: { name: string; ammo: string; chips: string[]; equippedChip: string };
 }
 
 export interface UiProbe {
@@ -90,6 +99,23 @@ declare global {
   interface Window {
     __SPOREFALL_TEST__?: SporefallTestApi;
   }
+}
+
+function upgradesUi(): UiSnapshot['upgrades'] {
+  const root = document.querySelector<HTMLElement>('.upgrade-screen');
+  return {
+    visible: !!root && !root.hidden,
+    tab: document.querySelector<HTMLElement>('.upgrade-tab.active')?.dataset.tab ?? '',
+    currency: document.querySelector('.upgrade-currency-value')?.textContent ?? '',
+    status: document.querySelector('.upgrade-status')?.textContent ?? '',
+    cards: [...document.querySelectorAll<HTMLElement>('.upgrade-grid .upgrade-card')].map((c) => ({
+      id: c.dataset.upgrade ?? '',
+      label: c.querySelector('.upgrade-buy')?.textContent ?? '',
+      disabled: c.querySelector('.upgrade-buy')?.getAttribute('aria-disabled') === 'true',
+      rank: c.querySelector('.upgrade-rank')?.textContent ?? '',
+      lines: c.querySelector('.upgrade-lines')?.textContent ?? '',
+    })),
+  };
 }
 
 export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolean, ui: UiProbe | null = null): void {
@@ -121,7 +147,15 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         markers: ui.travelHud.markers.shown.slice(),
         map: ui.map.drawn,
         hudWorld: document.querySelector('.hud-world')?.textContent ?? '',
+        upgrades: upgradesUi(),
+        weapon: {
+          name: document.querySelector('.hud-weapon .weapon-name')?.textContent ?? '',
+          ammo: document.querySelector('.hud-weapon .ammo')?.textContent ?? '',
+          chips: [...document.querySelectorAll<HTMLElement>('.loadout-chip')].filter((c) => !c.hidden).map((c) => c.dataset.weapon ?? ''),
+          equippedChip: document.querySelector<HTMLElement>('.loadout-chip.equipped')?.dataset.weapon ?? '',
+        },
       } : null,
+      terminal: game.session?.terminalState ?? null,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
     }),
@@ -177,6 +211,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       g.ledger.credit(Math.max(0, Math.floor(amount)), 'test');
       return g.ledger.balance;
     },
+    approachTerminal: (distance) => game.session?.scenarioApproachTerminal(distance) ?? null,
     lockLaunch: (key, reason) => {
       const t = game.session?.travel;
       if (!t) return false;

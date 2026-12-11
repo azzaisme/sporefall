@@ -175,9 +175,12 @@ export class TravelHud {
         used.add(id);
       }
       const near = session.interactables.nearest(t.worldId, session.player.position, NEAR_INTERACT_RANGE, used);
-      if (near && out.length < MAX_MARKERS && !(near.item.kind === 'pad' && t.pads.selected && near.item.id === `pad-${t.pads.selected.worldId}-${t.pads.selected.index}`)) {
+      const prompted = near && ((near.item.kind === 'pad' && t.pads.selected && near.item.id === `pad-${t.pads.selected.worldId}-${t.pads.selected.index}`) || (near.item.kind === 'terminal' && session.terminals.nearby?.id === near.item.id));
+      if (near && out.length < MAX_MARKERS && !prompted) {
         const i = near.item;
-        out.push({ id: i.id, kind: 'interact', label: i.label, x: i.position.x + i.up.x * 1.4, y: i.position.y + i.up.y * 1.4, z: i.position.z + i.up.z * 1.4, occlusion: true });
+        // Terminals: above the mast beacon (never over the console the player looks at).
+        const h = i.kind === 'terminal' ? 2.85 : 1.4;
+        out.push({ id: i.id, kind: 'interact', label: i.label, x: i.position.x + i.up.x * h, y: i.position.y + i.up.y * h, z: i.position.z + i.up.z * h, occlusion: true });
       }
     }
     return out.slice(0, MAX_MARKERS);

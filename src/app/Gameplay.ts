@@ -488,7 +488,7 @@ export class Gameplay {
     for (const h of this.upgrades.history) ranks[h.id] = Math.max(ranks[h.id] ?? 0, h.rank);
     return {
       weapon: { id: w.equipped, displayed: w.displayed, name: st.name, ammo: w.ammo(), magazine: st.magazine, reloading: w.reloading, reloadProgress: w.reloadProgress, swapping: w.swapping, spreadDeg: w.spreadDeg, shotsFired: w.shotsFired, owned: w.owned, ammoByWeapon, damage: st.damage, fireRate: st.fireRate, reloadSeconds: st.reloadSeconds },
-      accuracy: { eligibleShots: acc.eligibleShots, enemyHitShots: acc.enemyHitShots, ratio: acc.eligibleShots > 0 ? acc.enemyHitShots / acc.eligibleShots : null, byWeapon: JSON.parse(JSON.stringify(acc.byWeapon)) as GameplayState['accuracy']['byWeapon'] },
+      accuracy: { eligibleShots: acc.eligibleShots, enemyHitShots: acc.enemyHitShots, ratio: acc.eligibleShots > 0 ? acc.enemyHitShots / acc.eligibleShots : null, byWeapon: cloneByWeapon(acc.byWeapon) },
       upgrades: { purchases: this.upgrades.purchases, spent: this.upgrades.spent, rejected: this.upgrades.rejected, ranks },
       mining: { active: this.mining.active, targetId: this.mining.beam.target?.id ?? null, beamHit: this.mining.beam.hit, beamDistance: this.mining.beam.distance, ticks: this.mining.ticksDelivered },
       currency: this.ledger.balance,
@@ -588,4 +588,13 @@ export class Gameplay {
     // Bound the queue if nothing consumes it (e.g. headless): presentation-only data.
     if (f.length > 512) f.splice(0, f.length - 512);
   }
+}
+
+function cloneByWeapon(src: Partial<Record<WeaponId, { shots: number; hits: number }>>): Partial<Record<WeaponId, { shots: number; hits: number }>> {
+  const out: Partial<Record<WeaponId, { shots: number; hits: number }>> = {};
+  for (const k of Object.keys(src) as WeaponId[]) {
+    const v = src[k];
+    if (v) out[k] = { shots: v.shots, hits: v.hits };
+  }
+  return out;
 }

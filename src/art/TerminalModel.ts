@@ -79,19 +79,24 @@ export function buildTerminalModel(): TerminalModelParts {
     put(m, prism(0.034, 0.034, -0.004, 0.006, 10, ALLOY_LIGHT), [-0.11 + i * 0.11, 0.66, 0.305]);
   });
 
-  // Canted console desk with the glowing menu screen (tilted up toward a standing player).
-  const tilt = -0.62;
+  // Canted console desk with the glowing menu screen (top face tilted toward a standing player:
+  // a +tilt about X turns +Y toward +Z; points on the desk plane offset by (−sin, +cos) per metre).
+  const tilt = 0.62;
+  const st = Math.sin(tilt), ct = Math.cos(tilt);
+  const onDesk = (u: number, lift: number): P3 => [0, 1.1 + lift * ct - u * st, 0.34 + lift * st + u * ct];
   box(m, [0.43, 0.035, 0.17], [0, 1.08, 0.33], ALLOY_MID, 0.015, tilt);
-  box(m, [0.4, 0.02, 0.15], [0, 1.1, 0.34], DARK, 0.008, tilt);
-  box(g, [0.36, 0.006, 0.125], [0, 1.117, 0.345], SCREEN, 0.003, tilt);
-  // Screen UI: header bar + item rows + a highlighted selection (bright).
-  const rows: [number, number, RGBA][] = [[0.09, 0.3, SCREEN_HI], [0.04, 0.22, SCREEN_HI], [-0.005, 0.26, SCREEN_HI], [-0.05, 0.18, SCREEN_HI]];
-  for (const [z, w, c] of rows) {
-    const cy = Math.cos(-tilt), sy = Math.sin(-tilt);
-    // Offset along the tilted screen plane.
-    put(g, bevelBox(w * 0.5, 0.004, 0.009, 0.002, c), [-0.06 + w * 0.08, 1.123 + z * sy, 0.345 + z * cy], 0, tilt);
+  const bezel = onDesk(0, 0.03);
+  box(m, [0.4, 0.012, 0.15], bezel, DARK, 0.006, tilt);
+  const scr = onDesk(0, 0.044);
+  box(g, [0.36, 0.004, 0.125], scr, SCREEN, 0.002, tilt);
+  // Screen UI: header bar, item rows and a highlighted selection (brighter, slightly raised).
+  const rows: [number, number, RGBA][] = [[-0.09, 0.3, SCREEN_HI], [-0.04, 0.22, SCREEN_HI], [0.005, 0.26, SCREEN_HI], [0.05, 0.18, SCREEN_HI]];
+  for (const [u, w, c] of rows) {
+    const p = onDesk(u, 0.05);
+    put(g, bevelBox(w * 0.5, 0.003, 0.009, 0.0015, c), [-0.06 + w * 0.08, p[1], p[2]], 0, tilt);
   }
-  put(g, bevelBox(0.05, 0.004, 0.03, 0.002, LAMP_AMBER), [0.26, 1.123 + 0.02 * Math.sin(0.62), 0.345 + 0.02 * Math.cos(0.62)], 0, tilt);
+  const sel = onDesk(0.005, 0.052);
+  put(g, bevelBox(0.05, 0.003, 0.03, 0.0015, LAMP_AMBER), [0.26, sel[1], sel[2]], 0, tilt);
 
   // Upper cabinet + hood leaning over the screen, with a warm downlight strip.
   box(m, [0.46, 0.12, 0.26], [0, 1.44, 0.0], ALLOY, 0.03);

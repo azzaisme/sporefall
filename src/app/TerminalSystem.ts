@@ -6,7 +6,8 @@
  *    interactable marker), unregistered with the run.
  *  - Each tick: the station on the ACTIVE world is "in reach" when the player's foot is within
  *    2.5 m of the console anchor AND the eye has a clear line of sight to the console screen
- *    (terrain / props / crystals block it; the station's own shapes do not).
+ *    (terrain / props / crystals block it; the station's own shapes do not) AND the player is
+ *    looking toward it (within 70° of the view direction) — no prompt with your back to it.
  *  - Interact (E) while in reach — and not standing in a launch-pad zone, which owns E there —
  *    raises a one-shot open request that `GameApp` turns into the upgrade overlay (pausing the run).
  */
@@ -17,6 +18,9 @@ import { createRayHit, SOLID_MASK, type CollisionWorld } from '../world/Collisio
 import type { Interactables } from '../world/Interactables';
 import type { PlanetData } from '../world/Planet';
 import { TERMINAL_OWNER, type TerminalFrame } from '../world/TerminalSite';
+
+/** The station must be within 70° of the view direction to prompt / open. */
+const FACING_COS = Math.cos((70 * Math.PI) / 180);
 
 export interface TerminalInfo {
   readonly id: string;
@@ -32,6 +36,7 @@ export class TerminalSystem {
   distance = Infinity;
   inRange = false;
   lineOfSight = false;
+  facing = false;
   /** Successful open requests this run. */
   opens = 0;
   private requested: TerminalInfo | null = null;
@@ -54,11 +59,12 @@ export class TerminalSystem {
   }
 
   /** Per fixed tick after the player moved. `canUse` = alive, on the surface / local air. */
-  update(worldId: WorldId, foot: ReadonlyV3, eye: ReadonlyV3, collision: CollisionWorld, canUse: boolean): void {
+  update(worldId: WorldId, foot: ReadonlyV3, eye: ReadonlyV3, viewDir: ReadonlyV3, collision: CollisionWorld, canUse: boolean): void {
     const info = this.sites.get(worldId) ?? null;
     this.nearby = null;
     this.inRange = false;
     this.lineOfSight = false;
+    this.facing = false;
     this.distance = Infinity;
     if (!info) return;
     const f = info.frame;
@@ -66,7 +72,10 @@ export class TerminalSystem {
     this.inRange = this.distance <= UPGRADE_TERMINAL.interactRange;
     if (!this.inRange) return;
     this.lineOfSight = this.clearLine(eye, f.console, collision);
-    if (canUse && this.lineOfSight) this.nearby = info;
+    const dx = f.console.x - eye.x, dy = f.console.y - eye.y, dz = f.console.z - eye.z;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    this.facing = (dx * viewDir.x + dy * viewDir.y + dz * viewDir.z) / dl >= FACING_COS;
+    if (canUse && this.lineOfSight && this.facing) this.nearby = info;
   }
 
   /** E pressed (pads did not take it): request the overlay if a station is in reach. */

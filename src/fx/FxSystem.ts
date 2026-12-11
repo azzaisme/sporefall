@@ -326,7 +326,7 @@ export class FxSystem {
     const dir = v3(dx / len, dy / len, dz / len);
     C.raycast(muzzle, dir, Math.max(0, len - 0.05), SOLID_MASK, this.ray);
     const end = this.ray.hit ? this.ray.point : hitPoint;
-    this.world.ribbon(muzzle, end, 0.012, 0.03, PELLET[0], PELLET[1], PELLET[2], 0.07, 1);
+    this.world.ribbon(muzzle, end, 0.018, 0.045, PELLET[0], PELLET[1], PELLET[2], 0.07, 1);
     this.weaponFx.pellets++;
   }
 

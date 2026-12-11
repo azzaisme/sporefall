@@ -315,7 +315,7 @@ export class UpgradeService {
         const dmg = s.chainTargets > 0 ? `${fmt(s.damage, 1)} + ${fmt(s.chainDamage, 1)} × ${s.chainTargets} ARC` : s.pellets > 1 ? `${fmt(s.damage, 1)} × ${s.pellets} PELLETS` : fmt(s.damage, 1);
         return [
           { label: 'DAMAGE', before: dmg, after: null },
-          { label: 'RATE · MAG · RELOAD', before: `${s.fireRate.toFixed(2)}/s · ${s.magazine} · ${s.reloadSeconds.toFixed(2)} s`, after: null },
+          { label: 'ROF · MAG · RLD', before: `${s.fireRate.toFixed(2)}/s · ${s.magazine} · ${s.reloadSeconds.toFixed(2)} s`, after: null },
           { label: 'RANGE', before: `${s.range} m`, after: null },
         ];
       }

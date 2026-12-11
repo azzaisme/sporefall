@@ -147,6 +147,7 @@ export class RunSession {
   readonly vitals: PlayerVitals;
   private look: LookSettings = { sensitivity: 1, invertY: false };
   private readonly intent = emptyIntent();
+  private readonly viewTmp = v3();
   /** Smoothed look rates (rad/s) for viewmodel sway. */
   private yawRate = 0;
   private pitchRate = 0;
@@ -550,6 +551,7 @@ export class RunSession {
       distance: Number.isFinite(t.distance) ? t.distance : null,
       inRange: t.inRange,
       lineOfSight: t.lineOfSight,
+      facing: t.facing,
       opens: t.opens,
       purchases: u.history.map((h) => ({ ...h })),
       rules: { ...this.rules },
@@ -683,7 +685,7 @@ export class RunSession {
     const canAct = !dead && (mode === 'surface' || mode === 'localAir');
     // §10.1 terminal: in reach (2.5 m + line of sight); E opens the upgrade overlay (GameApp)
     // unless a launch pad zone owns the key.
-    this.terminals.update(this.travel.worldId, this.player.position, this.player.eye, this.world.planet.collision, canAct && !this.travel.flying);
+    this.terminals.update(this.travel.worldId, this.player.position, this.player.eye, this.player.frame.viewDir(this.viewTmp), this.world.planet.collision, canAct && !this.travel.flying);
     if (canAct && input.pressed.has('interact') && !this.travel.pads.selected && !this.travel.flying) this.terminals.interact();
     // Nearby shots may still land during the launch window; protected in transit/capture.
     const targetable = canAct || (inFlight && !dead && !(this.travel.transfer?.protected ?? true));

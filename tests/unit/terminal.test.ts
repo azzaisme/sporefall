@@ -67,25 +67,30 @@ describe('TerminalSystem reach + E', () => {
     ts.addWorld(pl); // idempotent
     expect(inter.forWorld('S').filter((i) => i.kind === 'terminal').length).toBe(1);
     const far = standAt(pl, 4);
-    ts.update('S', far.position, far.eye, pl.collision, true);
+    ts.update('S', far.position, far.eye, far.frame.viewDir(v3()), pl.collision, true);
     expect(ts.inRange).toBe(false);
     expect(ts.nearby).toBeNull();
     expect(ts.interact()).toBe(false);
     const near = standAt(pl, 1.2);
-    ts.update('S', near.position, near.eye, pl.collision, true);
+    ts.update('S', near.position, near.eye, near.frame.viewDir(v3()), pl.collision, true);
     expect(ts.distance).toBeLessThanOrEqual(UPGRADE_TERMINAL.interactRange);
     expect(ts.lineOfSight).toBe(true);
     expect(ts.nearby?.id).toBe('terminal-S');
     // Cannot use while dead / in flight.
-    ts.update('S', near.position, near.eye, pl.collision, false);
+    ts.update('S', near.position, near.eye, near.frame.viewDir(v3()), pl.collision, false);
     expect(ts.nearby).toBeNull();
-    ts.update('S', near.position, near.eye, pl.collision, true);
+    ts.update('S', near.position, near.eye, near.frame.viewDir(v3()), pl.collision, true);
+    // Back turned: no prompt (facing requirement).
+    ts.update('S', near.position, near.eye, v3(-near.frame.viewDir(v3()).x, -near.frame.viewDir(v3()).y, -near.frame.viewDir(v3()).z), pl.collision, true);
+    expect(ts.facing).toBe(false);
+    expect(ts.nearby).toBeNull();
+    ts.update('S', near.position, near.eye, near.frame.viewDir(v3()), pl.collision, true);
     expect(ts.interact()).toBe(true);
     expect(ts.takeRequest()?.id).toBe('terminal-S');
     expect(ts.takeRequest()).toBeNull();
     expect(ts.opens).toBe(1);
     // Another world id: no station there in this registry.
-    ts.update('G', near.position, near.eye, pl.collision, true);
+    ts.update('G', near.position, near.eye, near.frame.viewDir(v3()), pl.collision, true);
     expect(ts.nearby).toBeNull();
     ts.dispose();
     expect(inter.size).toBe(0);
@@ -97,12 +102,12 @@ describe('TerminalSystem reach + E', () => {
     ts.addWorld(pl);
     const pc = standAt(pl, 1.6);
     const f = pl.terminal!;
-    ts.update('S', pc.position, pc.eye, pl.collision, true);
+    ts.update('S', pc.position, pc.eye, pc.frame.viewDir(v3()), pl.collision, true);
     expect(ts.nearby).not.toBeNull();
     const mid = v3((pc.eye.x + f.console.x) / 2, (pc.eye.y + f.console.y) / 2, (pc.eye.z + f.console.z) / 2);
     const side = v3(f.facing.y * f.up.z - f.facing.z * f.up.y, f.facing.z * f.up.x - f.facing.x * f.up.z, f.facing.x * f.up.y - f.facing.y * f.up.x);
     pl.collision.addBox(mid, side, f.up, f.facing, v3(0.6, 0.6, 0.05), CollisionLayer.PROP, 'wall');
-    ts.update('S', pc.position, pc.eye, pl.collision, true);
+    ts.update('S', pc.position, pc.eye, pc.frame.viewDir(v3()), pl.collision, true);
     expect(ts.inRange).toBe(true);
     expect(ts.lineOfSight).toBe(false);
     expect(ts.nearby).toBeNull();

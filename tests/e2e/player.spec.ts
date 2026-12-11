@@ -155,10 +155,12 @@ test.describe('M1 player controller (real input)', () => {
     expect(s.player!.shield).toBe(0);
     expect(s.player!.health).toBe(110);
     // Surveyor shield delay is 3 s of SIMULATED time, then 12/s.
-    const before = await waitFor(page, (x) => x.activeSeconds > tBefore + 2.7);
+    // Simulated-time waits: allow 30 s wall clock (SwiftShader under a full-suite load can run the
+    // fixed-step sim at ~0.2× real time).
+    const before = await waitFor(page, (x) => x.activeSeconds > tBefore + 2.7, 30_000);
     expect(before.player!.shield).toBe(0);
-    const r1 = await waitFor(page, (x) => x.player!.shieldRegenerating && x.player!.shield > 2);
-    const r2 = await waitFor(page, (x) => x.activeSeconds > r1.activeSeconds + 1);
+    const r1 = await waitFor(page, (x) => x.player!.shieldRegenerating && x.player!.shield > 2, 30_000);
+    const r2 = await waitFor(page, (x) => x.activeSeconds > r1.activeSeconds + 1, 30_000);
     expect((r2.player!.shield - r1.player!.shield) / (r2.activeSeconds - r1.activeSeconds)).toBeCloseTo(12, 0);
     await expect(page.locator('.hud-shield .hud-meter-fill')).toHaveClass(/regen/);
     // Pause freezes regeneration (simulation stopped).
