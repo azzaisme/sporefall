@@ -2,7 +2,7 @@
  * WorldMarkers — guidance markers projected by the run camera (spec §11.3, §11.4):
  *  - `waypoint`: the selected / guided destination world (name, distance, role),
  *  - `pad`: the launch pad that starts the guided route on the current world ("PAD → GLASS REEF"),
- *  - `interact`: the nearest other interactable on the current world (pads now; terminals,
+ *  - `interact`: the nearest other interactable within 12 m on the current world (pads now; terminals,
  *    hearts and the beacon register in chunks 08/10 via `RunSession.interactables`).
  * Off-screen / behind-camera targets clamp to the screen edge with an arrow pointing the shorter
  * way round. Markers whose line of sight is blocked by terrain/solids are shown muted (guidance,

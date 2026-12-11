@@ -1,16 +1,33 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { decodePng, dot3, gotoTitle, hook, regionStats, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
 
-/** M1 (chunks 02–03): one real generated world in the running build, walked by the player. */
-test.describe('M1 Safehaven world', () => {
-  test('generated world is valid; the player stands on the real surface and its up follows curvature', async ({ page }) => {
-    const watch = watchPage(page);
+/**
+ * M1 (chunks 02–03): one real generated world in the running build, walked by the player.
+ * The three checks share ONE run (chunk 07 suite-time reduction: one belt generation instead of
+ * three, plus the deliberate same-seed regeneration in the last test).
+ */
+test.describe.serial('M1 Safehaven world', () => {
+  let page: Page;
+  let watch: { problems: string[] };
+  let first: NonNullable<Awaited<ReturnType<typeof snap>>['world']>;
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
     await startRun(page, { seed: 'SAFEHAVEN' });
+  });
+
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  test('generated world is valid; the player stands on the real surface and its up follows curvature', async () => {
     const s0 = await snap(page);
     const w = s0.world!;
+    first = w;
     expect(w.name).toBe('Safehaven');
     expect(w.radius).toBe(18);
     expect(w.valid).toBe(true);
@@ -52,27 +69,7 @@ test.describe('M1 Safehaven world', () => {
     expect(watch.problems).toEqual([]);
   });
 
-  test('same seed regenerates the same world after returning to the menu', async ({ page }) => {
-    await gotoTitle(page);
-    await waitForHooks(page);
-    await startRun(page, { seed: '424242' });
-    const a = (await snap(page)).world!;
-    await releaseCapture(page);
-    await waitForOverlay(page, 'pause');
-    await page.getByRole('button', { name: 'MAIN MENU' }).click();
-    await page.getByRole('button', { name: 'CONFIRM' }).click();
-    await waitForPhase(page, 'title');
-    await startRun(page, { seed: '424242' });
-    const b = (await snap(page)).world!;
-    // Everything but the measured generation time must match exactly.
-    expect({ ...b, generationMs: 0 }).toEqual({ ...a, generationMs: 0 });
-  });
-
-  test('QA screenshots: Safehaven from near the surface and from orbit', async ({ page }) => {
-    const watch = watchPage(page);
-    await gotoTitle(page);
-    await waitForHooks(page);
-    await startRun(page, { seed: '12345' });
+  test('QA screenshots: Safehaven from near the surface and from orbit', async () => {
     await page.waitForTimeout(600);
     const shots: [string, 'spawn-wide' | 'ridge' | 'orbit'][] = [
       ['qa/screenshots/m1-safehaven-surface.png', 'spawn-wide'],
@@ -108,6 +105,19 @@ test.describe('M1 Safehaven world', () => {
     expect(s.player!.camera.overridden).toBe(false);
     expect(s.player!.viewmodel.visible).toBe(true);
     expect(s.runtimeErrors).toEqual([]);
+    expect(watch.problems).toEqual([]);
+  });
+
+  test('same seed regenerates the same world after returning to the menu', async () => {
+    await releaseCapture(page);
+    await waitForOverlay(page, 'pause');
+    await page.getByRole('button', { name: 'MAIN MENU' }).click();
+    await page.getByRole('button', { name: 'CONFIRM' }).click();
+    await waitForPhase(page, 'title');
+    await startRun(page, { seed: 'SAFEHAVEN' });
+    const b = (await snap(page)).world!;
+    // Everything but the measured generation time must match exactly.
+    expect({ ...b, generationMs: 0 }).toEqual({ ...first, generationMs: 0 });
     expect(watch.problems).toEqual([]);
   });
 });

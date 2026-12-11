@@ -23,6 +23,9 @@ interface Notice {
   life: number;
 }
 
+/** The nearest-interactable marker shows only for things this close (no permanent clutter, §11.1). */
+const NEAR_INTERACT_RANGE = 12;
+
 const ROLE_TAG: Readonly<Record<string, string>> = { start: 'SAFEHAVEN · TERMINAL', resource: 'RESOURCE · TERMINAL', heart: 'FUNGAL HEART', extraction: 'EXTRACTION · TERMINAL' };
 
 export class TravelHud {
@@ -164,7 +167,7 @@ export class TravelHud {
         out.push({ id, kind: 'pad', label, x: pad.foot.x + pad.up.x * 1.6, y: pad.foot.y + pad.up.y * 1.6, z: pad.foot.z + pad.up.z * 1.6, occlusion: true });
         used.add(id);
       }
-      const near = session.interactables.nearest(t.worldId, session.player.position, 30, used);
+      const near = session.interactables.nearest(t.worldId, session.player.position, NEAR_INTERACT_RANGE, used);
       if (near && out.length < MAX_MARKERS && !(near.item.kind === 'pad' && t.pads.selected && near.item.id === `pad-${t.pads.selected.worldId}-${t.pads.selected.index}`)) {
         const i = near.item;
         out.push({ id: i.id, kind: 'interact', label: i.label, x: i.position.x + i.up.x * 1.4, y: i.position.y + i.up.y * 1.4, z: i.position.z + i.up.z * 1.4, occlusion: true });

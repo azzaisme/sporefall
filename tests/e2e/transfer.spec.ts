@@ -174,6 +174,8 @@ test.describe.serial('M3 transfer + map (chunk 07)', () => {
     expect(s.travel!.visited).toEqual(expect.arrayContaining(['S', to]));
     // Frame intervals around the switch stay bounded (no multi-second hitch, SwiftShader).
     const frames = s.travel!.frames.map((f) => f.ms);
+    const sorted = frames.slice().sort((a, b) => a - b);
+    console.log(`[e2e] flight frames n=${frames.length} median=${sorted[Math.floor(sorted.length / 2)]!.toFixed(0)} p95=${sorted[Math.floor(sorted.length * 0.95)]!.toFixed(0)} max=${sorted[sorted.length - 1]!.toFixed(0)} ms; full-view build ${s.travel!.lastPrepareMs} ms, gameplay rebind ${s.travel!.lastRebindMs} ms, full views ${s.travel!.fullViews.join(',')}`);
     expect(frames.length).toBeGreaterThan(10);
     expect(Math.max(...frames)).toBeLessThan(1500);
     await page.waitForTimeout(500);

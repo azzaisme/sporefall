@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { decodePng, ensureCaptured, waitForBelt, gotoTitle, hook, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Image, type Snapshot } from './helpers';
+import { decodePng, ensureCaptured, waitForBelt, gotoTitle, hook, releaseCapture, snap, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Image, type Snapshot } from './helpers';
 
 /**
  * M3 part 1 (chunk 06): the seven-world belt exists in one scene at true gameplay positions,
@@ -46,9 +46,23 @@ async function shot(page: Page): Promise<Image> {
   return decodePng(await page.screenshot());
 }
 
-test.describe('M3 belt (chunk 06)', () => {
-  test('all seven worlds are generated, validated and in the scene at their belt positions', async ({ page }) => {
-    const watch = watchPage(page);
+test.describe.serial('M3 belt (chunk 06)', () => {
+  // One run shared by the three checks (chunk 07 suite-time reduction): the first test starts the
+  // contract (timing + briefing stages), the second inspects the untouched first view, the third
+  // takes the QA shots and restarts with the same seed.
+  let page: Page;
+  let watch: { problems: string[] };
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    watch = watchPage(page);
+  });
+
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  test('all seven worlds are generated, validated and in the scene at their belt positions', async () => {
     await gotoTitle(page);
     await waitForHooks(page);
     const t0 = Date.now();
@@ -95,23 +109,13 @@ test.describe('M3 belt (chunk 06)', () => {
     expect(timeToPlay).toBeLessThan(25_000);
     // Belt generation never blocks a frame for long (time-sliced during the briefing).
     expect(b.longestSliceMs).toBeLessThan(150);
-    // The existing systems still run on Safehaven: real walking keeps ground contact.
-    await page.evaluate(() => (window as unknown as { __SPOREFALL_TEST__: { simulateCapture(on: boolean): void } }).__SPOREFALL_TEST__.simulateCapture(true));
-    await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1200);
-    await page.keyboard.up('KeyW');
-    const s2 = await snap(page);
-    expect(s2.player!.grounded || s2.player!.heightAboveTerrain < 0.5).toBe(true);
-    expect(s2.player!.recoveries).toBe(0);
-    expect(s2.gameplay!.deposits.length).toBe(8);
     expect(watch.problems).toEqual([]);
   });
 
-  test('distant worlds are actually visible above the Safehaven horizon in first person', async ({ page }) => {
-    const watch = watchPage(page);
-    await gotoTitle(page);
-    await waitForHooks(page);
-    await startRun(page);
+  test('distant worlds are actually visible above the Safehaven horizon in first person', async () => {
+    // Same run, player untouched since the spawn (first contract → curated first view).
+    await ensureCaptured(page);
+    await waitForOverlay(page, 'none');
     await page.waitForTimeout(600);
     const s = await snap(page);
     const b = s.belt!;
@@ -134,14 +138,19 @@ test.describe('M3 belt (chunk 06)', () => {
       if (patchDiff(img, hidden, p.x, p.y, 6) > 18) visible++;
     }
     expect(visible).toBeGreaterThanOrEqual(2);
+    // The existing systems still run on Safehaven: real walking keeps ground contact.
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(1200);
+    await page.keyboard.up('KeyW');
+    const s2 = await snap(page);
+    expect(s2.player!.grounded || s2.player!.heightAboveTerrain < 0.5).toBe(true);
+    expect(s2.player!.recoveries).toBe(0);
+    expect(s2.gameplay!.deposits.length).toBe(8);
     expect(watch.problems).toEqual([]);
   });
 
-  test('same seed restarts into the identical belt; QA screenshots of the belt', async ({ page }) => {
-    const watch = watchPage(page);
-    await gotoTitle(page);
-    await waitForHooks(page);
-    await startRun(page, { seed: 'SURVEY-12' });
+  test('same seed restarts into the identical belt; QA screenshots of the belt', async () => {
+    // The first contract used the curated first-run seed (SURVEY-12).
     const a = (await snap(page)).belt!;
     // Network pulse hook (chunks 09/10) runs without errors.
     expect(await hook(page, 'networkPulse', 'B')).toBe(true);
