@@ -28,6 +28,16 @@ import { emptyWeaponInput, WeaponController, type WeaponEvent, type WeaponInput 
 import type { PlanetData } from '../world/Planet';
 import { RunWorldStates } from '../world/WorldRunState';
 import type { DepositTier } from '../art/ProceduralModels';
+import { DIFFICULTIES, type DifficultyTuning } from '../config/difficulty';
+import { ENEMIES, type EnemyId } from '../config/enemies';
+import { GLOBAL_TIERS } from '../config/hostility';
+import { PLAYER } from '../config/player';
+import { AmbientSpawner, type AmbientStage } from '../combat/AmbientSpawner';
+import type { EnemyState } from '../combat/Enemy';
+import { EnemySystem, type EnemyEvent, type PlayerHitKind } from '../combat/EnemySystem';
+import type { ProjectileEvent } from '../combat/ProjectileSystem';
+import { SpawnAnchors } from '../combat/SpawnAnchors';
+import { HealthPackRule, killOrbCount } from '../economy/KillRewards';
 
 /** Presentation feedback produced by the simulation (consumed once per render). */
 export type FeedbackEvent =
@@ -45,7 +55,12 @@ export type FeedbackEvent =
   | { readonly type: 'depositShatter'; readonly info: DepositDepletion }
   | { readonly type: 'hitMarker'; readonly crit: boolean; readonly kill: boolean; readonly targetKind: string }
   | { readonly type: 'pickupMagnet'; readonly kind: PickupKind }
-  | { readonly type: 'pickupCollected'; readonly kind: PickupKind; readonly amount: number; readonly group: string; readonly position: V3 };
+  | { readonly type: 'pickupCollected'; readonly kind: PickupKind; readonly amount: number; readonly group: string; readonly position: V3 }
+  | { readonly type: 'enemy'; readonly ev: EnemyEvent }
+  | { readonly type: 'projectile'; readonly ev: ProjectileEvent }
+  | { readonly type: 'playerDamaged'; readonly amount: number; readonly shieldDamage: number; readonly healthDamage: number; readonly from: V3; readonly kind: PlayerHitKind; readonly species: EnemyId; readonly shieldBroken: boolean; readonly killed: boolean }
+  | { readonly type: 'shieldRegen' }
+  | { readonly type: 'killReward'; readonly id: string; readonly species: EnemyId; readonly amount: number; readonly position: V3; readonly healthPack: boolean };
 
 /** What the crosshair is over (≤ weapon range), for HUD target bar, reticle and hints. */
 export interface AimInfo {
@@ -54,6 +69,7 @@ export interface AimInfo {
   targetId: string | null;
   targetKind: string | null;
   depositTier: DepositTier | null;
+  enemySpecies: EnemyId | null;
   hp: number;
   maxHp: number;
   inMiningRange: boolean;
@@ -69,6 +85,22 @@ export interface GameplayState {
   depletions: number;
   damage: { applied: number; ignored: number; kills: number };
   aim: AimInfo;
+  enemies: EnemySummary[];
+  combat: { alive: number; spawned: number; killed: number; killRewards: number; healthPacks: number; projectiles: number; projectilesFired: number; windups: number; maxWindups: number; spawner: AmbientStage; alarm: number; playerHits: number; damageTaken: number };
+}
+
+export interface EnemySummary {
+  id: string;
+  species: EnemyId;
+  state: EnemyState;
+  hp: number;
+  maxHp: number;
+  aggro: boolean;
+  intro: boolean;
+  los: boolean;
+  distance: number;
+  foot: [number, number, number];
+  centre: [number, number, number];
 }
 
 /** Run-level counters used by hints (reset per run). */
@@ -77,6 +109,8 @@ export interface HintCounters {
   shotsFired: number;
   manualReloads: number;
   beamSeconds: number;
+  /** Shots that hit an enemy (first-contact LMB hint). */
+  enemyHits: number;
 }
 
 const AIM_RANGE = 45;
@@ -93,12 +127,29 @@ export class Gameplay {
   readonly pickups: PickupSystem;
   readonly deposits: DepositSystem;
   readonly feedback: FeedbackEvent[] = [];
-  readonly counters: HintCounters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0 };
+  readonly counters: HintCounters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0, enemyHits: 0 };
+  readonly enemies: EnemySystem;
+  readonly anchors: SpawnAnchors;
+  readonly spawner: AmbientSpawner;
+  readonly healthRule = new HealthPackRule();
+  readonly difficulty: DifficultyTuning;
+  /** Global hostility tier (0–3); chunk 09/10 raise it. Only new spawns use it (§8.4). */
+  globalTier = 0;
+  /** Spawning switch (tests / scripted scenarios). */
+  ambientSpawning = true;
+  /** QA only: hold wildlife still (framed screenshots). */
+  enemiesFrozen = false;
+  private readonly rewarded = new Set<string>();
+  killRewards = 0;
+  healthPacksDropped = 0;
+  playerHits = 0;
+  private sinceShot = Infinity;
+  private wasRegenerating = false;
   /** Upgrade hooks (chunk 08): ranks read live. */
   magnetRank = 0;
   refineryRank = 0;
   extractionCoilRank = 0;
-  readonly aim: AimInfo = { hit: false, distance: 0, targetId: null, targetKind: null, depositTier: null, hp: 0, maxHp: 0, inMiningRange: false };
+  readonly aim: AimInfo = { hit: false, distance: 0, targetId: null, targetKind: null, depositTier: null, enemySpecies: null, hp: 0, maxHp: 0, inMiningRange: false };
   private readonly aimHit: ShotHit = createShotHit();
   private readonly viewDir = v3();
   private readonly weaponInput: WeaponInput = emptyWeaponInput();
@@ -110,7 +161,9 @@ export class Gameplay {
     private readonly player: PlayerController,
     private readonly vitals: PlayerVitals,
     runSeed: number,
+    difficulty: DifficultyTuning = DIFFICULTIES.normal,
   ) {
+    this.difficulty = difficulty;
     this.registry = new HitTargetRegistry(planet.collision);
     this.damage = new DamageSystem(this.registry);
     this.hitscan = new Hitscan(planet.collision, this.registry);
@@ -119,6 +172,8 @@ export class Gameplay {
       const rec = this.weaponFire.fire(stats, shotIndex, spreadDeg, this.player.eye, this.viewDir);
       this.player.notifyShotFired();
       this.counters.shotsFired++;
+      this.sinceShot = 0;
+      if (rec.pellets.some((p) => p.hit && p.targetKind === 'enemy')) this.counters.enemyHits++;
       this.feedback.push({ type: 'shot', record: rec });
     });
     this.mining = new MiningController(this.hitscan, this.damage);
@@ -134,9 +189,53 @@ export class Gameplay {
     this.deposits.refineryRank = () => this.refineryRank;
     this.deposits.onDepleted((d) => {
       this.counters.depositsDepleted++;
+      // Basic local alarm accumulation (chunk 09 adds decay, combat gain and the HUD meter).
+      state.alarm = Math.min(100, state.alarm + d.alarmGain);
       for (const l of [...this.depletionListeners]) l(d);
     });
     this.damage.onDamage((ev) => this.onDamage(ev));
+
+    // Wildlife (§8): enemies, projectiles, spawn anchors and the basic ambient spawner.
+    this.enemies = new EnemySystem(planet, this.registry, {
+      seed: deriveSeed(runSeed, `enemies-${planet.spec.id}`),
+      maxMeleeWindups: difficulty.id === 'easy' ? 2 : 3,
+      scales: () => {
+        const tier = GLOBAL_TIERS[Math.max(0, Math.min(GLOBAL_TIERS.length - 1, this.globalTier))]!;
+        return { hp: difficulty.enemyHp * tier.enemyHp, damage: difficulty.enemyDamage * tier.enemyDamage, speed: 1 };
+      },
+    });
+    this.enemies.onPlayerHit = (amount, src, from, kind) => this.applyPlayerDamage(amount, src.species, from, kind);
+    this.enemies.onDeath((e) => {
+      // Kill reward exactly once (death fires once; the set guards any future double path).
+      if (this.rewarded.has(e.id)) return;
+      this.rewarded.add(e.id);
+      const reward = e.tuning.reward;
+      const pos = this.enemies.centre(e, v3());
+      this.pickups.spawnReward(pos, e.up, reward, killOrbCount(reward, e.tuning.elite), `kill-${e.id}`);
+      this.killRewards++;
+      const pack = this.healthRule.onKill(e.id, e.tuning.elite, this.vitals.health);
+      if (pack) {
+        this.pickups.spawnHealth(pos, e.up);
+        this.healthPacksDropped++;
+      }
+      this.feedback.push({ type: 'killReward', id: e.id, species: e.species, amount: reward, position: pos, healthPack: pack });
+    });
+    this.anchors = new SpawnAnchors(planet);
+    this.spawner = new AmbientSpawner(this.enemies, this.anchors, new Rng(deriveSeed(runSeed, `ambient-${planet.spec.id}`)), difficulty.spawnRate);
+  }
+
+  /** Enemy hit on the player (melee bite / projectile): shield first, then HP (PlayerVitals). */
+  private applyPlayerDamage(amount: number, species: EnemyId, from: V3 | { x: number; y: number; z: number }, kind: PlayerHitKind): void {
+    const v = this.vitals;
+    if (v.dead) return;
+    const shieldBefore = v.shield;
+    const r = v.damage(amount, ENEMIES[species]?.name ?? species);
+    if (r.ignored) return;
+    this.playerHits++;
+    this.feedback.push({
+      type: 'playerDamaged', amount: r.applied, shieldDamage: r.shieldDamage, healthDamage: r.healthDamage,
+      from: v3(from.x, from.y, from.z), kind, species, shieldBroken: shieldBefore > 0 && v.shield <= 0, killed: r.killed,
+    });
   }
 
   /** Alarm/stat hook: fired once per depleted deposit. */
@@ -172,12 +271,32 @@ export class Gameplay {
     if (!wasReloading && this.weapons.reloading && wi.reloadPressed) this.counters.manualReloads++;
     if (!canAct) this.weapons.cancelReload();
 
-    // Step 5: resolve damage (deposit stages / depletion → pickups spawn inside).
+    // Step 4: wildlife AI + projectiles (player damage is applied inside, shield first).
+    this.sinceShot += dt;
+    this.updateEnemyPlayer();
+    if (!this.enemiesFrozen) this.enemies.tick(dt);
+
+    // Step 5: resolve damage (deposit stages / depletion → pickups; enemy deaths → kill rewards).
     this.damage.resolve();
 
-    // Step 6: pickups + deposit timers.
+    // Step 6: pickups + deposit timers + ambient spawning.
     this.pickups.tick(dt, p.position, p.up, canAct);
     this.deposits.tick(dt);
+    if (this.ambientSpawning) {
+      const st = this.worldStates.get(this.planet.spec.id);
+      this.spawner.tick(dt, {
+        depleted: st.depletedCount > 0 ? st.depletedCount : this.deposits.depletions,
+        alarm: st.alarm,
+        playerHp: this.vitals.health,
+        canSpawn: canAct && !this.vitals.dead,
+        playerFoot: p.position,
+        playerEye: p.eye,
+        viewDir: this.viewDir,
+      });
+    }
+    const regen = this.vitals.shieldRegenerating;
+    if (regen && !this.wasRegenerating && this.vitals.shield < this.vitals.maxShield - 0.5) this.feedback.push({ type: 'shieldRegen' });
+    this.wasRegenerating = regen;
     this.collectFeedback();
   }
 
@@ -201,7 +320,39 @@ export class Gameplay {
       depletions: this.deposits.depletions,
       damage: { applied: this.damage.applied, ignored: this.damage.ignored, kills: this.damage.kills },
       aim: { ...this.aim },
+      enemies: this.enemies.enemies.map((e) => {
+        const c = this.enemies.centre(e, v3());
+        return {
+          id: e.id, species: e.species, state: e.state, hp: e.target.hp, maxHp: e.target.maxHp, aggro: e.aggro, intro: e.intro, los: e.los,
+          distance: e.distance, foot: [e.foot.x, e.foot.y, e.foot.z] as [number, number, number], centre: [c.x, c.y, c.z] as [number, number, number],
+        };
+      }),
+      combat: {
+        alive: this.enemies.aliveCount, spawned: this.enemies.stats.spawned, killed: this.enemies.stats.killed,
+        killRewards: this.killRewards, healthPacks: this.healthPacksDropped,
+        projectiles: this.enemies.projectiles.activeCount, projectilesFired: this.enemies.projectiles.fired,
+        windups: this.enemies.windupCount, maxWindups: this.enemies.stats.maxWindups, spawner: this.spawner.stage,
+        alarm: this.worldStates.get(this.planet.spec.id).alarm, playerHits: this.playerHits, damageTaken: this.vitals.damageTaken,
+      },
     };
+  }
+
+  /** Copy the player's body into the AI's view of it. */
+  private updateEnemyPlayer(): void {
+    const ep = this.enemies.player;
+    const p = this.player;
+    ep.foot.x = p.position.x; ep.foot.y = p.position.y; ep.foot.z = p.position.z;
+    ep.up.x = p.up.x; ep.up.y = p.up.y; ep.up.z = p.up.z;
+    ep.eye.x = p.eye.x; ep.eye.y = p.eye.y; ep.eye.z = p.eye.z;
+    const ch = PLAYER.capsuleHeight * 0.6;
+    ep.chest.x = p.position.x + p.up.x * ch; ep.chest.y = p.position.y + p.up.y * ch; ep.chest.z = p.position.z + p.up.z * ch;
+    ep.vel.x = p.velocity.x; ep.vel.y = p.velocity.y; ep.vel.z = p.velocity.z;
+    p.frame.forward(ep.forward);
+    p.frame.right(ep.right);
+    ep.radius = PLAYER.capsuleRadius;
+    ep.height = PLAYER.capsuleHeight;
+    ep.alive = !this.vitals.dead && (p.mode === 'surface' || p.mode === 'localAir');
+    ep.sinceShot = this.sinceShot;
   }
 
   private updateAim(): void {
@@ -215,6 +366,7 @@ export class Gameplay {
     a.hp = t ? t.hp : 0;
     a.maxHp = t ? t.maxHp : 0;
     a.depositTier = t && t.kind === 'deposit' ? (this.deposits.get(t.id)?.tier ?? null) : null;
+    a.enemySpecies = t && t.kind === 'enemy' ? (this.enemies.get(t.id)?.species ?? null) : null;
     a.inMiningRange = h.hit && h.distance <= MINING.range;
   }
 
@@ -245,6 +397,11 @@ export class Gameplay {
       else if (e.type === 'stage' && e.stage < 3) f.push({ type: 'depositStage', id: e.id, stage: e.stage });
       else if (e.type === 'depleted') f.push({ type: 'depositShatter', info: e.info });
     }
+    for (const e of this.enemies.events) f.push({ type: 'enemy', ev: e });
+    this.enemies.events.length = 0;
+    const pe = this.enemies.projectiles.events;
+    for (const e of pe) f.push({ type: 'projectile', ev: e });
+    pe.length = 0;
     for (const e of this.pickups.drainEvents([])) {
       if (e.type === 'magnet') f.push({ type: 'pickupMagnet', kind: e.kind });
       else if (e.type === 'collected') f.push({ type: 'pickupCollected', kind: e.kind, amount: e.amount, group: e.group, position: e.position });

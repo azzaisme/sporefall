@@ -40,9 +40,11 @@ describe('contextual hints (§11.1)', () => {
     mining: { active: false, targetId: null, beamHit: false, beamDistance: 0, ticks: 0 },
     currency: 0, earned: 0, pickups: { active: 0, pending: 0, credited: 0 }, deposits: [], depletions: 0,
     damage: { applied: 0, ignored: 0, kills: 0 },
-    aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', hp: 40, maxHp: 40, inMiningRange: true },
+    aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', enemySpecies: null, hp: 40, maxHp: 40, inMiningRange: true },
+    enemies: [],
+    combat: { alive: 0, spawned: 0, killed: 0, killRewards: 0, healthPacks: 0, projectiles: 0, projectilesFired: 0, windups: 0, maxWindups: 0, spawner: 'dormant', alarm: 0, playerHits: 0, damageTaken: 0 },
   });
-  const counters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0 };
+  const counters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0, enemyHits: 0 };
 
   it('extract / fire / reload from real state and current bindings', () => {
     expect(computeHint(base(), counters, DEFAULT_BINDINGS)?.text).toBe('HOLD RMB — EXTRACT');
@@ -58,5 +60,20 @@ describe('contextual hints (§11.1)', () => {
     mining.mining.active = true;
     expect(computeHint(mining, counters, DEFAULT_BINDINGS)).toBeNull();
     expect(computeHint(base(), { ...counters, depositsDepleted: 2 }, DEFAULT_BINDINGS)).toBeNull();
+  });
+
+  it('first Skitter: LMB — FIRE once it has emerged and is hunting, until it has been hit a few times', () => {
+    const s = base();
+    s.aim.targetKind = null;
+    s.aim.hit = false;
+    const sk = { id: 'enemy-1', species: 'skitter' as const, state: 'spawn' as const, hp: 42, maxHp: 42, aggro: true, intro: true, los: true, distance: 12, foot: [0, 0, 0] as [number, number, number], centre: [0, 0, 0] as [number, number, number] };
+    s.enemies = [sk];
+    expect(computeHint(s, counters, DEFAULT_BINDINGS)).toBeNull(); // still emerging
+    s.enemies = [{ ...sk, state: 'chase' }];
+    expect(computeHint(s, counters, DEFAULT_BINDINGS)?.id).toBe('fire');
+    expect(computeHint(s, { ...counters, enemyHits: 3 }, DEFAULT_BINDINGS)).toBeNull();
+    // Reload still has priority when the magazine runs low mid-fight.
+    s.weapon.ammo = 3;
+    expect(computeHint(s, counters, DEFAULT_BINDINGS)?.id).toBe('reload');
   });
 });

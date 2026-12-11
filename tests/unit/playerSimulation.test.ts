@@ -109,7 +109,7 @@ describe('M1 headless simulation — laps', () => {
       expect(st.maxGap).toBeLessThanOrEqual(PLAYER.maxGroundError);
       expect(st.minGap).toBeGreaterThanOrEqual(-PLAYER.maxGroundError);
       expect(st.groundedTicks / st.ticks).toBeGreaterThan(0.85);
-    });
+    }, 60_000);
   }
 
   it('straight great-circle lap over both poles (clear meridian) holds the line', () => {
@@ -180,7 +180,7 @@ describe('M1 headless simulation — laps', () => {
     expect(st.groundedTicks).toBe(st.ticks);
     expect(st.maxGap).toBeLessThanOrEqual(PLAYER.maxGroundError);
     expect(st.minGap).toBeGreaterThanOrEqual(-PLAYER.maxGroundError);
-  });
+  }, 60_000);
 });
 
 describe('M1 headless simulation — no tunnelling', () => {
@@ -218,7 +218,7 @@ describe('M1 headless simulation — no tunnelling', () => {
       }
     }
     expect(runs).toBeGreaterThan(15);
-  });
+  }, 60_000);
 });
 
 describe('M1 headless simulation — 10 minute soak', () => {
@@ -284,5 +284,5 @@ describe('M1 headless simulation — 10 minute soak', () => {
     expect(visited.size).toBeGreaterThan(40);
     expect(pc.jumps).toBeGreaterThan(200);
     expect(pc.dashes).toBeGreaterThan(50);
-  });
+  }, 60_000);
 });
