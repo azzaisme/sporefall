@@ -56,6 +56,14 @@ test.describe('M1 player controller (real input)', () => {
     const looked = await waitFor(page, (s) => s.player!.pitch < pitch0 - 0.05);
     expect(looked.player!.pitch).toBeCloseTo(pitch0 - 40 * 0.0022, 3);
 
+    // Face a heading verified clear of props for 28 m on this seed (80° left of the spawn facing,
+    // found with the unit harness' clearHeading), level the view, then walk/sprint/jump along it.
+    const yawNow = looked.player!.yaw;
+    const px = -(1.396 - yawNow) / 0.0022;
+    await hook(page, 'mouseMove', px / 2, 20);
+    await hook(page, 'mouseMove', px / 2, 20);
+    await waitFor(page, (s) => Math.abs(s.player!.yaw - 1.396) < 0.01);
+
     // Walk forward (W) 0.6 s: moves along the heading at walk speed, grounded throughout.
     const a = (await snap(page)).player!;
     await page.keyboard.down('KeyW');

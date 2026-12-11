@@ -135,6 +135,8 @@ test.describe('E10 pause semantics', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await waitForOverlay(page, 'pause');
     expect((await snap(page)).simulating).toBe(false);
+    // Pausing always releases the real pointer lock so the menu is clickable.
+    await expect.poll(() => page.evaluate(() => document.pointerLockElement === null)).toBe(true);
     await page.getByRole('button', { name: 'RESUME' }).click();
     await ensureCaptured(page);
     await waitForOverlay(page, 'none');

@@ -249,7 +249,9 @@ Root cause: the "no time debt" assertion compared `activeSeconds` after resume w
 npm run typecheck    → tsc --noEmit, exit 0
 npm test             → Test Files 16 passed (16), Tests 155 passed (155), ~15 s
 npm run build        → dist/assets/index-*.js 2,255 kB (592 kB gzip), exit 0
-npm run test:e2e     → builds dist + dist-test, 25 passed (3.2 m), exit 0
+npm run test:e2e     → builds dist + dist-test, 25 passed (3.5 m), exit 0
+npx playwright test tests/e2e/player.spec.ts -g "keyboard walks" --repeat-each 6 → 6 passed
+npx playwright test tests/e2e/run.spec.ts -g "window blur" --repeat-each 12 → 12 passed (was 1–2/10 failing before the fix below, also on the chunk 02 base commit)
 LAP_SWEEP=120 npx vitest run tests/unit/playerSimulation.test.ts -t nav-guided → 120 passed
 ```
 New unit files: `radialOrientation.test.ts` (8), `playerMovement.test.ts` (12), `playerModes.test.ts` (5), `playerSimulation.test.ts` (10), `playerVitals.test.ts` (8), `viewmodel.test.ts` (3); shared harness `tests/unit/playerHarness.ts`. New e2e file `player.spec.ts` (5); `run.spec.ts` / `world.spec.ts` updated to player semantics.
@@ -269,6 +271,8 @@ Iterated on: viewmodel size/pose (first pass filled half the screen), black meta
 - Real mouse look in e2e: headless Chromium reports synthetic mouse moves under *real* pointer lock as (+x, −x) pairs (net zero, probed directly), so the mouse test releases the real lock and uses the test build's emulated capture; the events are still real DOM `mousemove`s through `InputManager → InputState → intent → controller`. Keyboard tests run under real pointer lock.
 - e2e timing waits use simulated `activeSeconds`, because headless SwiftShader runs at ~10 fps and the fixed-step catch-up cap (5 steps/frame) makes simulation slower than wall time there.
 - Viewmodel uses vertex-colour StandardMaterials (no textures), viewmodel-only lights and its own FOV (56°) so the weapon does not distort with the FOV setting.
+
+- **E10 flake fix (pre-existing, chunk 01 code)**: when a real pointer lock was granted *after* the e2e helper had fallen back to emulated capture, `InputManager.releaseCapture()` only cleared the emulation and left the real lock on the canvas, so the pause menu was unclickable (1–2 in 10 runs of "window blur and hidden tab", reproduced on the base commit). Now a late real lock replaces the emulation and every release also exits a held real lock (production never emulates). The test also asserts the lock is released on pause.
 
 ### 7.6 Known issues / limitations
 - Generation is ~2× slower after the nav slope fix (~90–150 ms per Safehaven in node). Seven worlds (chunk 06) ≈ 1 s; consider generating off the critical path or reusing slope samples.

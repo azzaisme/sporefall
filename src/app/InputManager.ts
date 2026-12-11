@@ -111,11 +111,13 @@ export class InputManager {
 
   /** Release pointer lock (e.g. when leaving gameplay for a menu). */
   releaseCapture(): void {
+    const doc = this.canvas.ownerDocument;
     if (this.simulated) {
+      // Never leave a real lock behind the emulation (test builds only).
+      if (doc.pointerLockElement === this.canvas) doc.exitPointerLock();
       this.simulateCapture(false);
       return;
     }
-    const doc = this.canvas.ownerDocument;
     if (doc.pointerLockElement === this.canvas) doc.exitPointerLock();
     else if (this.state.captured) {
       this.state.setCaptured(false);
@@ -138,7 +140,12 @@ export class InputManager {
   private onLockChange(): void {
     const doc = this.canvas.ownerDocument;
     const locked = doc.pointerLockElement === this.canvas;
-    if (this.simulated) return;
+    if (this.simulated) {
+      // Test builds: a real lock that arrives after the emulation took over becomes the real
+      // capture (no state change: already captured), so a later release exits the real lock.
+      if (locked) this.simulated = false;
+      return;
+    }
     if (locked === this.state.captured) return;
     this.state.setCaptured(locked);
     this.callbacks.onCaptureChange(locked);
