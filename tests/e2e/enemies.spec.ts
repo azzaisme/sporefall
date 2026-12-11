@@ -148,11 +148,19 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
     // Kill reward exactly once: 5 M orbs magnetise to the player.
     const killed = await waitFor(page, (x) => x.gameplay.combat.killRewards >= 1, 5_000, 'kill reward');
     expect(killed.gameplay.combat.killed).toBeGreaterThanOrEqual(1);
-    // Walk-free credit: orbs dropped within magnet range (it died close) or we fetch them.
-    let paid: GSnap;
-    try {
-      paid = await waitFor(page, (x) => x.gameplay.currency >= depositReward + 5 && x.gameplay.pickups.active === 0, 8_000, 'kill orbs credited');
-    } catch {
+    // Orbs dropped within magnet range are credited where we stand; any that landed farther
+    // away are fetched with real input (look at the nearest orb, hold W) until all are credited.
+    let paid = await waitFor(page, (x) => x.gameplay.pickups.active === 0 || x.gameplay.pickups.positions.length > 0, 8_000, 'orbs settled');
+    const tFetch = Date.now();
+    while (paid.gameplay.pickups.active > 0 && Date.now() - tFetch < 20_000) {
+      const orb = paid.gameplay.pickups.positions[0];
+      if (orb) {
+        await api(page, 'lookAt', orb[0], orb[1], orb[2]);
+        await page.keyboard.down('KeyW');
+        await page.waitForTimeout(250);
+        await page.keyboard.up('KeyW');
+      }
+      await page.waitForTimeout(150);
       paid = await s(page);
     }
     expect(paid.gameplay.currency - depositReward).toBe(paid.gameplay.combat.killRewards * 5 + paid.gameplay.combat.healthPacks * 0);

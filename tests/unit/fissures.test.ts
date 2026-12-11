@@ -38,7 +38,7 @@ describe('contextual hints (§11.1)', () => {
   const base = (): GameplayState => ({
     weapon: { id: 'rivetCarbine', name: 'Rivet Carbine', ammo: 24, magazine: 24, reloading: false, reloadProgress: null, swapping: false, spreadDeg: 1.2, shotsFired: 0, owned: ['rivetCarbine'] },
     mining: { active: false, targetId: null, beamHit: false, beamDistance: 0, ticks: 0 },
-    currency: 0, earned: 0, pickups: { active: 0, pending: 0, credited: 0 }, deposits: [], depletions: 0,
+    currency: 0, earned: 0, pickups: { active: 0, pending: 0, credited: 0, positions: [] }, deposits: [], depletions: 0,
     damage: { applied: 0, ignored: 0, kills: 0 },
     aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', enemySpecies: null, hp: 40, maxHp: 40, inMiningRange: true },
     enemies: [],

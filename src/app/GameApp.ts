@@ -32,6 +32,8 @@ export interface LoadingStage {
 
 /** Per-frame time budget for background belt generation while not simulating (ms). */
 export const BELT_FRAME_BUDGET_MS = 12;
+/** Budget while deployed but the belt is still being charted (simulation held, ms per frame). */
+export const BELT_DEPLOY_BUDGET_MS = 45;
 
 export const LOADING_STAGES: readonly LoadingStage[] = [
   { id: 'graphics', label: 'Creating WebGL2 renderer' },
@@ -171,7 +173,8 @@ export class GameApp {
 
   /** True when the run simulation is allowed to advance this frame. */
   get simulating(): boolean {
-    return this.session !== null && this.phases.simulationAllowed && this.captured && !this.hidden;
+    // The run never simulates on an incomplete belt (generation finishes within ~1 s of deploy).
+    return this.session !== null && this.session.beltReady && this.phases.simulationAllowed && this.captured && !this.hidden;
   }
 
   // ---------------------------------------------------------------- loading
@@ -275,13 +278,11 @@ export class GameApp {
         if (this.defeatIn < 0) this.phases.transition('defeat');
       }
       const sim = this.simulating;
-      // Belt generation (spec §14.6): spread across frames during the briefing / deploy screen;
-      // the simulation never starts on an incomplete belt (finish synchronously if needed).
+      // Belt generation (spec §14.6): spread across frames during the briefing / deploy screen.
+      // Once deployed (playing) the remaining work gets a larger slice: the simulation is held
+      // until the belt is ready, but frames keep rendering and input (pointer lock) keeps flowing.
       const session = this.session;
-      if (session && !session.beltReady) {
-        if (sim) session.finishGeneration();
-        else session.advanceGeneration(BELT_FRAME_BUDGET_MS);
-      }
+      if (session && !session.beltReady) session.advanceGeneration(this.phases.isActivePhase ? BELT_DEPLOY_BUDGET_MS : BELT_FRAME_BUDGET_MS);
       if (sim !== this.wasSimulating) {
         this.wasSimulating = sim;
         this.session?.setSuspended(!sim);
@@ -404,9 +405,6 @@ export class GameApp {
   }
 
   private beginPlaying(fromGesture: boolean): void {
-    // Deploying: any remaining belt generation completes now (inside the gesture, so pointer
-    // lock can still be requested right after).
-    this.session?.finishGeneration();
     if (fromGesture) this.input?.requestCapture();
     this.phases.transition('playing');
   }

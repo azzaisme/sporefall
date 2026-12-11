@@ -80,7 +80,7 @@ export interface GameplayState {
   mining: { active: boolean; targetId: string | null; beamHit: boolean; beamDistance: number; ticks: number };
   currency: number;
   earned: number;
-  pickups: { active: number; pending: number; credited: number };
+  pickups: { active: number; pending: number; credited: number; positions: [number, number, number][] };
   deposits: { id: string; tier: DepositTier; hp: number; maxHp: number; stage: number; depleted: boolean; centre: [number, number, number] }[];
   depletions: number;
   damage: { applied: number; ignored: number; kills: number };
@@ -315,7 +315,7 @@ export class Gameplay {
       mining: { active: this.mining.active, targetId: this.mining.beam.target?.id ?? null, beamHit: this.mining.beam.hit, beamDistance: this.mining.beam.distance, ticks: this.mining.ticksDelivered },
       currency: this.ledger.balance,
       earned: this.ledger.earned,
-      pickups: { active: this.pickups.activeCount, pending: this.pickups.pendingCurrency, credited: this.pickups.creditedTotal },
+      pickups: { active: this.pickups.activeCount, pending: this.pickups.pendingCurrency, credited: this.pickups.creditedTotal, positions: this.pickups.pool.filter((p) => p.state !== 'inactive').slice(0, 16).map((p) => [p.pos.x, p.pos.y, p.pos.z] as [number, number, number]) },
       deposits: this.deposits.deposits.map((d) => ({ id: d.id, tier: d.tier, hp: d.target.hp, maxHp: d.target.maxHp, stage: d.stage, depleted: d.depleted, centre: [d.centre.x, d.centre.y, d.centre.z] })),
       depletions: this.deposits.depletions,
       damage: { applied: this.damage.applied, ignored: this.damage.ignored, kills: this.damage.kills },

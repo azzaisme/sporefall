@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dist3, ensureCaptured, gotoTitle, releaseCapture, snap, startRun, viewDistance, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
+import { dist3, ensureCaptured, gotoTitle, releaseCapture, snap, waitForBelt, startRun, viewDistance, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
 
 test.describe('E02 start contract', () => {
   test('difficulty + seed → briefing → skip → playing; look and move respond', async ({ page }) => {
@@ -212,6 +212,7 @@ test.describe('E12 repeated restarts', () => {
       await waitForPhase(page, 'playing');
       await ensureCaptured(page);
       await waitForOverlay(page, 'none');
+      await waitForBelt(page);
       await page.waitForTimeout(150);
       const s = await snap(page);
       expect(s.sessionId).toBe((base.sessionId ?? 0) + i + 1);

@@ -87,7 +87,7 @@ export interface GameplaySnap {
   mining: { active: boolean; targetId: string | null; beamHit: boolean; beamDistance: number; ticks: number };
   currency: number;
   earned: number;
-  pickups: { active: number; pending: number; credited: number };
+  pickups: { active: number; pending: number; credited: number; positions: [number, number, number][] };
   deposits: { id: string; tier: string; hp: number; maxHp: number; stage: number; depleted: boolean; centre: [number, number, number] }[];
   depletions: number;
   damage: { applied: number; ignored: number; kills: number };
@@ -238,7 +238,19 @@ export async function startRun(page: Page, opts: { difficulty?: 'easy' | 'normal
   await waitForPhase(page, 'playing');
   const mode = await ensureCaptured(page);
   await waitForOverlay(page, 'none');
+  await waitForBelt(page);
   return mode;
+}
+
+/**
+ * Deploying never blocks on belt generation: the simulation is held until all seven worlds exist
+ * (well under a second of generation work). Wait for that before measuring the run.
+ */
+export async function waitForBelt(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const api = (window as unknown as { __SPOREFALL_TEST__?: { snapshot(): { belt: { ready: boolean } | null } } }).__SPOREFALL_TEST__;
+    return api?.snapshot().belt?.ready === true;
+  }, null, { timeout: 20_000, polling: 16 });
 }
 
 /** Simulate the browser releasing pointer lock (as Esc would), or the emulated equivalent. */

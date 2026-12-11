@@ -437,3 +437,6 @@ html:not(.reduced-motion) .threat-marker[hidden] { display: none; }
 .defeat-stats span { display: block; color: var(--muted); font-size: 0.75em; letter-spacing: 0.12em; }
 .defeat-stats b { font-size: 1.3em; color: var(--text); font-weight: 600; }
 .defeat-note { color: var(--muted); font-size: 0.85em; }
+
+.belt-charting { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font-family: var(--font-mono); font-size: 0.85rem; letter-spacing: 0.14em; color: var(--muted); background: rgba(8, 13, 29, 0.72); padding: 0.4rem 0.9rem; border-radius: 4px; pointer-events: none; }
+.belt-charting[hidden] { display: none; }

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { decodePng, ensureCaptured, gotoTitle, hook, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Image, type Snapshot } from './helpers';
+import { decodePng, ensureCaptured, waitForBelt, gotoTitle, hook, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Image, type Snapshot } from './helpers';
 
 /**
  * M3 part 1 (chunk 06): the seven-world belt exists in one scene at true gameplay positions,
@@ -59,6 +59,8 @@ test.describe('M3 belt (chunk 06)', () => {
     await expect(page.locator('.briefing-status')).toHaveText(/CHARTING BELT · (GENERATING .+ \(\d\/7\)|VALIDATING)|BELT SURVEY COMPLETE/);
     await page.getByRole('button', { name: /SKIP/ }).click();
     await waitForPhase(page, 'playing');
+    // Deploy is immediate; the simulation is held until the belt is complete.
+    await waitForBelt(page);
     const timeToPlay = Date.now() - t0;
     const s = await snap(page);
     const b = s.belt!;
@@ -165,7 +167,7 @@ test.describe('M3 belt (chunk 06)', () => {
     await ensureCaptured(page);
     await waitForOverlay(page, 'none');
     expect((await snap(page)).sessionId).not.toBe(first);
-    await expect.poll(async () => (await snap(page)).belt?.ready).toBe(true);
+    await waitForBelt(page);
     const b2 = (await snap(page)).belt!;
     expect(b2.seed).toBe(a.seed);
     expect(b2.worlds.map((w) => w.center)).toEqual(a.worlds.map((w) => w.center));

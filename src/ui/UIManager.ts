@@ -62,6 +62,7 @@ export class UIManager implements GameView {
   private hudAccumulator = 0;
   /** Honest belt-generation stage on the briefing screen ("Generating Glass Reef (3/7)"). */
   private briefingStatus!: HTMLElement;
+  private chartingNotice!: HTMLElement;
 
   // Elements updated dynamically.
   private loadingLabel!: HTMLElement;
@@ -205,6 +206,11 @@ export class UIManager implements GameView {
       el('p', { className: 'briefing-hint', text: 'Click, Space or Enter to deploy' }),
       (this.briefingStatus = el('p', { className: 'briefing-status', attrs: { 'aria-live': 'off' }, text: '' })),
     ]));
+    // Deployed before the belt finished charting (briefing skipped early): simulation is held
+    // for the remaining fraction of a second; say so instead of looking frozen.
+    this.chartingNotice = el('div', { className: 'belt-charting', attrs: { role: 'status' }, text: '' });
+    this.chartingNotice.hidden = true;
+    this.root.append(this.chartingNotice);
   }
 
   private buildHud(): void {
@@ -551,6 +557,12 @@ export class UIManager implements GameView {
       const text = !p ? '' : p.done ? 'BELT SURVEY COMPLETE — 7 WORLDS CHARTED' : `CHARTING BELT · ${p.label.toUpperCase()}`;
       if (this.briefingStatus.textContent !== text) this.briefingStatus.textContent = text;
     }
+    const charting = this.visible.has('hud') && !!this.game.session && !this.game.session.beltReady;
+    if (charting) {
+      const text = `CHARTING BELT · ${this.game.session!.generationProgress.label.toUpperCase()}`;
+      if (this.chartingNotice.textContent !== text) this.chartingNotice.textContent = text;
+    }
+    if (this.chartingNotice.hidden === charting) this.chartingNotice.hidden = !charting;
     if (!this.visible.has('hud')) return;
     const live = this.game.session;
     if (live) {
