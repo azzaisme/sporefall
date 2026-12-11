@@ -216,7 +216,10 @@ export async function ensureCaptured(page: Page): Promise<'real' | 'simulated'> 
   try {
     // Tight polling: capture is detected within a frame or two, so callers that measure the
     // active clock right after resuming are not skewed by poll back-off (see E10).
-    await expect.poll(async () => (await snap(page)).captured, { timeout: 2_000, intervals: [16] }).toBe(true);
+    // 8 s: under SwiftShader the first frames after deploy (shader compiles for the whole belt)
+    // can delay the real pointer-lock grant by several seconds; emulating too early lets the late
+    // real lock re-capture after a test has released it.
+    await expect.poll(async () => (await snap(page)).captured, { timeout: 8_000, intervals: [16] }).toBe(true);
     const real = await page.evaluate(() => document.pointerLockElement?.id === 'game-canvas');
     return real ? 'real' : 'simulated';
   } catch {
