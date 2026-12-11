@@ -27,6 +27,11 @@ export interface HitTarget {
   alive: boolean;
   /** Multiplier applied after kind/weakspot multipliers (armour < 1). Default 1. */
   readonly armourMultiplier?: number;
+  /**
+   * Per-hit armour (e.g. Bulwark front shell by hit direction vs facing); overrides
+   * `armourMultiplier` when present. Called once per request.
+   */
+  armourFor?(req: DamageRequest): number;
   /** Weakspot multiplier where authored (default `WEAKSPOT_MULTIPLIER`). */
   readonly weakspotMultiplier?: number;
   onDamaged?(event: DamageEvent): void;
@@ -60,6 +65,8 @@ export interface DamageEvent {
   /** Amount after multipliers before clamping to remaining HP. */
   readonly rawAmount: number;
   readonly crit: boolean;
+  /** True if armour reduced this hit (deflect cue / grey number). */
+  readonly armoured: boolean;
   readonly killed: boolean;
   readonly hpAfter: number;
   readonly maxHp: number;
@@ -218,7 +225,8 @@ export class DamageSystem {
       return false;
     }
     const crit = !!req.weakspot;
-    const raw = req.amount * kindMul * (crit ? (t.weakspotMultiplier ?? WEAKSPOT_MULTIPLIER) : 1) * (t.armourMultiplier ?? 1);
+    const armour = t.armourFor ? t.armourFor(req) : (t.armourMultiplier ?? 1);
+    const raw = req.amount * kindMul * (crit ? (t.weakspotMultiplier ?? WEAKSPOT_MULTIPLIER) : 1) * armour;
     const amount = Math.min(t.hp, raw);
     t.hp = Math.max(0, t.hp - amount);
     // Tiny float residue never keeps a target alive.
@@ -234,6 +242,7 @@ export class DamageSystem {
       amount,
       rawAmount: raw,
       crit,
+      armoured: armour < 1 - 1e-6,
       killed,
       hpAfter: t.hp,
       maxHp: t.maxHp,

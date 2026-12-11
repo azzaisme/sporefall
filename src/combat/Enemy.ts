@@ -75,6 +75,29 @@ export interface Enemy {
   telegraph: number;
   /** Seconds since the strike became active (presentation lunge / bite pose); -1 = none. */
   strikeTime: number;
+  /** Durations of the current attack sequence (behaviours may change them; defaults from tuning). */
+  telegraphDuration: number;
+  activeDuration: number;
+  recoverDuration: number;
+  /** Height above the ground of the body (Leaper pounce arc); hitboxes and the view follow it. */
+  lift: number;
+  airborne: boolean;
+  /** Leaper: committed launch / landing points (world) and flight timing. */
+  readonly launch: V3;
+  readonly land: V3;
+  airTime: number;
+  airDuration: number;
+  apex: number;
+  /** Last pounce missed (presentation stumble / tests). */
+  missed: boolean;
+  /** Seconds the weakspot stays exposed (Bulwark stun after an obstacle impact, Nodekeeper core). */
+  exposed: number;
+  /** Bulwark: metres charged this attack; true if the charge ended on an obstacle. */
+  chargeTravel: number;
+  /** Nodekeeper: current attack (-1 none, 0 wave, 1 fan, 2 root/summon), rotation counter, enrage. */
+  attackKind: number;
+  rotation: number;
+  enraged: boolean;
 
   // navigation
   navTimer: number;
@@ -125,6 +148,9 @@ export function createEnemyRecord(o: {
     gait: 0, yawRate: 0,
     aggro: false, lastKnown: v3(), hasLastKnown: false, los: false, losTimer: 0, distance: Infinity, geoDistance: Infinity, sinceSeen: Infinity,
     cooldown: 0, attackDir: v3(0, 0, 1), attackResolved: false, hasToken: false, slotAngle: Number.NaN, telegraph: 0, strikeTime: -1,
+    telegraphDuration: o.tuning.attack.telegraphSeconds, activeDuration: o.ai.activeSeconds, recoverDuration: o.ai.recoverSeconds,
+    lift: 0, airborne: false, launch: v3(), land: v3(), airTime: 0, airDuration: 0, apex: 0, missed: false,
+    exposed: 0, chargeTravel: 0, attackKind: -1, rotation: 0, enraged: false,
     navTimer: 0, path: [], pathIndex: 0, waypoint: v3(), useNav: false, goal: v3(), home: v3(), patrolTimer: 0,
     stuckTime: 0, progressRef: v3(), progressTimer: 0, sidestep: 0, wantSpeed: 0,
     staggerAccum: 0, staggerWindow: 0, staggerImmune: 0, lastHitAt: Number.NEGATIVE_INFINITY, lastHitDir: v3(), diedAt: Number.NaN,
@@ -161,4 +187,7 @@ export interface EnemySnapshot {
   readonly damageScale: number;
   readonly speedScale: number;
   readonly cooldown: number;
+  /** Nodekeeper enrage / attack rotation survive a revisit (optional for older snapshots). */
+  readonly enraged?: boolean;
+  readonly rotation?: number;
 }

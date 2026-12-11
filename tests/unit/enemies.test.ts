@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { InputState } from '../../src/app/InputState';
 import { Gameplay } from '../../src/app/Gameplay';
-import { AmbientSpawner } from '../../src/combat/AmbientSpawner';
+import { SpawnDirector, DIRECTOR_BEAT, populationCap } from '../../src/combat/SpawnDirector';
 import { DamageSystem, HitTargetRegistry } from '../../src/combat/DamageSystem';
 import { EnemySystem } from '../../src/combat/EnemySystem';
 import { bodyPoint } from '../../src/combat/EnemyFactory';
@@ -17,7 +17,7 @@ import { SpawnAnchors } from '../../src/combat/SpawnAnchors';
 import { SpatialGrid } from '../../src/combat/SpatialGrid';
 import { WeaponFire } from '../../src/combat/WeaponFire';
 import { DIFFICULTIES } from '../../src/config/difficulty';
-import { AMBIENT_SPAWN, ENEMIES, SPAWN_RULES } from '../../src/config/enemies';
+import { ENEMIES, SPAWN_RULES } from '../../src/config/enemies';
 import { HealthPackRule } from '../../src/economy/KillRewards';
 import { angleBetween } from '../../src/math/sphere';
 import { Rng } from '../../src/math/seededRandom';
@@ -513,12 +513,12 @@ describe('damage numbers (§7.2)', () => {
 });
 
 describe('ambient spawning (§8.5 initial group, §11.1 beats)', () => {
-  it('0 until the first depletion; intro Skitter (flagged) then a second after the first encounter; capped trickle', () => {
+  it('start world: 0 until the first depletion; intro Skitter (flagged) then a second after the first encounter; capped director', () => {
     const w = enemyWorld(12345);
     const anchors = new SpawnAnchors(w.pl);
-    const sp = new AmbientSpawner(w.sys, anchors, new Rng(5), 1);
+    const sp = new SpawnDirector(w.sys, anchors, new Rng(5), { role: 'start', spawnRate: 1, populationScale: 1 });
     const P = w.sys.player;
-    const inp = (depleted: number, alarm = 6) => ({ depleted, alarm, playerHp: 100, canSpawn: true, playerFoot: P.foot, playerEye: P.eye, viewDir: P.forward });
+    const inp = (depleted: number, alarm = 6) => ({ depleted, alarm, tier: 0, playerHp: 100, healNearby: false, canSpawn: true, grace: false, playerFoot: P.foot, playerEye: P.eye, viewDir: P.forward });
     for (let i = 0; i < 600; i++) {
       sp.tick(DT, inp(0));
       w.step();
@@ -540,17 +540,17 @@ describe('ambient spawning (§8.5 initial group, §11.1 beats)', () => {
       sp.tick(DT, inp(1));
       w.step();
     }
-    expect(t / 60).toBeLessThan(AMBIENT_SPAWN.secondAfterKillSeconds + 1.5);
+    expect(t / 60).toBeLessThan(DIRECTOR_BEAT.secondAfterKillSeconds + 1.5);
     expect(w.sys.enemies.filter((e) => e.state !== 'death').every((e) => !e.intro)).toBe(true);
-    expect(sp.stage).toBe('trickle');
-    // Trickle never exceeds the cap for the alarm (kill nothing, run 3 minutes).
+    expect(sp.stage).toBe('active');
+    // The budget director never exceeds the population cap for the alarm (kill nothing, 3 minutes).
     let peak = 0;
     for (let i = 0; i < 60 * 180; i++) {
       sp.tick(DT, inp(3, 20));
       w.step();
       peak = Math.max(peak, w.sys.aliveCount);
     }
-    expect(peak).toBeLessThanOrEqual(AmbientSpawner.cap(20));
+    expect(peak).toBeLessThanOrEqual(populationCap(20, 0));
     expect(peak).toBeGreaterThanOrEqual(3);
   });
 });

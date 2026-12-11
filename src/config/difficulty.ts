@@ -8,6 +8,8 @@ export interface DifficultyTuning {
   readonly enemyHp: number;
   readonly enemyDamage: number;
   readonly spawnRate: number;
+  /** Director population cap multiplier (§8.5 "clamped 6–18 on Normal, difficulty-adjusted"). */
+  readonly populationScale: number;
   readonly bonusInitialHp: number;
   /** Shield regen delay override (seconds); null keeps the player default. */
   readonly shieldRegenDelay: number | null;
@@ -19,17 +21,17 @@ export interface DifficultyTuning {
 
 export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyTuning>> = {
   easy: {
-    id: 'easy', name: 'Surveyor', label: 'Easy', enemyHp: 0.8, enemyDamage: 0.65, spawnRate: 0.75,
+    id: 'easy', name: 'Surveyor', label: 'Easy', enemyHp: 0.8, enemyDamage: 0.65, spawnRate: 0.75, populationScale: 0.8,
     bonusInitialHp: 20, shieldRegenDelay: 3, omitOneBasicPerWave: true, escapeSeconds: 35,
     description: 'Weaker wildlife, slower spawns, +20 starting HP and faster shield recovery.',
   },
   normal: {
-    id: 'normal', name: 'Contractor', label: 'Normal', enemyHp: 1, enemyDamage: 1, spawnRate: 1,
+    id: 'normal', name: 'Contractor', label: 'Normal', enemyHp: 1, enemyDamage: 1, spawnRate: 1, populationScale: 1,
     bonusInitialHp: 0, shieldRegenDelay: null, omitOneBasicPerWave: false, escapeSeconds: 45,
     description: 'The intended contract. Standard wildlife and a 45 s extraction holdout.',
   },
   hard: {
-    id: 'hard', name: 'Extinction', label: 'Hard', enemyHp: 1.2, enemyDamage: 1.25, spawnRate: 1.25,
+    id: 'hard', name: 'Extinction', label: 'Hard', enemyHp: 1.2, enemyDamage: 1.25, spawnRate: 1.25, populationScale: 1.15,
     bonusInitialHp: 0, shieldRegenDelay: 6, omitOneBasicPerWave: false, escapeSeconds: 55,
     description: 'Tougher, faster-spawning wildlife, slower shields and a 55 s holdout.',
   },

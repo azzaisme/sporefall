@@ -87,8 +87,52 @@ export const ENVIRONMENT = {
   heartTendril: { hp: 90, reward: 10 },
 } as const;
 
-/** Behaviour archetypes the AI implements (chunk 09 adds 'pounce', 'charge', 'elite'). */
-export type BehaviourId = 'melee' | 'ranged';
+/** Behaviour archetypes the AI implements. */
+export type BehaviourId = 'melee' | 'ranged' | 'pounce' | 'charge' | 'elite';
+
+/** Leaper pounce (§8.1): committed landing point, curved hop along the surface, landing shock. */
+export const LEAPER = {
+  minLeap: 3,
+  maxLeap: 9.5,
+  /** Fraction of the player's velocity used to lead the landing point (committed at telegraph start). */
+  lead: 0.55,
+  flightSpeed: 11,
+  minFlight: 0.45,
+  maxFlight: 0.95,
+  apexBase: 0.9,
+  apexPerMetre: 0.18,
+  recoverHit: 0.55,
+  /** A missed pounce leaves the Leaper stumbling (punish window). */
+  recoverMiss: 1.05,
+} as const;
+
+/** Bulwark charge/slam (§8.1). */
+export const BULWARK = {
+  chargeTrigger: 8.5,
+  chargeSpeed: 10.5,
+  chargeDistance: 11,
+  chargeMaxSeconds: 1.15,
+  /** Turn rate while winding up (slow, committed-ish). */
+  windupTurnRate: 1.5,
+  recover: 0.8,
+  /** Shots whose travel direction is within this angle of the creature's front are armoured. */
+  frontHalfAngleDeg: 70,
+} as const;
+
+/** Nodekeeper elite attacks (§8.1). */
+export const NODEKEEPER = {
+  waveTelegraph: 1.1,
+  fanTelegraph: 0.85,
+  fanSpreadRad: 0.42,
+  fanDamage: 9,
+  waveDamage: 20,
+  waveBand: 0.45,
+  /** Player foot higher than this above the terrain when the front passes = jumped over it. */
+  waveJumpClearance: 0.45,
+  bandMin: 5,
+  bandMax: 11,
+  attackGap: 0.5,
+} as const;
 
 /** Hitbox bound to the model: sphere at a body-frame offset (x right, y up, z forward, metres). */
 export interface HitboxDef {
@@ -97,6 +141,8 @@ export interface HitboxDef {
   readonly weakspot?: boolean;
   /** Extra forward reach applied with the attack lunge pose (head/mouth hitboxes). */
   readonly lungeFollow?: number;
+  /** Only hittable while the creature's weakspot is exposed (Bulwark seam after a stun, Nodekeeper core in recovery). */
+  readonly exposedOnly?: boolean;
 }
 
 /**
@@ -162,6 +208,44 @@ export const SPECIES_AI: Readonly<Partial<Record<EnemyId, SpeciesAi>>> = {
       { offset: [0, 1.15, 0.08], radius: 0.44 },
       { offset: [0, 1.48, 0.42], radius: 0.24 },
       { offset: [0, 1.78, -0.12], radius: 0.36, weakspot: true },
+    ],
+  },
+  leaper: {
+    behaviour: 'pounce', radius: 0.45, height: 0.95, eyeHeight: 0.72, accel: 24, turnRate: 6,
+    aggroRadius: 24, senseRadius: 10, activeSeconds: 0.6, recoverSeconds: LEAPER.recoverHit,
+    engageDistance: LEAPER.maxLeap, lungeSpeed: 0, telegraphMoveFraction: 0, ringRadius: 0,
+    preferredMin: LEAPER.minLeap, preferredMax: LEAPER.maxLeap, retreatDistance: 2.2,
+    staggerFraction: 0.4, staggerSeconds: 0.32, deathSeconds: 0.9, emergeSeconds: 1.2,
+    hitboxes: [
+      { offset: [0, 0.6, 0], radius: 0.42 },
+      { offset: [0, 0.78, 0.48], radius: 0.26, weakspot: true },
+      { offset: [0, 0.62, -0.46], radius: 0.32 },
+    ],
+  },
+  bulwark: {
+    behaviour: 'charge', radius: 0.85, height: 1.35, eyeHeight: 0.85, accel: 9, turnRate: 2.4,
+    aggroRadius: 22, senseRadius: 9, activeSeconds: BULWARK.chargeMaxSeconds, recoverSeconds: BULWARK.recover,
+    engageDistance: BULWARK.chargeTrigger, lungeSpeed: BULWARK.chargeSpeed, telegraphMoveFraction: 0, ringRadius: 0,
+    preferredMin: 0, preferredMax: 0, retreatDistance: 0,
+    staggerFraction: 0.55, staggerSeconds: 0.35, deathSeconds: 1.05, emergeSeconds: 1.5,
+    hitboxes: [
+      { offset: [0, 0.78, 0.38], radius: 0.74 },
+      { offset: [0, 0.72, -0.55], radius: 0.62 },
+      { offset: [0, 0.5, 1.02], radius: 0.32 },
+      { offset: [0, 1.08, -0.18], radius: 0.42, weakspot: true, exposedOnly: true },
+    ],
+  },
+  nodekeeper: {
+    behaviour: 'elite', radius: 1.05, height: 3.2, eyeHeight: 2.4, accel: 7, turnRate: 1.9,
+    aggroRadius: 28, senseRadius: 12, activeSeconds: 0.35, recoverSeconds: ENEMY_SPECIALS.nodekeeper.coreExposeSeconds,
+    engageDistance: 0, lungeSpeed: 0, telegraphMoveFraction: 0, ringRadius: 0,
+    preferredMin: NODEKEEPER.bandMin, preferredMax: NODEKEEPER.bandMax, retreatDistance: 0,
+    staggerFraction: 0.3, staggerSeconds: 0.32, deathSeconds: 1.35, emergeSeconds: 1.8,
+    hitboxes: [
+      { offset: [0, 0.75, 0], radius: 0.95 },
+      { offset: [0, 1.75, -0.05], radius: 0.8 },
+      { offset: [0, 2.75, -0.05], radius: 0.85 },
+      { offset: [0, 1.85, 0.62], radius: 0.42, weakspot: true, exposedOnly: true },
     ],
   },
 };

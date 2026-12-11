@@ -24,6 +24,8 @@ export interface Projectile {
   radius: number;
   source: string;
   sourceSpecies: string;
+  /** Leaves a hazard pool where it splashes on the ground (Nodekeeper spores, agitated Sporelings). */
+  pool: boolean;
 }
 
 /** The player as a capsule (foot + up, radius, height) for projectile tests. */
@@ -37,7 +39,7 @@ export interface ProjectileTarget {
 
 export type ProjectileEvent =
   | { readonly type: 'fired'; readonly serial: number; readonly position: V3; readonly dir: V3; readonly species: string }
-  | { readonly type: 'impact'; readonly serial: number; readonly position: V3; readonly normal: V3; readonly hitPlayer: boolean }
+  | { readonly type: 'impact'; readonly serial: number; readonly position: V3; readonly normal: V3; readonly hitPlayer: boolean; readonly species: string; readonly pool: boolean }
   | { readonly type: 'expired'; readonly serial: number; readonly position: V3 };
 
 export type PlayerHitHandler = (p: Projectile, point: V3) => void;
@@ -146,7 +148,7 @@ export class ProjectileSystem {
 
   constructor(private readonly collision: CollisionWorld, readonly cap: number = PROJECTILES.cap) {
     for (let i = 0; i < cap; i++) {
-      this.projectiles.push({ active: false, serial: 0, pos: v3(), prev: v3(), vel: v3(), age: 0, life: 0, damage: 0, radius: PROJECTILES.radius, source: '', sourceSpecies: '' });
+      this.projectiles.push({ active: false, serial: 0, pos: v3(), prev: v3(), vel: v3(), age: 0, life: 0, damage: 0, radius: PROJECTILES.radius, source: '', sourceSpecies: '', pool: false });
     }
   }
 
@@ -157,7 +159,7 @@ export class ProjectileSystem {
   }
 
   /** Launch from `origin` along `dir` (normalised here). Recycles the oldest shot if full. */
-  fire(origin: ReadonlyV3, dir: ReadonlyV3, o: { speed?: number; damage: number; source: string; species: string; life?: number; radius?: number }): Projectile {
+  fire(origin: ReadonlyV3, dir: ReadonlyV3, o: { speed?: number; damage: number; source: string; species: string; life?: number; radius?: number; pool?: boolean }): Projectile {
     let slot: Projectile | null = null;
     let oldest: Projectile | null = null;
     for (const p of this.projectiles) {
@@ -185,6 +187,7 @@ export class ProjectileSystem {
     slot.radius = o.radius ?? PROJECTILES.radius;
     slot.source = o.source;
     slot.sourceSpecies = o.species;
+    slot.pool = !!o.pool;
     this.fired++;
     this.events.push({ type: 'fired', serial: slot.serial, position: v3(origin.x, origin.y, origin.z), dir: v3(d.x, d.y, d.z), species: o.species });
     return slot;
@@ -216,14 +219,14 @@ export class ProjectileSystem {
         this.playerHits++;
         onPlayerHit(p, point);
         const n = normalize(v3(), set(tmpB, -p.vel.x, -p.vel.y, -p.vel.z));
-        this.events.push({ type: 'impact', serial: p.serial, position: point, normal: n, hitPlayer: true });
+        this.events.push({ type: 'impact', serial: p.serial, position: point, normal: n, hitPlayer: true, species: p.sourceSpecies, pool: false });
         continue;
       }
       if (tSolid <= 1) {
         const point = addScaled(v3(), p.pos, this.delta, tSolid);
         p.active = false;
         this.solidHits++;
-        this.events.push({ type: 'impact', serial: p.serial, position: point, normal: v3(this.sweep.normal.x, this.sweep.normal.y, this.sweep.normal.z), hitPlayer: false });
+        this.events.push({ type: 'impact', serial: p.serial, position: point, normal: v3(this.sweep.normal.x, this.sweep.normal.y, this.sweep.normal.z), hitPlayer: false, species: p.sourceSpecies, pool: p.pool });
         continue;
       }
       copy(p.pos, this.next);

@@ -87,8 +87,22 @@ function wildlifeLines(game: GameApp): string[] {
   const view = game.session?.world.enemyView;
   return [
     `wildlife   alive ${sys.aliveCount}  spawned ${st.spawned} killed ${st.killed}  windups ${sys.windupCount}/${sys.maxMeleeWindups} (peak ${st.maxWindups})  ${states}`,
-    `combat     projectiles ${sys.projectiles.activeCount}/64 fired ${sys.projectiles.fired}  bites ${st.meleeHits}/${st.meleeHits + st.meleeMisses}  spawner ${g.spawner.stage}  alarm ${g.worldStates.get(g.planet.spec.id).alarm.toFixed(0)}`,
+    `combat     projectiles ${sys.projectiles.activeCount}/64 fired ${sys.projectiles.fired}  bites ${st.meleeHits}/${st.meleeHits + st.meleeMisses}  waves ${sys.waves.length}  hazards ${g.hazards.pools.length}/6`,
+    ...directorLines(g),
     `ai         nav queries ${st.navQueries}  max stuck ${st.maxStuck.toFixed(1)} s  relocations ${st.relocations} recoveries ${st.recoveries}  enemy tris ${view?.triangles ?? 0}`,
+  ];
+}
+
+/** Director / alarm / tier + debug-only balance counters (§16.4, run-local, never sent anywhere). */
+function directorLines(g: NonNullable<GameApp['session']>['gameplay']): string[] {
+  const h = g.hostilitySummary;
+  const d = h.director;
+  const b = h.balance;
+  const species = Object.entries(b.spawnsBySpecies).map(([k, n]) => `${k} ${n}`).join(' ') || 'none';
+  return [
+    `director   ${d.stage}  budget ${d.budget.toFixed(2)}  cap ${d.cap} (reserved ${d.reserved})  frozen ${d.frozen}  vein −${Math.round(d.veinReduction * 100)}%  mercy ${d.mercyDelay.toFixed(1)} s  queue ${d.pending}`,
+    `hostility  alarm ${h.alarm.toFixed(1)} ${h.bandLabel}  tier ${h.tier} ${h.tierLabel}  pods ${h.pods.filter((p) => !p.destroyed).length}/${h.pods.length}  veins ${h.veins.filter((v) => !v.destroyed).length}/${h.veins.length}`,
+    `balance    active ${b.activeEnemies}  dmg/min ${b.damageTakenPerMinute.toFixed(1)}  since spawn ${b.secondsSinceLastSpawn === null ? '-' : b.secondsSinceLastSpawn.toFixed(1) + ' s'}  spawns ${b.totalSpawns}: ${species}`,
   ];
 }
 

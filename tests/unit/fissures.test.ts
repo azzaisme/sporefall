@@ -45,6 +45,7 @@ describe('contextual hints (§11.1)', () => {
     aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', enemySpecies: null, hp: 40, maxHp: 40, inMiningRange: true },
     enemies: [],
     combat: { alive: 0, spawned: 0, killed: 0, killRewards: 0, healthPacks: 0, projectiles: 0, projectilesFired: 0, windups: 0, maxWindups: 0, spawner: 'dormant', alarm: 0, playerHits: 0, damageTaken: 0 },
+    hostility: {} as GameplayState['hostility'],
   });
   const counters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0, enemyHits: 0 };
 

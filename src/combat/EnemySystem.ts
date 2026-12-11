@@ -19,7 +19,7 @@
  * the shared DamageSystem (`HitTarget.onDamaged/onKilled`). `snapshot()/restore()` suspend and
  * revive a planet's live enemies (chunk 07). Pure simulation — no rendering.
  */
-import { AI, ENEMIES, SPECIES_AI, type EnemyId } from '../config/enemies';
+import { AI, ENEMIES, ENEMY_SPECIALS, NODEKEEPER, SPECIES_AI, type EnemyId } from '../config/enemies';
 import { angleBetween, offsetDirection, tangentBasis } from '../math/sphere';
 import { addScaled, copy, cross, dot, isFiniteV3, normalize, set, sub, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import { CollisionLayer, createMoveResult, createRayHit, SOLID_MASK } from '../world/CollisionWorld';
@@ -55,15 +55,35 @@ export function createEnemyPlayer(): EnemyPlayer {
 export type EnemyEvent =
   | { readonly type: 'spawn'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3; readonly intro: boolean; readonly emerge: boolean }
   | { readonly type: 'emerged'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
-  | { readonly type: 'telegraph'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
-  | { readonly type: 'strike'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
-  | { readonly type: 'bite'; readonly id: string; readonly hit: boolean; readonly position: V3 }
+  | { readonly type: 'telegraph'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly attack?: number }
+  | { readonly type: 'strike'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly attack?: number }
+  | { readonly type: 'bite'; readonly id: string; readonly hit: boolean; readonly position: V3; readonly species?: EnemyId }
+  | { readonly type: 'landing'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3; readonly hit: boolean }
+  | { readonly type: 'impact'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
+  | { readonly type: 'wave'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3 }
+  | { readonly type: 'waveHit'; readonly id: string; readonly position: V3 }
+  | { readonly type: 'summon'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly count: number }
+  | { readonly type: 'enrage'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
   | { readonly type: 'hit'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly amount: number; readonly crit: boolean; readonly killed: boolean; readonly armoured: boolean }
   | { readonly type: 'stagger'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
   | { readonly type: 'death'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3 }
   | { readonly type: 'aggro'; readonly id: string; readonly species: EnemyId; readonly position: V3 };
 
-export type PlayerHitKind = 'melee' | 'projectile';
+export type PlayerHitKind = 'melee' | 'projectile' | 'wave' | 'shock' | 'explosion' | 'hazard';
+
+/** Nodekeeper surface wave ring (expands along the surface from `centre`). */
+export interface Shockwave {
+  readonly source: string;
+  readonly species: EnemyId;
+  readonly centre: V3;
+  readonly up: V3;
+  radius: number;
+  prevRadius: number;
+  readonly maxRadius: number;
+  readonly speed: number;
+  readonly damage: number;
+  hitPlayer: boolean;
+}
 export type PlayerHitHandler = (amount: number, source: { id: string; species: EnemyId }, from: ReadonlyV3, kind: PlayerHitKind) => void;
 export type DeathHandler = (e: Enemy, ev: DamageEvent) => void;
 
@@ -100,7 +120,12 @@ export class EnemySystem implements AiHost {
   readonly enemies: Enemy[] = [];
   readonly events: EnemyEvent[] = [];
   readonly projectiles: ProjectileSystem;
+  readonly waves: Shockwave[] = [];
   readonly player: EnemyPlayer = createEnemyPlayer();
+  /** Extra capacity limit for summons (director population cap); default: hard cap only. */
+  summonLimit: (() => number) | null = null;
+  /** Agitated worlds: Sporeling spores leave hazard pools (set by Gameplay from the local alarm). */
+  sporelingPools = false;
   time = 0;
   onPlayerHit: PlayerHitHandler | null = null;
   readonly maxMeleeWindups: number;
@@ -128,8 +153,9 @@ export class EnemySystem implements AiHost {
   private readonly c1 = v3();
   private readonly prevFwd = v3();
   private readonly yawCross = v3();
+  private readonly rushFrom = v3();
   /** Counters (tests / diagnostics). */
-  readonly stats = { spawned: 0, killed: 0, removed: 0, navQueries: 0, recoveries: 0, relocations: 0, maxWindups: 0, meleeHits: 0, meleeMisses: 0, maxStuck: 0 };
+  readonly stats = { spawned: 0, killed: 0, removed: 0, navQueries: 0, recoveries: 0, relocations: 0, maxWindups: 0, meleeHits: 0, meleeMisses: 0, maxStuck: 0, pounces: 0, pounceMisses: 0, charges: 0, chargeImpacts: 0, waves: 0, waveHits: 0, fans: 0, summons: 0, armouredHits: 0 };
 
   constructor(readonly planet: PlanetData, readonly registry: HitTargetRegistry, opts: EnemySystemOptions) {
     this.seed = opts.seed >>> 0;
@@ -219,8 +245,12 @@ export class EnemySystem implements AiHost {
       copy(e.prevForward, e.forward);
       copy(e.prevUp, e.up);
       e.stateTime += dt;
-      if (e.state === 'death') continue;
+      if (e.state === 'death') {
+        e.lift = Math.max(0, e.lift - dt * 6);
+        continue;
+      }
       e.cooldown = Math.max(0, e.cooldown - dt);
+      e.exposed = Math.max(0, e.exposed - dt);
       e.staggerImmune = Math.max(0, e.staggerImmune - dt);
       e.staggerWindow -= dt;
       if (e.staggerWindow <= 0) e.staggerAccum = 0;
@@ -252,7 +282,8 @@ export class EnemySystem implements AiHost {
       this.validate(e, dt);
       this.updateHitboxes(e);
     }
-    // 6. projectiles, removals.
+    // 6. shockwaves, projectiles, removals.
+    this.tickWaves(dt);
     this.projectiles.tick(dt, { foot: P.foot, up: P.up, radius: P.radius, height: P.height, alive: P.alive }, (p, point) => {
       this.onPlayerHit?.(p.damage, { id: p.source, species: p.sourceSpecies as EnemyId }, point, 'projectile');
     });
@@ -411,14 +442,209 @@ export class EnemySystem implements AiHost {
     if (s === 'patrol') this.patrolGoal(e, e.goal);
     if (s === 'idle' && !(e.patrolTimer > 0)) e.patrolTimer = 1 + enemyRandom(e) * 2;
     if (s !== 'attack' && s !== 'recover') e.strikeTime = -1;
+    if (s !== 'attack') {
+      e.airborne = false;
+      e.lift = 0;
+    }
   }
 
   emitTelegraph(e: Enemy): void {
-    this.events.push({ type: 'telegraph', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z) });
+    this.events.push({ type: 'telegraph', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), attack: e.attackKind });
   }
 
   emitStrike(e: Enemy): void {
-    this.events.push({ type: 'strike', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z) });
+    this.events.push({ type: 'strike', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), attack: e.attackKind });
+    if (e.species === 'leaper') this.stats.pounces++;
+    else if (e.species === 'bulwark') this.stats.charges++;
+  }
+
+  emit(ev: EnemyEvent): void {
+    this.events.push(ev);
+    if (ev.type === 'impact') this.stats.chargeImpacts++;
+  }
+
+  // ---------------------------------------------------------------- AiHost: special attacks
+
+  predictPlayer(seconds: number, lead: number, out: V3): V3 {
+    const P = this.player;
+    addScaled(out, P.foot, P.vel, seconds * lead);
+    return this.collision.surfacePointBelow(addScaled(out, out, P.up, 1), out);
+  }
+
+  commitLanding(e: Enemy, target: ReadonlyV3, maxLeap: number): void {
+    const C = this.collision;
+    const land = e.land;
+    copy(land, target);
+    // Clamp the hop length (chord) to the maximum leap.
+    const dx = land.x - e.foot.x, dy = land.y - e.foot.y, dz = land.z - e.foot.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > maxLeap) set(land, e.foot.x + (dx / d) * maxLeap, e.foot.y + (dy / d) * maxLeap, e.foot.z + (dz / d) * maxLeap);
+    const up = C.upAt(land, this.t0);
+    C.surfacePointBelow(addScaled(land, land, up, 1.5), land);
+    // Never land inside props/deposits or on an unwalkable slope: pull back toward the launch.
+    for (let i = 0; i < 8; i++) {
+      const cu = C.upAt(land, this.t1);
+      const c = addScaled(this.t2, land, cu, e.ai.radius + 0.1);
+      const c0 = this.planet.spec.center;
+      const dl = normalize(this.t3, set(this.t3, land.x - c0.x, land.y - c0.y, land.z - c0.z));
+      if (C.overlapSphere(c, e.ai.radius, MOVE_MASK, this.near) === 0 && this.planet.sampler.slopeDeg(dl) <= MAX_WALK_SLOPE) return;
+      set(land, land.x + (e.foot.x - land.x) * 0.25, land.y + (e.foot.y - land.y) * 0.25, land.z + (e.foot.z - land.z) * 0.25);
+      C.surfacePointBelow(addScaled(land, land, cu, 1.5), land);
+    }
+    copy(land, e.foot);
+  }
+
+  placeOnArc(e: Enemy, t: number): void {
+    const C = this.collision;
+    const c = this.planet.spec.center;
+    const a = normalize(this.t0, set(this.t0, e.launch.x - c.x, e.launch.y - c.y, e.launch.z - c.z));
+    const b = normalize(this.t1, set(this.t1, e.land.x - c.x, e.land.y - c.y, e.land.z - c.z));
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+    const dir = this.t2;
+    if (ang < 1e-5) copy(dir, b);
+    else {
+      const s = Math.sin(ang);
+      const ka = Math.sin((1 - t) * ang) / s, kb = Math.sin(t * ang) / s;
+      set(dir, a.x * ka + b.x * kb, a.y * ka + b.y * kb, a.z * ka + b.z * kb);
+    }
+    const r = this.planet.sampler.surfaceRadius(dir);
+    const prev = this.t3;
+    copy(prev, e.foot);
+    set(e.foot, c.x + dir.x * r, c.y + dir.y * r, c.z + dir.z * r);
+    e.gait += Math.hypot(e.foot.x - prev.x, e.foot.y - prev.y, e.foot.z - prev.z);
+    set(e.vel, (e.foot.x - prev.x) * 60, (e.foot.y - prev.y) * 60, (e.foot.z - prev.z) * 60);
+    this.transport(e, C.upAt(e.foot, this.t4));
+    copy(e.lastValid, e.foot);
+  }
+
+  landingShock(e: Enemy, radius: number, damage: number): boolean {
+    const P = this.player;
+    let hit = false;
+    if (P.alive) {
+      // Horizontal (tangent) distance from the landing point to the player's capsule axis.
+      const d = sub(this.t0, P.foot, e.foot);
+      const vert = dot(d, e.up);
+      const horiz = Math.sqrt(Math.max(0, d.x * d.x + d.y * d.y + d.z * d.z - vert * vert));
+      if (horiz <= radius + P.radius && vert < 1.6 && vert > -1) {
+        const from = addScaled(this.t1, e.foot, e.up, 0.5);
+        const to = sub(this.t2, P.chest, from);
+        const len = Math.hypot(to.x, to.y, to.z);
+        normalize(to, to);
+        hit = !this.collision.raycast(from, to, Math.max(0, len - P.radius), SOLID_MASK, this.ray);
+      }
+    }
+    if (!hit) this.stats.pounceMisses++;
+    this.events.push({ type: 'landing', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), up: v3(e.up.x, e.up.y, e.up.z), hit });
+    if (hit) {
+      e.hitsLanded++;
+      this.stats.meleeHits++;
+      this.onPlayerHit?.(damage, { id: e.id, species: e.species }, v3(e.foot.x, e.foot.y, e.foot.z), 'shock');
+    }
+    return hit;
+  }
+
+  rush(e: Enemy, dt: number, dir: ReadonlyV3, speed: number): boolean {
+    const C = this.collision;
+    const d = this.projectTangent(e, dir, this.t2);
+    copy(e.attackDir, d);
+    // Obstacle straight ahead (props, deposits, the station): impact.
+    const origin = addScaled(this.t0, e.foot, e.up, Math.min(0.55, e.ai.height * 0.4));
+    if (C.raycast(origin, d, e.ai.radius + speed * dt + 0.12, MOVE_MASK, this.ray)) return false;
+    e.wantSpeed = speed;
+    set(e.vel, d.x * speed, d.y * speed, d.z * speed);
+    const before = this.rushFrom;
+    copy(before, e.foot);
+    this.integrate(e, dt);
+    const moved = Math.hypot(e.foot.x - before.x, e.foot.y - before.y, e.foot.z - before.z);
+    // Wall / too steep: integrate refused or barely moved.
+    return moved >= speed * dt * 0.35;
+  }
+
+  turnTowardAt(e: Enemy, dt: number, point: ReadonlyV3, rate: number): number {
+    const want = this.tangentToward(e, point, this.t3);
+    const c = cross(this.c1, e.forward, want);
+    const ang = Math.atan2(dot(c, e.up), dot(e.forward, want));
+    const step = Math.max(-rate * dt, Math.min(rate * dt, ang));
+    rotateAbout(e.forward, e.up, step);
+    return Math.abs(ang - step);
+  }
+
+  spawnWave(e: Enemy): void {
+    const sp = ENEMY_SPECIALS.nodekeeper;
+    this.waves.push({
+      source: e.id, species: e.species, centre: v3(e.foot.x, e.foot.y, e.foot.z), up: v3(e.up.x, e.up.y, e.up.z),
+      radius: e.ai.radius * 0.6, prevRadius: 0, maxRadius: sp.waveRange, speed: sp.waveSpeed, damage: NODEKEEPER.waveDamage * e.damageScale, hitPlayer: false,
+    });
+    this.stats.waves++;
+    this.events.push({ type: 'wave', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), up: v3(e.up.x, e.up.y, e.up.z) });
+  }
+
+  fireFan(e: Enemy): number {
+    const P = this.player;
+    if (!P.alive) return 0;
+    const muzzle = this.muzzle(e, v3());
+    const aim = sub(this.t0, P.chest, muzzle);
+    normalize(aim, aim);
+    const n = ENEMY_SPECIALS.nodekeeper.sporeFanCount;
+    let fired = 0;
+    for (let i = 0; i < n; i++) {
+      const a = n > 1 ? (i / (n - 1) - 0.5) * 2 * NODEKEEPER.fanSpreadRad : 0;
+      const d = copy(this.t1, aim);
+      rotateAbout(d, e.up, a);
+      normalize(d, d);
+      this.projectiles.fire(muzzle, d, { damage: NODEKEEPER.fanDamage * e.damageScale, source: e.id, species: e.species, pool: true, radius: 0.2 });
+      fired++;
+    }
+    this.stats.fans++;
+    return fired;
+  }
+
+  summonCapacity(): number {
+    const hard = this.hardCap - this.aliveCount;
+    const lim = this.summonLimit ? this.summonLimit() : hard;
+    return Math.max(0, Math.min(hard, lim));
+  }
+
+  summon(e: Enemy, count: number): number {
+    const n = Math.min(count, this.summonCapacity());
+    let made = 0;
+    const right = cross(this.t0, e.forward, e.up);
+    normalize(right, right);
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const p = v3(e.foot.x + right.x * side * 2 + e.forward.x * 1.6, e.foot.y + right.y * side * 2 + e.forward.y * 1.6, e.foot.z + right.z * side * 2 + e.forward.z * 1.6);
+      addScaled(p, p, e.up, 1.5);
+      const s = this.spawn('skitter', p, { aggro: true, emerge: true, forward: e.forward });
+      if (s) made++;
+    }
+    this.stats.summons += made;
+    this.events.push({ type: 'summon', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), count: made });
+    return made;
+  }
+
+  private tickWaves(dt: number): void {
+    const P = this.player;
+    const R = this.planet.spec.radius;
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i]!;
+      w.prevRadius = w.radius;
+      w.radius += w.speed * dt;
+      if (!w.hitPlayer && P.alive) {
+        const geo = angleBetween(w.up, P.up) * R;
+        const band = NODEKEEPER.waveBand;
+        if (geo >= w.prevRadius - band && geo <= w.radius + band) {
+          // Jumped over it? (foot clearly above the ground when the front passes)
+          const airborne = this.collision.terrainHeightAbove(P.foot) > NODEKEEPER.waveJumpClearance;
+          if (!airborne) {
+            w.hitPlayer = true;
+            this.stats.waveHits++;
+            this.events.push({ type: 'waveHit', id: w.source, position: v3(P.foot.x, P.foot.y, P.foot.z) });
+            this.onPlayerHit?.(w.damage, { id: w.source, species: w.species }, w.centre, 'wave');
+          }
+        }
+      }
+      if (w.radius >= w.maxRadius) this.waves.splice(i, 1);
+    }
   }
 
   reachDistance(e: Enemy): number {
@@ -440,7 +666,7 @@ export class EnemySystem implements AiHost {
       hit = !this.collision.raycast(centre, d, Math.max(0, len - P.radius), SOLID_MASK, this.ray);
     }
     const mouth = bodyPoint(v3(), e.foot, e.up, e.forward, 0, e.ai.eyeHeight, e.ai.radius + 0.25);
-    this.events.push({ type: 'bite', id: e.id, hit, position: mouth });
+    this.events.push({ type: 'bite', id: e.id, hit, position: mouth, species: e.species });
     if (hit) {
       e.hitsLanded++;
       this.stats.meleeHits++;
@@ -458,12 +684,13 @@ export class EnemySystem implements AiHost {
     normalize(d, d);
     // Never through the ground: needs a clear line from the mouth to the player.
     if (this.collision.raycast(muzzle, d, Math.max(0, len - 0.3), SOLID_MASK, this.ray)) return false;
-    this.projectiles.fire(muzzle, d, { damage: e.tuning.attack.damage * e.damageScale, source: e.id, species: e.species });
+    this.projectiles.fire(muzzle, d, { damage: e.tuning.attack.damage * e.damageScale, source: e.id, species: e.species, pool: this.sporelingPools && e.serial % 3 === 0 });
     return true;
   }
 
   /** Projectile launch point (Sporeling spitter mouth) for presentation and the sim. */
   muzzle(e: Enemy, out: V3): V3 {
+    if (e.species === 'nodekeeper') return bodyPoint(out, e.foot, e.up, e.forward, 0, 2.55, 0.75);
     return bodyPoint(out, e.foot, e.up, e.forward, 0, 1.45, 0.62);
   }
 
@@ -790,14 +1017,15 @@ export class EnemySystem implements AiHost {
     const defs = e.ai.hitboxes;
     const C = this.collision;
     const p = this.t0;
-    const lunge = e.state === 'attack' ? Math.sin(Math.min(1, e.stateTime / Math.max(0.01, e.ai.activeSeconds)) * Math.PI) * 0.28 : 0;
+    const lunge = e.state === 'attack' && e.ai.behaviour === 'melee' ? Math.sin(Math.min(1, e.stateTime / Math.max(0.01, e.ai.activeSeconds)) * Math.PI) * 0.28 : 0;
     const crouch = e.state === 'telegraph' ? e.telegraph * 0.08 : 0;
     for (let i = 0; i < defs.length; i++) {
       const hb = defs[i]!;
       const h = e.hitboxes[i];
       if (h === undefined) continue;
-      bodyPoint(p, e.foot, e.up, e.forward, hb.offset[0], hb.offset[1] - crouch, hb.offset[2] + (hb.lungeFollow ?? 0) * lunge);
+      bodyPoint(p, e.foot, e.up, e.forward, hb.offset[0], hb.offset[1] - crouch + e.lift, hb.offset[2] + (hb.lungeFollow ?? 0) * lunge);
       C.updateSphere(h, p);
+      if (hb.exposedOnly) C.setEnabled(h, e.exposed > 0 && e.state !== 'spawn');
     }
   }
 
@@ -820,7 +1048,12 @@ export class EnemySystem implements AiHost {
         e.staggerAccum = 0;
       }
       e.staggerAccum += ev.amount;
-      if (e.staggerImmune <= 0 && e.state !== 'spawn' && e.staggerAccum >= e.ai.staggerFraction * e.target.maxHp) {
+      const committed = e.airborne || (e.state === 'attack' && e.ai.behaviour === 'charge');
+      if (e.species === 'nodekeeper' && !e.enraged && e.target.hp < e.target.maxHp * ENEMY_SPECIALS.nodekeeper.enrageBelowFraction) {
+        e.enraged = true;
+        this.events.push({ type: 'enrage', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z) });
+      }
+      if (!committed && e.staggerImmune <= 0 && e.state !== 'spawn' && e.staggerAccum >= e.ai.staggerFraction * e.target.maxHp) {
         this.releaseToken(e);
         this.setState(e, 'stagger');
         e.staggerImmune = 1.6;
@@ -835,13 +1068,16 @@ export class EnemySystem implements AiHost {
     }
     this.events.push({
       type: 'hit', id: e.id, species: e.species, position: v3(ev.position.x, ev.position.y, ev.position.z),
-      amount: ev.amount, crit: ev.crit, killed: ev.killed, armoured: ev.rawAmount < ev.amount - 1e-6,
+      amount: ev.amount, crit: ev.crit, killed: ev.killed, armoured: ev.armoured,
     });
+    if (ev.armoured) this.stats.armouredHits++;
   }
 
   private onKilled(e: Enemy, ev: DamageEvent): void {
     if (e.state === 'death') return;
     this.releaseToken(e);
+    e.airborne = false;
+    e.exposed = 0;
     e.state = 'death';
     e.stateTime = 0;
     e.diedAt = this.time;
@@ -894,6 +1130,8 @@ export class EnemySystem implements AiHost {
         damageScale: e.damageScale,
         speedScale: e.speedScale,
         cooldown: e.cooldown,
+        enraged: e.enraged,
+        rotation: e.rotation,
       });
     }
     return out;
@@ -909,7 +1147,11 @@ export class EnemySystem implements AiHost {
         forward: v3(s.forward[0], s.forward[1], s.forward[2]), emerge: false, aggro: false,
         hp: s.hp, maxHp: s.maxHp, scales: { hp: 1, damage: s.damageScale, speed: s.speedScale }, cooldown: s.cooldown,
       });
-      if (e) n++;
+      if (e) {
+        e.enraged = !!s.enraged;
+        e.rotation = s.rotation ?? 0;
+        n++;
+      }
     }
     return n;
   }
@@ -921,6 +1163,7 @@ export class EnemySystem implements AiHost {
     this.windups.clear();
     this.validTimer.clear();
     this.projectiles.clear();
+    this.waves.length = 0;
     this.events.length = 0;
   }
 }

@@ -42,13 +42,18 @@ import type { PlanetData } from '../world/Planet';
 import { RunWorldStates } from '../world/WorldRunState';
 import type { DepositTier } from '../art/ProceduralModels';
 import { combinedEnemyScales, DIFFICULTIES, type DifficultyTuning } from '../config/difficulty';
-import { ENEMIES, type EnemyId } from '../config/enemies';
+import { ENEMIES, ENVIRONMENT, type EnemyId } from '../config/enemies';
 import { GLOBAL_TIERS } from '../config/hostility';
 import { PLAYER } from '../config/player';
 import { AI } from '../config/enemies';
-import { AmbientSpawner, type AmbientStage } from '../combat/AmbientSpawner';
 import type { EnemyState } from '../combat/Enemy';
 import { EnemySystem, type EnemyEvent, type PlayerHitKind } from '../combat/EnemySystem';
+import { SpawnDirector, type DirectorStage } from '../combat/SpawnDirector';
+import { EnvironmentSystem, type EnvironmentEvent } from '../combat/EnvironmentSystem';
+import { HazardSystem, type HazardEvent } from '../combat/HazardSystem';
+import { alarmBand, alarmLabel, GlobalHostility, initialAlarm, LocalAlarm, offworldAlarm, type AlarmBand, type TierChange } from '../combat/Hostility';
+import { ALARM } from '../config/hostility';
+import type { WorldRoleId } from '../config/world';
 import type { ProjectileEvent } from '../combat/ProjectileSystem';
 import { SpawnAnchors } from '../combat/SpawnAnchors';
 import { HealthPackRule, killOrbCount } from '../economy/KillRewards';
@@ -72,7 +77,12 @@ export type FeedbackEvent =
   | { readonly type: 'pickupCollected'; readonly kind: PickupKind; readonly amount: number; readonly group: string; readonly position: V3 }
   | { readonly type: 'enemy'; readonly ev: EnemyEvent }
   | { readonly type: 'projectile'; readonly ev: ProjectileEvent }
-  | { readonly type: 'playerDamaged'; readonly amount: number; readonly shieldDamage: number; readonly healthDamage: number; readonly from: V3; readonly kind: PlayerHitKind; readonly species: EnemyId; readonly shieldBroken: boolean; readonly killed: boolean }
+  | { readonly type: 'playerDamaged'; readonly amount: number; readonly shieldDamage: number; readonly healthDamage: number; readonly from: V3; readonly kind: PlayerHitKind; readonly species: EnemyId | null; readonly shieldBroken: boolean; readonly killed: boolean }
+  | { readonly type: 'environment'; readonly ev: EnvironmentEvent }
+  | { readonly type: 'hazard'; readonly ev: HazardEvent }
+  | { readonly type: 'alarmBand'; readonly worldId: string; readonly band: AlarmBand; readonly previous: AlarmBand; readonly value: number }
+  | { readonly type: 'alarmChange'; readonly worldId: string; readonly reason: string; readonly delta: number; readonly value: number }
+  | { readonly type: 'globalTier'; readonly change: TierChange }
   | { readonly type: 'shieldRegen' }
   | { readonly type: 'killReward'; readonly id: string; readonly species: EnemyId; readonly amount: number; readonly position: V3; readonly healthPack: boolean };
 
@@ -102,7 +112,34 @@ export interface GameplayState {
   damage: { applied: number; ignored: number; kills: number };
   aim: AimInfo;
   enemies: EnemySummary[];
-  combat: { alive: number; spawned: number; killed: number; killRewards: number; healthPacks: number; projectiles: number; projectilesFired: number; windups: number; maxWindups: number; spawner: AmbientStage; alarm: number; playerHits: number; damageTaken: number };
+  combat: { alive: number; spawned: number; killed: number; killRewards: number; healthPacks: number; projectiles: number; projectilesFired: number; windups: number; maxWindups: number; spawner: DirectorStage; alarm: number; playerHits: number; damageTaken: number };
+  hostility: HostilitySummary;
+}
+
+export interface HostilitySummary {
+  worldId: string;
+  alarm: number;
+  band: AlarmBand;
+  bandLabel: string;
+  tier: number;
+  tierLabel: string;
+  alarms: Record<string, number>;
+  director: { stage: DirectorStage; budget: number; cap: number; reserved: number; frozen: boolean; veinReduction: number; mercyDelay: number; pending: number; elites: number };
+  pods: { id: string; destroyed: boolean; detonated: boolean; centre: [number, number, number] }[];
+  veins: { id: string; destroyed: boolean; hp: number; centre: [number, number, number] }[];
+  hazards: { active: number; spawned: number; refused: number; ticks: number };
+  waves: number;
+  env: EnvironmentSystem['stats'];
+  balance: BalanceCounters;
+}
+
+/** Debug-only run-local balance counters (§16.4; never sent anywhere). */
+export interface BalanceCounters {
+  activeEnemies: number;
+  spawnsBySpecies: Partial<Record<EnemyId, number>>;
+  damageTakenPerMinute: number;
+  secondsSinceLastSpawn: number | null;
+  totalSpawns: number;
 }
 
 export interface EnemySummary {
@@ -143,7 +180,21 @@ export class Gameplay {
   deposits!: DepositSystem;
   enemies!: EnemySystem;
   anchors!: SpawnAnchors;
-  spawner!: AmbientSpawner;
+  director!: SpawnDirector;
+  environment!: EnvironmentSystem;
+  hazards!: HazardSystem;
+  alarm!: LocalAlarm;
+  /** Run-wide global hostility (tier 0–3, monotonic). */
+  readonly hostility = new GlobalHostility();
+  /** A heart / extraction encounter is running on the active world (chunk 10): no alarm decay. */
+  encounterActive = false;
+  private firedThisTick = false;
+  private lastBand: AlarmBand = 0;
+  /** Run time (s) used for balance counters. */
+  private runTime = 0;
+  private readonly damageLog: { t: number; amount: number }[] = [];
+  private readonly spawnsBySpecies: Partial<Record<EnemyId, number>> = {};
+  private lastSpawnRunTime = -1;
   // ---- run-wide ----
   readonly weapons: WeaponController;
   readonly ledger = new CurrencyLedger();
@@ -161,8 +212,14 @@ export class Gameplay {
   private past = { spawned: 0, killed: 0, depletions: 0, projectilesFired: 0, maxWindups: 0 };
   private readonly runSeed: number;
   readonly difficulty: DifficultyTuning;
-  /** Global hostility tier (0–3); chunk 09/10 raise it. Only new spawns use it (§8.4). */
-  globalTier = 0;
+  /** Global hostility tier (0–3). Only new spawns use it (§8.4). Setting it is test/debug only. */
+  get globalTier(): number {
+    return this.hostility.tier;
+  }
+
+  set globalTier(t: number) {
+    this.hostility.debugSetTier(t);
+  }
   /** Spawning switch (tests / scripted scenarios). */
   ambientSpawning = true;
   /** QA only: hold wildlife still (framed screenshots). */
@@ -206,6 +263,7 @@ export class Gameplay {
       this.player.notifyShotFired();
       this.counters.shotsFired++;
       this.sinceShot = 0;
+      this.firedThisTick = true;
       if (rec.hitEnemy) this.counters.enemyHits++;
       const acc = this.accuracy;
       acc.eligibleShots++;
@@ -224,6 +282,7 @@ export class Gameplay {
       baseMaxHealth: vitals.maxHealth,
       baseMaxShield: vitals.maxShield,
     });
+    this.hostility.onChange((change) => this.feedback.push({ type: 'globalTier', change }));
     this.bindPlanet(planet);
   }
 
@@ -248,14 +307,16 @@ export class Gameplay {
       needsHealth: () => !this.vitals.dead && this.vitals.health < this.vitals.maxHealth - 1e-6,
       heal: (n) => this.vitals.heal(n),
     });
-    const state = this.worldStates.get(id);
+    const state = this.worldStates.get(id, initialAlarm(planet.spec.role));
     state.visited = true;
     this.deposits = new DepositSystem(planet, this.registry, state, this.pickups, new Rng(deriveSeed(runSeed, `deposits-${id}-${visit}`)));
     this.deposits.refineryRank = () => this.refineryRank;
+    this.alarm = new LocalAlarm(() => state.alarm, (v) => (state.alarm = v));
+    this.alarm.restore(state.alarmTimers);
+    this.lastBand = alarmBand(state.alarm);
     this.deposits.onDepleted((d) => {
       this.counters.depositsDepleted++;
-      // Basic local alarm accumulation (chunk 09 adds decay, combat gain and the HUD meter).
-      state.alarm = Math.min(100, state.alarm + d.alarmGain);
+      this.alarm.add(d.alarmGain, 'depletion');
       for (const l of [...this.depletionListeners]) l(d);
     });
     this.damage.onDamage((ev) => this.onDamage(ev));
@@ -288,7 +349,24 @@ export class Gameplay {
       this.feedback.push({ type: 'killReward', id: e.id, species: e.species, amount: reward, position: pos, healthPack: pack });
     });
     this.anchors = new SpawnAnchors(planet);
-    this.spawner = new AmbientSpawner(this.enemies, this.anchors, new Rng(deriveSeed(runSeed, `ambient-${id}-${visit}`)), difficulty.spawnRate);
+    const role = (this.worldStates.role(id) ?? planet.spec.role) as WorldRoleId;
+    this.director = new SpawnDirector(this.enemies, this.anchors, new Rng(deriveSeed(runSeed, `director-${id}-${visit}`)), {
+      role, spawnRate: difficulty.spawnRate, populationScale: difficulty.populationScale,
+    });
+    if (state.director) this.director.setState(state.director);
+    this.enemies.summonLimit = () => this.director.ambientRoom(state.alarm, this.hostility.tier) + this.director.reservedSlots;
+    this.hazards = new HazardSystem();
+    this.environment = new EnvironmentSystem(planet, this.registry, this.damage, state, {
+      enemies: () => this.enemies.enemies,
+      enemyCentre: (e, out) => this.enemies.centre(e, out),
+      player: () => this.enemies.player,
+      damagePlayer: (amount, from) => this.applyPlayerDamage(amount, null, from, 'explosion', 'Spore pod'),
+      onVeinSevered: (v) => {
+        this.alarm.add(-ALARM.veinDestroyedReduction, 'vein');
+        this.director.addVeinReduction();
+        this.pickups.spawnReward(v.centre, v.up, ENVIRONMENT.veinNode.reward, 3, `vein-${id}-${v.id}`);
+      },
+    });
     this.resetAim();
   }
 
@@ -308,7 +386,10 @@ export class Gameplay {
     this.pickups.clear();
     state.enemies = this.enemies.snapshot(c);
     this.enemies.clear();
-    state.spawner = this.spawner.state;
+    this.environment.dispose();
+    this.hazards.clear();
+    state.director = this.director.state;
+    state.alarmTimers = this.alarm.timers;
     state.lastActiveTime = activeSeconds;
     const st = this.enemies.stats;
     this.past.spawned += st.spawned;
@@ -331,14 +412,13 @@ export class Gameplay {
     const id = planet.spec.id;
     const state = this.worldStates.get(id);
     const revisit = state.visited;
-    if (revisit) state.alarm = this.worldStates.offworldAlarmDecay(state.alarm, Math.max(0, activeSeconds - state.lastActiveTime), state);
+    if (revisit) state.alarm = offworldAlarm(state.alarm, Math.max(0, activeSeconds - state.lastActiveTime), this.hostility.tier);
     this.bindPlanet(planet);
     const c = planet.spec.center;
     this.pickups.restore(c, state.pickups);
     state.pickups = [];
     const restoredEnemies = this.enemies.restore(c, state.enemies);
     state.enemies = [];
-    if (state.spawner) this.spawner.setState(state.spawner);
     this.spawnGrace = AI.reentryGraceSeconds;
     this.detached = false;
     return { restoredEnemies, restoredPickups: this.pickups.activeCount, revisit };
@@ -372,14 +452,16 @@ export class Gameplay {
     };
   }
 
-  /** Enemy hit on the player (melee bite / projectile): shield first, then HP (PlayerVitals). */
-  private applyPlayerDamage(amount: number, species: EnemyId, from: V3 | { x: number; y: number; z: number }, kind: PlayerHitKind): void {
+  /** Hit on the player (enemy attack, pod blast, hazard): shield first, then HP (PlayerVitals). */
+  private applyPlayerDamage(amount: number, species: EnemyId | null, from: V3 | { x: number; y: number; z: number }, kind: PlayerHitKind, sourceName?: string): void {
     const v = this.vitals;
     if (v.dead) return;
     const shieldBefore = v.shield;
-    const r = v.damage(amount, ENEMIES[species]?.name ?? species);
+    const r = v.damage(amount, sourceName ?? (species ? (ENEMIES[species]?.name ?? species) : 'hazard'));
     if (r.ignored) return;
     this.playerHits++;
+    this.damageLog.push({ t: this.runTime, amount: r.applied });
+    if (this.damageLog.length > 256) this.damageLog.splice(0, this.damageLog.length - 256);
     this.feedback.push({
       type: 'playerDamaged', amount: r.applied, shieldDamage: r.shieldDamage, healthDamage: r.healthDamage,
       from: v3(from.x, from.y, from.z), kind, species, shieldBroken: shieldBefore > 0 && v.shield <= 0, killed: r.killed,
@@ -431,27 +513,85 @@ export class Gameplay {
     this.updateEnemyPlayer(targetable);
     if (!this.enemiesFrozen) this.enemies.tick(dt);
 
-    // Step 5: resolve damage (deposit stages / depletion → pickups; enemy deaths → kill rewards).
+    // Step 4b: hazard pools (player damage in discrete ticks, one cooldown per target).
+    const ep = this.enemies.player;
+    this.hazards.tick(dt, ep, (amount, pool) => this.applyPlayerDamage(amount, null, pool.pos, 'hazard', 'Spore pool'));
+
+    // Step 5: resolve damage (deposit stages / depletion → pickups; enemy deaths → kill rewards),
+    // then pod fuses/blasts (capped per tick) and their damage in the same tick.
+    this.damage.resolve();
+    this.environment.tick(dt);
     this.damage.resolve();
 
-    // Step 6: pickups + deposit timers + ambient spawning.
+    // Step 6: pickups + deposit timers + local alarm + spawn director.
     this.pickups.tick(dt, p.position, p.up, canAct);
     this.deposits.tick(dt);
+    const st = this.worldStates.get(this.planet.spec.id);
+    this.alarm.tick(dt, { firing: this.firedThisTick, mining: this.mining.active, encounter: this.encounterActive, tier: this.hostility.tier });
+    this.firedThisTick = false;
+    this.enemies.sporelingPools = alarmBand(st.alarm) >= 2;
     this.spawnGrace = Math.max(0, this.spawnGrace - dt);
-    if (this.ambientSpawning && this.spawnGrace <= 0) {
-      const st = this.worldStates.get(this.planet.spec.id);
-      this.spawner.tick(dt, {
-        depleted: st.depletedCount > 0 ? st.depletedCount : this.deposits.depletions,
+    if (this.ambientSpawning) {
+      this.director.tick(dt, {
         alarm: st.alarm,
+        tier: this.hostility.tier,
+        depleted: st.depletedCount > 0 ? st.depletedCount : this.deposits.depletions,
         playerHp: this.vitals.health,
+        healNearby: this.healNearby(p.position),
         canSpawn: canAct && !this.vitals.dead,
+        grace: this.spawnGrace > 0,
         playerFoot: p.position,
         playerEye: p.eye,
         viewDir: this.viewDir,
       });
     }
+    this.runTime += dt;
     this.trackRegen();
     this.collectFeedback();
+  }
+
+  /** A health pickup lies within 20 m (no low-HP mercy delay needed). */
+  private healNearby(pos: V3): boolean {
+    for (const pk of this.pickups.pool) {
+      if (pk.state === 'inactive' || pk.kind !== 'health') continue;
+      if (Math.hypot(pk.pos.x - pos.x, pk.pos.y - pos.y, pk.pos.z - pos.z) < 20) return true;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- chunk 10 hooks
+
+  /** Heart encounter started on the active world: +8 local alarm, decay paused while active. */
+  heartEncounterStarted(): void {
+    this.alarm.add(ALARM.heartEncounterGain, 'heart');
+    this.encounterActive = true;
+  }
+
+  /** Heart arena floor (35) while its encounter is active; `false` clears it. */
+  setArenaFloor(active: boolean): void {
+    this.alarm.arenaFloor = active ? ALARM.heartArenaFloor : null;
+  }
+
+  /** A heart was harvested on `worldId`: global tier +1 (monotonic). Returns true if it rose. */
+  heartHarvested(worldId: string): boolean {
+    return this.hostility.advanceTier(`heart harvested on ${worldId}`, worldId);
+  }
+
+  /** Debug-only run-local counters (§16.4). */
+  get balance(): BalanceCounters {
+    const cutoff = this.runTime - 60;
+    let dmg = 0;
+    for (const d of this.damageLog) if (d.t >= cutoff) dmg += d.amount;
+    const window = Math.min(60, Math.max(1, this.runTime));
+    let total = 0;
+    for (const k of Object.keys(this.spawnsBySpecies) as EnemyId[]) total += this.spawnsBySpecies[k] ?? 0;
+    return {
+      activeEnemies: this.enemies.aliveCount,
+      spawnsBySpecies: { ...this.spawnsBySpecies },
+      damageTakenPerMinute: (dmg / window) * 60,
+      secondsSinceLastSpawn: this.lastSpawnRunTime < 0 ? null : this.runTime - this.lastSpawnRunTime,
+      totalSpawns: total,
+    };
   }
 
   private trackRegen(): void {
@@ -509,9 +649,30 @@ export class Gameplay {
         alive: this.enemies.aliveCount, spawned: tot.spawned, killed: tot.killed,
         killRewards: this.killRewards, healthPacks: this.healthPacksDropped,
         projectiles: this.enemies.projectiles.activeCount, projectilesFired: tot.projectilesFired,
-        windups: this.enemies.windupCount, maxWindups: tot.maxWindups, spawner: this.spawner.stage,
+        windups: this.enemies.windupCount, maxWindups: tot.maxWindups, spawner: this.director.stage,
         alarm: this.worldStates.get(this.planet.spec.id).alarm, playerHits: this.playerHits, damageTaken: this.vitals.damageTaken,
       },
+      hostility: this.hostilitySummary,
+    };
+  }
+
+  get hostilitySummary(): HostilitySummary {
+    const id = this.planet.spec.id;
+    const st = this.worldStates.get(id);
+    const d = this.director;
+    const alarms: Record<string, number> = {};
+    for (const w of this.worldStates.ids) alarms[w] = Math.round(this.worldStates.get(w).alarm * 100) / 100;
+    const tier = this.hostility.tier;
+    const c3 = (v: V3): [number, number, number] => [v.x, v.y, v.z];
+    return {
+      worldId: id, alarm: st.alarm, band: alarmBand(st.alarm), bandLabel: alarmLabel(st.alarm), tier, tierLabel: GLOBAL_TIERS[tier]!.label, alarms,
+      director: { stage: d.stage, budget: d.budget, cap: d.populationCap(st.alarm, tier), reserved: d.reservedSlots, frozen: d.frozen, veinReduction: d.veinReduction, mercyDelay: d.mercyDelay, pending: d.pendingEncounterSpawns, elites: d.ambientElites() },
+      pods: this.environment.pods.map((p) => ({ id: p.id, destroyed: p.destroyed, detonated: p.detonated, centre: c3(p.centre) })),
+      veins: this.environment.veins.map((v) => ({ id: v.id, destroyed: v.destroyed, hp: v.target.hp, centre: c3(v.centre) })),
+      hazards: { active: this.hazards.pools.length, spawned: this.hazards.stats.spawned, refused: this.hazards.stats.refused, ticks: this.hazards.stats.ticks },
+      waves: this.enemies.waves.length,
+      env: { ...this.environment.stats },
+      balance: this.balance,
     };
   }
 
@@ -575,11 +736,39 @@ export class Gameplay {
       else if (e.type === 'stage' && e.stage < 3) f.push({ type: 'depositStage', id: e.id, stage: e.stage });
       else if (e.type === 'depleted') f.push({ type: 'depositShatter', info: e.info });
     }
-    for (const e of this.enemies.events) f.push({ type: 'enemy', ev: e });
+    for (const e of this.enemies.events) {
+      f.push({ type: 'enemy', ev: e });
+      if (e.type === 'spawn') {
+        this.spawnsBySpecies[e.species] = (this.spawnsBySpecies[e.species] ?? 0) + 1;
+        this.lastSpawnRunTime = this.runTime;
+      }
+    }
     this.enemies.events.length = 0;
     const pe = this.enemies.projectiles.events;
-    for (const e of pe) f.push({ type: 'projectile', ev: e });
+    for (const e of pe) {
+      f.push({ type: 'projectile', ev: e });
+      // Spore splashes on the ground leave a short-lived hazard pool (capped, merged).
+      if (e.type === 'impact' && e.pool && !e.hitPlayer && !this.detached) {
+        const up = this.planet.collision.upAt(e.position, v3());
+        const ground = this.planet.collision.surfacePointBelow(e.position, v3());
+        if (Math.hypot(ground.x - e.position.x, ground.y - e.position.y, ground.z - e.position.z) < 1.2) this.hazards.add(ground, up, e.species);
+      }
+    }
     pe.length = 0;
+    for (const e of this.environment.events) f.push({ type: 'environment', ev: e });
+    this.environment.events.length = 0;
+    for (const e of this.hazards.events) f.push({ type: 'hazard', ev: e });
+    this.hazards.events.length = 0;
+    if (!this.detached) {
+      const wid = this.planet.spec.id;
+      for (const c of this.alarm.changes) if (c.reason !== 'decay') f.push({ type: 'alarmChange', worldId: wid, reason: c.reason, delta: c.delta, value: this.alarm.value });
+      this.alarm.changes.length = 0;
+      const band = this.alarm.band;
+      if (band !== this.lastBand) {
+        f.push({ type: 'alarmBand', worldId: wid, band, previous: this.lastBand, value: this.alarm.value });
+        this.lastBand = band;
+      }
+    }
     for (const e of this.pickups.drainEvents([])) {
       if (e.type === 'magnet') f.push({ type: 'pickupMagnet', kind: e.kind });
       else if (e.type === 'collected') f.push({ type: 'pickupCollected', kind: e.kind, amount: e.amount, group: e.group, position: e.position });

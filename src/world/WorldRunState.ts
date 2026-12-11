@@ -7,7 +7,8 @@
  * wildlife is restored where it was (suspended, not simulated, while the player is elsewhere).
  */
 import type { EnemySnapshot } from '../combat/Enemy';
-import type { AmbientState } from '../combat/AmbientSpawner';
+import type { DirectorState } from '../combat/SpawnDirector';
+import { initialAlarm } from '../combat/Hostility';
 import type { PickupKind } from '../economy/PickupSystem';
 
 export interface DepositRunState {
@@ -42,43 +43,48 @@ export interface PlanetRunState {
   /** Run active time (s) when the player last left this world (offworld decay input). */
   lastActiveTime: number;
   readonly deposits: Record<string, DepositRunState>;
-  /** Destructible vein nodes (chunk 09 fills these). */
+  /** Destructible vein nodes (destroyed ones stay destroyed). */
   readonly veins: Record<string, VeinRunState>;
+  /** Spore pods (detonated ones stay gone). */
+  readonly pods: Record<string, { destroyed: boolean }>;
   /** Heart worlds only (null elsewhere). */
   heart: HeartRunState | null;
   /** Uncollected pickups saved when the planet was deactivated (restored on return). */
   pickups: PickupSnapshot[];
   /** Live wildlife suspended when the planet was deactivated (restored in place on return). */
   enemies: EnemySnapshot[];
-  /** Ambient spawner beat progress (null until the planet was left once). */
-  spawner: AmbientState | null;
+  /** Spawn director state (beat, budget, vein reductions, mercy timers); null until left once. */
+  director: DirectorState | null;
+  /** Local alarm timers (quiet / sustained-combat accumulators); null until left once. */
+  alarmTimers: { quiet: number; combatTime: number } | null;
   /** Number of deposits depleted on this planet (stats / director). */
   depletedCount: number;
 }
 
 export function createPlanetRunState(id: string, alarm = 0, role: string | null = null): PlanetRunState {
   return {
-    id, alarm, visited: false, lastActiveTime: 0, deposits: {}, veins: {},
+    id, alarm, visited: false, lastActiveTime: 0, deposits: {}, veins: {}, pods: {},
     heart: role === 'heart' ? { tendrilsDestroyed: [false, false], harvested: false, encounterStatus: 'dormant' } : null,
-    pickups: [], enemies: [], spawner: null, depletedCount: 0,
+    pickups: [], enemies: [], director: null, alarmTimers: null, depletedCount: 0,
   };
 }
-
-/**
- * Alarm decay applied to a world's stored alarm when the player returns, from the run time spent
- * elsewhere (spec §8.3 "decay on inactive worlds uses run-time since departure"). Chunk 09's alarm
- * system replaces `RunWorldStates.offworldAlarmDecay`; the default keeps the alarm unchanged.
- */
-export type OffworldAlarmDecay = (alarm: number, offworldSeconds: number, state: PlanetRunState) => number;
 
 /** All planet states of one run, created lazily (or up front with roles via `initBelt`). */
 export class RunWorldStates {
   private readonly map = new Map<string, PlanetRunState>();
-  offworldAlarmDecay: OffworldAlarmDecay = (alarm) => alarm;
+  /** Role per world id (initial alarm, director composition). */
+  private readonly roles = new Map<string, string>();
 
-  /** Create every world's state with its role (heart worlds get a heart record). */
+  /** Create every world's state with its role: initial alarm by role (§8.3), heart record. */
   initBelt(worlds: readonly { readonly id: string; readonly role: string }[]): void {
-    for (const w of worlds) if (!this.map.has(w.id)) this.map.set(w.id, createPlanetRunState(w.id, 0, w.role));
+    for (const w of worlds) {
+      this.roles.set(w.id, w.role);
+      if (!this.map.has(w.id)) this.map.set(w.id, createPlanetRunState(w.id, initialAlarm(w.role), w.role));
+    }
+  }
+
+  role(id: string): string | null {
+    return this.roles.get(id) ?? null;
   }
 
   get(id: string, initialAlarm = 0): PlanetRunState {

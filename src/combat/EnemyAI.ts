@@ -16,6 +16,8 @@
 import type { BehaviourId } from '../config/enemies';
 import { copy, type ReadonlyV3, type V3 } from '../math/vec3';
 import { enemyRandom, type Enemy, type EnemyState } from './Enemy';
+import type { EnemyEvent } from './EnemySystem';
+import { CHARGE, ELITE, POUNCE } from './SpecialBehaviours';
 
 /** What the AI needs from the owning system (EnemySystem implements it). */
 export interface AiHost {
@@ -45,6 +47,26 @@ export interface AiHost {
   fireProjectile(e: Enemy): boolean;
   emitTelegraph(e: Enemy): void;
   emitStrike(e: Enemy): void;
+  /** Push a presentation/stat event. */
+  emit(ev: EnemyEvent): void;
+  /** Where the player will be in `seconds` (velocity lead, on the surface). */
+  predictPlayer(seconds: number, lead: number, out: V3): V3;
+  /** Commit a valid landing point near `target` (on the surface, clear of solids, ≤ max leap) into `e.land`. */
+  commitLanding(e: Enemy, target: ReadonlyV3, maxLeap: number): void;
+  /** Leaper flight: put the foot at fraction `t` of the great-circle hop launch → land. */
+  placeOnArc(e: Enemy, t: number): void;
+  /** Landing shock at the foot (radius + LOS, once). Returns true if the player was hit. */
+  landingShock(e: Enemy, radius: number, damage: number): boolean;
+  /** Bulwark rush along `dir` (no avoidance). Returns false when an obstacle / wall stopped it. */
+  rush(e: Enemy, dt: number, dir: ReadonlyV3, speed: number): boolean;
+  /** Turn the facing toward a point at an explicit rate (rad/s). Returns the remaining angle. */
+  turnTowardAt(e: Enemy, dt: number, point: ReadonlyV3, rate: number): number;
+  /** Nodekeeper attacks: expanding surface ring, fan of spores, summons (returns number spawned). */
+  spawnWave(e: Enemy): void;
+  fireFan(e: Enemy): number;
+  summon(e: Enemy, count: number): number;
+  /** How many creatures a summon may add right now (director cap + hard cap). */
+  summonCapacity(): number;
 }
 
 export interface Behaviour {
@@ -56,6 +78,10 @@ export interface Behaviour {
   beginStrike(e: Enemy, h: AiHost): void;
   /** During the active strike window. */
   strike(e: Enemy, h: AiHost, dt: number): void;
+  /** Attack → Recover transition (e.g. expose a weakspot). */
+  beginRecover?(e: Enemy, h: AiHost): void;
+  /** During recovery (default: melee drifts, others hold). */
+  recover?(e: Enemy, h: AiHost, dt: number): void;
 }
 
 const tmpGoal = { x: 0, y: 0, z: 0 };
@@ -74,6 +100,7 @@ export const MELEE: Behaviour = {
       return;
     }
     if (e.cooldown <= 0 && reach <= ai.engageDistance && h.requestToken(e)) {
+      e.telegraphDuration = e.tuning.attack.telegraphSeconds;
       h.setState(e, 'telegraph');
       return;
     }
@@ -143,7 +170,10 @@ export const RANGED: Behaviour = {
     h.setState(e, 'strafe');
     h.hold(e, dt);
     const err = h.faceToward(e, dt, h.player.foot);
-    if (e.cooldown <= 0 && err < 0.35) h.setState(e, 'telegraph');
+    if (e.cooldown <= 0 && err < 0.35) {
+      e.telegraphDuration = e.tuning.attack.telegraphSeconds;
+      h.setState(e, 'telegraph');
+    }
   },
   telegraph(e, h, dt) {
     h.hold(e, dt);
@@ -157,7 +187,7 @@ export const RANGED: Behaviour = {
   },
 };
 
-export const BEHAVIOURS: Readonly<Record<BehaviourId, Behaviour>> = { melee: MELEE, ranged: RANGED };
+export const BEHAVIOURS: Readonly<Record<BehaviourId, Behaviour>> = { melee: MELEE, ranged: RANGED, pounce: POUNCE, charge: CHARGE, elite: ELITE };
 
 /** Advance one enemy's state machine by one fixed step (perception already updated by the host). */
 export function updateEnemyAI(e: Enemy, h: AiHost, dt: number): void {
@@ -177,13 +207,15 @@ export function updateEnemyAI(e: Enemy, h: AiHost, dt: number): void {
       if (e.stateTime >= ai.staggerSeconds) h.setState(e, e.aggro ? 'chase' : 'patrol');
       return;
     case 'telegraph':
-      e.telegraph = Math.min(1, e.stateTime / e.tuning.attack.telegraphSeconds);
+      e.telegraph = Math.min(1, e.stateTime / Math.max(0.01, e.telegraphDuration));
       b.telegraph(e, h, dt);
-      if (e.stateTime >= e.tuning.attack.telegraphSeconds) {
+      if (e.stateTime >= e.telegraphDuration) {
         h.setState(e, 'attack');
         e.telegraph = 0;
         e.strikeTime = 0;
         e.cooldown = e.tuning.attack.cooldownSeconds;
+        e.activeDuration = ai.activeSeconds;
+        e.recoverDuration = ai.recoverSeconds;
         e.attacks++;
         h.emitStrike(e);
         b.beginStrike(e, h);
@@ -192,17 +224,19 @@ export function updateEnemyAI(e: Enemy, h: AiHost, dt: number): void {
     case 'attack':
       e.strikeTime = e.stateTime;
       b.strike(e, h, dt);
-      if (e.stateTime >= ai.activeSeconds) {
+      if (e.state === 'attack' && e.stateTime >= e.activeDuration) {
         h.releaseToken(e);
         h.setState(e, 'recover');
+        b.beginRecover?.(e, h);
       }
       return;
     case 'recover':
-      e.strikeTime = e.stateTime + ai.activeSeconds;
-      // Skitters keep drifting; ranged creatures stand.
-      if (ai.behaviour === 'melee') h.drive(e, dt, e.forward, speed * 0.3, false);
+      e.strikeTime = e.stateTime + e.activeDuration;
+      // Skitters keep drifting; others stand (or do their own recovery).
+      if (b.recover) b.recover(e, h, dt);
+      else if (ai.behaviour === 'melee') h.drive(e, dt, e.forward, speed * 0.3, false);
       else h.hold(e, dt);
-      if (e.stateTime >= ai.recoverSeconds) {
+      if (e.stateTime >= e.recoverDuration) {
         e.strikeTime = -1;
         h.setState(e, e.aggro && h.player.alive ? 'chase' : 'patrol');
       }

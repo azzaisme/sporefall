@@ -9,9 +9,8 @@
 import { describe, expect, it } from 'vitest';
 import { InputState } from '../../src/app/InputState';
 import { Gameplay } from '../../src/app/Gameplay';
-import { AmbientSpawner } from '../../src/combat/AmbientSpawner';
+import { populationCap } from '../../src/combat/SpawnDirector';
 import { DIFFICULTIES } from '../../src/config/difficulty';
-import { AMBIENT_SPAWN } from '../../src/config/enemies';
 import { offsetDirection } from '../../src/math/sphere';
 import { addScaled, cross, normalize, sub, v3 } from '../../src/math/vec3';
 import { emptyIntent, PlayerController } from '../../src/player/PlayerController';
@@ -133,8 +132,7 @@ describe('5-minute soak with spawns (headless Gameplay)', () => {
       expect(g.enemies.enemies.length).toBeLessThanOrEqual(24);
     }
     const st = g.state;
-    expect(peakAlive).toBeLessThanOrEqual(AmbientSpawner.cap(100));
-    expect(peakAlive).toBeLessThanOrEqual(AMBIENT_SPAWN.capMax);
+    expect(peakAlive).toBeLessThanOrEqual(populationCap(100, 0, DIFFICULTIES.hard.populationScale));
     expect(peakProj).toBeLessThanOrEqual(64);
     expect(peakPickups).toBeLessThanOrEqual(120);
     expect(peakFeedback).toBeLessThanOrEqual(512);
@@ -144,12 +142,13 @@ describe('5-minute soak with spawns (headless Gameplay)', () => {
     // No leaked hit targets / collision shapes: registry = all deposits (depleted ones stay as dead
     // targets for persistence) + live enemies; dead enemies are unregistered.
     const liveEnemies = g.enemies.enemies.filter((e) => e.state !== 'death').length;
-    expect(g.registry.size).toBe(g.deposits.deposits.length + liveEnemies);
-    let hitboxes = 0;
+    const envLive = g.environment.pods.filter((p) => !p.destroyed).length + g.environment.veins.filter((v) => !v.destroyed).length;
+    expect(g.registry.size).toBe(g.deposits.deposits.length + liveEnemies + envLive);
+    let hitboxes = 0; // pod / vein shapes are part of baseShapes (none destroyed here)
     for (const e of g.enemies.enemies) if (e.state !== 'death') hitboxes += e.ai.hitboxes.length;
     const depShapesRemoved = g.deposits.deposits.filter((d) => d.depleted).reduce((s, d) => s + (pl.propShapes.get(d.id)?.length ?? 0), 0);
     expect(pl.collision.shapeCount).toBe(baseShapes - depShapesRemoved + hitboxes);
-    expect(st.combat.spawner).toBe('trickle');
+    expect(st.combat.spawner).toBe('active');
     expect(st.combat.spawned).toBeGreaterThan(12);
   }, 120_000);
 });
