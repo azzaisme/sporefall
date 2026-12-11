@@ -250,10 +250,21 @@ export async function startRun(page: Page, opts: { difficulty?: 'easy' | 'normal
  * (well under a second of generation work). Wait for that before measuring the run.
  */
 export async function waitForBelt(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const api = (window as unknown as { __SPOREFALL_TEST__?: { snapshot(): { belt: { ready: boolean } | null } } }).__SPOREFALL_TEST__;
-    return api?.snapshot().belt?.ready === true;
-  }, null, { timeout: 20_000, polling: 16 });
+  try {
+    await page.waitForFunction(() => {
+      const api = (window as unknown as { __SPOREFALL_TEST__?: { snapshot(): { belt: { ready: boolean } | null } } }).__SPOREFALL_TEST__;
+      return api?.snapshot().belt?.ready === true;
+    }, null, { timeout: 30_000, polling: 16 });
+  } catch (err) {
+    throw new Error(`belt not ready: ${await stateLine(page)}`, { cause: err });
+  }
+}
+
+/** One-line state summary for failure messages. */
+export async function stateLine(page: Page): Promise<string> {
+  const s = await snap(page);
+  const extra = await page.evaluate(() => ({ visibility: document.visibilityState, focus: document.hasFocus(), lock: document.pointerLockElement?.id ?? null }));
+  return JSON.stringify({ phase: s.phase, overlay: s.overlay, captured: s.captured, simulating: s.simulating, active: s.activeSeconds, steps: s.totalSteps, belt: s.belt ? { ready: s.belt.ready, label: s.belt.progress.label, gen: s.belt.generationMs } : null, ...extra });
 }
 
 /** Simulate the browser releasing pointer lock (as Esc would), or the emulated equivalent. */

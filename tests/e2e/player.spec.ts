@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { decodePng, dist3, dot3, gotoTitle, hook, regionStats, snap, startRun, waitForHooks, waitForOverlay, watchPage, releaseCapture, ensureCaptured, type Snapshot } from './helpers';
+import { decodePng, dist3, dot3, gotoTitle, hook, regionStats, snap, startRun, waitForHooks, waitForOverlay, watchPage, releaseCapture, ensureCaptured, stateLine, type Snapshot } from './helpers';
 
 /**
  * M1 gate in a real browser (spec §15, §16.2): real keyboard + mouse drive the radial player
@@ -18,7 +18,7 @@ async function waitFor(page: Page, pred: (s: Snapshot) => boolean, timeout = 12_
   for (;;) {
     const s = await snap(page);
     if (pred(s)) return s;
-    if (Date.now() - t0 > timeout) throw new Error('condition not reached');
+    if (Date.now() - t0 > timeout) throw new Error(`condition not reached: ${await stateLine(page)}`);
     await page.waitForTimeout(16);
   }
 }
