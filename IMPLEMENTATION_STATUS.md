@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-11 — chunk 03 (M1 part 2: radial player, camera, viewmodel) on branch `chunk/03-player`.
+Last updated: 2026-12-11 — chunk 04 (M2 part 1: mining, deposits, pickups, currency, Rivet Carbine, VFX, audio foundation) on branch `chunk/04-mining-carbine`.
 
 ---
 
@@ -14,8 +14,8 @@ Last updated: 2026-12-11 — chunk 03 (M1 part 2: radial player, camera, viewmod
 |---|---|---|---|
 | 01 | M0 | Bootstrap & lifecycle | **Done** |
 | 02 | M1 | Planet terrain sampler, mesh, collision | **Done** — see §5 |
-| 03 | M1 | Radial player controller, camera, viewmodel | **Done** (this chunk) — see §7 |
-| 04 | M2 | Mining, deposits, pickups, currency, Rivet Carbine | Not started |
+| 03 | M1 | Radial player controller, camera, viewmodel | **Done** — see §7 |
+| 04 | M2 | Mining, deposits, pickups, currency, Rivet Carbine | **Done** (this chunk) — see §9 |
 | 05 | M2 | Skitter + Sporeling, damage system, damage numbers, first SFX/VFX | Not started |
 | 06 | M3 | Belt generator + validator (7 worlds, seeds) | Not started |
 | 07 | M3 | Transfer flight, launch pads, map, per-world persistence, distant LODs | Not started |
@@ -33,7 +33,7 @@ Last updated: 2026-12-11 — chunk 03 (M1 part 2: radial player, camera, viewmod
 |---|---|---|
 | M0 Bootstrap | Clean install/build; canvas renders; start/pause/resume/restart; no duplicate loops | **Done** — see §4 evidence |
 | M1 One tiny world | Walk full lap and across poles; aim stable; jump/dash no tunnelling; grounded correct; curved horizon; 10-minute idle/movement stability | **Done** — world/collision/nav (§5) + player controller, camera, viewmodel (§7): laps over both poles on 128 seeds, dash-into-every-prop no tunnelling, ground error ≤ 0.12 m, 10-minute soak, real-browser walk/turn/jump/dash, curved horizon screenshots |
-| M2 Core feel | Mine/kill/pickup loop works; no duplicate rewards; weapon/reload correct; first 90 seconds enjoyable; no placeholder sound/graphics for implemented mechanics | Not started |
+| M2 Core feel | Mine/kill/pickup loop works; no duplicate rewards; weapon/reload correct; first 90 seconds enjoyable; no placeholder sound/graphics for implemented mechanics | Partial — mine → shatter → orbs → currency loop, carbine fire/reload/switch framework, procedural VFX + layered SFX done with unit + real-browser evidence (§9). Enemies/kill loop, damage numbers → chunk 05; "first 90 s enjoyable" needs the owner's end playtest |
 | M3 Seamless belt | All worlds reachable; 100+ seeds validated; actual real-space transfers both directions; revisit preserves mined nodes; safe camera/landing | Not started |
 | M4 Progression | All upgrades change actual behaviour; all enemies telegraph and die; alarm and tier affect actual spawns/visuals; economy atomic | Not started |
 | M5 Full contract | At least one whole successful run and one defeat; all heart orders supported; no softlocks; restart/new seed works; no debug cheats needed for manual win | Not started |
@@ -52,10 +52,10 @@ Last updated: 2026-12-11 — chunk 03 (M1 part 2: radial player, camera, viewmod
 | U04 | Radial orientation | Done | `radialOrientation.test.ts` (8): great-circle loops (90/720/5000 steps) and meridian loops over both poles with headings along/across/opposite the path — heading keeps its exact angle to the geodesic (< 1e-9 rad), returns to start, per-step turn ≤ up change (no snap); exact pole passes; antiparallel input = deterministic π about previous right (+ near-antiparallel continuity); near-vertical pitch clamped ±85° with camera basis orthonormal, forward = view, right ⟂ radial up (no roll); 20k-step random up walk with yaws; degenerate resets; real generated planet walk with turning (frame up = radial up, orthonormal throughout). |
 | U05 | Movement | Done | `playerMovement.test.ts` (12) on generated Safehaven: accel/decel rates and walk clamp, diagonal normalisation (W+D = 8.5 m/s), sprint hold/toggle, mining 75 %, shot-while-sprinting → walk then back, jump apex = v²/2g and air time 2v/g, single landing event, no double jump, jump buffer (≤ 120 ms jumps on touchdown, 150 ms does not), coyote (≤ 100 ms after leaving a ledge), dash 19 m/s × 0.19 s, 2.0 s cooldown with spam ignored, air dash holds altitude with ≤ 0.42 rad correction, 30° ramp climbed / 62° ramp never climbed, steep-surface slide to the ground, 0.30 m step taken / 0.50 m ledge blocks (jumpable), identical per-tick trajectories at 24/30/60/120/144 Hz through InputState + GameLoop. `playerModes.test.ts` (5): surface/localAir, recovery from NaN / out-of-bounds / under-terrain / corrupted heading, external transfer/capture hook complete + abort, body switch. `playerSimulation.test.ts` (10): see §7.2. |
 | U06 | Transfer | Not started | chunk 07 |
-| U07 | Hit/damage | Partial | `playerVitals.test.ts` (8): shield before HP, clamp, invalid amounts ignored, regen 12/s after the per-difficulty delay (3/5/6 s) + runtime delay hook, heal, death fires exactly once and freezes vitals. Nearest hit/crit/armour/projectiles → chunks 04/05. |
-| U08 | Weapons | Not started | chunks 04/08 (tables in `src/config/weapons.ts` checked by `config.test.ts`) |
-| U09 | Mining/reward | Not started | chunk 04 |
-| U10 | Economy/upgrades | Not started | chunk 08 (table checked by `config.test.ts`) |
+| U07 | Hit/damage | Partial | `playerVitals.test.ts` (8): shield before HP … death once. `combat.test.ts` (6): nearest of several hitboxes wins, player never in the ray mask, terrain occludes targets behind the planet, props/deposits occlude, each damage request applied exactly once (queue drained, overkill on dead targets ignored, death once), mining 20 % vs enemies / weapons 25 % vs deposits / weakspot 1.5× crit, WeaponFire one request per pellet. Armour values / projectile sweep → chunk 05. |
+| U08 | Weapons | Partial (carbine + framework done) | `weapons.test.ts` (11): 8/s auto with 7/8-tick cadence, identical shot ticks at 24/30/60/144/240 Hz through GameLoop, bounded catch-up + no banked burst, 24-round capacity, auto reload on empty with ONE dry click, 1.15 s reload, manual R only when not full, no firing while reloading/mining/locked/dead, switch cancels reload and keeps the magazine, swap < 0.25 s, semi-auto edge + 0.15 s buffer, stats = base × modifiers (live fire-rate upgrade changes cadence), falloff 100 % ≤ 30 m → 75 % at 45 m, spread deterministic per (seed, shot), inside 1.2°/2.4° cones. Scatter pattern / arc unique targets → chunk 08. |
+| U09 | Mining/reward | Done | `economy.test.ts` (12): exact denomination sums (5,000 random splits), payouts 12/24/42 + refinery rounding, ledger never negative / atomic `trySpend` / repeated purchases, beam 40 dps in 10 Hz ticks depletes a standard deposit in 1.0 s on a real planet, exactly one depletion event (further beam + shots ignored), shapes removed, beam blocked by range and terrain, `canMine=false` → no beam, weapons 25 % with stages 1→2→3, refinery affects only later depletions, persistence rebuild keeps depleted/HP, orbs settle + float, magnet credits each orb once within 0.4 s, cap 120 merges/credits immediately with zero loss, health packs only when missing HP + snapshot/restore no duplicates, `creditMagnetised` once. `gameplay.test.ts` (3): whole loop through real `InputState` (RMB → deplete → 12 M, LMB/R/mining/dead gating, suspend stops the beam). |
+| U10 | Economy/upgrades | Partial | Ledger atomicity/non-negative in `economy.test.ts`; upgrade effects → chunk 08 (hooks: `WeaponController.modifiers`, `Gameplay.magnetRank/refineryRank/extractionCoilRank`). |
 | U11 | Director | Not started | chunk 09 |
 | U12 | Encounters | Not started | chunk 10 |
 | U13 | Extraction | Not started | chunk 10 |
@@ -69,14 +69,14 @@ Last updated: 2026-12-11 — chunk 03 (M1 part 2: radial player, camera, viewmod
 |---|---|---|---|
 | E01 | Load production URL | Partial | `boot.spec.ts`: title + 3D canvas (pixel-variance check), 4 buttons, no console errors/404/external requests, on test and production builds. Re-verify after art pass (chunk 11). |
 | E02 | New contract | Partial | `run.spec.ts`: difficulty + seed → briefing → skip → playing with **real pointer lock**, W walks the player along its heading on the ground, mouse turns, keyboard-only start, 7 s auto-advance. `world.spec.ts`: Safehaven valid, player spawns grounded in the arrival circle with the eye at 1.63 m, walking keeps ground contact and the radial up turns, same seed → identical world. `player.spec.ts`: real keyboard walk/sprint/jump/dash, real DOM mouse turn/pitch (0.0022 rad/px), HUD vitals + dash readout. Final HUD → chunk 13. |
-| E03 | Mine/fire/reload | Not started | chunks 04/05 |
+| E03 | Mine/fire/reload | Partial | `mining.spec.ts`: real RMB holds the beam on the nearest deposit → HUD rarity + HP + `HOLD RMB — EXTRACT`, fissures (stage ≥ 2), one depletion, shatter VFX, orbs credited = reward, `MYCELITE` + `+N M` popup, no second payout; real LMB fires (ammo/HUD/tracers), real R reloads (bar, 24/24); no console errors; AudioContext absent before the first gesture, one context after. Enemies dying + damage numbers → chunk 05. |
 | E04 | Upgrade terminal | Not started | chunk 08 |
 | E05 | Transfer | Not started | chunk 07 |
 | E06 | Map | Not started | chunk 07 |
 | E07 | Heart encounter | Not started | chunk 10 |
 | E08 | Complete run | Not started | chunk 10/14 |
 | E09 | Defeat/retry | Not started | chunk 10 |
-| E10 | Focus and menus | Partial | pointer unlock, window blur and hidden tab pause; clock/sim/camera frozen; keys held across pause cleared; no time debt on resume (asserted against measured wall time — flake fixed, see §5.4). No firing in menus / audio loops → chunks 04/12. |
+| E10 | Focus and menus | Partial | pointer unlock, window blur and hidden tab pause; clock/sim/camera frozen; keys held across pause cleared; no time debt on resume (§5.4). Chunk 04 (`mining.spec.ts`): pause while mining stops the beam and its loop and suspends audio, menu clicks never fire, resume has no ghost loop, single AudioContext. Music → chunk 12. |
 | E11 | Settings | Partial | FOV/sensitivity/invert Y persist across reload and apply to the camera; reset defaults; corrupt storage; reduced motion disables head bob, viewmodel stride and sway live (`player.spec.ts`). Audio mute/quality assertions → chunks 12/13. |
 | E12 | Repeated restarts | Partial | 5 pause→restart cycles + 3 main-menu cycles: entities, DOM/bus listeners, scopes, timers, update handlers all constant; one live session. Spec asks 10 cycles + ghost sounds → chunk 14. |
 | E13 | Viewport | Partial | 1280×720 tested; touch-only phone gets "DESKTOP REQUIRED". 1920×1080/small desktop → chunk 13. |
@@ -305,3 +305,75 @@ Iterated on: viewmodel size/pose (first pass filled half the screen), black meta
 - `vitals.damage(amount, source)` → `{ applied, shieldDamage, healthDamage, killed, ignored }`; `vitals.heal(n)`; `vitals.onDeath(cb)`; bus event `playerDied` (defeat flow is chunk 10).
 - Test hooks: `holdAction('fire'|'mine', down)` / `tapAction('reload')` inject through `InputState` (mouse buttons too), `damagePlayer(n)`, `snapshot().player`. Extend `PlayerState` / the snapshot with weapon/mining state rather than adding parallel getters.
 - Reuse `tests/unit/playerHarness.ts` (`planet(seed)`, `spawnPlayer`, `run`, `Pilot`, `exactTerrainGap`, `overlapsSolid`) for mining/weapon unit tests on real planets.
+
+## 9. M2 part 1 evidence (chunk 04)
+
+### 9.1 What was built
+- **Weapon framework** (`src/player/WeaponController.ts`, tuning `src/config/weapons.ts` incl. `WEAPON_STATE`): data-driven for all three weapons; stats = `WEAPONS[id]` × `WeaponModifiers` (damage, fire rate, magazine rounded up, reload) read live each tick; separate cooldown / reload / equipped+swap / `interactionLock`; auto fire = elapsed cooldown with ≤ 2 shots per tick and no banked debt; semi-auto = edge + 0.15 s buffer; R reload only when not full, auto reload on empty, one dry click per pull (and one when the magazine empties under a held trigger); switch (1/2/3, wheel) cancels a reload and keeps that weapon's magazine; swap 0.22 s; unlimited reserve; `own(id, equip)` for chunk 08 unlocks. Fixed-step only.
+- **Hitscan + damage** (`src/combat/Hitscan.ts`, `WeaponFire.ts`, `DamageSystem.ts`): centre ray from `player.eye` + view dir, deflected inside the 1.2° (still) / 2.4° (moving or airborne) cone by `shotSpreadUV(seed, shotIndex, pellet)`; one `CollisionWorld.raycast(RAY_MASK)` → nearest terrain/prop/deposit/enemy (player never in the mask); falloff 100 % to 30 m → 75 % at 45 m. `HitTargetRegistry` maps collision handles → (target, weakspot); `DamageSystem` queues typed requests and applies each exactly once in `resolve()` (step 5) with `DAMAGE_MATRIX` (mining 20 % vs enemies, 0 vs heart shell; weapons 25 % vs deposits), weakspot 1.5× = crit, armour multiplier, clamp, death once, listener events.
+- **Mining** (`src/player/MiningController.ts`): RMB beam, 9 m, first solid, 40 dps in 10 Hz ticks (× Extraction Coil), sets `player.mining` (75 % speed), stops on menus/pause (`Gameplay.suspend`), transfer/dead (`canAct`). Mining owns the hands: no firing while the beam is active.
+- **Economy** (`src/economy/`): `CurrencyLedger` (integer, never negative, atomic `trySpend`, change listeners); `rewards.ts` (`depositPayout` with refinery rounding, `splitReward` exact sums, 2–5 orbs by tier); `DepositSystem` (deposits as hit targets, HP 40/72/110, stages fissures → cracks → shattered, payout computed at depletion so refinery only affects the future, collision shapes removed, `onDepleted` alarm hook + bus event `depositDepleted` with `alarmGain` 6/9/14); `PickupSystem` (120-slot pool, outward burst, radial gravity, settle + float, 4.5 m magnet + `magnetPerRank`, 0.18–0.4 s curved flight to the chest, credit once, overflow → fewer orbs / merge into nearest resting orb / immediate credit, health packs HP-only and only when missing HP, `snapshot/restore/creditMagnetised` for chunk 07). Per-planet persistent state: `src/world/WorldRunState.ts` (`PlanetRunState.deposits/pickups/depletedCount`, `RunWorldStates`).
+- **Gameplay bundle** (`src/app/Gameplay.ts`): owns the systems for the active planet; per tick aim query → mining → weapon → `damage.resolve()` → pickups; emits typed `FeedbackEvent`s consumed once at render by VFX/audio/HUD.
+- **VFX** (`src/fx/`): `FxBatch` = one dynamic additive mesh (640 quads) for sparks, dust, impact flashes, tracers, beam core/glow, rings, magnet streaks, pickup halos (generated radial-gradient texture, recycles oldest when full, every effect drawn ≥ 1–2 frames even at low fps). `FxSystem`: muzzle flash (viewmodel layer), FOV-reconciled muzzle/emitter world positions, tracers clipped against solids and suppressed when the eye hit is < 1.1 m, per-surface impacts, segmented jittering beam + soft glow + end flare, 48 pooled tumbling crystal chunks along the tangent plane, expanding ground-hugging shatter ring, 120 pooled orb/health-pack entities with bob/spin. `DepositView`: deposits rendered as individual entities (excluded from instancing) with fissure strips cut ON the crystal facets (`src/art/Fissures.ts`), shudder on hit.
+- **Viewmodel re-pose** (owner request): rest pose `(0.265, −0.188, −0.48)`, euler `(1.5, 2, −5)`, scale 0.55 (was `(0.175, −0.135, −0.36)`, `(5, −8, −5)`, 0.72): lower-right, smaller, barrel toward the crosshair; chosen after comparing 6 candidate poses in real screenshots. Recoil kick + camera micro-shake per shot, reload choreography driven by real progress, swap lower/raise, mining emitter extend/vibrate.
+- **Audio foundation** (`src/audio/`): `AudioManager` (GameApp-owned; AudioContext created once on the first trusted pointerdown/keydown, buses master/music/SFX wired to settings with a limiter, 28-voice cap with priority stealing via pure `VoiceAllocator`, 16 pooled equal-power `PannerNode`s with inverse distance, ±6 % pitch from a dedicated RNG, loops with attack/release, `setPaused` stops everything + suspends while the run is not simulating, `stopAll` on session dispose). `Synth.ts` renders layered buffers: carbine (crack + rivet body + thump + delayed mech clack + tail, 4 variants), dry click, reload out/in/bolt, swap, seamless 2 s mining loop, sparks, crystal fracture, shatter chime, 8-note ascending pickup motif, rock/crystal impacts, hit tick. `GameAudio` maps feedback to cues (reload phases at 8/52/82 % of the real reload).
+- **HUD** (`src/ui/CombatHud.ts`, `hints.ts`): `MYCELITE 148` (flash on gain), `RIVET CARBINE 18 / 24` (low-ammo colour) + reload bar, adaptive crosshair (gap from real spread and FOV), dot while mining, cyan brackets on targetable deposits, hit markers (white / amber crit / larger orange kill / soft cyan on deposits), deposit rarity + HP bar only when targeted, `+N M` popups aggregated over 0.7 s, contextual hints from current bindings (`HOLD RMB — EXTRACT`, `LMB — FIRE`, `R — RELOAD`), Hints setting respected. Seed line moved under the objective.
+- **Test hooks**: `snapshot().gameplay` (weapon, mining, currency, pickups, deposits, aim, damage, fx incl. muzzle, depositView) and `snapshot().audio`; scenario hooks `approachDeposit(id|null, distance)` and `lookAt(x, y, z)`; `PlayerController.lookAt`.
+
+### 9.2 Commands run and results (2026-12-11, this branch)
+```
+npm run typecheck    → tsc --noEmit, exit 0
+npm test             → Test Files 22 passed (22), Tests 194 passed (194), ~19 s
+npm run build        → dist/assets/index-*.js 2,334 kB (618 kB gzip), exit 0
+npm run test:e2e     → builds dist + dist-test, 28 passed (3.9 m), exit 0
+grep -rnE ':\s*any\b|as any|@ts-ignore|@ts-expect-error|TODO|FIXME' src tests scripts → only an English "any" in a comment
+```
+New unit files: `weapons.test.ts` (11), `combat.test.ts` (6), `economy.test.ts` (12), `gameplay.test.ts` (3), `audio.test.ts` (5), `fissures.test.ts` (2). New e2e file: `mining.spec.ts` (3). Real-browser check: before any click `audio.state = 'none'`, `contextsCreated = 0`; after Start → `running`, exactly 1 context across pause/resume.
+
+### 9.3 Screenshots (real Playwright captures from `mining.spec.ts`, inspected)
+- `qa/screenshots/m2-fp-carbine.png` — first-person spawn view with the re-posed carbine in the lower-right corner, crosshair clear.
+- `qa/screenshots/m2-fp-deposit-target.png` — aiming at a deposit: cyan brackets, `STANDARD DEPOSIT 40 / 40`, `HOLD RMB — EXTRACT`.
+- `qa/screenshots/m2-mining-impact.png` — beam from the emitter to the crystal, glowing fissures, impact flare, HP draining.
+- `qa/screenshots/m2-shatter-loot.png` — shatter: tumbling chunks, orbs streaking to the player along curved paths.
+- `qa/screenshots/m2-firing.png` — muzzle flash, tracer reaching the crystal, `18 / 24`.
+- `m1-*` screenshots regenerate with the new pose (`player.spec.ts`).
+Iterated on: viewmodel pose (6 candidates), tracers/flash invisible at headless ~10 fps (min-frame drawing, flash decay order), dotted beam (per-quad UVs: ribbons sample only the gradient's centre line), chunk size (−45 %), HUD readability over the weapon (stronger text shadow instead of a boxy backing).
+
+### 9.4 Deviations / decisions
+- Mining has priority over firing: while the beam is active the trigger is ignored (one tool in the hands at a time).
+- Mining ticks land every 0.1 s of continuous beam time (no instant first tick): a standard deposit takes exactly 1.0 s.
+- Deposits are no longer instanced (per-deposit entities: +~2–3 draw calls each, ~8–13 deposits/world) so they can crack and shatter individually.
+- `LMB — FIRE` currently shows when aiming at a deposit beyond beam range; chunk 05 adds the Skitter-triggered prompt.
+- Damage numbers above targets (white/yellow/cyan) are chunk 05; chunk 04 shows hit markers + `+N M` reward numbers.
+- E2E mouse-button tests use the test build's emulated capture after confirming real pointer lock: headless Chromium attaches a bogus ±600 px movement to synthetic button events under real lock (measured 1.32 rad yaw jump). Keyboard (R) and all events still go through the real DOM listeners.
+- Audio context is suspended whenever a run exists but is not simulating (pause/blur/menus); title UI sounds/music arrive with chunk 12.
+- A pre-existing 40-seed planet test got an explicit 30 s timeout (it timed out at the 5 s default under the heavier parallel suite).
+
+### 9.5 Known issues / limitations
+- All visual/audio tuning was judged from headless SwiftShader screenshots (~10 fps) and waveform tests; no human listening/playtest yet.
+- Brown suit sleeves of the viewmodel read flat; chunk 11 art pass.
+- `FxBatch` re-uploads its full vertex buffer each frame (static-usage buffer via the simple Mesh API); fine at 640 quads, revisit if profiling disagrees.
+- Spawn still faces deposits 7.8–11 m away (§11.1 wants ~5 m) — generator (chunk 06) decision.
+
+## 10. Hand-off notes for chunk 05 (Skitter + Sporeling, damage system, damage numbers, first SFX/VFX)
+
+### 10.1 Damage / hit targets
+- `RunSession.gameplay: Gameplay` owns `registry: HitTargetRegistry`, `damage: DamageSystem`, `hitscan: Hitscan`, `weaponFire`, `weapons`, `mining`, `ledger`, `pickups`, `deposits`, `worldStates`.
+- Enemy = `HitTarget { id, kind: 'enemy', hp, maxHp, alive, armourMultiplier?, weakspotMultiplier?, onDamaged?, onKilled? }`; `registry.register(t)`, then `registry.addSphereHitbox(id, centre, r, { weakspot })` / `addCapsuleHitbox(id, a, b, r, …)` (ENEMY layer, owner = id). Move hitboxes each tick with `collision.updateSphere/updateCapsule(handle, …)` (`registry.handles(id)`). On death call `registry.unregister(id)` (removes owned shapes) after the death animation no longer needs hits.
+- Queue damage with `damage.request({ source, sourceKind: 'weapon'|'mining'|'explosion'|'hazard'|'enemy', targetId, amount, weakspot, position, direction, knockback })`; it is applied in `Gameplay.tick` step 5 (`damage.resolve()`), exactly once. Enemy AI should run between the weapon step and `resolve()` (insert in `Gameplay.tick`), or queue for the next resolve. `damage.onDamage(ev)` gives `{ amount, crit, killed, hpAfter, position, direction, knockback, targetKind }` — use it for damage numbers (aggregate 80 ms per target), kill rewards (`ledger`/`pickups.spawnReward(pos, up, amount, n, group)`), health packs (`pickups.spawnHealth`), stats.
+- Hit markers already react to every weapon `DamageEvent` (white normal, amber crit, larger kill); mining hits vs enemies get 20 % automatically.
+- Player damage stays in `PlayerVitals.damage` (enemies call it directly; it is not a HitTarget).
+
+### 10.2 Presentation APIs
+- Feedback: push new `FeedbackEvent` types in `Gameplay` (e.g. `enemyHit`, `enemyDeath`) and consume them in `FxSystem.onEvent` / `GameAudio.update` / `CombatHud.frame` (HUD gets events via `RunSession.drainHudFeedback`; extend the filter in `RunSession.render`).
+- VFX: `world.fx.world` (`FxBatch`): `spawn({ x,y,z, vx,vy,vz, life, size, grow, r,g,b, gravity, drag, hold })`, `ribbon(a, b, w0, w1, r, g, b, life, travel)`, `segment(...)` (this frame only); gravity pulls toward the planet centre. Budget 640 quads; add a second batch if enemies need more. Chunks/rings are private helpers in `FxSystem` (`burst`, `sparks`, `dust`, `shatter`) — reuse for death dissolves.
+- Audio: `AudioManager.play(id, { position?, volume?, rate?, variant? })`, `startLoop(key, id, { attack, volume, position })`, `stopLoop(key, release)`; add recipes to `Synth.ts` and entries to `SOUND_DEFS` (`variants`, `priority` 0–3, `volume`, `pitchVariation`). Spatial = pass a world position. Never create another AudioContext.
+- Viewmodel: `kick`, `flashMuzzle`, `setReloadProgress`, `setSwapProgress`, `setMining` are already driven by `RunSession.render`.
+
+### 10.3 Economy / persistence hooks
+- `bus 'depositDepleted'` → chunk 09 alarm (`alarmGain`). Upgrade hooks for chunk 08: `weapons.modifiers = () => WeaponModifiers`, `weapons.own(id, true)`, `weapons.refillAll()`, `gameplay.magnetRank / refineryRank / extractionCoilRank`, `ledger.trySpend(cost)`.
+- Chunk 07 transfer: `pickups.creditMagnetised()`, `state.pickups = pickups.snapshot(center)`, on return `pickups.restore(center, state.pickups)`; `DepositSystem` reads `PlanetRunState.deposits` on construction (depleted deposits lose their shapes). `Gameplay` is per active planet today; split per-planet parts (deposits/pickups) from run-wide parts (ledger, weapons, worldStates) when multiple planets exist.
+
+### 10.4 Tests
+- Unit: `weapons.test.ts`, `combat.test.ts`, `economy.test.ts`, `gameplay.test.ts`, `audio.test.ts`, `fissures.test.ts`. Use fresh `generatePlanet(safehavenSpec(seed))` (not the cached harness planet) whenever a test removes collision shapes.
+- E2E: `mining.spec.ts` (`approachDeposit`, `lookAt` hooks; mouse buttons under emulated capture — see §9.4).

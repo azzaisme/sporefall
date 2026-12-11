@@ -58,8 +58,24 @@ export interface Snapshot {
     highLod: boolean;
   } | null;
   player: PlayerSnap | null;
+  gameplay: GameplaySnap | null;
+  audio: { state: string; contextsCreated: number; voices: number; loops: number; played: number; paused: boolean; dropped: number };
   diagnosticsVisible: boolean;
   drawCalls: number;
+}
+
+export interface GameplaySnap {
+  weapon: { id: string; name: string; ammo: number; magazine: number; reloading: boolean; reloadProgress: number | null; swapping: boolean; spreadDeg: number; shotsFired: number; owned: string[] };
+  mining: { active: boolean; targetId: string | null; beamHit: boolean; beamDistance: number; ticks: number };
+  currency: number;
+  earned: number;
+  pickups: { active: number; pending: number; credited: number };
+  deposits: { id: string; tier: string; hp: number; maxHp: number; stage: number; depleted: boolean; centre: [number, number, number] }[];
+  depletions: number;
+  damage: { applied: number; ignored: number; kills: number };
+  aim: { hit: boolean; distance: number; targetId: string | null; targetKind: string | null; depositTier: string | null; hp: number; maxHp: number; inMiningRange: boolean };
+  fx: { quads: number; sprites: number; ribbons: number; chunks: number; pickups: number; tracers: number; impacts: number; shatters: number; muzzle: [number, number, number]; fromCamera: number } | null;
+  depositView: { entities: number; cracked: number } | null;
 }
 
 export interface PlayerSnap {
