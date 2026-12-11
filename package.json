@@ -1,0 +1,32 @@
+{
+  "name": "sporefall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SPOREFALL — first-person arcade mining shooter on miniature planets (PlayCanvas Engine, TypeScript, Vite).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "npm run build:test && playwright test --trace off",
+    "build": "npm run typecheck && vite build",
+    "build:test": "vite build --mode test --outDir dist-test",
+    "preview": "vite preview --host 0.0.0.0",
+    "preview:test": "vite preview --mode test --outDir dist-test --port 4174 --strictPort",
+    "package:itch": "node scripts/package-itch.mjs"
+  },
+  "dependencies": {
+    "playcanvas": "2.24.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "fflate": "0.8.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
