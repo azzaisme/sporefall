@@ -284,19 +284,23 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     expect(s.gameplay.fx.pellets as number).toBeGreaterThanOrEqual(pellets0 + 6);
     expect(s.gameplay.fx.flashWeapon).toBe('scatterDrill');
     expect(s.player!.viewmodel.recoil).not.toBe(0);
-    // Reload mid-way (R) then switch: the reload is cancelled, the magazine kept.
+    // Reload interruption: R starts the 1.35 s reload, the wheel switches away at once → the
+    // reload is cancelled and the 5-round magazine kept.
     await page.keyboard.press('KeyR');
-    await expect.poll(async () => (await s8(page)).gameplay!.weapon.reloading, { timeout: 2_000 }).toBe(true);
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: `${SHOTS}/m4-scatter-reload.png` });
-
-    // Mouse wheel: next owned weapon (scatter → arc), previous (→ scatter), key 1 → carbine.
+    await expect.poll(async () => (await s8(page)).gameplay!.weapon.reloading, { timeout: 2_000, intervals: [10] }).toBe(true);
     await page.mouse.wheel(0, 120);
     await settleSwap(page, 'arcDriver');
     s = await s8(page);
+    expect(s.gameplay!.weapon.reloading).toBe(false);
     expect(s.gameplay!.weapon.ammoByWeapon).toMatchObject({ scatterDrill: 5 });
+    // Wheel back; a full reload this time (screenshot mid-way: drum out, weapon canted).
     await page.mouse.wheel(0, -120);
     await settleSwap(page, 'scatterDrill');
+    expect((await s8(page)).gameplay!.weapon.ammo).toBe(5);
+    await page.keyboard.press('KeyR');
+    await expect.poll(async () => (await s8(page)).gameplay!.weapon.reloadProgress ?? 0, { timeout: 3_000, intervals: [10] }).toBeGreaterThan(0.3);
+    await page.screenshot({ path: `${SHOTS}/m4-scatter-reload.png` });
+    await expect.poll(async () => (await s8(page)).gameplay!.weapon.ammo, { timeout: 5_000 }).toBe(6);
     await page.keyboard.press('Digit1');
     await settleSwap(page, 'rivetCarbine');
     s = await s8(page);

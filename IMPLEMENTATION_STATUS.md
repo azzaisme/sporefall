@@ -636,3 +636,73 @@ Iterated on: the flight camera (first pass transported the view with the up blen
 ### 16.5 Tests
 - `tests/unit/travelHarness.ts`: `travelRig(seed, { fresh })` (full belt cached per seed; `fresh` for tests that remove shapes), `standAtPad(to, d)`, `flyUntilLanded()`, `tap(rig, code)` — real InputState → intent → TravelSystem/PlayerController/Gameplay in RunSession order.
 - E2E: `approachPad(to, d)`, `lookAt`, `grantCurrency`, `lockLaunch(key, reason|null)`; snapshot `travel`, `ui`. `transfer.spec.ts` shares one run across its serial tests (one belt generation).
+
+## 17. M4 part 1 evidence (chunk 08)
+
+### 17.1 What was built
+- **Scatter Drill + Arc Driver** (`src/combat/WeaponFire.ts`, `src/config/weapons.ts`): Scatter = 9 × 8 pellets laid out in a fixed pattern (`SCATTER_PATTERN`: centre + ring of 7 at 90 % / 55 % of the 5° half-angle = ~10° cone) rotated + nudged by a seeded per-shot sample (`scatterPelletDirection`; same (seed, shot) → same rays), each pellet one nearest-hit ray (can never hit the same enemy twice), falloff 100 % ≤ 8 m → 45 % at 20 m, 1.45/s semi, 6 / 1.35 s. Arc = centre ray, 35 to the struck enemy, then up to 2 further hops of ≤ 5 m to living, interactive (not emerging/dying) enemies with clear line of sight between the bodies (terrain/props/crystals block), never a repeat, never from a deposit/terrain hit; 16 per hop; one damage request per target; 2.5/s semi, 10 / 1.5 s, 28 m. Chain/damage scale with Weapon Power. `ShotRecord.chain` + `hitEnemy` feed VFX/audio/stats.
+- **WeaponController**: `displayed` (old weapon until the swap midpoint) for the viewmodel, chain stats in `WeaponStats`. Switching by 1/2/3 + wheel among owned weapons was already there; unlocks call `own(id, true)`.
+- **Accuracy hook** (§10.3): `gameplay.accuracy = { eligibleShots, enemyHitShots, byWeapon }` (all three weapons are hitscan, a shot hits if ≥ 1 pellet / the arc struck an enemy); snapshot `gameplay.accuracy.ratio` (null when no shots → results screen shows a dash).
+- **UpgradeService** (`src/player/UpgradeService.ts`, pure): ranks, `nextCost`, `status` (available / reason / text), atomic `purchase` (validate → `ledger.trySpend` → apply), `apply()` recomputes every derived stat from base + ranks (weapon modifiers via `WeaponController.modifiers`, vitals max HP/shield, `PlayerController.speedMultiplier` / `dashCooldownMultiplier`, Gameplay coil/magnet/refinery ranks), one-off grants (Armour +25 HP, Shield +20, Repair +40 HP + full shield), unlocks equip, `history` (results: upgrades purchased), `effectLines` (before → after). Owned by `Gameplay.upgrades`.
+- **VANTA supply station**: `TerminalSite.ts` (pure frame on the reserved `terminal` circle facing the nearest arrival/landing circle; solid cabinet box + mast capsule added in `buildCollision`, owner `vanta-terminal`; `PlanetData.terminal`), `art/TerminalModel.ts` (bevelled cabinet, hazard plinth, canted console with lit cyan menu screen under a warm hood, READY/amber/cyan lamps, orange edge strips, VANTA chevron, dispenser slot, vents, mast + amber beacon + dish; ~2k tris) built into every full `PlanetView`. Sites: S, G, C, X (validator already required them); none on heart worlds.
+- **TerminalSystem** (`src/app/TerminalSystem.ts`, pure): registers each world's station in `session.interactables` as it is generated; per tick on the active world: in reach = foot ≤ 2.5 m from the console anchor + eye→screen line of sight + facing within 70°, only when able to act (not dead / in flight); E (when no launch pad owns it) → one open request → `GameApp.openUpgrades()` after the frame (overlay `upgrades`, sim paused, mouse freed). `closeUpgrades(requestLock)`: RESUME (or E again) closes + re-requests pointer lock from that gesture; Esc closes to the visible pause menu ("click to resume"), never a hidden modal. The audio context stays running (silent, loops stopped by the session suspend) while the menu is open so purchase / denied / focus cues play.
+- **Upgrade overlay** (`src/ui/UpgradeOverlay.ts`): header (station + world, `SIMULATION PAUSED`, currency, difficulty label), tabs WEAPONS / SUIT / EXTRACTION (unlocks first), cards with SVG glyph, rank pips + `RANK n / max` (`OWNED`, `REPEATABLE · USED n×`), per-rank effect, before → after lines always visible, BUY · price or the disabled reason (`NEED n MORE`, `MAX RANK`, `OWNED`, `HP AND SHIELD FULL`) via `aria-disabled` (still focusable), mouse tooltip (title) repeating the full description, loadout strip, purchase status line + card flash / shake + currency pulse + sounds. Keyboard: ←/→ or 1–3 tabs, ↑/↓ or Tab between BUY buttons, Enter/Space buy, Esc, E closes.
+- **HUD**: weapon silhouette icon + name + ammo, owned-weapon chips (`1 CARBINE · 2 SCATTER · 3 ARC`, equipped highlighted in the weapon accent), `E — UPGRADE TERMINAL` centre prompt (via TravelHud, one prompt at a time; the nearest-interactable marker sits above the mast and hides while the prompt shows). Icons in `src/ui/icons.ts` (weapons, all upgrades, terminal).
+- **Viewmodel** (`src/player/Viewmodel.ts`, `src/art/ViewmodelModels.ts`): three rigs (carbine; Scatter Drill ~7–9k tris: armoured receiver, orange heat strips, 6-chamber drum, three-bore drill head with toothed crown, pump grip; Arc Driver: pale tapered receiver, capacitor cell on top, 4 glowing coil rings, core rod, forked prongs), each with its own emitter/mounts; the rig in the hands switches at the bottom of the swap. Reload choreography keyed to the real progress at the same fractions as the audio cues: scatter drum out 0.04–0.2, two shells (drum indexes 60° each) 0.3/0.55, home 0.72–0.84, pump rack 0.86–1, weapon canted; arc cell ejects up/back 0.06–0.3, re-seats 0.42–0.56, prongs open + coils ramp 0.7–0.9 (coil glow dims while the cell is out). Firing: per-weapon recoil (`WEAPON_RECOIL`: scatter kick 2.7, shake 0.3), drill spin + drum index, prong flare + coil flash.
+- **VFX** (`FxSystem`): per-weapon muzzle flash meshes (scatter wide six-petal orange bloom, arc blue-white star), scatter pellet streaks + forward spark spray + smoke puff, arc jagged bolts (core + glow + fork, 0.1–0.18 s, clipped at walls) for the shot and every chain link with halo flashes. Counters in the fx snapshot (`pellets`, `arcs`, `chainLinks`, `flashWeapon`).
+- **Audio** (`Synth.ts`): `scatterShot` (sub punch, wide blast, pellet grains, drill whine-down, drum clack, rolling tail), `arcShot` (snap, buzzing arc with crackle grains, zap sweep, ozone fizz), `arcChain` (spatial, per link), scatter reload `scatterOpen`/`shellIn`×2/`scatterClose`, arc reload `cellOut`/`cellIn`/`arcCharge`, `upgradeBuy`, `upgradeDenied`, `uiFocus`. `GameAudio.RELOAD_CUES` per weapon.
+- **Difficulty** (`config/difficulty.ts`): `combinedEnemyScales(d, tier)` (multiplicative), `enemyMaxHp` (rounded once from base; used by `EnemyFactory`), `waveBasicCount` (Surveyor: omit one basic enemy per wave, min one), `RunRules` on `session.rules` (difficulty, name, escapeSeconds 35/45/55, omitOneBasicPerWave, shieldRegenDelay, initialMaxHealth). Flow: New Run radio → `RunConfig.difficulty` → `session.difficulty` → vitals (Easy 120 HP / 3 s, Hard 6 s), Gameplay (enemy scales, spawn rate, windups), rules; settings never touch it; labelled in the HUD seed line and the upgrade header.
+- **Test hooks**: `approachTerminal(distance)`; snapshot `terminal` (sites, nearby, distance, inRange, lineOfSight, facing, opens, purchases, rules), `ui.upgrades` (tab, cards: label/disabled/rank/lines, currency, status), `ui.weapon` (name, ammo, chips, equipped), `gameplay.weapon.displayed/ammoByWeapon/damage/fireRate/reloadSeconds`, `gameplay.accuracy`, `gameplay.upgrades`, `player.viewmodel.weapon/rigTriangles`.
+
+### 17.2 Commands run and results (2026-12-11, this branch)
+```
+npm run typecheck    → tsc --noEmit, exit 0
+npm test             → Test Files 30 passed (30), Tests 287 passed (287), ~20 s
+npm run build        → exit 0 (single-chunk size warning as before)
+npm run test:e2e     → see 17.3 (full suite)
+npx playwright test upgrades.spec → 2 passed (~50 s), run 4× during development
+```
+New unit files: `arsenal.test.ts` (15), `upgrades.test.ts` (17), `terminal.test.ts` (4). New e2e: `upgrades.spec.ts` (E04, 2 serial tests, one run); `qa-station.spec.ts` is a QA framing helper, skipped unless `QA_STATION=1`.
+
+### 17.4 Screenshots (real Playwright captures from `upgrades.spec.ts`, inspected)
+- `qa/screenshots/m4-terminal-station.png` — the VANTA station 5 m ahead on Safehaven (beacon mast, lit console, lamps, chevron, hazard plinth) with the `UPGRADE TERMINAL` marker.
+- `qa/screenshots/m4-terminal-prompt.png` — in reach: `E — UPGRADE TERMINAL · VANTA SUPPLY STATION · n M AVAILABLE · SIMULATION PAUSES`.
+- `qa/screenshots/m4-upgrade-menu.png` / `m4-upgrade-menu-suit.png` — the overlay after purchases: owned unlocks, `MAX RANK` cards, before → after lines, `NEED n MORE`, loadout strip, status line.
+- `qa/screenshots/m4-fp-arc.png`, `m4-fp-scatter.png` (+ the carbine in `m2-fp-carbine.png`) — each weapon in first person with its HUD icon/chips.
+- `qa/screenshots/m4-arc-fire.png` — arc bolt from the prongs to a Skitter and two chain arcs to its neighbours, damage numbers 42 / 26 / 26 (frame frozen right after the shot; see 17.5).
+- `qa/screenshots/m4-scatter-fire.png` — six-petal muzzle bloom and pellet streaks; `m4-scatter-reload.png` — drum out, weapon canted, left hand feeding shells.
+Iterated on: the console desk was canted away from the player (screen invisible) → tilt sign fixed, screen/rows re-laid on the desk plane; the interact marker sat on the crosshair at the station → above the mast and hidden while the prompt shows; the prompt showed with the player's back to the station → facing rule; arc/pellet VFX (0.07–0.18 s) were never in a headless capture (~10 fps) → freeze-frame capture; pellet streaks widened. Side-view model checks (pose override, not committed images) confirmed distinct silhouettes.
+
+### 17.5 Deviations / decisions
+- Terminal reach adds a facing requirement (station within 70° of the view) on top of 2.5 m + line of sight, so the prompt and E never act behind the player.
+- The Arc chain hops sequentially (each hop ≤ 5 m from the previous link), nearest first; emerging (hitbox-disabled) and dying creatures are not "alive" for chaining.
+- The Scatter's `spreadDeg` config is now the 5° half-angle (10° total cone), consistent with the other weapons and the crosshair.
+- The upgrade menu keeps the AudioContext running (no loops) so purchase cues play; every other pause still suspends it.
+- Disabled cards use `aria-disabled` (focusable, readable reason, a click plays the denied cue) rather than the `disabled` attribute.
+- VFX screenshots freeze the frame right after the shot by an emulated capture loss (render dt = 0; the pause panel is hidden for the capture only) — the simulation and effects are real.
+- `player.spec` shield-regen waits got a 30 s wall-clock budget (sim-time waits under full-suite SwiftShader load; known flake class, see §13.6).
+
+### 17.6 Known issues / limitations
+- Weapon feel (recoil strengths, pellet pattern, arc visuals, sound mix) judged from screenshots, waveform-free code review and tests only — no human playtest yet (owner decision).
+- Arc bolts are thin at long range under SwiftShader; chunk 11 may add bloom.
+- Enemies avoid the station through the nav graph (built with its shapes); there is no terminal safe zone (the chunk 09 director may want one).
+- The HUD weapon text updates at ~10 Hz while simulating only; purchases made in the menu show on the HUD once resumed.
+
+## 18. Hand-off notes for chunks 09–10
+
+### 18.1 Chunk 09 (enemies, hazards, alarm, global tier, director)
+- Enemy HP/damage for new spawns: `Gameplay` already passes `combinedEnemyScales(difficulty, GLOBAL_TIERS[globalTier])` into `EnemySystem` (`scales()`); `EnemyFactory` rounds HP once via `enemyMaxHp`. New species inherit this automatically. Spawn-rate multiplier: `gameplay.difficulty.spawnRate`.
+- Bulwark armour: the Scatter/Arc go through the same `DamageSystem` (per-pellet / per-link requests with `direction`) — `HitTarget.armourMultiplier` per hit applies to every pellet; the arc's chain requests are `weakspot: false`.
+- Arc chain candidates = `Gameplay.livingEnemies()` (`target.alive && isActive(e)`); new species are included without changes. Spore pods / vein nodes are not chain targets (enemies only) — keep it that way unless the spec changes.
+- Accuracy counts every weapon shot; if hazards/pods add hit targets, a pod hit does NOT count as an enemy hit (`rec.hitEnemy` is `target.kind === 'enemy'`).
+- Terminals are solid PROP shapes owned by `vanta-terminal` in each S/G/C/X planet collision; spawn anchors already avoid the reserved circle.
+
+### 18.2 Chunk 10 (hearts, extraction, results)
+- Results: `gameplay.accuracy` (eligibleShots / enemyHitShots / ratio|null / byWeapon), `gameplay.upgrades.history` (id, rank, cost) + `.spent`, `gameplay.ledger.earned/spent`, `gameplay.totals`.
+- Difficulty rules: `session.rules.escapeSeconds` (35/45/55), `session.rules.omitOneBasicPerWave` + `waveBasicCount(difficulty, authored)` for scripted waves (Easy omits one basic enemy per wave, min one); the extraction schedule scales with `escapeSeconds`.
+- The upgrade overlay is only allowed in `playing`/`extraction` (PhaseMachine). If extraction must forbid it during the holdout, gate `GameApp.openUpgrades` (or disable the X terminal via `Interactables.register({ enabled })` — `TerminalSystem.addWorld` currently registers without `enabled`; add a lock like the pads').
+- Emergency Repair/upgrades are refused while dead (`reason: 'dead'`).
+
+### 18.3 Tests
+- Unit: `arsenal.test.ts` `world(seed)` (Gameplay on a real planet, frozen enemies, damage event log) + `clearSpot()`; `upgrades.test.ts` `service(balance, difficulty)` (pure UpgradeService rig).
+- E2E: `approachTerminal(d)`, snapshot `terminal`, `ui.upgrades`, `ui.weapon`; `upgrades.spec.ts` `fireAndCapture()` for short-lived VFX screenshots; `QA_STATION=1 npx playwright test qa-station` for station/weapon model framing into `QA_OUT`.
