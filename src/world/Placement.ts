@@ -11,17 +11,23 @@
  * gameplay anchors (spore pods, ambient spawns, vein nodes, heart tendrils) → springcaps on pads →
  * decorative scatter (mostly grouped around cluster bases for an authored look).
  */
-import type { Biome } from '../config/biomes';
+import type { Biome, SignatureCluster } from '../config/biomes';
 import { BELT, CONTENT_BUDGETS, type WorldRoleId } from '../config/world';
 import type { DepositTier, ModelDef } from '../art/ProceduralModels';
 import { MODEL_KEYS } from '../art/ProceduralModels';
+import { BIOME_MODEL_KEYS } from '../art/BiomeModels';
 import { clamp } from '../math/noise';
 import { deriveSeed, Rng } from '../math/seededRandom';
 import { angleBetween, frameFromUpYaw, offsetDirection, randomDirection, tangentBasis, type Frame } from '../math/sphere';
 import { clone, cross, dot, normalize, set, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import type { FlatMask, TerrainSampler } from './TerrainSampler';
 
-export type ReservedKind = 'arrival' | 'pad' | 'terminal' | 'heart';
+/**
+ * Reserved circle kinds (spec §5.2 step 5): safe arrival (6 m), launch pad + landing circle per
+ * graph neighbour (3 m each), terminal approach (2.5 m), heart arena (10 m), extraction beacon
+ * clearing (7 m, Last Light).
+ */
+export type ReservedKind = 'arrival' | 'pad' | 'landing' | 'terminal' | 'heart' | 'beacon';
 
 export interface ReservedCircle {
   readonly id: string;
@@ -86,13 +92,22 @@ export interface PlacementInput {
   readonly padCount: number;
   /** Optional preferred pad directions (planet-local unit vectors toward neighbours). */
   readonly padDirections?: readonly ReadonlyV3[];
+  /** Optional fixed arrival (spawn) direction (start world: chosen by the belt's spawn view). */
+  readonly arrivalDir?: ReadonlyV3;
+  /** Optional tangent direction the spawn view should face (start world). */
+  readonly viewDir?: ReadonlyV3;
   readonly catalog: ReadonlyMap<string, ModelDef>;
 }
 
 /** Blend widths for terrain flattening around reserved circles (metres beyond the radius). */
-const MASK_BLEND: Record<ReservedKind, number> = { arrival: 3.5, pad: 2.5, terminal: 2, heart: 4 };
+const MASK_BLEND: Record<ReservedKind, number> = { arrival: 3.5, pad: 2.5, landing: 2.5, terminal: 2, heart: 4, beacon: 4 };
+
+/** Beacon clearing radius on the extraction world (broad landing clearing, spec §5.1). */
+export const BEACON_RADIUS = 7;
 
 const MAX_TRIES = 400;
+
+const SIGNATURE_CLUSTERS: readonly SignatureCluster[] = ['shelf', 'vent', 'coral', 'roots', 'canopy', 'spires'];
 
 interface Occupied {
   dir: V3;
@@ -101,53 +116,108 @@ interface Occupied {
   solid: boolean;
 }
 
-/** Choose reserved circles (no terrain dependency except slope checks done later via masks). */
-export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'padCount' | 'padDirections'>, radius: number): ReservedCircle[] {
+/**
+ * Choose reserved circles (no terrain dependency except slope checks done later via masks).
+ * Order: [arrival when fixed] → pads (near the preferred directions toward neighbours) → one
+ * landing circle 8–11 m from each pad → [random arrival ≥ 12 m from pads] → terminal (8–13 m
+ * from the arrival) / heart arena (≈ antipode) / beacon clearing (14–22 m from the arrival).
+ * Ids: `arrival`, `pad-<i>`, `landing-<i>` (i = neighbour/link index), `terminal`, `heart`, `beacon`.
+ */
+export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'padCount' | 'padDirections' | 'arrivalDir' | 'viewDir'>, radius: number): ReservedCircle[] {
   const rng = new Rng(deriveSeed(input.seed, 'placement.reserved'));
   const R = BELT.reserved;
   const out: ReservedCircle[] = [];
-  const arrival = randomDirection(rng, v3());
-  out.push({ id: 'arrival', kind: 'arrival', dir: arrival, radius: R.safeArrival });
   const far = (d: V3, min: number): boolean => out.every((c) => angleBetween(c.dir, d) * radius >= min + c.radius);
+  let arrival: V3 | null = input.arrivalDir ? normalize(v3(), input.arrivalDir) : null;
+  if (arrival) out.push({ id: 'arrival', kind: 'arrival', dir: arrival, radius: R.safeArrival });
   // Pads: prefer supplied directions, nudged away from conflicts; otherwise spread around.
   for (let i = 0; i < input.padCount; i++) {
     let best: V3 | null = null;
     const pref = input.padDirections?.[i];
     for (let t = 0; t < MAX_TRIES && !best; t++) {
       const d = v3();
-      if (pref && t < 60) {
+      if (pref && t < 120) {
         normalize(d, pref);
         if (t > 0) {
           const j = v3();
           randomDirection(rng, j);
-          offsetDirection(d, j, Math.min(12, t * 0.4), radius, d);
+          offsetDirection(d, j, Math.min(12, t * 0.25), radius, d);
         }
       } else randomDirection(rng, d);
-      const distArrival = angleBetween(d, arrival) * radius;
-      if (distArrival < 12 || (!pref && distArrival > radius * 2.4)) continue;
+      if (arrival) {
+        const distArrival = angleBetween(d, arrival) * radius;
+        if (distArrival < 12 || (!pref && distArrival > radius * 2.4)) continue;
+      }
       if (far(d, R.launchRadius + 7)) best = d;
     }
     out.push({ id: `pad-${i}`, kind: 'pad', dir: best ?? fallbackDir(rng, out, radius), radius: R.launchRadius });
   }
-  if (input.role !== 'heart') {
-    // Terminal: in sight of the arrival (8–13 m away).
+  // Landing circles beside their pads (arrivals from that neighbour come in over the pad).
+  for (let i = 0; i < input.padCount; i++) {
+    const pad = out.find((c) => c.id === `pad-${i}`) as ReservedCircle;
     let best: V3 | null = null;
     for (let t = 0; t < MAX_TRIES && !best; t++) {
       const j = randomDirection(rng, v3());
-      const d = offsetDirection(arrival, j, rng.range(R.safeArrival + 4, R.safeArrival + 8), radius, v3());
+      const d = offsetDirection(pad.dir, j, rng.range(BELT.landingOffset[0], BELT.landingOffset[1] + Math.min(4, t * 0.02)), radius, v3());
+      if (arrival && angleBetween(d, arrival) * radius < 10) continue;
+      if (far(d, R.landingRadius + 3)) best = d;
+    }
+    out.push({ id: `landing-${i}`, kind: 'landing', dir: best ?? fallbackDir(rng, out, radius), radius: R.landingRadius });
+  }
+  if (!arrival) {
+    let best: V3 | null = null;
+    for (let t = 0; t < MAX_TRIES && !best; t++) {
+      const d = randomDirection(rng, v3());
+      if (far(d, R.safeArrival + 7)) best = d;
+    }
+    arrival = best ?? fallbackDir(rng, out, radius);
+    out.unshift({ id: 'arrival', kind: 'arrival', dir: arrival, radius: R.safeArrival });
+  }
+  const arr = arrival;
+  // Tangent basis at the arrival for view-relative placement.
+  const t1 = v3();
+  const t2 = v3();
+  tangentBasis(arr, t1, t2);
+  let viewAngle: number | null = null;
+  if (input.viewDir) viewAngle = Math.atan2(dot(input.viewDir, t2), dot(input.viewDir, t1));
+  const around = (angle: number, dist: number): V3 => {
+    const dirT = set(v3(), t1.x * Math.cos(angle) + t2.x * Math.sin(angle), t1.y * Math.cos(angle) + t2.y * Math.sin(angle), t1.z * Math.cos(angle) + t2.z * Math.sin(angle));
+    return offsetDirection(arr, dirT, dist, radius, v3());
+  };
+  if (input.role !== 'heart') {
+    // Terminal: in sight of the arrival (8–13 m away); with a view direction it sits 60–80° off
+    // the first view so it stays in peripheral vision.
+    let best: V3 | null = null;
+    for (let t = 0; t < MAX_TRIES && !best; t++) {
+      let d: V3;
+      if (viewAngle !== null && t < MAX_TRIES / 2) d = around(viewAngle + (rng.chance(0.5) ? 1 : -1) * rng.range(1.05, 1.4), rng.range(R.safeArrival + 4, R.safeArrival + 7));
+      else {
+        const j = randomDirection(rng, v3());
+        d = offsetDirection(arr, j, rng.range(R.safeArrival + 4, R.safeArrival + 8), radius, v3());
+      }
       if (far(d, R.terminalApproach + 3)) best = d;
     }
     out.push({ id: 'terminal', kind: 'terminal', dir: best ?? fallbackDir(rng, out, radius), radius: R.terminalApproach });
   } else {
     // Heart arena: roughly opposite the arrival.
     let best: V3 | null = null;
-    const anti = set(v3(), -arrival.x, -arrival.y, -arrival.z);
+    const anti = set(v3(), -arr.x, -arr.y, -arr.z);
     for (let t = 0; t < MAX_TRIES && !best; t++) {
       const j = randomDirection(rng, v3());
       const d = offsetDirection(anti, j, rng.range(0, 8 + t * 0.05), radius, v3());
       if (far(d, R.heartArena[1] + 2)) best = d;
     }
     out.push({ id: 'heart', kind: 'heart', dir: best ?? anti, radius: R.heartArena[1] });
+  }
+  if (input.role === 'extraction') {
+    // Beacon: a broad clearing a short walk from the arrival (visible from it).
+    let best: V3 | null = null;
+    for (let t = 0; t < MAX_TRIES && !best; t++) {
+      const j = randomDirection(rng, v3());
+      const d = offsetDirection(arr, j, rng.range(14, 22 + Math.min(8, t * 0.03)), radius, v3());
+      if (far(d, BEACON_RADIUS + 3)) best = d;
+    }
+    out.push({ id: 'beacon', kind: 'beacon', dir: best ?? fallbackDir(rng, out, radius), radius: BEACON_RADIUS });
   }
   return out;
 }
@@ -176,6 +246,22 @@ export function masksFor(reserved: readonly ReservedCircle[]): FlatMask[] {
  * Full placement on a sampler that already includes the reserved-circle masks.
  */
 export function placeContent(input: PlacementInput, sampler: TerrainSampler, reserved: readonly ReservedCircle[], attempt = 0): PlanetLayout {
+  return runToEnd(placeContentSteps(input, sampler, reserved, attempt));
+}
+
+/** Run a time-sliceable generation step function to completion. */
+export function runToEnd<T>(gen: Generator<unknown, T>): T {
+  for (;;) {
+    const r = gen.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * `placeContent` as a generator that yields between phases (and every few placements) so the
+ * belt can be generated across frames without freezing the page. Same output as `placeContent`.
+ */
+export function* placeContentSteps(input: PlacementInput, sampler: TerrainSampler, reserved: readonly ReservedCircle[], attempt = 0): Generator<void, PlanetLayout> {
   const radius = sampler.radius;
   const rng = new Rng(deriveSeed(input.seed, `placement.content.${attempt}`));
   const budget = CONTENT_BUDGETS[input.role];
@@ -243,7 +329,10 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
   // the terminal stays in peripheral view; otherwise random.
   let facingAngle = rng.range(0, Math.PI * 2);
   const terminal = reserved.find((c) => c.kind === 'terminal');
-  if (terminal) {
+  if (input.viewDir) {
+    // Start world: the first view frames neighbouring worlds above the horizon (belt spawn view).
+    facingAngle = Math.atan2(dot(input.viewDir, t2), dot(input.viewDir, t1));
+  } else if (terminal) {
     const tx = dot(terminal.dir, t1);
     const ty = dot(terminal.dir, t2);
     facingAngle = Math.atan2(ty, tx) + (rng.chance(0.5) ? 1 : -1) * rng.range(1.05, 1.4);
@@ -272,7 +361,7 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
   let guaranteed = 0;
   for (let k = 0; k < Math.min(2, std); k++) {
     const ok = placeDeposit('standard', () => {
-      const ang = rng.range(-0.7, 0.7);
+      const ang = input.viewDir ? (k === 0 ? -1 : 1) * rng.range(0.12, 0.42) : rng.range(-0.7, 0.7);
       const c = Math.cos(ang), s = Math.sin(ang);
       // rotate facing around arrival normal by ang
       const side = cross(v3(), arrival.dir, facing);
@@ -294,9 +383,15 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     });
   }
 
+  yield;
   // ---------------------------------------------------------------- solid clusters
-  type ClusterType = 'rocks' | 'arch' | 'fungi' | 'slab';
+  type ClusterType = 'rocks' | 'arch' | 'fungi' | 'slab' | SignatureCluster;
   const weights: [ClusterType, number][] = [['rocks', dens.clusters.rocks], ['arch', dens.clusters.arch], ['fungi', dens.clusters.fungi], ['slab', dens.clusters.slab]];
+  for (const k of SIGNATURE_CLUSTERS) {
+    const w = dens.clusters[k];
+    if (w && w > 0) weights.push([k, w]);
+  }
+  const signature = input.biome.signature;
   const pickType = (): ClusterType => {
     const total = weights.reduce((s, [, w]) => s + w, 0);
     let x = rng.range(0, total);
@@ -311,9 +406,9 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     // Guarantee variety: first clusters cycle through all types. Cluster 0 is the spawn
     // landmark: a tall silhouette placed in the spawn facing direction, just over the horizon.
     let type = pickType();
-    if (ci === 0) type = rng.chance(0.5) ? 'fungi' : 'rocks';
-    else if (ci < 4) {
-      const order: ClusterType[] = ['rocks', 'fungi', 'slab', 'arch'];
+    if (ci === 0) type = signature && signature !== 'vent' ? signature : rng.chance(0.5) ? 'fungi' : 'rocks';
+    else if (ci < 5) {
+      const order: ClusterType[] = signature ? [signature, 'rocks', 'fungi', 'slab', 'arch'] : ['rocks', 'fungi', 'slab', 'arch'];
       const missing = order.find((t) => !typesUsed.has(t));
       if (missing) type = missing;
     }
@@ -322,12 +417,14 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     for (let t = 0; t < MAX_TRIES; t++) {
       let d: V3;
       if (ci === 0 && t < MAX_TRIES / 2) {
-        const ang = rng.range(-0.35, 0.35);
+        // With a framed first view (start world) the landmark stands off to one side so it does
+        // not hide the worlds above the horizon.
+        const ang = input.viewDir ? (rng.chance(0.5) ? 1 : -1) * rng.range(0.5, 0.85) : rng.range(-0.35, 0.35);
         const side = cross(v3(), arrival.dir, facing);
         const dirT = set(v3(), facing.x * Math.cos(ang) + side.x * Math.sin(ang), facing.y * Math.cos(ang) + side.y * Math.sin(ang), facing.z * Math.cos(ang) + side.z * Math.sin(ang));
         d = offsetDirection(arrival.dir, dirT, rng.range(arrival.radius + 6, arrival.radius + 10), radius, v3());
       } else d = randomDirection(rng, v3());
-      const coreR = type === 'arch' ? 3.8 : 2.6;
+      const coreR = type === 'arch' ? 3.8 : type === 'roots' || type === 'canopy' || type === 'spires' ? 3.0 : 2.6;
       if (geo(d, arrival.dir) < arrival.radius + coreR + 2.5) continue;
       if (!slopeOk(d, 24)) continue;
       if (clusterCentres.some((c) => geo(c.dir, d) < 10.5)) continue;
@@ -336,6 +433,7 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
       clusterCentres.push({ dir: d, id: cid });
       break;
     }
+    if (ci % 3 === 2) yield;
   }
 
   function buildCluster(type: ClusterType, cid: string, d: V3): void {
@@ -387,9 +485,73 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
         if (fits(dd, m, 0.55)) member(m, dd, 0.55, 0.7);
         break;
       }
+      case 'shelf': {
+        member(BIOME_MODEL_KEYS.shelf(rng.int(0, 1)), d, rng.range(0.9, 1.15), 0.55);
+        const n = rng.int(1, 2);
+        for (let i = 0; i < n; i++) {
+          const m = rng.chance(0.6) ? BIOME_MODEL_KEYS.shelf(rng.int(0, 1)) : MODEL_KEYS.boulder(rng.int(0, 2));
+          const sc = rng.range(0.45, 0.65);
+          const dd = around(rng.range(2.8, 3.6), yaw + i * 2.4 + rng.range(-0.3, 0.3));
+          if (fits(dd, m, sc)) member(m, dd, sc, 0.6);
+        }
+        break;
+      }
+      case 'vent': {
+        member(BIOME_MODEL_KEYS.vent(rng.int(0, 1)), d, rng.range(0.9, 1.15), 0.6);
+        const m = BIOME_MODEL_KEYS.coral(rng.int(0, 1));
+        const dd = around(rng.range(3.0, 3.6), yaw);
+        if (fits(dd, m, 0.6)) member(m, dd, 0.6, 0.1);
+        break;
+      }
+      case 'coral': {
+        member(BIOME_MODEL_KEYS.coral(rng.int(0, 1)), d, rng.range(0.9, 1.2), 0.08);
+        if (rng.chance(0.6)) {
+          const m = BIOME_MODEL_KEYS.coral(rng.int(0, 1));
+          const dd = around(rng.range(2.6, 3.2), yaw);
+          if (fits(dd, m, 0.55)) member(m, dd, 0.55, 0.1);
+        }
+        break;
+      }
+      case 'roots':
+      case 'canopy':
+      case 'spires': {
+        member(BIOME_MODEL_KEYS[type](rng.int(0, 1)), d, rng.range(0.9, 1.15), type === 'roots' ? 0.55 : 0.1);
+        if (rng.chance(0.5)) {
+          const m = MODEL_KEYS.boulder(rng.int(0, 2));
+          const dd = around(rng.range(3.0, 3.6), yaw);
+          if (fits(dd, m, 0.5)) member(m, dd, 0.5, 0.7);
+        }
+        break;
+      }
     }
   }
 
+  // ---------------------------------------------------------------- concentric heart growth
+  // Heart worlds ring the arena with their signature growth (roots / canopies / bone spires),
+  // leaving gaps as entrances; each ring member is its own solid landmark cluster.
+  const heartArena = reserved.find((c) => c.kind === 'heart');
+  if (heartArena && signature && (signature === 'roots' || signature === 'canopy' || signature === 'spires')) {
+    const a1 = v3();
+    const a2 = v3();
+    tangentBasis(heartArena.dir, a1, a2);
+    const count = 5;
+    const phase = rng.range(0, Math.PI * 2);
+    for (let i = 0; i < count; i++) {
+      const ang = phase + (i / count) * Math.PI * 2 + rng.range(-0.15, 0.15);
+      const tv = set(v3(), a1.x * Math.cos(ang) + a2.x * Math.sin(ang), a1.y * Math.cos(ang) + a2.y * Math.sin(ang), a1.z * Math.cos(ang) + a2.z * Math.sin(ang));
+      const model = BIOME_MODEL_KEYS[signature](i % 2);
+      const def = input.catalog.get(model) as ModelDef;
+      const sc = rng.range(0.85, 1.05);
+      for (let t = 0; t < 12; t++) {
+        const dd = offsetDirection(heartArena.dir, tv, heartArena.radius + def.footprint * sc + 1.6 + t * 0.35, radius, v3());
+        if (!slopeOk(dd, 30) || !free(dd, def.footprint * sc, { reservedMargin: 0.8, gap: 0.6 })) continue;
+        makeProp(`ring-${i}-${props.length}`, model, 'cluster', dd, { scale: sc, align: signature === 'roots' ? 0.5 : 0.1, clusterId: `ring-${i}` });
+        break;
+      }
+    }
+  }
+
+  yield;
   // ---------------------------------------------------------------- springcaps on pads
   for (const c of reserved) {
     if (c.kind !== 'pad') continue;
@@ -419,10 +581,11 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
   const heart = reserved.find((c) => c.kind === 'heart');
   if (heart) addAnchors('heartTendril', budget.heartTendrils, 10, heart);
 
+  yield;
   // ---------------------------------------------------------------- decorative scatter
   const decorTarget = rng.int(budget.decorative[0], budget.decorative[1]);
   const dw = dens.decor;
-  const decorWeights: [string, number][] = [['sprout', dw.sprouts], ['smallFungi', dw.smallFungi], ['pebbles', dw.pebbles], ['shards', dw.shards]];
+  const decorWeights: [string, number][] = [['sprout', dw.sprouts], ['smallFungi', dw.smallFungi], ['pebbles', dw.pebbles], ['shards', dw.shards], ['rootlets', dw.rootlets ?? 0]];
   const decorModel = (): string => {
     const total = decorWeights.reduce((s, [, w]) => s + w, 0);
     let x = rng.range(0, total);
@@ -436,6 +599,7 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     if (kind === 'sprout') return MODEL_KEYS.sprout(rng.int(0, 2));
     if (kind === 'smallFungi') return MODEL_KEYS.smallFungus(rng.int(0, 2));
     if (kind === 'pebbles') return MODEL_KEYS.pebbles(rng.int(0, 2));
+    if (kind === 'rootlets') return BIOME_MODEL_KEYS.rootlet(rng.int(0, 1));
     return MODEL_KEYS.shards(rng.int(0, 1));
   };
   const hosts = props.filter((p) => p.category === 'cluster' || p.category === 'deposit');
@@ -473,10 +637,11 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     if (!ok) continue;
     makeProp(`decor-${decorCount}`, model, 'decor', d, { scale, align: 0.85 });
     decorCount++;
+    if (decorCount % 32 === 0) yield;
   }
 
   // ---------------------------------------------------------------- spawn
-  const facingProp = props.find((p) => p.id === nearIds[0]) ?? props.find((p) => p.category === 'deposit') ?? props[0];
+  const facingProp = input.viewDir ? undefined : props.find((p) => p.id === nearIds[0]) ?? props.find((p) => p.category === 'deposit') ?? props[0];
   const spawnDir = clone(arrival.dir);
   const sr = sampler.surfaceRadius(spawnDir);
   const spawnPos = v3(spawnDir.x * sr, spawnDir.y * sr, spawnDir.z * sr);
@@ -492,7 +657,7 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     masks: masksFor(reserved),
     props,
     anchors,
-    spawn: { dir: spawnDir, position: spawnPos, forward: fwd, facingId: facingProp?.id ?? '' },
+    spawn: { dir: spawnDir, position: spawnPos, forward: fwd, facingId: facingProp?.id ?? nearIds[0] ?? '' },
     stats: { attempts: attempt + 1, decorTarget },
   };
 }

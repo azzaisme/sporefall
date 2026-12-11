@@ -90,8 +90,9 @@ export class SpawnAnchors {
     if (geo < (q.minDistance ?? SPAWN_RULES.minDistance) || geo > (q.maxDistance ?? SPAWN_RULES.maxDistance)) return 'distance';
     for (const rc of pl.layout.reserved) {
       const d = angleBetween(dir, rc.dir) * R;
-      if (rc.kind === 'arrival' && d < rc.radius + SPAWN_RULES.landingMargin) return 'landing';
-      if (rc.kind !== 'arrival' && d < rc.radius + SPAWN_RULES.reservedMargin) return 'reserved';
+      const landingZone = rc.kind === 'arrival' || rc.kind === 'landing';
+      if (landingZone && d < rc.radius + SPAWN_RULES.landingMargin) return 'landing';
+      if (!landingZone && d < rc.radius + SPAWN_RULES.reservedMargin) return 'reserved';
     }
     if (pl.sampler.slopeDeg(dir) > SPAWN_RULES.maxSlopeDeg) return 'slope';
     if (pl.nav.distanceToGraph(pos) > 2.5) return 'offGraph';

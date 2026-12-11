@@ -123,6 +123,15 @@ export class NavigationGraph {
 
   /** Build the graph for a planet's collision world. */
   static build(world: CollisionWorld, options: NavOptions = DEFAULT_NAV_OPTIONS): NavigationGraph {
+    const gen = NavigationGraph.buildSteps(world, options);
+    for (;;) {
+      const r = gen.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /** `build` as a generator that yields every few dozen nodes (belt generation across frames). */
+  static *buildSteps(world: CollisionWorld, options: NavOptions = DEFAULT_NAV_OPTIONS): Generator<void, NavigationGraph> {
     const s = world.sampler;
     const R = s.radius;
     const count = Math.round((4 * Math.PI * R * R) / (options.spacing * options.spacing * 0.866));
@@ -150,6 +159,7 @@ export class NavigationGraph {
       if (!clearAt(dir, r)) continue;
       pos.push(c.x + dir.x * r, c.y + dir.y * r, c.z + dir.z * r);
       dirs.push(dir.x, dir.y, dir.z);
+      if ((i & 255) === 255) yield;
     }
     const n = pos.length / 3;
     const positions = new Float32Array(pos);
@@ -208,6 +218,7 @@ export class NavigationGraph {
           (lists[j] as number[]).push(i);
         }
       }
+      if ((i & 31) === 31) yield;
     }
     const offsets = new Int32Array(n + 1);
     for (let i = 0; i < n; i++) offsets[i + 1] = (offsets[i] as number) + (lists[i] as number[]).length;

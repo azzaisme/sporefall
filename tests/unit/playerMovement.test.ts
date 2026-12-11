@@ -126,7 +126,8 @@ describe('U05 movement — speeds', () => {
 
   it('sprint (hold and toggle), mining 75 % and shot-while-sprinting → walk', () => {
     const pl = planet(SEED);
-    const yaw = clearHeading(pl, 16);
+    // The shot-while-sprinting run covers ~19 m (60 + 30 ticks, mostly at sprint speed).
+    const yaw = clearHeading(pl, 22);
     const fresh = (): PlayerController => {
       const pc = spawnPlayer(pl);
       run(pc, 1, (_t, it) => (it.yawDelta = yaw));

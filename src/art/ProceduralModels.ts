@@ -15,6 +15,7 @@
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
+import { allBiomeModelKeys, buildBiomeModel } from './BiomeModels';
 
 export type MaterialClass = 'matte' | 'waxy' | 'glow';
 
@@ -34,13 +35,13 @@ export interface ModelDef {
   readonly height: number;
 }
 
-type Parts = Record<MaterialClass, GeoBuilder>;
+export type Parts = Record<MaterialClass, GeoBuilder>;
 
-function parts(): Parts {
+export function parts(): Parts {
   return { matte: new GeoBuilder(), waxy: new GeoBuilder(), glow: new GeoBuilder() };
 }
 
-function rngFor(key: string, palette: PropPalette): Rng {
+export function rngFor(key: string, palette: PropPalette): Rng {
   return new Rng(hashString(`${key}|${palette.crystal.join()}|${palette.rock.join()}`));
 }
 
@@ -466,7 +467,7 @@ function archModel(key: string, variant: number, pal: PropPalette): ModelDef {
   return { key, parts: p, shapes, footprint: R + 1.0, height: R + 0.6 };
 }
 
-function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: number; capR: number; colors: readonly [string, string, string, string]; at?: P3; seg: number; bend: number }): void {
+export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: number; capR: number; colors: readonly [string, string, string, string]; at?: P3; seg: number; bend: number }): void {
   const at = o.at ?? [0, 0, 0];
   const [capHex, capLightHex, gillHex, stemHex] = o.colors;
   const cap = rgb(capHex);
@@ -655,6 +656,7 @@ export function allModelKeys(): string[] {
   for (let v = 0; v < 3; v++) keys.push(MODEL_KEYS.sprout(v), MODEL_KEYS.pebbles(v));
   for (let v = 0; v < 2; v++) keys.push(MODEL_KEYS.shards(v));
   keys.push(MODEL_KEYS.springcap());
+  for (const k of allBiomeModelKeys()) keys.push(k);
   return keys;
 }
 
@@ -677,13 +679,24 @@ export function buildModel(key: string, pal: PropPalette): ModelDef {
     if (kind === 'shards') return shardDecorModel(key, pal);
   }
   if (family === 'springcap') return springcapModel(key, pal);
+  const biome = buildBiomeModel(key, pal);
+  if (biome) return biome;
   throw new Error(`Unknown model key "${key}"`);
 }
 
-/** Build the whole catalogue for a palette. */
-export function buildModelCatalog(pal: PropPalette): Map<string, ModelDef> {
+const catalogCache = new WeakMap<PropPalette, ReadonlyMap<string, ModelDef>>();
+
+/**
+ * The whole catalogue for a palette. Models are pure functions of (key, palette) and are never
+ * mutated after construction, so catalogues are cached per palette object (the belt builds seven
+ * worlds per run and restarts rebuild them).
+ */
+export function buildModelCatalog(pal: PropPalette): ReadonlyMap<string, ModelDef> {
+  const cached = catalogCache.get(pal);
+  if (cached) return cached;
   const m = new Map<string, ModelDef>();
   for (const k of allModelKeys()) m.set(k, buildModel(k, pal));
+  catalogCache.set(pal, m);
   return m;
 }
 

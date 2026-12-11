@@ -13,7 +13,7 @@ import { angleBetween } from '../math/sphere';
 import { set, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import { CollisionLayer, CollisionWorld } from './CollisionWorld';
 import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
-import { masksFor, placeContent, placeReserved, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
+import { masksFor, placeContentSteps, placeReserved, runToEnd, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
 import { TerrainSampler } from './TerrainSampler';
 
 export interface PlanetSpec {
@@ -30,6 +30,9 @@ export interface PlanetSpec {
   readonly padCount: number;
   /** Optional planet-local unit directions toward neighbours (pads are placed near them). */
   readonly padDirections?: readonly ReadonlyV3[];
+  /** Optional fixed arrival direction + first-view tangent (start world, from the belt). */
+  readonly arrivalDir?: ReadonlyV3;
+  readonly viewDir?: ReadonlyV3;
 }
 
 export interface PlanetValidation {
@@ -135,17 +138,64 @@ export function validatePlanet(layout: PlanetLayout, world: CollisionWorld, nav:
   return { ok: issues.length === 0, issues };
 }
 
+/** The data a belt-level validation needs (a full `PlanetData`, or a survey without nav). */
+export type PlanetSurvey = Pick<PlanetData, 'spec' | 'biome' | 'sampler' | 'layout' | 'catalog' | 'collision'> & { readonly validation?: PlanetValidation };
+
+/**
+ * Terrain + reserved circles + placement + collision for one world WITHOUT the navigation graph
+ * (≈ 6 ms instead of ≈ 170 ms): what the belt-wide seed sweeps validate (landing circles, role
+ * sites, budgets, real extents). Same layout as `generatePlanet`'s first attempt.
+ */
+export function surveyPlanet(spec: PlanetSpec): PlanetSurvey {
+  const biome = biomeFor(spec.templateKey);
+  const base = new TerrainSampler({ radius: spec.radius, seed: deriveSeed(spec.seed, 'terrain'), shape: biome.terrain });
+  const hints = {
+    ...(spec.padDirections ? { padDirections: spec.padDirections } : {}),
+    ...(spec.arrivalDir ? { arrivalDir: spec.arrivalDir } : {}),
+    ...(spec.viewDir ? { viewDir: spec.viewDir } : {}),
+  };
+  const reserved = placeReserved({ role: spec.role, seed: spec.seed, padCount: spec.padCount, ...hints }, spec.radius);
+  const sampler = base.withMasks(masksFor(reserved));
+  const catalog = buildModelCatalog(biome.props);
+  const layout = runToEnd(placeContentSteps({ role: spec.role, biome, seed: spec.seed, padCount: spec.padCount, catalog, ...hints }, sampler, reserved, 0));
+  const { world } = buildCollision(sampler, spec.center, layout, catalog);
+  return { spec, biome, sampler, layout, catalog, collision: world };
+}
+
 const MAX_ATTEMPTS = 4;
 
 /** Generate one planet. Deterministic for a given spec. Bounded retries; never loops forever. */
 export function generatePlanet(spec: PlanetSpec): PlanetData {
-  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return runToEnd(generatePlanetSteps(spec));
+}
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/**
+ * `generatePlanet` as a generator yielding between (and inside) the expensive steps — placement,
+ * collision, navigation — so callers can spread generation across frames (`BeltBuilder`).
+ * `timings.totalMs` counts only time spent inside the generator (excludes time between yields).
+ */
+export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetData> {
+  let busy = 0;
+  let t = now();
+  const pause = function* (): Generator<void, void> {
+    busy += now() - t;
+    yield;
+    t = now();
+  };
   const biome = biomeFor(spec.templateKey);
   const base = new TerrainSampler({ radius: spec.radius, seed: deriveSeed(spec.seed, 'terrain'), shape: biome.terrain });
-  const reserved: ReservedCircle[] = placeReserved({ role: spec.role, seed: spec.seed, padCount: spec.padCount, ...(spec.padDirections ? { padDirections: spec.padDirections } : {}) }, spec.radius);
+  const hints = {
+    ...(spec.padDirections ? { padDirections: spec.padDirections } : {}),
+    ...(spec.arrivalDir ? { arrivalDir: spec.arrivalDir } : {}),
+    ...(spec.viewDir ? { viewDir: spec.viewDir } : {}),
+  };
+  const reserved: ReservedCircle[] = placeReserved({ role: spec.role, seed: spec.seed, padCount: spec.padCount, ...hints }, spec.radius);
   const sampler = base.withMasks(masksFor(reserved));
   const catalog = buildModelCatalog(biome.props);
-  const input = { role: spec.role, biome, seed: spec.seed, padCount: spec.padCount, catalog, ...(spec.padDirections ? { padDirections: spec.padDirections } : {}) };
+  const input = { role: spec.role, biome, seed: spec.seed, padCount: spec.padCount, catalog, ...hints };
+  yield* pause();
   let layout: PlanetLayout | null = null;
   let world: CollisionWorld | null = null;
   let propShapes = new Map<string, number[]>();
@@ -154,11 +204,29 @@ export function generatePlanet(spec: PlanetSpec): PlanetData {
   let attempts = 0;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     attempts++;
-    layout = placeContent(input, sampler, reserved, attempt);
+    const place = placeContentSteps(input, sampler, reserved, attempt);
+    for (;;) {
+      const r = place.next();
+      if (r.done) {
+        layout = r.value;
+        break;
+      }
+      yield* pause();
+    }
     ({ world, propShapes } = buildCollision(sampler, spec.center, layout, catalog));
-    nav = NavigationGraph.build(world);
+    yield* pause();
+    const navSteps = NavigationGraph.buildSteps(world);
+    for (;;) {
+      const r = navSteps.next();
+      if (r.done) {
+        nav = r.value;
+        break;
+      }
+      yield* pause();
+    }
     validation = validatePlanet(layout, world, nav);
     if (validation.ok) break;
+    yield* pause();
   }
   if (!validation.ok && layout && world && nav) {
     // Deterministic fallback: drop solid cluster props one at a time (nearest to a problem first
@@ -173,9 +241,10 @@ export function generatePlanet(spec: PlanetSpec): PlanetData {
       validation = validatePlanet(layout, world, nav);
       attempts++;
       if (validation.ok) break;
+      yield* pause();
     }
   }
-  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  busy += now() - t;
   return {
     spec,
     biome,
@@ -186,7 +255,7 @@ export function generatePlanet(spec: PlanetSpec): PlanetData {
     nav: nav as NavigationGraph,
     validation,
     propShapes,
-    timings: { totalMs: t1 - t0, attempts },
+    timings: { totalMs: busy, attempts },
   };
 }
 

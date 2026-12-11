@@ -68,7 +68,7 @@ describe('generatePlanet (Safehaven)', () => {
       expect(kinds('sporePod')).toBe(budget.sporePods[0]);
       expect(kinds('ambientSpawn')).toBe(budget.ambientAnchors);
       expect(props.filter((q) => q.category === 'springcap').length).toBe(2);
-      expect(p.layout.reserved.map((r) => r.kind).sort()).toEqual(['arrival', 'pad', 'pad', 'terminal']);
+      expect(p.layout.reserved.map((r) => r.kind).sort()).toEqual(['arrival', 'landing', 'landing', 'pad', 'pad', 'terminal']);
     }
   }, 30_000); // 40 generations (~0.1 s each) — slow under parallel workers
 
