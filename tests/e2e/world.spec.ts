@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { decodePng, gotoTitle, regionStats, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
+import { decodePng, dot3, gotoTitle, hook, regionStats, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
 
-/** M1 part 1 (chunk 02): one real generated world in the running build. */
+/** M1 (chunks 02–03): one real generated world in the running build, walked by the player. */
 test.describe('M1 Safehaven world', () => {
-  test('generated world is valid and the survey camera flies over the real surface without entering it', async ({ page }) => {
+  test('generated world is valid; the player stands on the real surface and its up follows curvature', async ({ page }) => {
     const watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
@@ -20,33 +20,34 @@ test.describe('M1 Safehaven world', () => {
     expect(w.navMain).toBeGreaterThan(w.navNodes * 0.9);
     expect(w.terrainTriangles).toBeLessThanOrEqual(20480);
     expect(w.highLod).toBe(true);
-    // Spawn: eye height above the flat arrival circle, level with the local radial up.
-    expect(s0.view!.altitude).toBeGreaterThan(1.3);
-    expect(s0.view!.altitude).toBeLessThan(2.0);
+    // Spawn: standing (grounded, surface mode) on the flat arrival circle, eye at 1.63 m.
+    const p0 = s0.player!;
+    expect(p0.grounded).toBe(true);
+    expect(p0.motionMode).toBe('surface');
+    expect(Math.abs(p0.heightAboveTerrain)).toBeLessThan(0.12);
+    expect(s0.view!.altitude).toBeGreaterThan(1.5);
+    expect(s0.view!.altitude).toBeLessThan(1.8);
 
-    // Dive straight down (Shift) for 1.5 s: collision keeps the camera body above the ground.
-    await page.keyboard.down('ShiftLeft');
-    await page.waitForTimeout(1500);
-    await page.keyboard.up('ShiftLeft');
-    const s1 = await snap(page);
-    expect(s1.view!.altitude).toBeGreaterThan(0.25);
-    expect(s1.view!.altitude).toBeLessThan(1.0);
-
-    // Fly forward along the surface while pressing down: slides along the terrain, never below it.
+    // Walk while turning for 3 s (real keyboard), sampling ground contact on the way.
     await page.keyboard.down('KeyW');
-    await page.keyboard.down('ShiftLeft');
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
+      await hook(page, 'mouseMove', 18, 0);
       await page.waitForTimeout(250);
-      expect((await snap(page)).view!.altitude).toBeGreaterThan(0.2);
+      const s = await snap(page);
+      expect(s.player!.heightAboveTerrain).toBeGreaterThan(-0.12);
+      expect(s.player!.recoveries).toBe(0);
     }
-    await page.keyboard.up('ShiftLeft');
     await page.keyboard.up('KeyW');
-    // Local up follows the curved surface (radial), not world Y.
+    await page.waitForTimeout(400);
+    // Local up follows the curved surface (radial), not world Y; still grounded.
     const s2 = await snap(page);
-    const u0 = s0.view!.up;
-    const u2 = s2.view!.up;
+    const u0 = p0.up;
+    const u2 = s2.player!.up;
     expect(Math.hypot(...u2)).toBeCloseTo(1, 5);
-    expect(u0[0] * u2[0] + u0[1] * u2[1] + u0[2] * u2[2]).toBeLessThan(0.999);
+    expect(dot3(u0, u2)).toBeLessThan(0.999);
+    expect(s2.player!.grounded).toBe(true);
+    // The heading stays tangent to the sphere.
+    expect(Math.abs(dot3(s2.player!.forward, u2))).toBeLessThan(1e-6);
     expect(s2.runtimeErrors).toEqual([]);
     expect(watch.problems).toEqual([]);
   });
@@ -73,15 +74,17 @@ test.describe('M1 Safehaven world', () => {
     await waitForHooks(page);
     await startRun(page, { seed: '12345' });
     await page.waitForTimeout(600);
-    const shots: [string, 'spawn-wide' | 'ridge' | 'orbit' | null][] = [
-      ['qa/screenshots/m1-safehaven-spawn.png', null],
+    const shots: [string, 'spawn-wide' | 'ridge' | 'orbit'][] = [
       ['qa/screenshots/m1-safehaven-surface.png', 'spawn-wide'],
       ['qa/screenshots/m1-safehaven-ridge.png', 'ridge'],
       ['qa/screenshots/m1-safehaven-orbit.png', 'orbit'],
     ];
     for (const [path, preset] of shots) {
-      if (preset) expect(await page.evaluate((p) => window.__SPOREFALL_TEST__!.frameCamera(p), preset)).toBe(true);
+      expect(await hook(page, 'frameCamera', preset)).toBe(true);
       await page.waitForTimeout(700);
+      const s = await snap(page);
+      expect(s.player!.camera.overridden).toBe(true);
+      expect(s.player!.viewmodel.visible).toBe(false);
       await page.screenshot({ path });
       const img = decodePng(readFileSync(path));
       // A real 3D render: many colours and a wide luminance range across the frame.
@@ -95,10 +98,16 @@ test.describe('M1 Safehaven world', () => {
         const centre = regionStats(img, Math.floor(W * 0.42), Math.floor(H * 0.4), Math.floor(W * 0.58), Math.floor(H * 0.6));
         const corner = regionStats(img, 0, Math.floor(H * 0.3), Math.floor(W * 0.15), Math.floor(H * 0.5));
         expect(centre.maxLum).toBeGreaterThan(corner.maxLum);
-        expect((await snap(page)).world!.highLod).toBe(true);
+        expect(s.world!.highLod).toBe(true);
       }
     }
-    expect((await snap(page)).runtimeErrors).toEqual([]);
+    // Back to the first-person view.
+    expect(await hook(page, 'frameCamera', null)).toBe(true);
+    await page.waitForTimeout(200);
+    const s = await snap(page);
+    expect(s.player!.camera.overridden).toBe(false);
+    expect(s.player!.viewmodel.visible).toBe(true);
+    expect(s.runtimeErrors).toEqual([]);
     expect(watch.problems).toEqual([]);
   });
 });

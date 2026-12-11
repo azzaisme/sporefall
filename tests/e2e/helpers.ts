@@ -57,8 +57,72 @@ export interface Snapshot {
     instanceGroups: number;
     highLod: boolean;
   } | null;
+  player: PlayerSnap | null;
   diagnosticsVisible: boolean;
   drawCalls: number;
+}
+
+export interface PlayerSnap {
+  bodyId: string;
+  position: [number, number, number];
+  eye: [number, number, number];
+  up: [number, number, number];
+  forward: [number, number, number];
+  velocity: [number, number, number];
+  speed: number;
+  tangentSpeed: number;
+  radialSpeed: number;
+  grounded: boolean;
+  motionMode: string;
+  yaw: number;
+  pitch: number;
+  sprinting: boolean;
+  dashing: boolean;
+  dashReady: boolean;
+  dashCooldown: number;
+  heightAboveTerrain: number;
+  groundSlopeDeg: number;
+  jumps: number;
+  dashes: number;
+  landings: number;
+  steps: number;
+  recoveries: number;
+  ticks: number;
+  health: number;
+  maxHealth: number;
+  shield: number;
+  maxShield: number;
+  dead: boolean;
+  shieldRegenerating: boolean;
+  mining: boolean;
+  sprintMode: string;
+  camera: { bob: number; dip: number; shake: number; overridden: boolean };
+  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number };
+}
+
+type Hooks = {
+  mouseMove(x: number, y: number): void;
+  frameCamera(p: 'spawn-wide' | 'ridge' | 'orbit' | null): boolean;
+  holdAction(a: string, down: boolean): boolean;
+  tapAction(a: string): boolean;
+  damagePlayer(n: number): number;
+  poseViewmodel(p: null): boolean;
+};
+
+/** Call a test hook by name inside the page. */
+export async function hook<K extends keyof Hooks>(page: Page, name: K, ...args: Parameters<Hooks[K]>): Promise<ReturnType<Hooks[K]>> {
+  return page.evaluate(([n, a]) => {
+    const api = (window as unknown as { __SPOREFALL_TEST__: Record<string, (...x: unknown[]) => unknown> }).__SPOREFALL_TEST__;
+    return api[n as string]!(...(a as unknown[]));
+  }, [name, args] as const) as Promise<ReturnType<Hooks[K]>>;
+}
+
+export function dot3(a: readonly number[], b: readonly number[]): number {
+  return (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0) + (a[2] ?? 0) * (b[2] ?? 0);
+}
+
+export function dist3(a: readonly number[], b: readonly number[]): number {
+  return Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0), (a[2] ?? 0) - (b[2] ?? 0));
 }
 
 /** Collects console errors, page errors, failed/404 requests and non-local requests. */

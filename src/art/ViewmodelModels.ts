@@ -335,7 +335,7 @@ export function buildRivetCarbine(): RivetCarbineModel {
   buildHand(rightHand, [0.004, -0.07, -0.035], [0.13, -0.24, 0.32], 1, 0.28);
   // Built in weapon space, then re-expressed relative to its pivot (the foregrip).
   const leftWeapon = newPart('leftHand', [0, 0, 0]);
-  buildHand(leftWeapon, [-0.006, -0.03, -0.28], [-0.24, -0.25, 0.16], -1, 0.05);
+  buildHand(leftWeapon, [-0.006, -0.03, -0.28], [-0.2, -0.36, 0.0], -1, 0.05);
   const leftHand = newPart('leftHand', [0, -0.03, -0.3]);
   for (const k of ['metal', 'matte', 'glow'] as VmMaterial[]) put(leftHand.mesh[k], leftWeapon.mesh[k], [0, 0.03, 0.3]);
 

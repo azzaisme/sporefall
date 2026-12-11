@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ensureCaptured, gotoTitle, releaseCapture, snap, startRun, viewDistance, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
+import { dist3, ensureCaptured, gotoTitle, releaseCapture, snap, startRun, viewDistance, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
 
 test.describe('E02 start contract', () => {
   test('difficulty + seed → briefing → skip → playing; look and move respond', async ({ page }) => {
@@ -23,12 +23,13 @@ test.describe('E02 start contract', () => {
     await page.waitForTimeout(200);
     const after = await snap(page);
     expect(after.activeSeconds).toBeGreaterThan(before.activeSeconds);
-    // Flew forward along the initial heading (survey camera over the real planet).
+    // Walked forward along the initial heading on the real planet, staying on the ground.
     const b = before.view!;
     const a = after.view!;
-    const moved = [a.x - b.x, a.y - b.y, a.z - b.z] as const;
+    const moved = [after.player!.position[0] - before.player!.position[0], after.player!.position[1] - before.player!.position[1], after.player!.position[2] - before.player!.position[2]] as const;
     expect(viewDistance(a, b)).toBeGreaterThan(1);
     expect(moved[0] * b.heading[0] + moved[1] * b.heading[1] + moved[2] * b.heading[2]).toBeGreaterThan(1);
+    expect(after.player!.grounded).toBe(true);
     expect(a.yaw).toBeLessThan(b.yaw); // turned right
     await page.keyboard.press('F3');
     await expect(page.locator('#diagnostics')).toContainText('draw calls');
@@ -114,10 +115,14 @@ test.describe('E10 pause semantics', () => {
     const advanced = resumed.activeSeconds - paused.activeSeconds;
     expect(advanced).toBeLessThanOrEqual(wall + 0.05);
     expect(advanced).toBeLessThan(1.0);
-    // The key held through the pause is not still applied.
-    const v0 = resumed.view;
+    // The key held through the pause is not still applied: any momentum from before the pause
+    // decays within ~0.2 s and the player then stays put (no input drives it).
+    await page.waitForTimeout(400);
+    const p1 = (await snap(page)).player!;
     await page.waitForTimeout(300);
-    expect(viewDistance((await snap(page)).view, v0)).toBeLessThan(0.01);
+    const p2 = (await snap(page)).player!;
+    expect(dist3(p1.position, p2.position)).toBeLessThan(0.005);
+    expect(p2.tangentSpeed).toBeLessThan(0.01);
     await page.keyboard.up('KeyD');
     expect((await snap(page)).activeSeconds).toBeGreaterThan(resumed.activeSeconds);
     expect(watch.problems).toEqual([]);
