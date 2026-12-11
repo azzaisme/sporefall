@@ -64,9 +64,9 @@ export class RunSession {
   }
 
   /** Snapshot of the temporary camera state for tests/diagnostics. */
-  get viewState(): { x: number; y: number; z: number; yaw: number; pitch: number } {
+  get viewState(): { x: number; y: number; z: number; yaw: number; pitch: number; fov: number } {
     const p = this.scene.position;
-    return { x: p.x, y: p.y, z: p.z, yaw: this.scene.yaw, pitch: this.scene.pitch };
+    return { x: p.x, y: p.y, z: p.z, yaw: this.scene.yaw, pitch: this.scene.pitch, fov: this.scene.camera.camera?.fov ?? 0 };
   }
 
   applySettings(s: Readonly<Settings>): void {

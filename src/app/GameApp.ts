@@ -411,7 +411,9 @@ export class GameApp {
 
   private onFocusLost(): void {
     this.loop.reset();
-    if (this.input?.isSimulated) this.input.simulateCapture(false);
+    // Release pointer lock so the pause menu is clickable (browsers usually do this on blur,
+    // but not always for a hidden iframe or a synthetic blur).
+    if (this.captured) this.input?.releaseCapture();
     if (this.phases.isActivePhase && this.overlay === 'none') {
       this.pauseReason = 'paused';
       this.phases.openOverlay('pause');

@@ -305,10 +305,10 @@ export class UIManager implements GameView {
       el('p', { text: 'All models, materials, sound and music are original and generated procedurally in code. No third-party art or audio assets are used.' }),
       el('h3', { text: 'Software' }),
       el('ul', {}, [
-        el('li', { text: 'PlayCanvas Engine — MIT License, © 2011–present PlayCanvas Ltd.' }),
+        el('li', { text: 'PlayCanvas Engine 2.24.4 — MIT License, © 2011–2026 PlayCanvas Ltd.' }),
         el('li', { text: 'Built with Vite and TypeScript (build tools, not shipped at runtime).' }),
       ]),
-      el('p', { className: 'muted', text: 'Full licence texts: see THIRD_PARTY_NOTICES in the distribution.' }),
+      el('p', { className: 'muted', text: 'Full licence texts: THIRD_PARTY_NOTICES.txt in the game folder.' }),
       button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
     ]));
   }
