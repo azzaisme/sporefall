@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ensureCaptured, gotoTitle, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
+import { ensureCaptured, gotoTitle, releaseCapture, snap, startRun, viewDistance, waitForHooks, waitForOverlay, waitForPhase, watchPage } from './helpers';
 
 test.describe('E02 start contract', () => {
   test('difficulty + seed → briefing → skip → playing; look and move respond', async ({ page }) => {
@@ -23,12 +23,17 @@ test.describe('E02 start contract', () => {
     await page.waitForTimeout(200);
     const after = await snap(page);
     expect(after.activeSeconds).toBeGreaterThan(before.activeSeconds);
-    expect(after.view?.z ?? 0).toBeLessThan((before.view?.z ?? 0) - 1); // flew forward (-Z)
-    expect(after.view?.yaw ?? 0).toBeLessThan(before.view?.yaw ?? 0); // turned right
+    // Flew forward along the initial heading (survey camera over the real planet).
+    const b = before.view!;
+    const a = after.view!;
+    const moved = [a.x - b.x, a.y - b.y, a.z - b.z] as const;
+    expect(viewDistance(a, b)).toBeGreaterThan(1);
+    expect(moved[0] * b.heading[0] + moved[1] * b.heading[1] + moved[2] * b.heading[2]).toBeGreaterThan(1);
+    expect(a.yaw).toBeLessThan(b.yaw); // turned right
     await page.keyboard.press('F3');
     await expect(page.locator('#diagnostics')).toContainText('draw calls');
     await page.waitForTimeout(400);
-    await page.screenshot({ path: 'qa/screenshots/m0-ingame.png' });
+    await page.screenshot({ path: 'qa/screenshots/m1-ingame-diagnostics.png' });
     await page.keyboard.press('F3');
     await expect(page.locator('#diagnostics')).toBeHidden();
     expect((await snap(page)).runtimeErrors).toEqual([]);
@@ -97,16 +102,22 @@ test.describe('E10 pause semantics', () => {
     expect(later.sessionTicks).toBe(paused.sessionTicks);
     expect(later.view).toEqual(paused.view);
 
+    const clickedAt = Date.now();
     await page.getByRole('button', { name: 'RESUME' }).click();
     await ensureCaptured(page);
     await waitForOverlay(page, 'none');
     const resumed = await snap(page);
-    // No time debt: the 1.2 s pause was not simulated on resume.
-    expect(resumed.activeSeconds - paused.activeSeconds).toBeLessThan(0.3);
+    const wall = (Date.now() - clickedAt) / 1000;
+    // No time debt: only real time since the resume click can have been simulated (plus one
+    // frame of slack) — never the 1.2 s spent paused. Bounding by measured wall time keeps
+    // this robust when the browser grants pointer lock slowly.
+    const advanced = resumed.activeSeconds - paused.activeSeconds;
+    expect(advanced).toBeLessThanOrEqual(wall + 0.05);
+    expect(advanced).toBeLessThan(1.0);
     // The key held through the pause is not still applied.
-    const x0 = resumed.view?.x ?? 0;
+    const v0 = resumed.view;
     await page.waitForTimeout(300);
-    expect(Math.abs((await snap(page)).view?.x ?? 0) - Math.abs(x0)).toBeLessThan(0.01);
+    expect(viewDistance((await snap(page)).view, v0)).toBeLessThan(0.01);
     await page.keyboard.up('KeyD');
     expect((await snap(page)).activeSeconds).toBeGreaterThan(resumed.activeSeconds);
     expect(watch.problems).toEqual([]);

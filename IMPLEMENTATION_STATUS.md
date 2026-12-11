@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstrap`.
+Last updated: 2026-12-11 — chunk 02 (M1 part 1: one real tiny world) on branch `chunk/02-terrain`.
 
 ---
 
@@ -12,8 +12,8 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 
 | # | Milestone | Scope | Status |
 |---|---|---|---|
-| 01 | M0 | Bootstrap & lifecycle | **Done** (this chunk) |
-| 02 | M1 | Planet terrain sampler, mesh, collision | Not started |
+| 01 | M0 | Bootstrap & lifecycle | **Done** |
+| 02 | M1 | Planet terrain sampler, mesh, collision | **Done** (this chunk) — see §5 |
 | 03 | M1 | Radial player controller, camera, viewmodel | Not started |
 | 04 | M2 | Mining, deposits, pickups, currency, Rivet Carbine | Not started |
 | 05 | M2 | Skitter + Sporeling, damage system, damage numbers, first SFX/VFX | Not started |
@@ -32,7 +32,7 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 | Milestone | Acceptance gate | Status |
 |---|---|---|
 | M0 Bootstrap | Clean install/build; canvas renders; start/pause/resume/restart; no duplicate loops | **Done** — see §4 evidence |
-| M1 One tiny world | Walk full lap and across poles; aim stable; jump/dash no tunnelling; grounded correct; curved horizon; 10-minute idle/movement stability | Not started |
+| M1 One tiny world | Walk full lap and across poles; aim stable; jump/dash no tunnelling; grounded correct; curved horizon; 10-minute idle/movement stability | Partial — world, collision (swept, no tunnelling), nav and curved horizon done (§5); player walk/jump/dash/aim/grounded + stability → chunk 03 |
 | M2 Core feel | Mine/kill/pickup loop works; no duplicate rewards; weapon/reload correct; first 90 seconds enjoyable; no placeholder sound/graphics for implemented mechanics | Not started |
 | M3 Seamless belt | All worlds reachable; 100+ seeds validated; actual real-space transfers both directions; revisit preserves mined nodes; safe camera/landing | Not started |
 | M4 Progression | All upgrades change actual behaviour; all enemies telegraph and die; alarm and tier affect actual spawns/visuals; economy atomic | Not started |
@@ -46,9 +46,9 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 
 | ID | Test | Status | Evidence / remaining |
 |---|---|---|---|
-| U01 | PRNG/seed | Partial | `seededRandom.test.ts`: mulberry32 reference values, determinism, derived seeds, seed parsing/hashing. Generation reproducibility (centres/roles/anchors/graph) → chunk 06. |
+| U01 | PRNG/seed | Partial | `seededRandom.test.ts`: mulberry32 reference values, determinism, derived seeds, seed parsing/hashing. `terrain.test.ts` + `planet.test.ts`: per-world terrain, reserved circles, deposits, props, anchors, spawn and nav graph reproduce exactly per seed and differ across seeds. Belt centres/roles/graph → chunk 06. |
 | U02 | 100+ generated seeds | Not started | chunk 06 |
-| U03 | Geometry | Not started | chunk 02 |
+| U03 | Geometry | Done (per-world scope) | `terrain.test.ts`: finite radius/normal at poles, axes and cube-face seams/corners; no divergence across 2 mm offsets; normal vs independent FD tangent (≤1.1°); spec height ranges for all 7 biomes; flattened reserved circles; watertight geodesic topology; every render vertex (both LODs) on the collision function; outward winding; render-vs-collision ground error ≤ 0.12 m on walkable slopes for every biome at max radius. `collision.test.ts`: primitives vs hand values; terrain rays vs analytic sphere (<0.1 m); grazing rays never skip a crossing; nearest hit across props/terrain + masks; 120-prop brute-force ray agreement; swept sphere no tunnelling at 400 m/s and across the highest thin crest; thin pole hit with 60 m step; wall slide; curved-ground slide; start-overlap resolution (prop + terrain); capsule vs 60 props; remove/update shapes. `planet.test.ts`: anchors/deposits/spawn outside blockers, solids outside reserved circles (40 + 20 seeds), props seated on ground. |
 | U04 | Radial orientation | Not started | chunk 03 |
 | U05 | Movement | Not started | chunk 03 |
 | U06 | Transfer | Not started | chunk 07 |
@@ -68,7 +68,7 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 | ID | Scenario | Status | Evidence / remaining |
 |---|---|---|---|
 | E01 | Load production URL | Partial | `boot.spec.ts`: title + 3D canvas (pixel-variance check), 4 buttons, no console errors/404/external requests, on test and production builds. Re-verify after art pass (chunk 11). |
-| E02 | New contract | Partial | `run.spec.ts`: difficulty + seed → briefing → skip → playing with **real pointer lock**, look/move change camera (temporary scene), keyboard-only start, 7 s auto-advance. Safe spawn/HUD → chunks 03/13. |
+| E02 | New contract | Partial | `run.spec.ts`: difficulty + seed → briefing → skip → playing with **real pointer lock**, look/move change the (temporary survey) camera over the real planet, keyboard-only start, 7 s auto-advance. `world.spec.ts`: generated Safehaven valid in the browser, spawn at eye height in the flat arrival circle, camera body collides with the real terrain while diving/skimming, radial up follows curvature, same seed regenerates the identical world. Player spawn/HUD → chunks 03/13. |
 | E03 | Mine/fire/reload | Not started | chunks 04/05 |
 | E04 | Upgrade terminal | Not started | chunk 08 |
 | E05 | Transfer | Not started | chunk 07 |
@@ -76,7 +76,7 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 | E07 | Heart encounter | Not started | chunk 10 |
 | E08 | Complete run | Not started | chunk 10/14 |
 | E09 | Defeat/retry | Not started | chunk 10 |
-| E10 | Focus and menus | Partial | pointer unlock, window blur and hidden tab pause; clock/sim/camera frozen; keys held across pause cleared; no time debt on resume. No firing in menus / audio loops → chunks 04/12. |
+| E10 | Focus and menus | Partial | pointer unlock, window blur and hidden tab pause; clock/sim/camera frozen; keys held across pause cleared; no time debt on resume (asserted against measured wall time — flake fixed, see §5.4). No firing in menus / audio loops → chunks 04/12. |
 | E11 | Settings | Partial | FOV/sensitivity/invert Y persist across reload and apply to the camera; reset defaults; corrupt storage. Audio mute/reduced motion/quality assertions → chunks 12/13. |
 | E12 | Repeated restarts | Partial | 5 pause→restart cycles + 3 main-menu cycles: entities, DOM/bus listeners, scopes, timers, update handlers all constant; one live session. Spec asks 10 cycles + ghost sounds → chunk 14. |
 | E13 | Viewport | Partial | 1280×720 tested; touch-only phone gets "DESKTOP REQUIRED". 1920×1080/small desktop → chunk 13. |
@@ -106,7 +106,7 @@ Last updated: 2026-12-11 — chunk 01 (M0 bootstrap) on branch `chunk/01-bootstr
 - **Packaging**: `scripts/package-itch.mjs` (fflate 0.8.4) — deterministic ZIP (sorted, fixed mtime, no maps) with `index.html` at root, verified by reading the archive back. `public/THIRD_PARTY_NOTICES.txt` ships the PlayCanvas MIT licence.
 
 ### 4.2 Temporary content (must be replaced)
-- `src/scene/TempPlayScene.ts` — **TEMPORARY** lit sphere with a free-look/free-fly camera (Space/Shift up/down) so the loop is observable. Replace in chunks 02/03 with the real planet + radial controller; remove the "TEMPORARY M0 SCENE" HUD line in `UIManager.buildHud`.
+- ~~`src/scene/TempPlayScene.ts`~~ — replaced in chunk 02 by the generated Safehaven (`RunWorld`) and the still-TEMPORARY `SurveyCamera` (chunk 03 replaces the camera; HUD line now reads "SURVEY MODE …").
 - `src/scene/TitleBackdrop.ts` — **TEMPORARY** primitive spheres/cones orbital backdrop. Replace in chunk 11 (art pass).
 
 ### 4.3 Settings wiring status
@@ -143,14 +143,84 @@ Additional checks:
 - Performance targets (§14.6) cannot be measured in this container (software WebGL). Must be measured on real hardware later.
 - Firefox/Safari not tested (only Chromium is installed here).
 
-## 5. Hand-off notes for chunk 02 / 03
+## 5. M1 part 1 evidence (chunk 02)
 
-- **Where gameplay goes**: `RunSession` (`src/app/RunSession.ts`). Replace `TempPlayScene` with the real world/player systems; create everything through `this.scope` (`scope.own(entity|mesh|material)`, `scope.listen(...)`, `scope.timeout(...)`, `scope.child(name)`) so restart teardown stays leak-free. Subscribe to the app bus only via `this.events` (an `EventScope<GameEvents>`, `src/app/events.ts`).
-- **Tick contract**: `RunSession.tick(dt, input)` is called by `GameLoop` at exactly 1/60 s, only while `playing|extraction|escape` + no overlay + captured + visible. Follow the §14.4 order inside `tick`. `render(alpha)` is called every frame — interpolate visuals between previous/current sim states there; never mutate authoritative state in `render`.
-- **Input**: `InputSnapshot` (`src/app/InputState.ts`): `held`, `pressed`, `released` (Sets of `Action`), `down(action)`, `lookX/lookY` raw pixels accumulated since the last tick (delivered once). Scale look with `settings.sensitivity` and `invertY` (see `TempPlayScene.LOOK_RADIANS_PER_PIXEL = 0.0022` rad/px — keep or retune, the e2e invert-Y test asserts this constant). Sprint hold/toggle lives in `settings.sprintMode`.
-- **Settings**: `RunSession.applySettings(s)` is called on start and on every change (FOV is live). Camera near/far: `PLAYER.nearClip` 0.05 / `PLAYER.farClip` 1200.
-- **Cameras**: `GameApp` enables the title backdrop in title/briefing and calls `session.setCameraActive(true)` when play starts; the run's camera must be toggled by `setCameraActive`.
-- **Tuning**: use `src/config/player.ts` (`PLAYER`) and `src/config/world.ts` (`WORLD_TEMPLATES`, `BELT`); seeds via `Rng`/`deriveSeed` from `src/math/seededRandom.ts` (no `Math.random()` in generation).
-- **Tests**: unit tests go in `tests/unit/*.test.ts` (node env, no GPU). E2E helpers in `tests/e2e/helpers.ts` (`startRun`, `snap`, `releaseCapture`, `ensureCaptured`, `watchPage`, PNG `decodePng`/`regionStats`). Extend `TestHooks.snapshot()` with read-only player state (position/up/grounded) for M1 e2e.
-- **Diagnostics**: add new counters to `GameApp.stats()` and `Diagnostics.frame()`.
-- `run.spec.ts` E02/E10/E11 assert temporary fly-camera behaviour (W moves −Z, yaw/pitch from `view`, held D moves x); update those assertions when the real controller lands.
+### 5.1 What was built
+- **TerrainSampler** (`src/world/TerrainSampler.ts`): the single surface function. Seeded 3D simplex noise on unit directions (`src/math/noise.ts`) — rolling fbm (biome amplitude 0.75–1.15 m), occasional Gaussian-crest ridges gated by a mask noise, gentle C∞ basalt terracing, soft upper limit at `ridgeMax` 2.2 m. `FlatMask` circles (core + smooth blend) flatten reserved anchors. `surfaceRadius(dir)`, `surfaceNormal(dir)` (central differences, 5 cm, in a pole-safe tangent basis), `height`, `heightAbove(p)`, `slopeDeg`, `minRadius/maxRadius` shell bounds. Biome parameters per template key in `src/config/biomes.ts` (terrain shape, strata palette, prop palette, cluster/decor weights, sky tint) for all 7 worlds.
+- **PlanetGeometry / PlanetView** (`src/world/PlanetGeometry.ts`, `src/world/PlanetView.ts`): subdivided-icosahedron (geodesic) sphere, shared-edge vertices de-duplicated (watertight, no seams, no UVs). High LOD frequency 32 → **20,480 tris** at 18 m (frequency scales with radius to keep ~0.7 m edges), low LOD frequency 11 → **2,420 tris**; both displaced by the exact same function (same silhouette), swapped at 4 R camera distance (props hidden on low LOD). Output is faceted: per-facet strata colour (height bands, broad slate patches, cliffs on steep faces, moss on low flats) and normals blended 40 % facet / 60 % analytic. A cube-sphere builder is kept for comparison.
+- **Procedural props** (`src/art/ProceduralModels.ts`, `src/art/GeoBuilder.ts`): Mycelite crystals in 3 tiers × 3 silhouettes (tapered irregular prisms with emissive tips + basalt collar; 300–520 tris), basalt boulders (3), hexagonal column clusters (2), stacked strata slabs (2), leaning shards (2), arches (2), giant fungi in 3 cap families (dome / plate / bell with gills, spots, companion stems), small fungi, glowing sprouts, pebbles, decorative shards, springcap launch mushroom. Split into `matte` / `waxy` / `glow` material classes; collision shapes (sphere/capsule/box) declared in model space. Deterministic per key + palette.
+- **Placement** (`src/world/Placement.ts`): geodesic Poisson placement. Reserved circles: safe arrival 6 m, one launch/landing pad 3 m per neighbour (optional preferred directions), terminal approach 2.5 m (8–13 m from arrival) or heart arena 10 m (≈ antipode). Deposits per `CONTENT_BUDGETS[role]` with two guaranteed standard deposits 7.8–11 m ahead of the spawn, rich ≥ 0.75 R and rare ≥ 1.2 R away. Solid landmark clusters (rocks / arch / giant fungi / slab; first one is a tall landmark just over the horizon in the spawn view; first four cycle through all types), springcaps on pads, gameplay anchors (spore pods, ambient spawns, vein nodes, heart tendrils), 90–160 decor (≈12 % dressing the arrival ring, most grouped around cluster/deposit bases). Props align between radial up and ground normal per type, sunk on slopes, deterministic yaw/scale. Spawn faces the first near deposit, with the terminal in peripheral view.
+- **CollisionWorld** (`src/world/CollisionWorld.ts`, primitives in `src/math/collision.ts`) — API in §6.
+- **NavigationGraph** (`src/world/NavigationGraph.ts`): ~1,140 Fibonacci nodes (2 m spacing) on Safehaven, rejected on slopes > 48° or agent overlap with solids (two stacked 0.45 m spheres); edges ≤ 3.4 m whose sampled surface path stays walkable and clear; CSR adjacency; components; A* (`findPath`, `findNodePath`), `nearestNode`, `distanceToGraph`, `nextWaypoint`.
+- **generatePlanet** (`src/world/Planet.ts`): terrain → reserved → masks → model catalogue → placement → collision → nav → validation (all reserved circles/deposits/anchors reachable, spawn clear, no solid in reserved circles, nav ≥ 85 % connected); 4 re-placement attempts then deterministic cluster removal — never loops. `safehavenSpec(runSeed)` is the start-world spec until chunk 06.
+- **Rendering**: hardware instancing per model × material class (`MeshInstance#setInstancing` + `VertexFormat.getDefaultInstancingFormat`), all groups in one entity with a planet-sized `customAabb`; vertex-colour StandardMaterials (`vertexColorGamma`), glow class emits its vertex colour. `Sky` (`src/art/Sky.ts`): camera-centred geodesic dome with procedural navy/violet nebula and a galactic band, several hundred star sprites, additive sun disc + corona aligned with the key light. `Lighting` (`src/art/Lighting.ts`): warm directional sun with 2-cascade 2048 PCF shadows (42 m), cool opposite fill, cool ambient (restored when the run camera is inactive). Sun placed 26° above the spawn horizon, 38° off the spawn facing.
+- **RunSession** now owns `RunWorld` (`src/scene/RunWorld.ts`): generated Safehaven + sky + lighting + **TEMPORARY `SurveyCamera`** (`src/scene/SurveyCamera.ts`, replaces `TempPlayScene`): free-fly camera whose heading is parallel-transported in the local radial frame, moved through `CollisionWorld.moveSphere` (0.35 m body) so it slides over terrain/props; speed scales with altitude up to 160 m.
+- **Diagnostics / test hooks**: F3 shows world name/seed/generation ms/validity/LOD, content counts, nav size, terrain/prop triangles, instanced groups, camera altitude. `snapshot()` adds `world` and extended `view` (up, heading, altitude); test-only `frameCamera('spawn-wide'|'ridge'|'orbit')` for QA framing.
+
+### 5.2 Commands run and results (2026-12-11, this branch)
+```
+npm run typecheck    → tsc --noEmit, exit 0
+npm test             → Test Files 10 passed (10), Tests 108 passed (108), ~11 s
+npm run build        → dist/assets/index-*.js 2,216 kB (579 kB gzip), exit 0
+npm run test:e2e     → builds dist + dist-test, 20 passed (2.6 m), exit 0
+npx playwright test tests/e2e/run.spec.ts -g "E10" --repeat-each 15 → 45 passed (7.8 m)
+```
+New unit files: `terrain.test.ts` (11), `collision.test.ts` (14), `planet.test.ts` (13, incl. 40-seed budget sweep, 30-seed nav connectivity, all 7 role/biome templates, generation time). New e2e file: `world.spec.ts` (3). Generation time (node, this container): 50–130 ms per Safehaven; the perf test asserts < 750 ms. In the browser F3 shows ~75–90 ms.
+
+### 5.3 Screenshots (real Playwright captures from `world.spec.ts` / `run.spec.ts`, inspected)
+- `qa/screenshots/m1-safehaven-spawn.png` — first view at eye height: curved horizon ~8 m away, guaranteed deposits ahead, basalt column landmark over the horizon, sprouts/fungi dressing the arrival ring, stars.
+- `qa/screenshots/m1-safehaven-surface.png` — establishing shot 5.5 m above/behind spawn: strong curvature, crystals, columns, fungi, raking light and shadows.
+- `qa/screenshots/m1-safehaven-ridge.png` — low grazing view across the surface.
+- `qa/screenshots/m1-safehaven-orbit.png` — whole planet from ~50 m: slate-blue faceted rock, crystal clusters, columns, slabs, arches, fungi on the limb, nebula sky.
+- `qa/screenshots/m1-ingame-diagnostics.png` — seed "GLASS REEF" with F3 diagnostics (world/content/triangle counters).
+Iterated on: ridge sharpness (mesh error), glowing terrain blotches (removed), invisible stars (draw-order fix), empty spawn view (landmark + arrival dressing), brown/grey palette (slate-blue basalt, cooler sun).
+
+### 5.4 E10 flake investigation
+Root cause: the "no time debt" assertion compared `activeSeconds` after resume with a fixed 0.3 s bound, but `ensureCaptured` used `expect.poll` with default back-off (100/250/500/1000 ms). When the browser granted pointer lock a little late, the capture was detected up to ~0.5 s after it happened, and that *legitimate real-time* simulation exceeded 0.3 s. Fix (no retries): `ensureCaptured` polls every 16 ms, and the test now bounds the advanced active time by the measured wall time since the Resume click (+50 ms) and by < 1.0 s, which still fails if any of the 1.2 s pause were simulated. 45/45 repeated E10 runs passed.
+
+### 5.5 Deviations / decisions
+- Geodesic (icosahedron) sphere instead of a cube-sphere for the render mesh: near-equilateral triangles keep render-vs-collision ground error ≤ 0.12 m with ~20k triangles; the cube-sphere needed ~27k for the same error.
+- Terrain relief was tuned so the mesh can follow the function within 0.12 m: biome amplitudes 0.75–1.15 m; measured ridge tops ~1.6–1.8 m (≤ 2.2 m cap). Sharper/higher ridges would need a denser mesh.
+- High-LOD frequency scales with radius: 18 m → 20,480 tris; 25 m heart worlds → 45 → 40,500 tris (above the spec's "~8k–20k"; only one active body is high-LOD). Revisit in chunk 07 if profiling disagrees.
+- Terrain is rendered faceted (stylised low-poly basalt); collision uses the smooth function.
+- Terminal and heart-arena circles are reserved/flattened but empty (station → chunk 08, heart → chunk 10). Springcaps sit on pads as visual launch markers, non-solid until chunk 07 defines interaction.
+- Decor may dress the arrival circle's outer ring (non-solid); pads, terminal and heart cores stay completely clear.
+- Sky is a procedural dome + star sprites + sun mesh (no cubemap/skybox); placeholder-free but chunk 11 owns the final sky.
+- Sun direction is derived from the spawn (good first view); chunk 06/07 may replace it with a belt-wide sun.
+
+### 5.6 Known issues / limitations
+- Headless Chromium uses SwiftShader: F3 shows ~10 fps with shadows (was ~36 fps for the M0 temp scene). Not a hardware measurement; draw calls ~109, terrain 20,480 + props ~27–35k triangles. Must be profiled on real GPUs (chunk 14); a shadow/quality setting hook may be needed.
+- Orbit-distance shadows look blocky (shadow distance 42 m tuned for gameplay); irrelevant at walking height.
+- Survey camera is still a fly camera (no gravity/jump); the e2e invert-Y/sensitivity tests still use `LOOK_RADIANS_PER_PIXEL = 0.0022` (now exported from `SurveyCamera.ts`).
+
+## 6. Hand-off notes for chunk 03 (player controller / camera / viewmodel)
+
+### 6.1 Where things live
+- `RunSession.world: RunWorld` → `planet: PlanetData` (`spec`, `biome`, `sampler`, `layout`, `catalog`, `collision`, `nav`, `validation`, `propShapes`), `view: PlanetView`, `sky`, `lighting`, `survey` (TEMPORARY — delete `SurveyCamera.ts`, its HUD line in `UIManager.buildHud`, `RunWorld.frameView/framePreset` users and `TestHooks.frameCamera` when the player camera lands, or re-point framing at the player camera).
+- Spawn: `planet.layout.spawn` = `{ dir, position (planet-local, on the ground), forward (unit tangent toward a deposit) }`; world position = `spec.center + position`. The arrival circle (6 m) is flat and free of solids.
+- `RunWorld.render()` must keep calling `sky.follow(cameraPos)` and `view.updateLod(cameraPos)` with the active camera position.
+- Keep `RunSession.viewState` / `worldState` shapes (e2e reads them) or extend; add player state (position, up, grounded, velocity, motion mode) to `TestHooks.snapshot()`.
+
+### 6.2 TerrainSampler contract (planet-local; centre = origin)
+- `surfaceRadius(dir)` / `height(dir)` / `surfacePoint(dir, out)` — `dir` must be unit length; pure and deterministic.
+- `surfaceNormal(dir, out)` — outward unit normal; basis-independent; safe at poles/seams.
+- `heightAbove(p, dirOut)` — signed radial height of a planet-local point; `slopeDeg(dir)`.
+- `minRadius` / `maxRadius` — conservative shell bounds; `radius` — nominal.
+
+### 6.3 CollisionWorld contract (WORLD space, metres)
+- Layers: `CollisionLayer.TERRAIN | PROP | DEPOSIT | ENEMY | PLAYER | PICKUP`; `SOLID_MASK` = terrain+prop+deposit (movement), `RAY_MASK` = solid+enemy (hitscan).
+- Shapes: `addSphere/addCapsule/addBox(…, layer, owner)` → handle; `remove`, `setEnabled`, `updateSphere/updateCapsule` (moving bodies re-bucket). Deposit shapes are registered with `owner = prop.id`; `PlanetData.propShapes.get(prop.id)` lists the handles to remove when a deposit depletes (chunk 04).
+- `raycast(origin, unitDir, maxDist, mask, out: RayHit)` → nearest hit (`distance`, `point`, `normal`, `layer`, `handle`, `owner`); terrain via bracketed root search (< 1 mm), shapes via 3D-DDA.
+- `sweepSphere(start, delta, r, mask, out: SweepHit)` → earliest `t ∈ [0,1]`, contact `normal`, `position`; `t = 0` if the start overlaps.
+- `sweepCapsule(foot, delta, up, r, height, mask, out)` and `moveCapsule(foot, delta, up, r, height, mask, out: MoveResult)` — capsule = 3 spheres at foot+up·{r, h/2, h−r}; **position is the FOOT**. `moveSphere(centre, …)`. Move = resolve start overlap → ≤ 4 sweep-and-slide iterations (crease handling) → final resolve. `MoveResult`: `position`, `hit`, `normals[0..normalCount)`, `layers`, `startResolved`, `iterations`. Classify ground with `dot(normal, up) ≥ cos(PLAYER.maxSlopeDeg)`.
+- `resolveSphere(p, r, mask)` (mutates p), `overlapSphere(c, r, mask, out)`, `queryNearby(c, r, mask, out)`.
+- Terrain helpers: `upAt(p, out)` (radial up), `terrainHeightAbove(p)`, `terrainNormalAt(p, out)`, `surfacePointBelow(p, out)`, `terrainClearance(p, r, nOut)` (≈ height·cos(slope) − r, negative = overlapping).
+- Pre-allocate `createRayHit()/createSweepHit()/createMoveResult()` once per system and reuse (no per-tick allocation inside the hot paths except small temporaries in `moveCompound`).
+- Suggested controller loop: gravity along −`upAt(foot)`; `moveCapsule` with the tick delta; ground probe = `sweepCapsule(foot, −up·(stepHeight+skin))` when not ascending; snap down only when falling/grounded (§4.3).
+
+### 6.4 NavigationGraph (for chunk 05 AI)
+`nearestNode(p)`, `findPath(from, to, outNodes)`, `nextWaypoint(from, to, out)`, `nodePosition(i, out)`, `inMain(i)`, `distanceToGraph(p)`; nodes avoid solids for a 0.45 m agent. Rebuild (or mark nodes blocked) if solid props change at runtime; deposits are solid, so depleting one leaves nav conservative (still valid).
+
+### 6.5 Still valid from chunk 01
+- Create everything through `RunSession.scope`; subscribe only via `this.events`. `tick(dt, input)` is fixed 1/60 s; `render(alpha)` interpolates only. Input: `InputSnapshot` (`down`, `pressed`, `lookX/lookY`). Settings via `applySettings` (FOV live). Camera toggled by `setCameraActive`. Tuning in `PLAYER`, seeds via `deriveSeed`/`Rng` (no `Math.random()` in generation).
+- `run.spec.ts` E02/E10/E11 now assert survey-camera behaviour (forward motion along `view.heading`, yaw decreases on mouse right, pitch delta = 0.0022 × sensitivity × px, held keys cleared across pause); `world.spec.ts` asserts the camera stays above terrain. Update these to the player controller's semantics in chunk 03.

@@ -27,7 +27,36 @@ export interface Snapshot {
   updateHandlers: number;
   rejectedTransitions: number;
   runtimeErrors: string[];
-  view: { x: number; y: number; z: number; yaw: number; pitch: number; fov: number } | null;
+  view: {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+    fov: number;
+    up: [number, number, number];
+    heading: [number, number, number];
+    altitude: number;
+  } | null;
+  world: {
+    id: string;
+    name: string;
+    seed: number;
+    radius: number;
+    deposits: number;
+    solidProps: number;
+    decor: number;
+    anchors: number;
+    reserved: number;
+    navNodes: number;
+    navMain: number;
+    valid: boolean;
+    generationMs: number;
+    terrainTriangles: number;
+    propTriangles: number;
+    instanceGroups: number;
+    highLod: boolean;
+  } | null;
   diagnosticsVisible: boolean;
   drawCalls: number;
 }
@@ -75,10 +104,18 @@ export async function gotoTitle(page: Page, url = TEST_URL): Promise<void> {
   await waitForPhase(page, 'title');
 }
 
+/** Distance between two snapshot camera positions. */
+export function viewDistance(a: Snapshot['view'], b: Snapshot['view']): number {
+  if (!a || !b) return NaN;
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
 /** Ensure gameplay capture: real pointer lock when the browser grants it, else the test-build emulation. */
 export async function ensureCaptured(page: Page): Promise<'real' | 'simulated'> {
   try {
-    await expect.poll(async () => (await snap(page)).captured, { timeout: 2_000 }).toBe(true);
+    // Tight polling: capture is detected within a frame or two, so callers that measure the
+    // active clock right after resuming are not skewed by poll back-off (see E10).
+    await expect.poll(async () => (await snap(page)).captured, { timeout: 2_000, intervals: [16] }).toBe(true);
     const real = await page.evaluate(() => document.pointerLockElement?.id === 'game-canvas');
     return real ? 'real' : 'simulated';
   } catch {
