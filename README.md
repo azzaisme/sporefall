@@ -34,6 +34,8 @@ WASD move · Mouse look · LMB fire · RMB mine · Space jump · Shift sprint ·
 - `src/main.ts` — capability check (WebGL 2, touch-only devices), creates `GameApp`, UI and diagnostics.
 - `src/app/` — `GameApp` (persistent engine app, phase/overlay state machine, single engine update path), `RunSession` (everything owned by one run, disposed on restart), `GameLoop` (fixed 1/60 s accumulator), `InputState`/`InputManager` (actions, edges, pointer lock), `EventBus`/`ResourceScope` (scoped teardown), settings/score/tutorial stores.
 - `src/config/` — spec tuning tables as typed data.
-- `src/math/seededRandom.ts` — mulberry32 + named derived seeds + seed-string hashing.
+- `src/math/` — seeded PRNG (mulberry32, named derived seeds), simplex noise, vectors, spherical helpers, analytic collision primitives.
+- `src/world/` — per-planet pipeline: `TerrainSampler` (the single surface function), `PlanetGeometry` (geodesic LOD meshes), `Placement`, `CollisionWorld`, `NavigationGraph`, `Planet` (`generatePlanet`), `PlanetView` (rendering).
+- `src/art/` — procedural prop models, mesh upload/instancing, materials, sky, lighting.
 - `src/ui/` — DOM/CSS overlay; `src/debug/` — F3 diagnostics and test-build-only hooks.
-- `src/scene/` — title backdrop and the **temporary** M0 play scene (replaced by chunks 02/03/11).
+- `src/scene/` — `RunWorld` (in-run scene: planet + sky + lights), the **temporary** survey camera (replaced by the player controller in chunk 03) and the temporary title backdrop (chunk 11).

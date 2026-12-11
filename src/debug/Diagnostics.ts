@@ -42,6 +42,7 @@ export class Diagnostics implements DiagnosticsSink {
     const app = game.app;
     const s = game.stats();
     const v = game.session?.viewState;
+    const w = game.session?.worldState;
     const lines = [
       `SPOREFALL diagnostics (F3)`,
       `fps        ${fps.toFixed(1)}   frame ${avgMs.toFixed(2)} ms  worst ${(this.worstFrame * 1000).toFixed(1)} ms`,
@@ -53,7 +54,10 @@ export class Diagnostics implements DiagnosticsSink {
       `run        #${s.sessionId ?? '-'}  active ${s.activeSeconds.toFixed(2)} s  ticks ${s.sessionTicks}`,
       `lifecycle  sessions ${s.sessionsCreated}/${s.sessionsDisposed} live ${s.liveSessions}  entities ${s.entities}`,
       `listeners  bus ${s.busListeners}  dom ${s.domListeners}  scopes ${s.liveScopes}  updateHandlers ${s.updateHandlers}`,
-      v ? `camera     ${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)}  yaw ${v.yaw.toFixed(2)} pitch ${v.pitch.toFixed(2)}` : 'camera     -',
+      v ? `camera     ${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)}  yaw ${v.yaw.toFixed(2)} pitch ${v.pitch.toFixed(2)}  alt ${v.altitude.toFixed(2)} m` : 'camera     -',
+      w ? `world      ${w.name} r${w.radius} seed ${w.seed}  gen ${w.generationMs} ms  valid ${w.valid}  lod ${w.highLod ? 'high' : 'low'}` : 'world      -',
+      w ? `content    deposits ${w.deposits}  solid ${w.solidProps}  decor ${w.decor}  anchors ${w.anchors}  nav ${w.navMain}/${w.navNodes}` : 'content    -',
+      w ? `triangles  terrain ${w.terrainTriangles}  props ${w.propTriangles}  instanced groups ${w.instanceGroups}` : 'triangles  -',
       `errors     ${s.runtimeErrors.length}  rejectedTransitions ${s.rejectedTransitions}`,
     ];
     this.node.textContent = lines.join('\n');

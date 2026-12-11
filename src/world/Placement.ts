@@ -447,7 +447,11 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     const def = input.catalog.get(model) as ModelDef;
     const scale = rng.range(0.75, 1.35);
     let d: V3;
-    if (hosts.length > 0 && rng.chance(dens.decorClustering)) {
+    if (decorCount < decorTarget * 0.12) {
+      // Dress the arrival ring so the first view has foreground detail.
+      const j = randomDirection(rng, v3());
+      d = offsetDirection(arrival.dir, j, rng.range(2.5, arrival.radius + 1.5), radius, v3());
+    } else if (hosts.length > 0 && rng.chance(dens.decorClustering)) {
       const host = rng.pick(hosts);
       const j = randomDirection(rng, v3());
       d = offsetDirection(host.dir, j, host.footprint + rng.range(0.25, 2.2), radius, v3());
@@ -455,7 +459,12 @@ export function placeContent(input: PlacementInput, sampler: TerrainSampler, res
     if (!slopeOk(d, 38)) continue;
     // Decor stays out of reserved cores and solid footprints; light overlap with other decor allowed.
     let ok = true;
-    for (const c of reserved) if (geo(c.dir, d) < c.radius + 0.3) { ok = false; break; }
+    // The arrival circle only has to be free of SOLIDS; non-solid decor may dress its outer ring
+    // (never the central 2 m). Pads, terminal and heart arena cores stay completely clear.
+    for (const c of reserved) {
+      const limit = c.kind === 'arrival' ? 2 : c.radius + 0.3;
+      if (geo(c.dir, d) < limit) { ok = false; break; }
+    }
     if (!ok) continue;
     for (const o of occupied) {
       const gap = o.solid ? 0.05 : -0.1;

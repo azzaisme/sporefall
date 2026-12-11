@@ -1,0 +1,122 @@
+/**
+ * PlanetView — renders one generated planet with PlayCanvas: the terrain at two LODs (same
+ * height function, swapped by camera distance) and every placed prop as hardware instances
+ * grouped per model × material class (one draw call per group, shadow casting on the active
+ * LOD). All entities, meshes, vertex buffers and materials are owned by the given scope.
+ */
+import { BoundingBox, Entity, MeshInstance, Vec3, type AppBase } from 'playcanvas';
+import type { ResourceScope } from '../app/ResourceScope';
+import { createMesh, createInstanced } from '../art/MeshFactory';
+import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
+import type { MaterialClass } from '../art/ProceduralModels';
+import { buildPlanetGeometry, geodesicTriangleCount, highLodFrequency, PLANET_LOD_LOW } from './PlanetGeometry';
+import type { PlanetData } from './Planet';
+
+export interface PlanetViewStats {
+  readonly terrainTrianglesHigh: number;
+  readonly terrainTrianglesLow: number;
+  readonly propInstances: number;
+  readonly instanceGroups: number;
+  readonly propTriangles: number;
+}
+
+/** Camera distance (in planet radii from the centre) beyond which the low LOD is shown. */
+const LOW_LOD_DISTANCE_RADII = 4;
+
+export class PlanetView {
+  readonly root: Entity;
+  readonly materials: WorldMaterials;
+  readonly stats: PlanetViewStats;
+  private readonly high: Entity;
+  private readonly low: Entity;
+  private readonly props: Entity;
+  private lodHigh = true;
+
+  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData) {
+    const device = app.graphicsDevice;
+    const { spec, sampler, biome, layout, catalog } = planet;
+    this.root = scope.own(new Entity(`planet-${spec.id}`));
+    this.root.setPosition(spec.center.x, spec.center.y, spec.center.z);
+    this.materials = createWorldMaterials(biome, scope);
+
+    const fHigh = highLodFrequency(spec.radius);
+    const highMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, fHigh), scope);
+    const lowMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, PLANET_LOD_LOW), scope);
+    this.high = new Entity('terrain-high');
+    this.high.addComponent('render', { meshInstances: [new MeshInstance(highMesh, this.materials.terrain)], castShadows: true, receiveShadows: true });
+    this.root.addChild(this.high);
+    this.low = new Entity('terrain-low');
+    this.low.addComponent('render', { meshInstances: [new MeshInstance(lowMesh, this.materials.terrain)], castShadows: false, receiveShadows: true });
+    this.low.enabled = false;
+    this.root.addChild(this.low);
+
+    // Group prop instances by model and build per-material-class instanced draws.
+    const groups = new Map<string, number[]>();
+    layout.props.forEach((p, i) => {
+      let g = groups.get(p.model);
+      if (!g) groups.set(p.model, (g = []));
+      g.push(i);
+    });
+    this.props = new Entity('props');
+    this.root.addChild(this.props);
+    const ext = sampler.maxRadius + 8;
+    const bounds = new BoundingBox(new Vec3(0, 0, 0), new Vec3(ext, ext, ext));
+    let groupCount = 0;
+    let propTris = 0;
+    const meshInstances: MeshInstance[] = [];
+    const casters: MeshInstance[] = [];
+    for (const [model, indices] of groups) {
+      const def = catalog.get(model);
+      if (!def) continue;
+      const matrices = new Float32Array(indices.length * 16);
+      indices.forEach((pi, k) => {
+        const p = layout.props[pi]!;
+        const f = p.frame;
+        const s = p.scale;
+        // Column-major: columns are right, up, forward (scaled) and translation (planet-local).
+        matrices.set([f.right.x * s, f.right.y * s, f.right.z * s, 0, f.up.x * s, f.up.y * s, f.up.z * s, 0, f.forward.x * s, f.forward.y * s, f.forward.z * s, 0, p.position.x, p.position.y, p.position.z, 1], k * 16);
+      });
+      const castsShadow = def.shapes.length > 0 || def.height > 0.5;
+      for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
+        const b = def.parts[cls];
+        if (!b || b.triangleCount === 0) continue;
+        const mi = createInstanced(device, createMesh(device, b.build(), scope), this.materials.byClass[cls], matrices, scope);
+        meshInstances.push(mi);
+        if (castsShadow) casters.push(mi);
+        propTris += b.triangleCount * indices.length;
+        groupCount++;
+      }
+    }
+    // One entity holds every instanced group, so the entity count is independent of the seed.
+    this.props.addComponent('render', { meshInstances, castShadows: false, receiveShadows: true });
+    for (const mi of casters) mi.castShadow = true;
+    if (this.props.render) this.props.render.customAabb = bounds;
+    this.stats = {
+      terrainTrianglesHigh: geodesicTriangleCount(fHigh),
+      terrainTrianglesLow: geodesicTriangleCount(PLANET_LOD_LOW),
+      propInstances: layout.props.length,
+      instanceGroups: groupCount,
+      propTriangles: propTris,
+    };
+  }
+
+  get usingHighLod(): boolean {
+    return this.lodHigh;
+  }
+
+  /** Select terrain LOD and prop visibility from the camera position (world space). */
+  updateLod(cameraPos: Vec3): void {
+    const c = this.planet.spec.center;
+    const d = Math.hypot(cameraPos.x - c.x, cameraPos.y - c.y, cameraPos.z - c.z);
+    const high = d < this.planet.spec.radius * LOW_LOD_DISTANCE_RADII;
+    if (high === this.lodHigh) return;
+    this.lodHigh = high;
+    this.high.enabled = high;
+    this.low.enabled = !high;
+    this.props.enabled = high;
+  }
+
+  setActive(active: boolean): void {
+    this.root.enabled = active;
+  }
+}

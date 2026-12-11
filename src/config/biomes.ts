@@ -84,7 +84,7 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
   S: {
     key: 'S',
     terrain: { amplitude: 1.0, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.2, ridgeWidth: 0.6, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.3, terraceStep: 0.42 },
-    strata: { low: '#272e3b', high: '#5d6880', band: '#3a4459', cliff: '#1f2530', fleck: '#59d8de', moss: '#34504f' },
+    strata: { low: '#252d3f', high: '#5a6886', band: '#343f5a', cliff: '#1e2433', fleck: '#59d8de', moss: '#2f4f55' },
     props: {
       crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
       rock: ['#353e4b', '#5c6779'],

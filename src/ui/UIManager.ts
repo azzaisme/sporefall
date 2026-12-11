@@ -198,7 +198,7 @@ export class UIManager implements GameView {
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
       el('div', { className: 'hud-top-left' }, [
         el('div', { className: 'hud-world', text: 'SPOREFALL / TEST SCENE' }),
-        el('div', { className: 'hud-temp', text: 'TEMPORARY M0 SCENE — mouse look, WASD fly, Space/Shift up/down' }),
+        el('div', { className: 'hud-temp', text: 'SURVEY MODE (temporary until the player controller lands) — mouse look, WASD fly, Space/Shift up/down' }),
       ]),
       el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' })]),
       el('div', { className: 'crosshair', attrs: { 'aria-hidden': 'true' } }),

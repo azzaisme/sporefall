@@ -98,9 +98,11 @@ export class StrataColorizer {
     const n2 = this.noise.noise(dir.x * 31 + 5, dir.y * 31 - 2, dir.z * 31 + 9);
     // Height gradient low → high.
     const t = smoothstep(-s.amplitude, s.ridgeMax * 0.9, height + n1 * 0.25);
-    let r = this.low[0] + (this.high[0] - this.low[0]) * t;
-    let g = this.low[1] + (this.high[1] - this.low[1]) * t;
-    let b = this.low[2] + (this.high[2] - this.low[2]) * t;
+    // Broad light/dark slate patches independent of height (reads on flat ground too).
+    const patch = 0.82 + smoothstep(-0.45, 0.45, this.noise.noise(dir.x * 2.6 + 3, dir.y * 2.6 - 7, dir.z * 2.6 + 1)) * 0.3;
+    let r = (this.low[0] + (this.high[0] - this.low[0]) * t) * patch;
+    let g = (this.low[1] + (this.high[1] - this.low[1]) * t) * patch;
+    let b = (this.low[2] + (this.high[2] - this.low[2]) * t) * patch;
     // Strata bands: alternating layers following height, warped slightly by noise.
     const layer = Math.sin(((height + n1 * 0.18) / Math.max(0.2, s.terraceStep)) * Math.PI);
     const bandW = smoothstep(0.2, 0.6, layer) * 0.75;

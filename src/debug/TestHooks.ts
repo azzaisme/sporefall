@@ -7,10 +7,16 @@
  * acquisition, which headless browsers cannot grant.
  */
 import type { GameApp, GameStats } from '../app/GameApp';
+import type { ViewState, WorldState } from '../app/RunSession';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: { x: number; y: number; z: number; yaw: number; pitch: number; fov: number } | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; diagnosticsVisible: boolean; drawCalls: number };
+  /**
+   * QA framing for screenshots only: place the temporary survey camera at a world position looking
+   * at a world target. `preset` 'spawn-wide' / 'orbit' compute poses from the generated world.
+   */
+  frameCamera(preset: 'spawn-wide' | 'orbit' | 'ridge'): boolean;
   /** Emulate pointer lock acquired/lost (headless browsers cannot grant real pointer lock). */
   simulateCapture(on: boolean): void;
   /** Attempt a real pointer-lock request (must be inside a user gesture to succeed). */
@@ -28,7 +34,8 @@ declare global {
 export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolean): void {
   const api: SporefallTestApi = {
     version: __SPOREFALL_VERSION__,
-    snapshot: () => ({ ...game.stats(), view: game.session?.viewState ?? null, diagnosticsVisible: diagnosticsVisible(), drawCalls: game.app?.stats.drawCalls.total ?? 0 }),
+    snapshot: () => ({ ...game.stats(), view: game.session?.viewState ?? null, world: game.session?.worldState ?? null, diagnosticsVisible: diagnosticsVisible(), drawCalls: game.app?.stats.drawCalls.total ?? 0 }),
+    frameCamera: (preset) => game.session?.world.framePreset(preset) ?? false,
     simulateCapture: (on) => game.input?.simulateCapture(on),
     requestRealCapture: () => game.input?.requestCapture(),
     mouseMove: (dx, dy) => game.input?.state.mouseMove(dx, dy),
