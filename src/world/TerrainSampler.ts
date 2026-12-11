@@ -62,6 +62,9 @@ export class TerrainSampler {
   // scratch
   private readonly t1 = v3();
   private readonly t2 = v3();
+  private readonly fpT1 = v3();
+  private readonly fpT2 = v3();
+  private readonly fpQ = v3();
   private readonly d = v3();
   private readonly pa = v3();
   private readonly pb = v3();
@@ -178,6 +181,33 @@ export class TerrainSampler {
     normalize(out, out, dir);
     if (out.x * dir.x + out.y * dir.y + out.z * dir.z < 0) set(out, -out.x, -out.y, -out.z);
     return out;
+  }
+
+  /**
+   * Surface normal smoothed over a footprint: central height differences at ±`scale` metres in a
+   * pole-safe tangent basis. This is the slope a character-sized body (or a nav edge) experiences;
+   * the raw `surfaceNormal` (5 cm) also sees narrow terrace faces a capsule simply rides over.
+   * Shared by the player controller's walkability test and the navigation edge check so they agree.
+   */
+  footprintNormal(dir: ReadonlyV3, scale: number, out: V3): V3 {
+    tangentBasis(dir, this.fpT1, this.fpT2);
+    const k = scale / this.radius;
+    const h = (a: number, b: number): number => {
+      set(this.fpQ, dir.x + (this.fpT1.x * a + this.fpT2.x * b) * k, dir.y + (this.fpT1.y * a + this.fpT2.y * b) * k, dir.z + (this.fpT1.z * a + this.fpT2.z * b) * k);
+      normalize(this.fpQ, this.fpQ);
+      return this.surfaceRadius(this.fpQ);
+    };
+    const g1 = (h(1, 0) - h(-1, 0)) / (2 * scale);
+    const g2 = (h(0, 1) - h(0, -1)) / (2 * scale);
+    set(out, dir.x - this.fpT1.x * g1 - this.fpT2.x * g2, dir.y - this.fpT1.y * g1 - this.fpT2.y * g2, dir.z - this.fpT1.z * g1 - this.fpT2.z * g2);
+    return normalize(out, out, dir);
+  }
+
+  /** Footprint slope in degrees (see `footprintNormal`). */
+  footprintSlopeDeg(dir: ReadonlyV3, scale: number, scratch: V3 = v3()): number {
+    this.footprintNormal(dir, scale, scratch);
+    const c = clamp(scratch.x * dir.x + scratch.y * dir.y + scratch.z * dir.z, -1, 1);
+    return (Math.acos(c) * 180) / Math.PI;
   }
 
   /**

@@ -4,7 +4,8 @@
  *
  * - Nodes: Fibonacci-sphere directions (~`spacing` metres apart) projected onto the surface;
  *   rejected if the slope exceeds `maxSlopeDeg` or an agent-sized body would overlap a solid.
- * - Edges: to nodes within 1.7 × spacing whose connecting surface path (sampled every ≤ 0.5 m)
+ * - Edges: to nodes within 1.7 × spacing whose connecting surface path (slope sampled every ≤ 0.25 m;
+ *   both the grade along the edge and the full surface slope at each sample ≤ maxSlopeDeg)
  *   stays walkable and clear of solids, so routes go AROUND blockers rather than through them.
  * - Connected components are labelled; `mainComponent` is the largest. Queries snap to the
  *   nearest node in the main component.
@@ -25,6 +26,9 @@ export interface NavOptions {
   /** Maximum walkable slope in degrees. */
   readonly maxSlopeDeg: number;
 }
+
+/** Footprint half-width (m) for slope sampling; shared with the player controller. */
+export const FOOTPRINT_SCALE = 0.2;
 
 export const DEFAULT_NAV_OPTIONS: NavOptions = { spacing: 2.0, agentRadius: 0.45, maxSlopeDeg: PLAYER.maxSlopeDeg };
 
@@ -164,23 +168,27 @@ export class NavigationGraph {
     const lists: number[][] = Array.from({ length: n }, () => []);
     const sampleDir = v3();
     const maxGrade = Math.tan((options.maxSlopeDeg * Math.PI) / 180);
+    const slopeScratch = v3();
     const edgeOk = (a: number, b: number, dist: number): boolean => {
-      const steps = Math.max(2, Math.ceil(dist / 0.5));
-      let prevH = s.height(set(sampleDir, dirArr[a * 3] as number, dirArr[a * 3 + 1] as number, dirArr[a * 3 + 2] as number));
+      // Slope sampled every ≤ 0.25 m (terrace faces are narrow); clearance every ≤ 0.5 m.
+      const steps = Math.max(2, Math.ceil(dist / 0.25));
+      const clearEvery = Math.max(1, Math.floor(0.5 / (dist / steps) + 1e-9));
+      const ax = dirArr[a * 3] as number, ay = dirArr[a * 3 + 1] as number, az = dirArr[a * 3 + 2] as number;
+      const bx = dirArr[b * 3] as number, by = dirArr[b * 3 + 1] as number, bz = dirArr[b * 3 + 2] as number;
+      let prevH = s.height(set(sampleDir, ax, ay, az));
+      const seg = dist / steps;
       for (let k = 1; k < steps; k++) {
         const t = k / steps;
-        set(
-          sampleDir,
-          (dirArr[a * 3] as number) * (1 - t) + (dirArr[b * 3] as number) * t,
-          (dirArr[a * 3 + 1] as number) * (1 - t) + (dirArr[b * 3 + 1] as number) * t,
-          (dirArr[a * 3 + 2] as number) * (1 - t) + (dirArr[b * 3 + 2] as number) * t,
-        );
+        set(sampleDir, ax * (1 - t) + bx * t, ay * (1 - t) + by * t, az * (1 - t) + bz * t);
         const l = Math.hypot(sampleDir.x, sampleDir.y, sampleDir.z);
         set(sampleDir, sampleDir.x / l, sampleDir.y / l, sampleDir.z / l);
         const h = s.height(sampleDir);
-        if (Math.abs(h - prevH) / (dist / steps) > maxGrade) return false;
+        if (Math.abs(h - prevH) / seg > maxGrade) return false;
         prevH = h;
-        if (!clearAt(sampleDir, R + h)) return false;
+        // Full footprint slope (not just the grade along the edge, which misses a diagonal
+        // crossing of a steep face) — the same estimator the player controller uses.
+        if (s.footprintSlopeDeg(sampleDir, FOOTPRINT_SCALE, slopeScratch) > options.maxSlopeDeg) return false;
+        if (k % clearEvery === 0 && !clearAt(sampleDir, R + h)) return false;
       }
       return true;
     };
