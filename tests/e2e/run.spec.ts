@@ -195,6 +195,8 @@ test.describe('E10 pause semantics', () => {
 
 test.describe('E12 repeated restarts', () => {
   test('restart 5× and menu cycles without listener/entity/loop growth', async ({ page }) => {
+    // 8 runs, each regenerating the seven-world belt (chunk 06) under headless SwiftShader.
+    test.setTimeout(180_000);
     const watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
