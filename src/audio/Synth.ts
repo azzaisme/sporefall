@@ -556,3 +556,97 @@ export const threatCue: Recipe = (sr, seed) => {
   mixIn(o, call, sr, 0.84, 0.1);
   return finish(o, sr, 0.7);
 };
+
+// ---------------------------------------------------------------- travel (chunk 07, spec §13 movement)
+
+/** Launch swell: springcap "boing" thump + rising air swell + bright VANTA thruster hiss. */
+export const launchSwell: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.6);
+  // Springcap: low elastic thump with a wobbling pitch.
+  const n = Math.ceil(0.5 * sr);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const f = 70 + 90 * Math.exp(-t / 0.08) + 14 * Math.sin(TAU * 11 * t) * Math.exp(-t / 0.15);
+    ph += (TAU * f) / sr;
+    o[i]! += Math.sin(ph) * 0.9 * env(t, 0.003, 0.16);
+  }
+  // Rising air swell (noise band sweeping up) and a thruster hiss.
+  noiseBurst(o, sr, r, { start: 0.02, dur: 1.5, attack: 0.45, decay: 0.45, gain: 0.85, f: 260, q: 0.7, sweepTo: 2400 });
+  noiseBurst(o, sr, r, { start: 0.05, dur: 0.9, attack: 0.03, decay: 0.22, gain: 0.35, f: 5200, q: 1.4, sweepTo: 3400 });
+  sweep(o, sr, { start: 0.04, dur: 1.2, f0: 55, f1: 160, attack: 0.25, decay: 0.5, gain: 0.35 });
+  return finish(o, sr, 0.85);
+};
+
+/** Flight rush loop (seamless, `seconds` long): layered wind bands with slow buffeting. */
+export function flightRush(sr: number, seed: number, seconds = 2): Float32Array {
+  const r = mulberry32(seed);
+  const n = Math.round(sr * seconds);
+  const extra = Math.round(sr * 0.3);
+  const low = new Float32Array(n + extra);
+  const high = new Float32Array(n + extra);
+  noiseBurst(low, sr, r, { start: 0, dur: (n + extra) / sr, attack: 0.001, decay: 1e9, gain: 1, f: 380, q: 0.55 });
+  noiseBurst(high, sr, r, { start: 0, dur: (n + extra) / sr, attack: 0.001, decay: 1e9, gain: 0.5, f: 2100, q: 0.9 });
+  const o = new Float32Array(n);
+  const cyc = (f: number) => Math.round(f * seconds) / seconds;
+  const buff = cyc(1.5), flutter = cyc(7);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const a = i < extra ? i / extra : 1;
+    const lo = i < extra ? low[i]! * a + low[n + i]! * (1 - a) : low[i]!;
+    const hi = i < extra ? high[i]! * a + high[n + i]! * (1 - a) : high[i]!;
+    const m = 0.75 + 0.25 * Math.sin(TAU * buff * t);
+    o[i] = lo * m + hi * (0.6 + 0.4 * Math.sin(TAU * flutter * t + 1.3)) * 0.7 + Math.sin(TAU * cyc(48) * t) * 0.08;
+  }
+  return finish(o, sr, 0.55);
+}
+
+/** Capture rumble: sub rumble + gravel-like grain as the destination's gravity takes hold. */
+export const captureRumble: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.1);
+  sweep(o, sr, { start: 0, dur: 1.0, f0: 34, f1: 52, attack: 0.12, decay: 0.45, gain: 1, drive: 1.6 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.0, attack: 0.15, decay: 0.35, gain: 0.7, f: 140, q: 0.6 });
+  for (let k = 0; k < 9; k++) noiseBurst(o, sr, r, { start: r() * 0.8, dur: 0.05, attack: 0.002, decay: 0.012, gain: 0.25, f: 700 + r() * 600, q: 1.5 });
+  return finish(o, sr, 0.8);
+};
+
+/** Landing impact: boot thump + dust hiss + suit servo settle. */
+export const landingImpact: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.8);
+  sweep(o, sr, { start: 0, dur: 0.16, f0: 120, f1: 42, attack: 0.001, decay: 0.07, gain: 1, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.08, attack: 0.0005, decay: 0.02, gain: 0.8, f: 900, q: 0.8 });
+  noiseBurst(o, sr, r, { start: 0.01, dur: 0.7, attack: 0.02, decay: 0.2, gain: 0.45, f: 1800, q: 0.6, sweepTo: 900 });
+  modes(o, sr, 0.09, [[620 + r() * 40, 0.12, 0.05], [940, 0.08, 0.04]]);
+  return finish(o, sr, 0.85);
+};
+
+/** Pad ready: soft VANTA targeting chirp (two rising notes) when a launch pad locks on. */
+export const padReady: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.45);
+  modes(o, sr, 0, [[880, 0.3, 0.06], [1760, 0.08, 0.04]]);
+  modes(o, sr, 0.07, [[1318.5, 0.32, 0.12], [2637, 0.08, 0.06]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.03, attack: 0.001, decay: 0.006, gain: 0.08, f: 6000, q: 2 });
+  return finish(o, sr, 0.5);
+};
+
+/** Launch denied / route cancelled: low double buzz. */
+export const launchDenied: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.4);
+  for (const st of [0, 0.16]) {
+    const n = Math.ceil(0.12 * sr);
+    const s0 = Math.floor(st * sr);
+    for (let i = 0; i < n && s0 + i < o.length; i++) {
+      const t = i / sr;
+      const v = Math.sign(Math.sin(TAU * 146 * t)) * 0.4 + Math.sin(TAU * 73 * t) * 0.4;
+      o[s0 + i]! += v * env(t, 0.004, 0.06);
+    }
+  }
+  noiseBurst(o, sr, r, { start: 0, dur: 0.3, attack: 0.002, decay: 0.08, gain: 0.1, f: 1200, q: 1 });
+  lowpass(o, sr, 2400);
+  return finish(o, sr, 0.55);
+};

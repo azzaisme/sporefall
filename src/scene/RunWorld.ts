@@ -39,6 +39,12 @@ import { DepositView } from '../fx/DepositView';
 import { FxSystem } from '../fx/FxSystem';
 import { EnemyView } from '../fx/EnemyView';
 import { CombatFx } from '../fx/CombatFx';
+import { glowTexture } from '../fx/FxBatch';
+import { TransferFx, type TravelVisualState } from '../fx/TransferFx';
+import type { TravelFeedback } from '../app/TravelSystem';
+import type { LaunchPad } from '../world/LaunchPads';
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Distance haze between worlds (linear fog on the run camera, metres). */
 const BELT_HAZE = { color: '#0c1230', start: 90, end: 1100 } as const;
@@ -76,7 +82,16 @@ export class RunWorld {
   fx: FxSystem | null = null;
   enemyView: EnemyView | null = null;
   combatFx: CombatFx | null = null;
+  transferFx: TransferFx | null = null;
   private reducedMotion = false;
+  /** Non-active world whose full view was built ahead of a transfer. */
+  preparedId: WorldId | null = null;
+  /** Previous active world whose full view is kept until the camera leaves its LOD range. */
+  fadingId: WorldId | null = null;
+  worldSwitches = 0;
+  /** Cost of the last full-view build / gameplay-view rebind (ms, diagnostics). */
+  lastPrepareMs = 0;
+  lastRebindMs = 0;
 
   constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number, readonly belt: BeltLayout, start: PlanetData) {
     this.root = scope.own(new Entity('run-root'));
@@ -89,6 +104,8 @@ export class RunWorld {
     // neighbouring worlds read half-lit with depth while the spawn terrain gets raking light.
     const framedAz = belt.spawnView.visible.reduce((m, w) => m + w.azimuthDeg, 0);
     this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward, v3(), framedAz > 0 ? -SUN_AZIMUTH_DEG : SUN_AZIMUTH_DEG, SUN_ELEVATION_DEG);
+    // The shared FX glow texture belongs to the run scope (per-world scopes come and go).
+    glowTexture(app.graphicsDevice, scope);
     this.addPlanet(start);
     this.prepareWorld(this.activeId);
     const active = this.bodies.get(this.activeId) as WorldBody;
@@ -142,36 +159,72 @@ export class RunWorld {
     this.root.addChild(this.network.root);
   }
 
-  /** Build a world's full-detail view ahead of time (e.g. during a transfer flight). Hidden until active. */
+  /**
+   * Build a world's full-detail view ahead of time (chunk 07: while the player approaches the
+   * pad toward it). Shown by distance-based LOD like the active world, so the destination's
+   * detail is already there when the flight brings it close. At most one prepared (non-active)
+   * world is kept; preparing another releases the previous one unless it is still in view.
+   */
   prepareWorld(id: WorldId): boolean {
     const body = this.bodies.get(id);
     if (!body?.planet) return false;
-    if (body.near) return true;
+    if (body.near) {
+      if (id !== this.activeId) this.preparedId = id;
+      return true;
+    }
+    if (this.preparedId && this.preparedId !== id && this.preparedId !== this.activeId) this.releaseWorld(this.preparedId);
+    const t0 = now();
     body.nearScope = this.scope.child(`world-${id}`);
     body.near = new PlanetView(this.app, body.nearScope, body.planet, true, false);
     body.near.root.enabled = false;
     this.root.addChild(body.near.root);
+    this.lastPrepareMs = now() - t0;
+    if (id !== this.activeId) this.preparedId = id;
     return true;
   }
 
+  /** Release a non-active world's full view (back to its distant view). */
+  releaseWorld(id: WorldId): void {
+    if (id === this.activeId) return;
+    const b = this.bodies.get(id);
+    if (!b?.near) return;
+    b.nearScope?.dispose();
+    b.near = null;
+    b.nearScope = null;
+    if (b.far) b.far.visible = !this.beltHidden;
+    if (this.preparedId === id) this.preparedId = null;
+    if (this.fadingId === id) this.fadingId = null;
+  }
+
   /**
-   * Make `id` the active world (chunk 07): its full view shows (LOD by distance), the previous
-   * active world drops back to its distant view and its full view is released. Gameplay-bound
-   * views must be rebuilt by the caller (`attachGameplay`). Returns false if not generated.
+   * Make `id` the active world (chunk 07): its full view is used (LOD by distance), the previous
+   * active world keeps its full view only while it is still within LOD range of the camera (it
+   * is released once the flight carries the camera away — no pop while it is large on screen).
+   * Gameplay-bound views are rebound with `rebindGameplay`. Returns false if not generated.
    */
   setActiveWorld(id: WorldId): boolean {
     if (id === this.activeId) return true;
     if (!this.prepareWorld(id)) return false;
-    const prev = this.bodies.get(this.activeId) as WorldBody;
-    prev.nearScope?.dispose();
-    prev.near = null;
-    prev.nearScope = null;
-    if (prev.far) prev.far.visible = true;
+    if (this.fadingId && this.fadingId !== id) this.releaseWorld(this.fadingId);
+    const prevId = this.activeId;
     this.activeId = id;
-    const next = this.bodies.get(id) as WorldBody;
-    (next.near as PlanetView).root.enabled = true;
-    if (next.far) next.far.visible = false;
+    this.fadingId = prevId;
+    if (this.preparedId === id) this.preparedId = null;
+    this.worldSwitches++;
     return true;
+  }
+
+  /** Active world switched (transfer arrival): rebuild/rebind every gameplay-bound view. */
+  rebindGameplay(gameplay: Gameplay): void {
+    const body = this.bodies.get(this.activeId) as WorldBody;
+    if (!body.near || !body.nearScope) return;
+    const t0 = now();
+    this.deposits = new DepositView(this.app, body.nearScope, this.planet, this.view, gameplay.deposits);
+    this.deposits.reducedMotion = this.reducedMotion;
+    this.fx?.rebind(this.planet, this.view, this.deposits);
+    this.enemyView?.setCollision(this.planet.collision);
+    this.combatFx?.setCenter(this.planet.spec.center);
+    this.lastRebindMs = now() - t0;
   }
 
   /** QA only: hide/show every distant world view and the network (A/B screenshot checks). */
@@ -216,13 +269,27 @@ export class RunWorld {
 
   /** Create the per-deposit views and the VFX system once the gameplay systems exist. */
   attachGameplay(gameplay: Gameplay): void {
-    this.deposits = new DepositView(this.app, this.scope, this.planet, this.view, gameplay.deposits);
+    const body = this.bodies.get(this.activeId) as WorldBody;
+    this.deposits = new DepositView(this.app, body.nearScope ?? this.scope, this.planet, this.view, gameplay.deposits);
     this.fx = new FxSystem(this.app, this.scope, this.root, this.planet, this.view, this.camera, this.viewmodel, this.deposits);
     this.enemyView = new EnemyView(this.app, this.scope, this.root, this.planet.collision);
     this.enemyView.reducedMotion = this.reducedMotion;
     this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera);
+    this.transferFx = new TransferFx(this.app, this.scope, this.root, this.camera);
+    this.transferFx.reducedMotion = this.reducedMotion;
     this.deposits.reducedMotion = this.reducedMotion;
     this.fx.reducedMotion = this.reducedMotion;
+  }
+
+  /** Targeting devices beside the active world's launch pads (built once per full view). */
+  setPads(pads: readonly LaunchPad[]): void {
+    const body = this.bodies.get(this.activeId) as WorldBody;
+    if (body.near && body.nearScope) this.transferFx?.buildDevices(body.near, body.nearScope, pads);
+  }
+
+  /** Per-frame pad / path-preview / flight effects. */
+  renderTravel(dt: number, state: TravelVisualState, events: readonly TravelFeedback[]): void {
+    this.transferFx?.update(dt, state, events);
   }
 
   /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
@@ -259,6 +326,7 @@ export class RunWorld {
     if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
     if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
     if (this.enemyView) this.enemyView.reducedMotion = fx.reducedMotion;
+    if (this.transferFx) this.transferFx.reducedMotion = fx.reducedMotion;
   }
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
@@ -278,13 +346,28 @@ export class RunWorld {
     this.network?.update(dt);
   }
 
-  /** Active world: full view near, distant view beyond 4 R; other worlds always distant. */
+  /**
+   * Every world with a full view (active, prepared destination, departing world) shows it within
+   * 4 R of the camera and its distant view beyond; other worlds are always distant. The departing
+   * world's full view is released once the camera is well beyond its LOD range.
+   */
   private updateLod(p: { x: number; y: number; z: number }): void {
-    for (const b of this.bodies.values()) b.far?.updateLod(p);
-    const body = this.bodies.get(this.activeId) as WorldBody;
-    if (!body.near) return;
-    const high = body.near.updateLod(p);
-    if (body.far) body.far.visible = !high;
+    for (const [id, b] of this.bodies) {
+      b.far?.updateLod(p);
+      if (!b.near) continue;
+      const high = b.near.updateLod(p);
+      b.near.root.enabled = high;
+      if (b.far) b.far.visible = !high && !(this.beltHidden && id !== this.activeId);
+      if (id === this.fadingId && !high) {
+        const c = b.def.center;
+        if (Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) > b.def.radius * 4 + 12) this.releaseWorld(id);
+      }
+    }
+  }
+
+  /** Worlds currently holding a full-detail view (diagnostics/tests). */
+  get fullViews(): WorldId[] {
+    return [...this.bodies].filter(([, b]) => b.near).map(([id]) => id);
   }
 
   /** QA framing: camera at `pos` looking at `target` (viewmodel hidden), or back to first person. */

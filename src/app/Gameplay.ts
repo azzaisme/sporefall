@@ -3,6 +3,15 @@
  * (spec §14.4 steps 3, 5 and 6). Owned by RunSession; pure simulation (no PlayCanvas), so the whole
  * mine → reward → currency loop is also exercised headless in tests.
  *
+ * Run-wide parts (ledger, weapons, world states, counters, health-pack rule, kill bookkeeping)
+ * live for the whole run; per-planet parts (hit registry, damage, hitscan, mining beam, pickups,
+ * deposits, enemies, spawn anchors, ambient spawner) are bound to ONE planet at a time
+ * (`bindPlanet`). Travel (chunk 07): `departPlanet()` credits magnetised orbs, snapshots the
+ * remaining pickups, the live wildlife and the spawner beat into the planet's `PlanetRunState` and
+ * clears them (no off-world simulation, no shots through space); `arrivePlanet()` rebuilds the
+ * per-planet systems for the destination from its state (depleted deposits stay depleted, killed
+ * wildlife stays dead, pickups reappear) with a 2 s re-entry spawn grace (§8.2).
+ *
  * Per fixed tick (after the player controller moved):
  *   3. aim query; weapon switch/reload/fire (hitscan → damage requests); mining beam (10 Hz ticks)
  *   5. DamageSystem.resolve() — every request applied exactly once (deposit stages / depletion)
@@ -32,6 +41,7 @@ import { DIFFICULTIES, type DifficultyTuning } from '../config/difficulty';
 import { ENEMIES, type EnemyId } from '../config/enemies';
 import { GLOBAL_TIERS } from '../config/hostility';
 import { PLAYER } from '../config/player';
+import { AI } from '../config/enemies';
 import { AmbientSpawner, type AmbientStage } from '../combat/AmbientSpawner';
 import type { EnemyState } from '../combat/Enemy';
 import { EnemySystem, type EnemyEvent, type PlayerHitKind } from '../combat/EnemySystem';
@@ -116,22 +126,34 @@ export interface HintCounters {
 const AIM_RANGE = 45;
 
 export class Gameplay {
-  readonly registry: HitTargetRegistry;
-  readonly damage: DamageSystem;
-  readonly hitscan: Hitscan;
-  readonly weaponFire: WeaponFire;
+  // ---- per-planet (rebound by bindPlanet) ----
+  planet!: PlanetData;
+  registry!: HitTargetRegistry;
+  damage!: DamageSystem;
+  hitscan!: Hitscan;
+  weaponFire!: WeaponFire;
+  mining!: MiningController;
+  pickups!: PickupSystem;
+  deposits!: DepositSystem;
+  enemies!: EnemySystem;
+  anchors!: SpawnAnchors;
+  spawner!: AmbientSpawner;
+  // ---- run-wide ----
   readonly weapons: WeaponController;
-  readonly mining: MiningController;
   readonly ledger = new CurrencyLedger();
   readonly worldStates = new RunWorldStates();
-  readonly pickups: PickupSystem;
-  readonly deposits: DepositSystem;
   readonly feedback: FeedbackEvent[] = [];
   readonly counters: HintCounters = { depositsDepleted: 0, shotsFired: 0, manualReloads: 0, beamSeconds: 0, enemyHits: 0 };
-  readonly enemies: EnemySystem;
-  readonly anchors: SpawnAnchors;
-  readonly spawner: AmbientSpawner;
   readonly healthRule = new HealthPackRule();
+  /** True between `departPlanet` and `arrivePlanet` (in flight: no world simulation). */
+  detached = false;
+  /** Seconds left of the re-entry spawn grace (§8.2: ≥ 2 s before new spawns on arrival). */
+  spawnGrace = 0;
+  /** Planets bound so far this run (enemy id prefixes stay unique across visits). */
+  private bindings = 0;
+  /** Counters of previously bound planets (run totals = past + current). */
+  private past = { spawned: 0, killed: 0, depletions: 0, projectilesFired: 0, maxWindups: 0 };
+  private readonly runSeed: number;
   readonly difficulty: DifficultyTuning;
   /** Global hostility tier (0–3); chunk 09/10 raise it. Only new spawns use it (§8.4). */
   globalTier = 0;
@@ -157,17 +179,14 @@ export class Gameplay {
   private readonly depletionListeners = new Set<(d: DepositDepletion) => void>();
 
   constructor(
-    readonly planet: PlanetData,
+    planet: PlanetData,
     private readonly player: PlayerController,
     private readonly vitals: PlayerVitals,
     runSeed: number,
     difficulty: DifficultyTuning = DIFFICULTIES.normal,
   ) {
     this.difficulty = difficulty;
-    this.registry = new HitTargetRegistry(planet.collision);
-    this.damage = new DamageSystem(this.registry);
-    this.hitscan = new Hitscan(planet.collision, this.registry);
-    this.weaponFire = new WeaponFire(this.hitscan, this.damage, deriveSeed(runSeed, 'weapon-spread'));
+    this.runSeed = runSeed;
     this.weapons = new WeaponController((stats, shotIndex, spreadDeg) => {
       const rec = this.weaponFire.fire(stats, shotIndex, spreadDeg, this.player.eye, this.viewDir);
       this.player.notifyShotFired();
@@ -176,16 +195,33 @@ export class Gameplay {
       if (rec.pellets.some((p) => p.hit && p.targetKind === 'enemy')) this.counters.enemyHits++;
       this.feedback.push({ type: 'shot', record: rec });
     });
+    this.bindPlanet(planet);
+  }
+
+  /**
+   * Build the per-planet systems for `planet` from its persistent run state (first visit or
+   * revisit). The previous planet must have been departed (`departPlanet`) first.
+   */
+  bindPlanet(planet: PlanetData): void {
+    const runSeed = this.runSeed;
+    const difficulty = this.difficulty;
+    const id = planet.spec.id;
+    const visit = ++this.bindings;
+    this.planet = planet;
+    this.registry = new HitTargetRegistry(planet.collision);
+    this.damage = new DamageSystem(this.registry);
+    this.hitscan = new Hitscan(planet.collision, this.registry);
+    this.weaponFire = new WeaponFire(this.hitscan, this.damage, deriveSeed(runSeed, 'weapon-spread'));
     this.mining = new MiningController(this.hitscan, this.damage);
     this.mining.modifiers = () => ({ dps: 1 + 0.35 * this.extractionCoilRank });
-    this.pickups = new PickupSystem(planet.collision, this.ledger, new Rng(deriveSeed(runSeed, `pickups-${planet.spec.id}`)), {
+    this.pickups = new PickupSystem(planet.collision, this.ledger, new Rng(deriveSeed(runSeed, `pickups-${id}-${visit}`)), {
       magnetRadius: () => ECONOMY.pickupMagnetRadius + ECONOMY.magnetPerRank * this.magnetRank,
       needsHealth: () => !this.vitals.dead && this.vitals.health < this.vitals.maxHealth - 1e-6,
       heal: (n) => this.vitals.heal(n),
     });
-    const state = this.worldStates.get(planet.spec.id);
+    const state = this.worldStates.get(id);
     state.visited = true;
-    this.deposits = new DepositSystem(planet, this.registry, state, this.pickups, new Rng(deriveSeed(runSeed, `deposits-${planet.spec.id}`)));
+    this.deposits = new DepositSystem(planet, this.registry, state, this.pickups, new Rng(deriveSeed(runSeed, `deposits-${id}-${visit}`)));
     this.deposits.refineryRank = () => this.refineryRank;
     this.deposits.onDepleted((d) => {
       this.counters.depositsDepleted++;
@@ -197,7 +233,8 @@ export class Gameplay {
 
     // Wildlife (§8): enemies, projectiles, spawn anchors and the basic ambient spawner.
     this.enemies = new EnemySystem(planet, this.registry, {
-      seed: deriveSeed(runSeed, `enemies-${planet.spec.id}`),
+      seed: deriveSeed(runSeed, `enemies-${id}`),
+      idPrefix: `${id}${visit}-`,
       maxMeleeWindups: difficulty.id === 'easy' ? 2 : 3,
       scales: () => {
         const tier = GLOBAL_TIERS[Math.max(0, Math.min(GLOBAL_TIERS.length - 1, this.globalTier))]!;
@@ -221,7 +258,77 @@ export class Gameplay {
       this.feedback.push({ type: 'killReward', id: e.id, species: e.species, amount: reward, position: pos, healthPack: pack });
     });
     this.anchors = new SpawnAnchors(planet);
-    this.spawner = new AmbientSpawner(this.enemies, this.anchors, new Rng(deriveSeed(runSeed, `ambient-${planet.spec.id}`)), difficulty.spawnRate);
+    this.spawner = new AmbientSpawner(this.enemies, this.anchors, new Rng(deriveSeed(runSeed, `ambient-${id}-${visit}`)), difficulty.spawnRate);
+    this.resetAim();
+  }
+
+  /**
+   * Leaving the active planet (transfer departure, spec §5.3 / §8.2): credit orbs already flying
+   * to the player, persist the remaining pickups, the live wildlife (planet-local snapshots) and
+   * the spawner beat, then clear them — off-world worlds do not simulate; projectiles expire.
+   */
+  departPlanet(activeSeconds: number): { credited: number; pickups: number; enemies: number } {
+    if (this.detached) return { credited: 0, pickups: 0, enemies: 0 };
+    const c = this.planet.spec.center;
+    const state = this.worldStates.get(this.planet.spec.id);
+    this.mining.stop();
+    this.player.mining = false;
+    const credited = this.pickups.creditMagnetised();
+    state.pickups = this.pickups.snapshot(c);
+    this.pickups.clear();
+    state.enemies = this.enemies.snapshot(c);
+    this.enemies.clear();
+    state.spawner = this.spawner.state;
+    state.lastActiveTime = activeSeconds;
+    const st = this.enemies.stats;
+    this.past.spawned += st.spawned;
+    this.past.killed += st.killed;
+    this.past.maxWindups = Math.max(this.past.maxWindups, st.maxWindups);
+    this.past.depletions += this.deposits.depletions;
+    this.past.projectilesFired += this.enemies.projectiles.fired;
+    this.collectFeedback();
+    this.detached = true;
+    this.resetAim();
+    return { credited, pickups: state.pickups.length, enemies: state.enemies.length };
+  }
+
+  /**
+   * Arriving on `planet` (transfer capture): rebuild its systems from its run state, restore
+   * pickups and suspended wildlife in place, resume its spawner beat after a 2 s re-entry grace.
+   * Off-world time since departure is passed to the alarm decay hook (chunk 09).
+   */
+  arrivePlanet(planet: PlanetData, activeSeconds: number): { restoredEnemies: number; restoredPickups: number; revisit: boolean } {
+    const id = planet.spec.id;
+    const state = this.worldStates.get(id);
+    const revisit = state.visited;
+    if (revisit) state.alarm = this.worldStates.offworldAlarmDecay(state.alarm, Math.max(0, activeSeconds - state.lastActiveTime), state);
+    this.bindPlanet(planet);
+    const c = planet.spec.center;
+    this.pickups.restore(c, state.pickups);
+    state.pickups = [];
+    const restoredEnemies = this.enemies.restore(c, state.enemies);
+    state.enemies = [];
+    if (state.spawner) this.spawner.setState(state.spawner);
+    this.spawnGrace = AI.reentryGraceSeconds;
+    this.detached = false;
+    return { restoredEnemies, restoredPickups: this.pickups.activeCount, revisit };
+  }
+
+  private resetAim(): void {
+    const a = this.aim;
+    a.hit = false; a.distance = 0; a.targetId = null; a.targetKind = null; a.depositTier = null; a.enemySpecies = null; a.hp = 0; a.maxHp = 0; a.inMiningRange = false;
+  }
+
+  /** Run totals across every planet bound so far. */
+  get totals(): { spawned: number; killed: number; depletions: number; projectilesFired: number; maxWindups: number } {
+    const st = this.enemies.stats;
+    return {
+      spawned: this.past.spawned + st.spawned,
+      killed: this.past.killed + st.killed,
+      depletions: this.past.depletions + this.deposits.depletions,
+      projectilesFired: this.past.projectilesFired + this.enemies.projectiles.fired,
+      maxWindups: Math.max(this.past.maxWindups, st.maxWindups),
+    };
   }
 
   /** Enemy hit on the player (melee bite / projectile): shield first, then HP (PlayerVitals). */
@@ -244,10 +351,21 @@ export class Gameplay {
     return () => this.depletionListeners.delete(listener);
   }
 
-  /** Fixed tick, after the player controller. `canAct` = alive and on the surface/local air. */
-  tick(dt: number, input: InputSnapshot, canAct: boolean): void {
+  /**
+   * Fixed tick, after the player controller. `canAct` = alive and on the surface/local air;
+   * `inFlight` = transfer/capture (weapons may reload, nothing fires); `targetable` = enemies may
+   * hit the player (false during protected transit/capture).
+   */
+  tick(dt: number, input: InputSnapshot, canAct: boolean, inFlight = false, targetable = canAct): void {
     const p = this.player;
     p.frame.viewDir(this.viewDir);
+    if (this.detached) {
+      // Between worlds: only run-wide state advances (reload, shield-regen feedback).
+      this.weapons.tick(dt, this.readWeaponInput(input), { canAct: false, canReload: inFlight && !this.vitals.dead, moving: true, mining: false });
+      this.trackRegen();
+      this.collectFeedback();
+      return;
+    }
 
     // Aim query (HUD target, reticle, hints).
     this.updateAim();
@@ -259,21 +377,17 @@ export class Gameplay {
     if (this.mining.active) this.counters.beamSeconds += dt;
 
     // Weapon.
-    const wi = this.weaponInput;
-    wi.fireHeld = input.down('fire');
-    wi.firePressed = input.pressed.has('fire');
-    wi.reloadPressed = input.pressed.has('reload');
-    wi.select = input.pressed.has('weapon1') ? WEAPON_ORDER[0]! : input.pressed.has('weapon2') ? WEAPON_ORDER[1]! : input.pressed.has('weapon3') ? WEAPON_ORDER[2]! : null;
-    wi.cycle = (input.pressed.has('weaponNext') ? 1 : 0) - (input.pressed.has('weaponPrev') ? 1 : 0);
+    const wi = this.readWeaponInput(input);
     const moving = !p.grounded || p.tangentSpeed > WEAPON_STATE.movingSpeedThreshold;
     const wasReloading = this.weapons.reloading;
-    this.weapons.tick(dt, wi, { canAct, moving, mining: this.mining.active });
+    const canReload = inFlight && !this.vitals.dead;
+    this.weapons.tick(dt, wi, { canAct, canReload, moving, mining: this.mining.active });
     if (!wasReloading && this.weapons.reloading && wi.reloadPressed) this.counters.manualReloads++;
-    if (!canAct) this.weapons.cancelReload();
+    if (!canAct && !canReload) this.weapons.cancelReload();
 
     // Step 4: wildlife AI + projectiles (player damage is applied inside, shield first).
     this.sinceShot += dt;
-    this.updateEnemyPlayer();
+    this.updateEnemyPlayer(targetable);
     if (!this.enemiesFrozen) this.enemies.tick(dt);
 
     // Step 5: resolve damage (deposit stages / depletion → pickups; enemy deaths → kill rewards).
@@ -282,7 +396,8 @@ export class Gameplay {
     // Step 6: pickups + deposit timers + ambient spawning.
     this.pickups.tick(dt, p.position, p.up, canAct);
     this.deposits.tick(dt);
-    if (this.ambientSpawning) {
+    this.spawnGrace = Math.max(0, this.spawnGrace - dt);
+    if (this.ambientSpawning && this.spawnGrace <= 0) {
       const st = this.worldStates.get(this.planet.spec.id);
       this.spawner.tick(dt, {
         depleted: st.depletedCount > 0 ? st.depletedCount : this.deposits.depletions,
@@ -294,10 +409,24 @@ export class Gameplay {
         viewDir: this.viewDir,
       });
     }
+    this.trackRegen();
+    this.collectFeedback();
+  }
+
+  private trackRegen(): void {
     const regen = this.vitals.shieldRegenerating;
     if (regen && !this.wasRegenerating && this.vitals.shield < this.vitals.maxShield - 0.5) this.feedback.push({ type: 'shieldRegen' });
     this.wasRegenerating = regen;
-    this.collectFeedback();
+  }
+
+  private readWeaponInput(input: InputSnapshot): WeaponInput {
+    const wi = this.weaponInput;
+    wi.fireHeld = input.down('fire');
+    wi.firePressed = input.pressed.has('fire');
+    wi.reloadPressed = input.pressed.has('reload');
+    wi.select = input.pressed.has('weapon1') ? WEAPON_ORDER[0]! : input.pressed.has('weapon2') ? WEAPON_ORDER[1]! : input.pressed.has('weapon3') ? WEAPON_ORDER[2]! : null;
+    wi.cycle = (input.pressed.has('weaponNext') ? 1 : 0) - (input.pressed.has('weaponPrev') ? 1 : 0);
+    return wi;
   }
 
   /** Force-stop continuous actions (pause/death/transfer); presentation stops loops on beamStop. */
@@ -309,6 +438,7 @@ export class Gameplay {
 
   get state(): GameplayState {
     const w = this.weapons;
+    const tot = this.totals;
     const st = w.stats();
     return {
       weapon: { id: w.equipped, name: st.name, ammo: w.ammo(), magazine: st.magazine, reloading: w.reloading, reloadProgress: w.reloadProgress, swapping: w.swapping, spreadDeg: w.spreadDeg, shotsFired: w.shotsFired, owned: w.owned },
@@ -317,7 +447,7 @@ export class Gameplay {
       earned: this.ledger.earned,
       pickups: { active: this.pickups.activeCount, pending: this.pickups.pendingCurrency, credited: this.pickups.creditedTotal, positions: this.pickups.pool.filter((p) => p.state !== 'inactive').slice(0, 16).map((p) => [p.pos.x, p.pos.y, p.pos.z] as [number, number, number]) },
       deposits: this.deposits.deposits.map((d) => ({ id: d.id, tier: d.tier, hp: d.target.hp, maxHp: d.target.maxHp, stage: d.stage, depleted: d.depleted, centre: [d.centre.x, d.centre.y, d.centre.z] })),
-      depletions: this.deposits.depletions,
+      depletions: this.totals.depletions,
       damage: { applied: this.damage.applied, ignored: this.damage.ignored, kills: this.damage.kills },
       aim: { ...this.aim },
       enemies: this.enemies.enemies.map((e) => {
@@ -328,17 +458,17 @@ export class Gameplay {
         };
       }),
       combat: {
-        alive: this.enemies.aliveCount, spawned: this.enemies.stats.spawned, killed: this.enemies.stats.killed,
+        alive: this.enemies.aliveCount, spawned: tot.spawned, killed: tot.killed,
         killRewards: this.killRewards, healthPacks: this.healthPacksDropped,
-        projectiles: this.enemies.projectiles.activeCount, projectilesFired: this.enemies.projectiles.fired,
-        windups: this.enemies.windupCount, maxWindups: this.enemies.stats.maxWindups, spawner: this.spawner.stage,
+        projectiles: this.enemies.projectiles.activeCount, projectilesFired: tot.projectilesFired,
+        windups: this.enemies.windupCount, maxWindups: tot.maxWindups, spawner: this.spawner.stage,
         alarm: this.worldStates.get(this.planet.spec.id).alarm, playerHits: this.playerHits, damageTaken: this.vitals.damageTaken,
       },
     };
   }
 
   /** Copy the player's body into the AI's view of it. */
-  private updateEnemyPlayer(): void {
+  private updateEnemyPlayer(targetable: boolean): void {
     const ep = this.enemies.player;
     const p = this.player;
     ep.foot.x = p.position.x; ep.foot.y = p.position.y; ep.foot.z = p.position.z;
@@ -351,7 +481,7 @@ export class Gameplay {
     p.frame.right(ep.right);
     ep.radius = PLAYER.capsuleRadius;
     ep.height = PLAYER.capsuleHeight;
-    ep.alive = !this.vitals.dead && (p.mode === 'surface' || p.mode === 'localAir');
+    ep.alive = !this.vitals.dead && targetable;
     ep.sinceShot = this.sinceShot;
   }
 

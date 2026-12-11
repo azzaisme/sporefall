@@ -86,6 +86,8 @@ export interface WeaponContext {
   moving: boolean;
   /** Mining beam active: the trigger is ignored (the emitter owns the hands). */
   mining: boolean;
+  /** In transfer flight: reloads (manual / automatic) continue although nothing can fire (§4.4). */
+  canReload?: boolean;
 }
 
 export type WeaponEvent =
@@ -220,11 +222,12 @@ export class WeaponController {
 
     const slot = this.slot();
     // 3. Reload request (manual) — not while swapping, not when full.
-    if (canAct && input.reloadPressed && this.reloadLeft === 0 && this.swapLeft === 0 && slot.ammo < stats.magazine) {
+    const reloadAllowed = canAct || (!!ctx.canReload && !this.interactionLock);
+    if (reloadAllowed && input.reloadPressed && this.reloadLeft === 0 && this.swapLeft === 0 && slot.ammo < stats.magazine) {
       this.startReload(stats, false);
     }
     // Auto reload: an empty magazine starts reloading as soon as the weapon is ready.
-    if (canAct && slot.ammo === 0 && this.reloadLeft === 0 && this.swapLeft === 0) this.startReload(stats, true);
+    if (reloadAllowed && slot.ammo === 0 && this.reloadLeft === 0 && this.swapLeft === 0) this.startReload(stats, true);
 
     // 4. Trigger.
     const triggerAllowed = canAct && !ctx.mining;

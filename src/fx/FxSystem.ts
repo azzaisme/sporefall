@@ -91,11 +91,11 @@ export class FxSystem {
     app: AppBase,
     scope: ResourceScope,
     parent: Entity,
-    private readonly planet: PlanetData,
+    private planet: PlanetData,
     view: PlanetView,
     private readonly camera: RadialCamera,
     private readonly viewmodel: Viewmodel,
-    private readonly deposits: DepositView,
+    private deposits: DepositView,
   ) {
     const device = app.graphicsDevice;
     this.world = new FxBatch(app, scope, parent, 'world', 640, 2.6);
@@ -160,6 +160,26 @@ export class FxSystem {
       this.orbKinds.push(null);
       this.orbTrail.push([new Vec3(), new Vec3(), new Vec3(), new Vec3()]);
     }
+  }
+
+  /**
+   * Active world switched (transfer arrival): gravity centre, collision for tracer clipping, the
+   * deposit view and the shard material follow the new world. Live chunks/rings are dropped.
+   */
+  rebind(planet: PlanetData, view: PlanetView, deposits: DepositView): void {
+    this.planet = planet;
+    this.deposits = deposits;
+    const c = planet.spec.center;
+    this.world.gravityCenter.set(c.x, c.y, c.z);
+    for (const ch of this.chunks) {
+      ch.alive = false;
+      ch.entity.enabled = false;
+      const mi = ch.entity.render?.meshInstances[0];
+      if (mi) mi.material = view.materials.byClass.glow;
+    }
+    for (const r of this.rings) r.alive = false;
+    this.beamOn = false;
+    this.beamFade = 0;
   }
 
   /** Consume feedback, advance and rebuild every effect. `dt` = real seconds (0 when paused). */

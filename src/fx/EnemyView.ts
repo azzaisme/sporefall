@@ -79,9 +79,14 @@ export class EnemyView {
   private readonly rng = new Rng(0xe11e);
   private readonly rnd = (): number => this.rng.next();
 
-  constructor(private readonly app: AppBase, private readonly scope: ResourceScope, parent: Entity, private readonly collision: CollisionWorld) {
+  constructor(private readonly app: AppBase, private readonly scope: ResourceScope, parent: Entity, private collision: CollisionWorld) {
     this.root = new Entity('enemy-views');
     parent.addChild(this.root);
+  }
+
+  /** Active world switched: foot IK / ground checks use the new world's terrain. */
+  setCollision(collision: CollisionWorld): void {
+    this.collision = collision;
   }
 
   private asset(species: EnemyId): SpeciesAsset {

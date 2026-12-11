@@ -520,7 +520,7 @@ export class UIManager implements GameView {
     const t = Math.floor(s.activeSeconds);
     this.defeatTime.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     this.defeatCurrency.textContent = String(s.gameplay.ledger.earned);
-    this.defeatKills.textContent = String(s.gameplay.enemies.stats.killed);
+    this.defeatKills.textContent = String(s.gameplay.totals.killed);
     const src = s.vitals.lastSource;
     this.defeatCause.textContent = src ? `Suit integrity lost — ${src.toUpperCase()}` : 'Suit integrity lost';
   }

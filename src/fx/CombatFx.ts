@@ -47,6 +47,11 @@ export class CombatFx {
     this.batch.gravityCenter.set(center.x, center.y, center.z);
   }
 
+  /** Active world switched: debris falls toward the new world's centre. */
+  setCenter(center: ReadonlyV3): void {
+    this.batch.gravityCenter.set(center.x, center.y, center.z);
+  }
+
   update(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay): void {
     for (const e of events) {
       if (e.type === 'enemy') this.onEnemy(e.ev, gameplay);

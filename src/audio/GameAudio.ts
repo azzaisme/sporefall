@@ -11,6 +11,7 @@ import type { EnemyId } from '../config/enemies';
 import type { ReadonlyV3 } from '../math/vec3';
 import type { AudioManager } from './AudioManager';
 import { pickupSound, type SoundId } from './SoundBank';
+import type { TravelFeedback } from '../app/TravelSystem';
 
 /** Per-species cue set (spec §13 "each distinct spawn, movement, telegraph, attack, damage and death"). */
 const SPECIES_CUES: Readonly<Partial<Record<EnemyId, { spawn: SoundId; move: SoundId; telegraph: SoundId; attack: SoundId; hit: SoundId; death: SoundId; moveEvery: number }>>> = {
@@ -41,7 +42,34 @@ export class GameAudio {
   private heartbeatIn = 0;
   private readonly near: Enemy[] = [];
 
+  private padSelected = false;
+  private rush = false;
+
   constructor(private readonly audio: AudioManager) {}
+
+  /**
+   * Travel cues (spec §13 movement: launch swell, flight rush, landing impact; capture rumble
+   * §12.4): one-shots from travel events, the rush loop while flying, a targeting chirp when a
+   * launch pad locks on.
+   */
+  travel(events: readonly TravelFeedback[], flight: { speed: number; phase: string } | null, padSelected: boolean): void {
+    const a = this.audio;
+    for (const e of events) {
+      switch (e.type) {
+        case 'launch': a.play('launchSwell'); break;
+        case 'captureStart': a.play('captureRumble'); break;
+        case 'land': a.play('landingImpact'); break;
+        case 'cancel': a.play('launchDenied'); break;
+        default: break;
+      }
+    }
+    const rushing = flight !== null && flight.phase !== 'landed';
+    if (rushing && !this.rush) a.startLoop('flight-rush', 'flightRush', { attack: 0.5, volume: 0.9 });
+    else if (!rushing && this.rush) a.stopLoop('flight-rush', 0.35);
+    this.rush = rushing;
+    if (padSelected && !this.padSelected && !flight) a.play('padReady');
+    this.padSelected = padSelected;
+  }
 
   /** Consume one render's feedback. `reloadProgress` is the weapon's real progress (null = idle). */
   update(dt: number, events: readonly FeedbackEvent[], reloadProgress: number | null, world: AudioContextInfo | null = null): void {
@@ -225,5 +253,6 @@ export class GameAudio {
   stop(): void {
     this.audio.stopLoops();
     this.reloading = false;
+    this.rush = false;
   }
 }

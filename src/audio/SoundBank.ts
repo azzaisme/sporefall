@@ -13,7 +13,8 @@ export type SoundId =
   | 'skitterSpawn' | 'skitterChitter' | 'skitterTelegraph' | 'skitterBite' | 'skitterHit' | 'skitterDeath'
   | 'sporelingSpawn' | 'sporelingStep' | 'sporelingTelegraph' | 'sporelingSpit' | 'sporelingHit' | 'sporelingDeath'
   | 'sporeImpact' | 'hitCrit' | 'hitArmour' | 'killConfirm'
-  | 'shieldHit' | 'shieldBreak' | 'shieldRegen' | 'hpDamage' | 'heal' | 'heartbeat' | 'threatCue';
+  | 'shieldHit' | 'shieldBreak' | 'shieldRegen' | 'hpDamage' | 'heal' | 'heartbeat' | 'threatCue'
+  | 'launchSwell' | 'flightRush' | 'captureRumble' | 'landingImpact' | 'padReady' | 'launchDenied';
 
 export interface SoundDef {
   readonly variants: number;
@@ -65,6 +66,12 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   heal: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.heal },
   heartbeat: { variants: 1, priority: 3, volume: 0.7, pitchVariation: 0, render: S.heartbeat },
   threatCue: { variants: 2, priority: 3, volume: 1, pitchVariation: 0.03, render: S.threatCue },
+  launchSwell: { variants: 2, priority: 3, volume: 0.85, pitchVariation: 0.04, render: S.launchSwell },
+  flightRush: { variants: 1, priority: 2, volume: 0.5, pitchVariation: 0, render: (sr, seed) => S.flightRush(sr, seed, 2) },
+  captureRumble: { variants: 1, priority: 3, volume: 0.8, pitchVariation: 0.03, render: S.captureRumble },
+  landingImpact: { variants: 2, priority: 3, volume: 0.9, pitchVariation: 0.05, render: S.landingImpact },
+  padReady: { variants: 1, priority: 3, volume: 0.45, pitchVariation: 0, render: S.padReady },
+  launchDenied: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.launchDenied },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

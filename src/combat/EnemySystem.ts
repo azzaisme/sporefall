@@ -74,6 +74,8 @@ export interface EnemySystemOptions {
   /** HP / damage / speed multipliers for NEW spawns (difficulty × global tier). */
   readonly scales?: () => EnemyScales;
   readonly hardCap?: number;
+  /** Enemy id prefix (Gameplay: `<world><visit>-`), keeps ids unique across planets and revisits. */
+  readonly idPrefix?: string;
 }
 
 export interface SpawnOptions {
@@ -107,6 +109,8 @@ export class EnemySystem implements AiHost {
   private readonly windups = new Set<string>();
   private lastTokenAt = -10;
   private serial = 0;
+  /** Prefix for enemy ids (unique across planets / revisits of one run). */
+  private readonly idPrefix: string;
   private slotTimer = 0;
   private readonly grid = new SpatialGrid(3);
   private readonly near: number[] = [];
@@ -132,6 +136,7 @@ export class EnemySystem implements AiHost {
     this.maxMeleeWindups = opts.maxMeleeWindups ?? AI.maxConcurrentMeleeWindupsNormal;
     this.scalesFn = opts.scales ?? (() => ({ hp: 1, damage: 1, speed: 1 }));
     this.hardCap = opts.hardCap ?? 24;
+    this.idPrefix = opts.idPrefix ?? '';
     this.projectiles = new ProjectileSystem(planet.collision);
   }
 
@@ -169,7 +174,7 @@ export class EnemySystem implements AiHost {
     const f = C.surfacePointBelow(foot, v3());
     const up = C.upAt(f, v3());
     const serial = ++this.serial;
-    const id = `enemy-${serial}`;
+    const id = `${this.idPrefix}enemy-${serial}`;
     const fwd = o.forward ? v3(o.forward.x, o.forward.y, o.forward.z) : sub(v3(), this.player.foot, f);
     const e = createEnemy({
       id, serial, species, foot: f, up, forward: fwd, scales: o.scales ?? this.scalesFn(), bornAt: this.time,

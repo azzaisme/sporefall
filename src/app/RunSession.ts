@@ -26,6 +26,12 @@ import { bodyPoint } from '../combat/EnemyFactory';
 import { generateBelt, type BeltLayout, type BeltWorldDef } from '../world/BeltGenerator';
 import { BeltBuilder, worldSpec, type BeltProgress } from '../world/BeltBuilder';
 import { generatePlanet } from '../world/Planet';
+import { TravelSystem, type TravelFeedback } from './TravelSystem';
+import { Interactables } from '../world/Interactables';
+import { planTransfer, type TransferRoute } from '../world/TransferRoute';
+import type { TravelVisualState } from '../fx/TransferFx';
+import type { WorldId } from '../config/world';
+import type { LaunchPad } from '../world/LaunchPads';
 
 export interface RunConfig {
   readonly seed: number;
@@ -150,6 +156,17 @@ export class RunSession {
   /** HUD-facing feedback (hit markers, rewards) since the UI last drained it. */
   private readonly hudQueue: FeedbackEvent[] = [];
   private suspended = false;
+  readonly interactables = new Interactables();
+  readonly travel: TravelSystem;
+  private reducedMotion = false;
+  /** Travel feedback since the last render (VFX/audio/HUD). */
+  private readonly travelPending: TravelFeedback[] = [];
+  private readonly travelHud: TravelFeedback[] = [];
+  /** Cached path preview for the selected pad. */
+  private previewKey = '';
+  private previewRoute: TransferRoute | null = null;
+  /** Frame-time samples (ms) around world switches (tests: no hitch). */
+  readonly travelFrames: { t: number; ms: number; mode: string }[] = [];
 
   constructor(
     app: AppBase,
@@ -187,7 +204,18 @@ export class RunSession {
     this.scope.add(() => (this.player.listener = null));
 
     this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed, DIFFICULTIES[config.difficulty]);
+    this.gameplay.worldStates.initBelt(this.belt.worlds);
     this.world.attachGameplay(this.gameplay);
+    this.travel = new TravelSystem(this.belt, this.builder.planets, this.player, this.gameplay, {
+      prepareWorld: (id) => this.world.prepareWorld(id),
+      activateWorld: (id) => {
+        this.world.setActiveWorld(id);
+        this.world.rebindGameplay(this.gameplay);
+      },
+    }, this.interactables, () => this.reducedMotion);
+    this.travel.bindActiveWorld();
+    this.world.setPads(this.travel.pads.pads);
+    this.scope.add(() => this.travel.dispose());
     this.scope.add(this.gameplay.onDepositDepleted((d) => this.events.emit('depositDepleted', { sessionId: this.id, ...d })));
     this.sound = audio ? new GameAudio(audio) : null;
     this.scope.add(() => {
@@ -395,6 +423,143 @@ export class RunSession {
     return true;
   }
 
+  /** UI: take the travel events (launch / land / cancel …) since the last call. */
+  drainTravelHud(out: TravelFeedback[]): TravelFeedback[] {
+    for (const e of this.travelHud) out.push(e);
+    this.travelHud.length = 0;
+    return out;
+  }
+
+  /** The planned route of the selected pad (path preview), cached per pad. */
+  get previewRouteForSelected(): TransferRoute | null {
+    const pad = this.travel.pads.selected;
+    if (!pad || this.travel.flying) return null;
+    const key = `${pad.worldId}-${pad.index}`;
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      const plan = planTransfer({ belt: this.belt, from: pad.worldId, to: pad.to, planets: this.builder.planets });
+      this.previewRoute = plan.ok ? plan.route : null;
+    }
+    return this.previewRoute;
+  }
+
+  /** Pad to highlight: the guided route's next pad, else (onboarding) the nearest pad once the player is ready to travel. */
+  get beckonPad(): LaunchPad | null {
+    const t = this.travel;
+    if (t.flying) return null;
+    const next = t.nextPad;
+    if (next) return next;
+    if (!this.readyToTravel) return null;
+    return this.onboardingPad;
+  }
+
+  /** §11.1 beat: the player has some currency and has fought → the nearby springcap glows. */
+  get readyToTravel(): boolean {
+    const g = this.gameplay;
+    return g.ledger.balance >= 12 && (g.totals.killed > 0 || g.counters.enemyHits > 0) && this.travel.landings === 0;
+  }
+
+  /** The pad suggested to a first-time traveller: toward an unvisited neighbour (nearest pad otherwise). */
+  get onboardingPad(): LaunchPad | null {
+    const t = this.travel;
+    const p = this.player.position;
+    let best: { pad: LaunchPad; d: number } | null = null;
+    for (const pad of t.pads.pads) {
+      const unvisited = !this.gameplay.worldStates.get(pad.to).visited;
+      const d = Math.hypot(pad.foot.x - p.x, pad.foot.y - p.y, pad.foot.z - p.z) - (unvisited ? 1000 : 0);
+      if (!best || d < best.d) best = { pad, d };
+    }
+    return best?.pad ?? null;
+  }
+
+  private travelVisualState(): TravelVisualState {
+    const t = this.travel;
+    const tc = t.transfer;
+    return {
+      pads: t.pads.pads,
+      selected: t.pads.selected,
+      beckon: this.beckonPad,
+      locked: t.pads.locked,
+      hold: t.pads.holdTime / 0.25,
+      preview: this.previewRouteForSelected,
+      flight: tc ? { phase: tc.phase, speed: tc.speed, progress: tc.progress } : null,
+      playerPos: this.player.position,
+      playerVel: this.player.velocity,
+      playerUp: this.player.up,
+    };
+  }
+
+  /**
+   * Scenario setup (test hooks only): stand `distance` m from the launch pad toward `to` on the
+   * active world (default: first pad), facing the pad with the destination in view. Launching
+   * still requires the real interact / jump input.
+   */
+  scenarioApproachPad(to: WorldId | null, distance: number): { to: WorldId; index: number } | null {
+    const pads = this.travel.pads.pads;
+    const pad = (to ? pads.find((p) => p.to === to) : pads[0]) ?? null;
+    if (!pad) return null;
+    const C = this.world.planet.collision;
+    // Stand on the side of the pad away from the destination's tangent direction.
+    const dir = v3(pad.target.x - pad.foot.x, pad.target.y - pad.foot.y, pad.target.z - pad.foot.z);
+    const k = dir.x * pad.up.x + dir.y * pad.up.y + dir.z * pad.up.z;
+    dir.x -= pad.up.x * k; dir.y -= pad.up.y * k; dir.z -= pad.up.z * k;
+    let l = Math.hypot(dir.x, dir.y, dir.z);
+    if (l < 1e-3) {
+      dir.x = pad.up.y; dir.y = -pad.up.x; dir.z = 0;
+      l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    }
+    dir.x /= l; dir.y /= l; dir.z /= l;
+    const foot = v3(pad.foot.x - dir.x * distance + pad.up.x * 1.5, pad.foot.y - dir.y * distance + pad.up.y * 1.5, pad.foot.z - dir.z * distance + pad.up.z * 1.5);
+    C.surfacePointBelow(foot, foot);
+    this.player.spawn(foot, dir);
+    this.player.lookAt(pad.target);
+    return { to: pad.to, index: pad.index };
+  }
+
+  /** Read-only travel snapshot (tests / diagnostics / HUD). */
+  get travelState() {
+    const t = this.travel;
+    const tc = t.transfer;
+    const sel = t.pads.selected;
+    const route = t.route;
+    return {
+      activeWorldId: t.worldId,
+      bodyId: this.player.body.id,
+      flying: t.flying,
+      phase: tc?.phase ?? null,
+      progress: tc?.progress ?? 0,
+      flightFrom: t.flightFrom,
+      flightTo: tc?.route.to ?? null,
+      protected: tc?.protected ?? false,
+      selectedPad: sel ? { to: sel.to, index: sel.index, name: sel.toName } : null,
+      candidates: t.pads.candidates.map((p) => p.to),
+      holdTime: t.pads.holdTime,
+      armed: t.pads.armed,
+      locked: t.pads.locked,
+      lockReason: t.pads.lockReason,
+      requests: t.pads.requests,
+      flights: t.flights,
+      landings: t.landings,
+      cancels: t.cancels,
+      fallbacks: t.fallbacks,
+      lastCancel: t.lastCancel,
+      lastFlight: t.lastFlight,
+      waypoint: t.waypoint,
+      guideTarget: t.guideTarget,
+      route: route ? route.worlds.slice() : null,
+      nextPad: t.nextPad ? { to: t.nextPad.to, index: t.nextPad.index } : null,
+      beckon: this.beckonPad?.to ?? null,
+      readyToTravel: this.readyToTravel,
+      pads: t.pads.pads.map((p) => ({ to: p.to, index: p.index, foot: [p.foot.x, p.foot.y, p.foot.z] as [number, number, number] })),
+      fullViews: this.world.fullViews,
+      worldSwitches: this.world.worldSwitches,
+      lastPrepareMs: Math.round(this.world.lastPrepareMs),
+      lastRebindMs: Math.round(this.world.lastRebindMs),
+      visited: this.belt.worlds.filter((w) => this.gameplay.worldStates.get(w.id).visited).map((w) => w.id),
+      frames: this.travelFrames.slice(-400),
+    };
+  }
+
   /** UI: take the HUD feedback accumulated since the last call. */
   drainHudFeedback(out: FeedbackEvent[]): FeedbackEvent[] {
     for (const e of this.hudQueue) out.push(e);
@@ -443,6 +608,7 @@ export class RunSession {
   }
 
   applySettings(s: Readonly<Settings>): void {
+    this.reducedMotion = s.reducedMotion;
     this.look = { sensitivity: s.sensitivity, invertY: s.invertY };
     this.world.setFov(s.fov);
     this.world.setFx({ reducedMotion: s.reducedMotion, headBob: s.headBob, cameraShake: s.cameraShake });
@@ -464,13 +630,22 @@ export class RunSession {
       intent.jumpPressed = false;
       intent.dashPressed = false;
     }
+    // §14.4 step 2: launch pads (E / hold Space) → transfer flight owns the player step.
+    const dead = this.vitals.dead;
+    this.travel.beforePlayer(dt, intent, !dead && input.pressed.has('interact'), dead);
     this.player.tick(intent, dt);
+    this.travel.afterPlayer(this.activeSeconds);
     this.yawAccum += intent.yawDelta;
     this.pitchAccum += intent.pitchDelta;
     // §14.4 step 3–6: aim, mining, weapon → damage resolution → pickups/currency.
     const mode = this.player.mode;
-    const canAct = !this.vitals.dead && (mode === 'surface' || mode === 'localAir');
-    this.gameplay.tick(dt, input, canAct);
+    const inFlight = mode === 'transfer' || mode === 'capture';
+    const canAct = !dead && (mode === 'surface' || mode === 'localAir');
+    // Nearby shots may still land during the launch window; protected in transit/capture.
+    const targetable = canAct || (inFlight && !dead && !(this.travel.transfer?.protected ?? true));
+    this.gameplay.tick(dt, input, canAct, inFlight, targetable);
+    for (const e of this.travel.feedback) this.travelPending.push(e);
+    this.travel.feedback.length = 0;
     this.vitals.tick(dt);
     this.drainFeedback();
     this.ticks++;
@@ -511,12 +686,25 @@ export class RunSession {
     vm.setSwapProgress(this.vitals.dead ? 0 : Math.abs(1 - 2 * sp));
     vm.setMining(g.mining.active, g.mining.beam.hit ? 1 : 0.7);
     this.world.renderFx(dt, events, g, alpha);
+    // Travel: pads, path preview, flight streaks/spores, launch/landing bursts.
+    const tev = this.travelPending;
+    for (const e of tev) {
+      if (e.type === 'captureStart') this.world.camera.addShake(0.16);
+      else if (e.type === 'launch') this.world.camera.addShake(0.12);
+      else if (e.type === 'arrive') this.world.setPads(this.travel.pads.pads);
+    }
+    this.world.renderTravel(dt, this.travelVisualState(), tev);
+    if (dt > 0 && (this.travel.flying || tev.length > 0)) {
+      this.travelFrames.push({ t: this.activeSeconds, ms: dt * 1000, mode: this.player.mode });
+      if (this.travelFrames.length > 600) this.travelFrames.splice(0, this.travelFrames.length - 600);
+    }
     if (this.audio && this.sound) {
       const cam = this.world.camera.entity;
       const p = cam.getPosition();
       const f = cam.forward;
       const u = cam.up;
       this.audio.setListener(v3(p.x, p.y, p.z), v3(f.x, f.y, f.z), v3(u.x, u.y, u.z));
+      this.sound.travel(tev, this.travel.transfer ? { speed: this.travel.transfer.speed, phase: this.travel.transfer.phase } : null, this.travel.pads.selected !== null);
       this.sound.update(dt, events, g.weapons.reloadProgress, {
         enemies: g.enemies.enemies,
         listener: v3(p.x, p.y, p.z),
@@ -524,6 +712,9 @@ export class RunSession {
         dead: this.vitals.dead,
       });
     }
+    for (const e of tev) this.travelHud.push(e);
+    if (this.travelHud.length > 32) this.travelHud.splice(0, this.travelHud.length - 32);
+    tev.length = 0;
     for (const e of events) if (HUD_EVENTS.has(e.type)) this.hudQueue.push(e);
     if (this.hudQueue.length > 256) this.hudQueue.splice(0, this.hudQueue.length - 256);
     events.length = 0;

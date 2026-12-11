@@ -61,7 +61,16 @@ export interface ExternalMotion {
   readonly mode: 'transfer' | 'capture';
   /** Advance the player; return 'complete' to hand control back, 'abort' to trigger recovery. */
   step(player: PlayerController, intent: PlayerIntent, dt: number): 'continue' | 'complete' | 'abort';
+  /**
+   * Optional safe placement when the motion aborts or leaves an invalid state (e.g. a transfer
+   * places the player on the verified landing circle of its destination). Return true if handled;
+   * otherwise the controller's generic recovery (last valid ground position) runs.
+   */
+  recover?(player: PlayerController, reason: string): boolean;
 }
+
+/** Bound on the distance from the tracked body's centre during transfer/capture (m). */
+const EXTERNAL_MAX_DISTANCE = 1500;
 
 export interface PlayerListener {
   onJump?(): void;
@@ -256,6 +265,36 @@ export class PlayerController {
     this.mode = this.grounded ? 'surface' : 'localAir';
   }
 
+  /**
+   * External-motion helpers (transfer/capture): rotate the heading + radial up to `newUp`
+   * (parallel transport, deterministic antiparallel fallback) and apply this tick's look input.
+   */
+  orientExternal(newUp: ReadonlyV3, intent: PlayerIntent): void {
+    this.frame.transportTo(newUp);
+    copy(this.up, newUp);
+    this.frame.yaw(intent.yawDelta);
+    if (Number.isFinite(intent.yawDelta)) this.yawTotal += intent.yawDelta;
+    this.frame.addPitch(intent.pitchDelta);
+  }
+
+  /** Recompute the eye/camera from the current position, up and heading (external motions). */
+  refreshView(): void {
+    this.computeView();
+  }
+
+  private recoverFrom(motion: ExternalMotion, reason: string): void {
+    if (motion.recover?.(this, reason)) {
+      this.recoveries++;
+      this.lastRecoveryReason = reason;
+      this.mode = 'recovery';
+      this.listener?.onRecovery?.(reason);
+      this.computeView();
+      this.snapInterpolation();
+      return;
+    }
+    this.recover(reason);
+  }
+
   /** Weapon hook: a shot fired this tick (sprint drops to walk for that shot). */
   notifyShotFired(): void {
     this.shotLockoutLeft = this.tuning.sprintShotLockout;
@@ -275,14 +314,19 @@ export class PlayerController {
     qCopy(this.prevCameraQ, this.cameraQ);
 
     if (this.external) {
-      const r = this.external.step(this, intent, dt);
+      const motion = this.external;
+      const r = motion.step(this, intent, dt);
       if (r === 'complete') this.endExternal();
       else if (r === 'abort') {
         this.external = null;
-        this.recover('external motion aborted');
+        this.recoverFrom(motion, 'external motion aborted');
         return;
       }
-      if (!this.isStateValid()) this.recover('invalid state after external motion');
+      if (!this.isStateValid()) {
+        this.external = null;
+        this.recoverFrom(motion, 'invalid state after external motion');
+        return;
+      }
       this.computeView();
       return;
     }
@@ -712,8 +756,9 @@ export class PlayerController {
     sub(this.tmp, this.position, C.center);
     const r = length(this.tmp);
     if (!(r > SPHERE_OFFSETS_EPS)) return false;
+    // In flight the player is legitimately far from the tracked body (between worlds).
+    if (this.mode === 'transfer' || this.mode === 'capture') return r < EXTERNAL_MAX_DISTANCE;
     if (r > C.sampler.maxRadius + this.tuning.recoveryMaxAltitude) return false;
-    if (this.mode === 'transfer' || this.mode === 'capture') return true;
     return C.terrainHeightAbove(this.position) > -this.tuning.recoveryMaxDepth;
   }
 
