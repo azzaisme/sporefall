@@ -13,4 +13,6 @@ export interface GameEvents {
   systemMessage: { text: string };
   /** The player's vitals reached zero (fired once per run; defeat flow arrives in chunk 10). */
   playerDied: { sessionId: number; source: string | null };
+  /** A deposit was depleted (once). Alarm increment hook for chunk 09 (`alarmGain` per tier). */
+  depositDepleted: { sessionId: number; worldId: string; depositId: string; tier: 'standard' | 'rich' | 'rare'; reward: number; orbs: number; alarmGain: number };
 }

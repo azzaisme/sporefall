@@ -208,7 +208,8 @@ html.reduced-motion .briefing-line { animation: none; opacity: 1; }
 .hud-top-left { position: absolute; top: var(--gutter); left: var(--gutter); }
 .hud-top-right { position: absolute; top: var(--gutter); right: var(--gutter); text-align: right; }
 .hud-bottom-left { position: absolute; bottom: var(--gutter); left: var(--gutter); }
-.hud-bottom-right { position: absolute; bottom: var(--gutter); right: var(--gutter); color: var(--muted); font-size: 0.85em; }
+.hud-bottom-right { position: absolute; bottom: var(--gutter); right: var(--gutter); }
+.hud-seed { color: var(--muted); font-size: 0.85em; }
 .hud-world { font-family: var(--font-display); letter-spacing: 0.15em; }
 .hud-clock { font-size: 0.85em; margin-top: 0.3rem; }
 .hud-vitals { display: grid; gap: 0.35rem; min-width: 15em; }
@@ -290,3 +291,69 @@ html.reduced-motion .hud-meter-fill { transition: none; }
 #diagnostics[hidden] { display: none; }
 
 .noscript { padding: 2rem; }
+
+/* ---- Combat HUD (chunk 04) ---- */
+.hud-centre { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.crosshair2 { position: absolute; left: 0; top: 0; --gap: 8px; --xh: rgba(240, 246, 252, 0.92); }
+.xh-tick { position: absolute; background: var(--xh); box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); transition: opacity 0.08s; }
+.xh-t, .xh-b { width: 2px; height: 7px; left: -1px; }
+.xh-l, .xh-r { width: 7px; height: 2px; top: -1px; }
+.xh-t { top: calc(-1 * var(--gap) - 7px); }
+.xh-b { top: var(--gap); }
+.xh-l { left: calc(-1 * var(--gap) - 7px); }
+.xh-r { left: var(--gap); }
+.xh-dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--xh); border-radius: 1px; box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); }
+.crosshair2.mining .xh-tick { opacity: 0; }
+.crosshair2.mining .xh-dot { width: 4px; height: 4px; left: -2px; top: -2px; background: var(--mycelite-hi); }
+.crosshair2.interact { --xh: var(--mycelite-hi); }
+.crosshair2.interact::before, .crosshair2.interact::after {
+  content: ""; position: absolute; width: 10px; height: 22px; top: -11px;
+  border: 2px solid var(--mycelite); opacity: 0.75;
+}
+.crosshair2.interact::before { left: calc(-1 * var(--gap) - 18px); border-right: none; }
+.crosshair2.interact::after { left: calc(var(--gap) + 8px); border-left: none; }
+.crosshair2.mining.interact::before, .crosshair2.mining.interact::after { opacity: 0.4; }
+.crosshair2.reloading .xh-tick { opacity: 0.35; }
+.hitmarker { position: absolute; left: 0; top: 0; opacity: 0; --hm: #ffffff; --hms: 7px; --hmo: 6px; }
+.hitmarker.show { opacity: 1; }
+.hitmarker.crit { --hm: #ffb238; }
+.hitmarker.kill { --hm: #ff7a4a; --hms: 11px; --hmo: 8px; }
+.hitmarker.hit-soft { --hm: var(--mycelite-hi); --hms: 5px; }
+.hm { position: absolute; width: var(--hms); height: 2px; background: var(--hm); box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); }
+.hm-tl { left: calc(-1 * var(--hmo) - var(--hms)); top: calc(-1 * var(--hmo) - 1px); transform: rotate(45deg); transform-origin: right center; }
+.hm-tr { left: var(--hmo); top: calc(-1 * var(--hmo) - 1px); transform: rotate(-45deg); transform-origin: left center; }
+.hm-bl { left: calc(-1 * var(--hmo) - var(--hms)); top: calc(var(--hmo) - 1px); transform: rotate(-45deg); transform-origin: right center; }
+.hm-br { left: var(--hmo); top: calc(var(--hmo) - 1px); transform: rotate(45deg); transform-origin: left center; }
+
+.target-bar { position: absolute; top: 4.2rem; left: 0; transform: translateX(-50%); width: 13rem; font-family: var(--font-mono); font-size: 0.78em; letter-spacing: 0.08em; }
+.target-head { display: flex; justify-content: space-between; color: var(--mycelite-hi); }
+.target-bar[data-tier="rich"] .target-head { color: #b9a7ff; }
+.target-bar[data-tier="rare"] .target-head { color: #ffd166; }
+.target-track { height: 4px; margin-top: 3px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+.target-fill { height: 100%; background: var(--mycelite); }
+.target-bar[data-tier="rich"] .target-fill { background: #9c86ff; }
+.target-bar[data-tier="rare"] .target-fill { background: #ffc24a; }
+.hud-hint { position: absolute; top: 7.4rem; left: 0; transform: translateX(-50%); white-space: nowrap; font-family: var(--font-display); letter-spacing: 0.16em; font-size: 0.95em; padding: 0.3em 0.8em; background: rgba(6, 10, 22, 0.55); border: 1px solid rgba(151, 255, 255, 0.25); border-radius: 3px; color: var(--text); }
+.hud-hint[data-hint="reload"] { border-color: rgba(255, 178, 56, 0.5); }
+.reward-layer { position: absolute; left: 0; top: 0; }
+.reward-pop { position: absolute; left: 2.6rem; top: -2.2rem; white-space: nowrap; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; color: var(--mycelite-hi); text-shadow: 0 0 8px rgba(42, 217, 231, 0.65), 0 1px 2px #000; font-size: 1.15em; }
+.reward-pop.heal { color: #7dffa0; text-shadow: 0 0 8px rgba(70, 240, 122, 0.6), 0 1px 2px #000; }
+.reward-pop.bump { animation: reward-bump 0.18s ease-out; }
+@keyframes reward-bump { from { font-size: 1.35em; } to { font-size: 1.15em; } }
+html.reduced-motion .reward-pop.bump { animation: none; }
+
+.hud-weapon-block { text-align: right; min-width: 15em; }
+.hud-currency { font-family: var(--font-display); letter-spacing: 0.12em; margin-bottom: 0.35rem; transition: color 0.2s; }
+.hud-currency .currency-label { color: var(--muted); font-size: 0.85em; margin-right: 0.6em; }
+.hud-currency .currency-value { font-size: 1.35em; color: var(--mycelite-hi); font-variant-numeric: tabular-nums; }
+.hud-currency.gain .currency-value { color: #ffffff; text-shadow: 0 0 10px rgba(42, 217, 231, 0.9); }
+.hud-weapon { display: flex; justify-content: flex-end; align-items: baseline; gap: 1.1em; font-family: var(--font-mono); }
+.weapon-name { color: var(--muted); letter-spacing: 0.1em; font-size: 0.9em; }
+.ammo { font-variant-numeric: tabular-nums; }
+.ammo-value { font-size: 1.5em; color: var(--text); }
+.ammo-value.low { color: #ffb238; }
+.ammo-max { color: var(--muted); }
+.reload-bar { height: 3px; margin-top: 0.3rem; margin-left: auto; width: 9em; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+.reload-bar[hidden] { display: none; }
+.reload-fill { height: 100%; width: 0; background: #ffb238; }
+.hud-seed-line { margin-top: 0.3rem; color: var(--muted); font-size: 0.75em; }

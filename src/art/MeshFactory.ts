@@ -48,3 +48,16 @@ export function createInstanced(device: GraphicsDevice, mesh: Mesh, material: Ma
 export function sphereBounds(cx: number, cy: number, cz: number, r: number): BoundingBox {
   return new BoundingBox(new Vec3(cx, cy, cz), new Vec3(r, r, r));
 }
+
+/** Like `createMesh` but with a UV0 stream (soft additive sprites sampling the glow texture). */
+export function createMeshWithUvs(device: GraphicsDevice, data: MeshData, uvs: Float32Array, scope: ResourceScope): Mesh {
+  const mesh = new Mesh(device);
+  mesh.setPositions(data.positions);
+  mesh.setNormals(data.normals);
+  mesh.setColors32(data.colors);
+  mesh.setUvs(0, uvs);
+  mesh.setIndices(data.indices);
+  mesh.update(PRIMITIVE_TRIANGLES);
+  scope.own(mesh);
+  return mesh;
+}

@@ -29,10 +29,14 @@ export class PlanetView {
   readonly stats: PlanetViewStats;
   private readonly high: Entity;
   private readonly low: Entity;
-  private readonly props: Entity;
+  readonly props: Entity;
   private lodHigh = true;
 
-  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData) {
+  /**
+   * @param separateDeposits when true, deposits are NOT instanced here: `DepositView` renders each
+   *   one as its own entity so it can crack, shudder and shatter independently.
+   */
+  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, separateDeposits = false) {
     const device = app.graphicsDevice;
     const { spec, sampler, biome, layout, catalog } = planet;
     this.root = scope.own(new Entity(`planet-${spec.id}`));
@@ -53,10 +57,12 @@ export class PlanetView {
     // Group prop instances by model and build per-material-class instanced draws.
     const groups = new Map<string, number[]>();
     layout.props.forEach((p, i) => {
+      if (separateDeposits && p.category === 'deposit') return;
       let g = groups.get(p.model);
       if (!g) groups.set(p.model, (g = []));
       g.push(i);
     });
+    /** Exposed so DepositView can parent its entities (shares the LOD toggle). */
     this.props = new Entity('props');
     this.root.addChild(this.props);
     const ext = sampler.maxRadius + 8;

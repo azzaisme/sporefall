@@ -16,11 +16,16 @@ import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh } from '../art/MeshFactory';
 import { buildRivetCarbine, type VmMaterial, type VmPart } from '../art/ViewmodelModels';
 
-/** Rest pose of the weapon root in viewmodel-camera space. */
-const REST_POS = new Vec3(0.175, -0.135, -0.36);
-const REST_EULER = new Vec3(5, -8, -5);
+/**
+ * Rest pose of the weapon root in viewmodel-camera space (chunk 04 re-pose): lower-right corner,
+ * pushed back so perspective no longer stands the long receiver up vertically, barrel yawed a
+ * couple of degrees in and pitched slightly up so it points toward the crosshair. Covers roughly
+ * the lower-right quarter at 16:9 and never the aim point.
+ */
+const REST_POS = new Vec3(0.265, -0.188, -0.48);
+const REST_EULER = new Vec3(1.5, 2, -5);
 /** Uniform scale of the viewmodel in its camera space. */
-const REST_SCALE = 0.72;
+const REST_SCALE = 0.55;
 
 /** A rest pose in viewmodel-camera space (metres, degrees). */
 export interface ViewmodelPose {

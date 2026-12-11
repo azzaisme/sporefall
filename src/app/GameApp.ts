@@ -22,6 +22,7 @@ import { ScoreStore } from './ScoreStore';
 import { QUALITY_PIXEL_RATIO_CAP, SettingsStore, type Settings } from './SettingsStore';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
+import { AudioManager } from '../audio/AudioManager';
 
 export interface LoadingStage {
   readonly id: string;
@@ -75,6 +76,9 @@ export class GameApp {
   readonly scores: ScoreStore;
   readonly tutorial: TutorialStore;
   readonly loop: GameLoop;
+  /** Persistent mixer: the AudioContext is created only on the first trusted gesture. */
+  readonly audio = new AudioManager();
+  private wasSimulating = false;
 
   app: Application | null = null;
   input: InputManager | null = null;
@@ -121,6 +125,13 @@ export class GameApp {
     });
     this.settings.onChange((s, changed) => this.applySettings(s, changed));
 
+    // Audio may only start after a user gesture (autoplay policy, §11.2/§13).
+    const unlockAudio = (ev: Event) => {
+      if (ev.isTrusted) this.audio.unlock();
+    };
+    this.scope.listen(window, 'pointerdown', unlockAudio, { capture: true });
+    this.scope.listen(window, 'keydown', unlockAudio, { capture: true });
+    this.scope.add(() => this.audio.dispose());
     this.scope.listen(window, 'error', (ev) => this.recordRuntimeError(ev.message || 'Unknown error'));
     this.scope.listen(window, 'unhandledrejection', (ev) => this.recordRuntimeError(String(ev.reason)));
     this.scope.listen(canvas, 'webglcontextlost', (ev) => {
@@ -247,7 +258,13 @@ export class GameApp {
         this.briefingRemaining -= realDt;
         if (this.briefingRemaining <= 0) this.beginPlaying(false);
       }
-      const result = this.loop.frame(realDt, this.simulating);
+      const sim = this.simulating;
+      if (sim !== this.wasSimulating) {
+        this.wasSimulating = sim;
+        this.session?.setSuspended(!sim);
+      }
+      this.audio.setPaused(this.session !== null && !sim);
+      const result = this.loop.frame(realDt, sim);
       this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1, this.simulating ? result.clampedDelta : 0);
       this.backdrop?.update(realDt);
       this.view?.frame(realDt);
@@ -306,7 +323,8 @@ export class GameApp {
   private createSession(config: RunConfig): void {
     this.disposeSession();
     if (!this.app) throw new Error('Cannot start a run before the renderer exists');
-    this.session = new RunSession(this.app, this.bus, config, this.settings.values);
+    this.session = new RunSession(this.app, this.bus, config, this.settings.values, this.audio);
+    this.wasSimulating = false;
     this.loop.reset();
     this.input?.state.clear();
     this.bus.emit('runStarted', { sessionId: this.session.id, ...config });
@@ -446,6 +464,7 @@ export class GameApp {
       app.resizeCanvas();
     }
     if (this.backdrop) this.backdrop.reducedMotion = s.reducedMotion;
+    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
     this.session?.applySettings(s);
     this.view?.sync();
   }
@@ -504,6 +523,7 @@ export class GameApp {
       rejectedTransitions: this.phases.rejected,
       runtimeErrors: [...this.runtimeErrors],
       storageAvailable: this.storage.available,
+      audio: { state: this.audio.state, contextsCreated: this.audio.contextsCreated, voices: this.audio.activeVoices, loops: this.audio.activeLoops, played: this.audio.played, paused: this.audio.isPaused, dropped: this.audio.dropped },
     };
   }
 

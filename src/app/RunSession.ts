@@ -17,6 +17,10 @@ import { emptyIntent, PlayerController, type MotionMode, type PlayerSnapshot } f
 import { intentFromInput, type LookSettings } from '../player/PlayerInput';
 import { PlayerVitals } from '../player/PlayerVitals';
 import { RunWorld } from '../scene/RunWorld';
+import type { AudioManager } from '../audio/AudioManager';
+import { GameAudio } from '../audio/GameAudio';
+import { Gameplay, type FeedbackEvent, type GameplayState } from './Gameplay';
+import { v3 } from '../math/vec3';
 
 export interface RunConfig {
   readonly seed: number;
@@ -67,7 +71,7 @@ export interface PlayerState extends PlayerSnapshot {
   mining: boolean;
   sprintMode: 'hold' | 'toggle';
   camera: { bob: number; dip: number; shake: number; overridden: boolean };
-  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number };
+  viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number; reload: number | null; swap: number; mining: number };
 }
 
 export const runSessionStats = {
@@ -97,12 +101,20 @@ export class RunSession {
   /** Look deltas (radians) accumulated by ticks since the last rendered frame. */
   private yawAccum = 0;
   private pitchAccum = 0;
+  readonly gameplay: Gameplay;
+  private readonly sound: GameAudio | null;
+  /** Feedback produced by ticks since the last render (consumed once by VFX/audio). */
+  private readonly pending: FeedbackEvent[] = [];
+  /** HUD-facing feedback (hit markers, rewards) since the UI last drained it. */
+  private readonly hudQueue: FeedbackEvent[] = [];
+  private suspended = false;
 
   constructor(
     app: AppBase,
     bus: EventBus<GameEvents>,
     readonly config: RunConfig,
     settings: Readonly<Settings>,
+    private readonly audio: AudioManager | null = null,
   ) {
     runSessionStats.created++;
     this.id = runSessionStats.created;
@@ -123,6 +135,15 @@ export class RunSession {
     this.vitals = PlayerVitals.forDifficulty(DIFFICULTIES[config.difficulty]);
     this.scope.add(this.vitals.onDeath((source) => this.events.emit('playerDied', { sessionId: this.id, source })));
     this.scope.add(() => (this.player.listener = null));
+
+    this.gameplay = new Gameplay(planet, this.player, this.vitals, config.seed);
+    this.world.attachGameplay(this.gameplay);
+    this.scope.add(this.gameplay.onDepositDepleted((d) => this.events.emit('depositDepleted', { sessionId: this.id, ...d })));
+    this.sound = audio ? new GameAudio(audio) : null;
+    this.scope.add(() => {
+      this.sound?.stop();
+      this.audio?.stopAll();
+    });
 
     this.applySettings(settings);
     this.world.render(this.player, 1, 0, { yawRate: 0, pitchRate: 0 });
@@ -173,8 +194,54 @@ export class RunSession {
       mining: this.player.mining,
       sprintMode: this.player.sprintMode,
       camera: { bob: cam.bob, dip: cam.dip, shake: cam.shake, overridden: cam.overridden },
-      viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride },
+      viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride, reload: vs.reload, swap: vs.swap, mining: vs.mining },
     };
+  }
+
+  /** Weapons / mining / economy snapshot (tests, diagnostics, HUD). */
+  get gameplayState(): GameplayState & { fx: (NonNullable<RunWorld['fx']>['stats'] & NonNullable<RunWorld['fx']>['muzzleInfo']) | null; depositView: { entities: number; cracked: number } | null } {
+    return { ...this.gameplay.state, fx: this.world.fx ? { ...this.world.fx.stats, ...this.world.fx.muzzleInfo } : null, depositView: this.world.deposits?.stats ?? null };
+  }
+
+  /**
+   * Scenario setup (test hooks only): place the player on the surface `distance` metres from a
+   * deposit (nearest live one by default) and aim at its core. Gameplay then runs normally.
+   */
+  scenarioApproachDeposit(id: string | null, distance: number): { id: string; distance: number } | null {
+    const deps = this.gameplay.deposits.deposits.filter((d) => !d.depleted && (id === null || d.id === id));
+    if (deps.length === 0) return null;
+    const eye = this.player.eye;
+    deps.sort((a, b) => Math.hypot(a.centre.x - eye.x, a.centre.y - eye.y, a.centre.z - eye.z) - Math.hypot(b.centre.x - eye.x, b.centre.y - eye.y, b.centre.z - eye.z));
+    const d = deps[0]!;
+    const C = this.world.planet.collision;
+    // Walk along the surface from the deposit toward the player's side until `distance` is reached.
+    const dir = v3(eye.x - d.base.x, eye.y - d.base.y, eye.z - d.base.z);
+    const k = dir.x * d.up.x + dir.y * d.up.y + dir.z * d.up.z;
+    dir.x -= d.up.x * k; dir.y -= d.up.y * k; dir.z -= d.up.z * k;
+    const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    const foot = v3(d.base.x + (dir.x / l) * distance + d.up.x * 1.5, d.base.y + (dir.y / l) * distance + d.up.y * 1.5, d.base.z + (dir.z / l) * distance + d.up.z * 1.5);
+    C.surfacePointBelow(foot, foot);
+    this.player.spawn(foot, v3(-dir.x, -dir.y, -dir.z));
+    const aim = v3(d.base.x + d.up.x * Math.min(0.45, d.height * 0.35), d.base.y + d.up.y * Math.min(0.45, d.height * 0.35), d.base.z + d.up.z * Math.min(0.45, d.height * 0.35));
+    this.player.lookAt(aim);
+    return { id: d.id, distance: Math.hypot(aim.x - this.player.eye.x, aim.y - this.player.eye.y, aim.z - this.player.eye.z) };
+  }
+
+  /** UI: take the HUD feedback accumulated since the last call. */
+  drainHudFeedback(out: FeedbackEvent[]): FeedbackEvent[] {
+    for (const e of this.hudQueue) out.push(e);
+    this.hudQueue.length = 0;
+    return out;
+  }
+
+  /** Simulation stopped (pause/menus/blur): end continuous actions and silence loops now. */
+  setSuspended(suspended: boolean): void {
+    if (suspended === this.suspended) return;
+    this.suspended = suspended;
+    if (suspended) {
+      this.gameplay.suspend();
+      this.sound?.stop();
+    }
   }
 
   get motionMode(): MotionMode {
@@ -232,7 +299,12 @@ export class RunSession {
     this.player.tick(intent, dt);
     this.yawAccum += intent.yawDelta;
     this.pitchAccum += intent.pitchDelta;
+    // §14.4 step 3–6: aim, mining, weapon → damage resolution → pickups/currency.
+    const mode = this.player.mode;
+    const canAct = !this.vitals.dead && (mode === 'surface' || mode === 'localAir');
+    this.gameplay.tick(dt, input, canAct);
     this.vitals.tick(dt);
+    this.drainFeedback();
     this.ticks++;
     this.activeSeconds += dt;
     this.events.emit('simTick', { sessionId: this.id, tick: this.ticks, activeSeconds: this.activeSeconds });
@@ -249,6 +321,40 @@ export class RunSession {
       this.pitchAccum = 0;
     }
     this.world.render(this.player, alpha, dt, { yawRate: this.yawRate, pitchRate: this.pitchRate });
+    this.drainFeedback();
+    const events = this.pending;
+    const g = this.gameplay;
+    // Viewmodel: recoil per shot, real reload / swap progress, mining emitter.
+    const vm = this.world.viewmodel;
+    for (const e of events) {
+      if (e.type === 'shot') {
+        vm.kick(1);
+        this.world.camera.addShake(0.08);
+      }
+    }
+    vm.setReloadProgress(g.weapons.reloadProgress);
+    const sp = g.weapons.swapProgress;
+    vm.setSwapProgress(Math.abs(1 - 2 * sp));
+    vm.setMining(g.mining.active, g.mining.beam.hit ? 1 : 0.7);
+    this.world.renderFx(dt, events, g);
+    if (this.audio && this.sound) {
+      const cam = this.world.camera.entity;
+      const p = cam.getPosition();
+      const f = cam.forward;
+      const u = cam.up;
+      this.audio.setListener(v3(p.x, p.y, p.z), v3(f.x, f.y, f.z), v3(u.x, u.y, u.z));
+      this.sound.update(dt, events, g.weapons.reloadProgress);
+    }
+    for (const e of events) if (e.type === 'hitMarker' || e.type === 'pickupCollected' || e.type === 'shot' || e.type === 'dryFire') this.hudQueue.push(e);
+    if (this.hudQueue.length > 256) this.hudQueue.splice(0, this.hudQueue.length - 256);
+    events.length = 0;
+  }
+
+  private drainFeedback(): void {
+    const f = this.gameplay.feedback;
+    for (const e of f) this.pending.push(e);
+    f.length = 0;
+    if (this.pending.length > 1024) this.pending.splice(0, this.pending.length - 1024);
   }
 
   dispose(): void {

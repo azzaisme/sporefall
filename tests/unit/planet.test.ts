@@ -70,7 +70,7 @@ describe('generatePlanet (Safehaven)', () => {
       expect(props.filter((q) => q.category === 'springcap').length).toBe(2);
       expect(p.layout.reserved.map((r) => r.kind).sort()).toEqual(['arrival', 'pad', 'pad', 'terminal']);
     }
-  });
+  }, 30_000); // 40 generations (~0.1 s each) — slow under parallel workers
 
   it('places two easy deposits near the arrival, a landmark in view, and faces the player at it', () => {
     for (let seed = 1; seed <= 25; seed++) {

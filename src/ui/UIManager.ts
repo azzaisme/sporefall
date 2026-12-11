@@ -15,6 +15,7 @@ import {
 } from '../app/SettingsStore';
 import { MAX_SEED_INPUT_LENGTH } from '../math/seededRandom';
 import { button, el } from './dom';
+import { CombatHud } from './CombatHud';
 
 type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits';
 
@@ -81,6 +82,7 @@ export class UIManager implements GameView {
   private hudShield!: { value: HTMLElement; fill: HTMLElement };
   private hudHealth!: { value: HTMLElement; fill: HTMLElement };
   private hudDash!: HTMLElement;
+  private readonly combat = new CombatHud();
   private settingsNote!: HTMLElement;
   private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
   private booleanInputs = new Map<BooleanSettingKey, HTMLInputElement>();
@@ -199,7 +201,7 @@ export class UIManager implements GameView {
 
   private buildHud(): void {
     this.hudTimer = el('span', { className: 'hud-timer', text: '00:00' });
-    this.hudSeed = el('span', { className: 'hud-seed', text: '' });
+    this.hudSeed = el('div', { className: 'hud-seed hud-seed-line', text: '' });
     this.hudWorld = el('div', { className: 'hud-world', text: 'SPOREFALL' });
     const meter = (kind: 'shield' | 'health', label: string): { value: HTMLElement; fill: HTMLElement } => {
       const value = el('span', { className: 'hud-meter-value', text: '' });
@@ -220,10 +222,10 @@ export class UIManager implements GameView {
         this.hudWorld,
         el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
       ]),
-      el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' })]),
-      el('div', { className: 'crosshair', attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' }), this.hudSeed]),
+      this.combat.centre,
       el('div', { className: 'hud-bottom-left' }, [this.hudVitals, this.hudDash]),
-      el('div', { className: 'hud-bottom-right' }, [this.hudSeed]),
+      el('div', { className: 'hud-bottom-right hud-bottom-right-combat' }, [this.combat.bottomRight]),
     ]));
   }
 
@@ -500,6 +502,14 @@ export class UIManager implements GameView {
 
   frame(realDt: number): void {
     if (!this.visible.has('hud')) return;
+    const live = this.game.session;
+    if (live) {
+      // Paused: freeze HUD animation (simulation time is frozen too).
+      const sdt = this.game.simulating ? realDt : 0;
+      this.combat.enabledHints = this.game.settings.values.hints;
+      this.combat.reducedMotion = this.game.settings.values.reducedMotion;
+      this.combat.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, live.world.camera.fov || this.game.settings.values.fov);
+    }
     this.hudAccumulator += realDt;
     if (this.hudAccumulator < 0.1) return; // HUD text at ~10 Hz (§14.4 step 7)
     this.hudAccumulator = 0;

@@ -10,13 +10,20 @@
  */
 import type { GameApp, GameStats } from '../app/GameApp';
 import type { Action } from '../app/InputState';
-import type { PlayerState, ViewState, WorldState } from '../app/RunSession';
+import type { PlayerState, RunSession, ViewState, WorldState } from '../app/RunSession';
 import type { ViewmodelPose } from '../player/Viewmodel';
 import type { FramePreset } from '../scene/RunWorld';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; player: PlayerState | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; diagnosticsVisible: boolean; drawCalls: number };
+  /**
+   * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
+   * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
+   */
+  approachDeposit(id: string | null, distance: number): { id: string; distance: number } | null;
+  /** Scenario: turn the view to a world point (as if by mouse). */
+  lookAt(x: number, y: number, z: number): boolean;
   /**
    * QA framing for screenshots only: detach the camera to a preset world pose ('spawn-wide',
    * 'ridge', 'orbit'), or `null` to return to the first-person view.
@@ -64,6 +71,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       view: game.session?.viewState ?? null,
       world: game.session?.worldState ?? null,
       player: game.session?.playerState ?? null,
+      gameplay: game.session?.gameplayState ?? null,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
     }),
@@ -77,6 +85,12 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       const vm = game.session?.world.viewmodel;
       vm?.setPoseOverride(pose);
       return !!vm;
+    },
+    approachDeposit: (id, distance) => game.session?.scenarioApproachDeposit(id, distance) ?? null,
+    lookAt: (x, y, z) => {
+      const p = game.session?.player;
+      p?.lookAt({ x, y, z });
+      return !!p;
     },
     damagePlayer: (amount) => game.session?.vitals.damage(amount, 'test').applied ?? 0,
   };

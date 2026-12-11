@@ -16,6 +16,9 @@ import { RadialCamera, type CameraFxSettings } from '../player/RadialCamera';
 import { Viewmodel } from '../player/Viewmodel';
 import { generatePlanet, safehavenSpec, type PlanetData } from '../world/Planet';
 import { PlanetView } from '../world/PlanetView';
+import type { FeedbackEvent, Gameplay } from '../app/Gameplay';
+import { DepositView } from '../fx/DepositView';
+import { FxSystem } from '../fx/FxSystem';
 
 export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge';
 
@@ -28,15 +31,18 @@ export class RunWorld {
   readonly camera: RadialCamera;
   readonly viewmodel: Viewmodel;
   readonly sunDir: V3;
+  deposits: DepositView | null = null;
+  fx: FxSystem | null = null;
+  private reducedMotion = false;
 
-  constructor(app: AppBase, scope: ResourceScope, runSeed: number) {
+  constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number) {
     this.root = scope.own(new Entity('run-root'));
     app.root.addChild(this.root);
     this.planet = generatePlanet(safehavenSpec(runSeed));
     const { layout, biome } = this.planet;
     this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward);
 
-    this.view = new PlanetView(app, scope, this.planet);
+    this.view = new PlanetView(app, scope, this.planet, true);
     this.root.addChild(this.view.root);
     this.lighting = new Lighting(app, scope, { sunDir: this.sunDir });
     this.root.addChild(this.lighting.root);
@@ -45,6 +51,20 @@ export class RunWorld {
 
     this.camera = new RadialCamera(app, scope, this.root, new Color(0.031, 0.051, 0.114), this.sunDir);
     this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
+  }
+
+  /** Create the per-deposit views and the VFX system once the gameplay systems exist. */
+  attachGameplay(gameplay: Gameplay): void {
+    this.deposits = new DepositView(this.app, this.scope, this.planet, this.view, gameplay.deposits);
+    this.fx = new FxSystem(this.app, this.scope, this.root, this.planet, this.view, this.camera, this.viewmodel, this.deposits);
+    this.deposits.reducedMotion = this.reducedMotion;
+    this.fx.reducedMotion = this.reducedMotion;
+  }
+
+  /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
+  renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay): void {
+    this.deposits?.update(dt);
+    this.fx?.update(dt, events, gameplay);
   }
 
   /** World-space spawn foot position. */
@@ -69,6 +89,9 @@ export class RunWorld {
   setFx(fx: CameraFxSettings): void {
     this.camera.setFx(fx);
     this.viewmodel.reducedMotion = fx.reducedMotion;
+    this.reducedMotion = fx.reducedMotion;
+    if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
+    if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
   }
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
