@@ -9,6 +9,15 @@ import { defineConfig, devices } from '@playwright/test';
 export const TEST_URL = 'http://127.0.0.1:4174/';
 export const PROD_URL = 'http://127.0.0.1:4173/';
 
+/**
+ * Render quality for the test build (port 4174): specs start on quality LOW (no bloom/SSAO, one
+ * shadow cascade) through a seeded `sporefall.settings.v1`, because SwiftShader spends most of
+ * the suite's time rendering post effects. Medium (the shipping default) is covered by every
+ * production-URL spec (port 4173 has no seeded settings) and `quality.spec.ts`; High by
+ * `quality.spec.ts`. `E2E_QUALITY=default` runs the whole suite on the app's default instead.
+ */
+const QUALITY_STATE = process.env.E2E_QUALITY === 'default' ? undefined : 'tests/e2e/low-quality.state.json';
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -25,6 +34,7 @@ export default defineConfig({
     trace: 'off',
     screenshot: 'off',
     video: 'off',
+    ...(QUALITY_STATE ? { storageState: QUALITY_STATE } : {}),
   },
   webServer: [
     {
