@@ -102,6 +102,7 @@ export class UIManager implements GameView {
   readonly upgrades = new UpgradeOverlay();
   readonly contractHud = new ContractHud();
   readonly results = new ResultsScreen();
+  private shownResults: object | null = null;
   private mapAcc = 0;
   private settingsNote!: HTMLElement;
   private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
@@ -566,7 +567,13 @@ export class UIManager implements GameView {
     document.documentElement.dataset.overlay = overlay;
     this.syncTitle();
     this.syncPause();
-    if (newlyShown.includes('results') && g.results && g.session) this.results.show(g.results, g.scoreOutcome, g.scores.best(g.results.difficulty), g.scores.history(), g.scores.persistent);
+    // Render the results once per finished run (sync may run before the results exist, e.g. from
+    // the capture release that accompanies the phase change).
+    if (next.has('results') && g.results && this.shownResults !== g.results) {
+      this.shownResults = g.results;
+      this.results.show(g.results, g.scoreOutcome, g.scores.best(g.results.difficulty), g.scores.history(), g.scores.persistent);
+      this.results.root.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+    }
     this.syncSettings(s);
     if (newlyShown.includes('newRun')) {
       const d = s.lastDifficulty;

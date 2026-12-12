@@ -358,10 +358,10 @@ export class GameApp {
     switch (to) {
       case 'defeat':
       case 'victory':
-        // Simulation stops (not an active phase); free the mouse for the results screen.
+        // Simulation stops (not an active phase); results first, then free the mouse.
+        this.finishRun(to === 'victory');
         this.input?.releaseCapture();
         this.input?.state.clear();
-        this.finishRun(to === 'victory');
         break;
       case 'escape':
         // Real-time external cinematic: hostiles frozen, player immune, mouse freed for Skip.
