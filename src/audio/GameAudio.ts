@@ -95,6 +95,7 @@ export class GameAudio {
 
   private padSelected = false;
   private rush = false;
+  private beam = false;
   private stride = 0;
   private counters: { jumps: number; dashes: number; landings: number } | null = null;
   private chirpIn = 6;
@@ -125,7 +126,7 @@ export class GameAudio {
       }
     }
     const rushing = flight !== null && flight.phase !== 'landed';
-    if (rushing && !this.rush) a.startLoop('flight-rush', 'flightRush', { attack: 0.5, volume: 0.9 });
+    if (rushing && !a.hasLoop('flight-rush')) a.startLoop('flight-rush', 'flightRush', { attack: 0.5, volume: 0.9 });
     else if (!rushing && this.rush) a.stopLoop('flight-rush', 0.35);
     this.rush = rushing;
     if (padSelected && !this.padSelected && !flight) a.play('padReady');
@@ -184,7 +185,7 @@ export class GameAudio {
     }
     const enc = contract.hearts.encounter;
     const ch = !!enc && enc.stage === 'channel' && enc.channel > 0;
-    if (ch && !this.channeling) a.startLoop('heart-channel', 'harvestChannel', { attack: 0.05 });
+    if (ch && !a.hasLoop('heart-channel')) a.startLoop('heart-channel', 'harvestChannel', { attack: 0.05 });
     else if (!ch && this.channeling) a.stopLoop('heart-channel', 0.12);
     this.channeling = ch;
   }
@@ -310,9 +311,11 @@ export class GameAudio {
           a.play('swap');
           break;
         case 'beamStart':
+          this.beam = true;
           a.startLoop('mining', 'miningLoop', { attack: 0.08 });
           break;
         case 'beamStop':
+          this.beam = false;
           a.stopLoop('mining', 0.14);
           break;
         case 'miningTick':
@@ -392,6 +395,9 @@ export class GameAudio {
       }
       a.play('crystalFracture', pos ? { position: pos } : {});
     }
+    // Loops follow state, not only edges: a loop whose buffer was still rendering (or that a pause
+    // stopped) starts as soon as it can while the action continues.
+    if (this.beam && !a.hasLoop('mining')) a.startLoop('mining', 'miningLoop', { attack: 0.08 });
     if (world && dt > 0) this.continuous(dt, world);
     // Reload phases follow the actual progress (so they match any reload duration).
     if (this.reloading && reloadProgress !== null) {
@@ -506,6 +512,7 @@ export class GameAudio {
     this.audio.setAmbience(null);
     this.reloading = false;
     this.rush = false;
+    this.beam = false;
     this.stride = 0;
   }
 }

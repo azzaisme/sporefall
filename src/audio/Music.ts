@@ -353,7 +353,7 @@ function renderTension(sr: number, seed: number): Stereo {
     mixPan(dry, tom(sr, r, 64, 0.55), Math.round((b * BAR + BEAT * 2.5) * sr), 1, 0.2);
     if (b === 3 || b === 7) {
       // Reverse-noise swell into the next phrase.
-      mixPan(wet, noiseHit(sr, r, { dur: BAR * 0.5, f: 600, q: 1.4, attack: BAR * 0.48, decay: 0.03, sweepTo: 4500, vel: 0.5 }), Math.round((b * BAR + BAR * 0.5) * sr), 1, 0);
+      mixPan(wet, noiseHit(sr, r, { dur: BAR * 0.5, f: 600, q: 1.4, attack: BAR * 0.48, decay: 0.03, sweepTo: 4500, vel: 0.38 }), Math.round((b * BAR + BAR * 0.5) * sr), 1, 0);
     }
   }
   mixStereo(dry, wet, 1);

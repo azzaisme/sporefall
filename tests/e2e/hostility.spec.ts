@@ -127,6 +127,8 @@ test.describe('M4 hostility: new wildlife, environment, alarm, global tier', () 
     await api(page, 'aimAtEnemy', mixed[1], false);
     await api(page, 'tapAction', 'fire');
     x = await waitFor(page, (y) => y.gameplay.enemies.some((e) => (e.species === 'leaper' || e.species === 'bulwark') && e.state === 'telegraph'), 20_000, 'a leaper/bulwark telegraph');
+    // Chunk 12: the score follows the alarm (60 = agitated band; engaged creatures can push it up).
+    expect(['agitated', 'hostile']).toContain(x.audio.music.state);
     await page.waitForTimeout(220);
     await api(page, 'freezeEnemies', true);
     await page.waitForTimeout(250);

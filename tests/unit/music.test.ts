@@ -73,8 +73,14 @@ describe('score stems (offline render)', () => {
     expect(sp.explore!.centroid).toBeLessThan(sp.motif!.centroid);
     expect(sp.battle!.low).toBeGreaterThan(0.5);
     expect(sp.motif!.low).toBeLessThan(0.2);
-    const cents = STEM_IDS.map((id) => sp[id]!.centroid);
-    for (let i = 0; i < cents.length; i++) for (let j = i + 1; j < cents.length; j++) expect(Math.abs(Math.log2(cents[i]! / cents[j]!)), `${STEM_IDS[i]} vs ${STEM_IDS[j]}`).toBeGreaterThan(0.08);
+    // Pairwise: centroid (octaves) + low/high band balance differ clearly between every two layers.
+    for (let i = 0; i < STEM_IDS.length; i++)
+      for (let j = i + 1; j < STEM_IDS.length; j++) {
+        const a = sp[STEM_IDS[i]!]!;
+        const b = sp[STEM_IDS[j]!]!;
+        const dist = Math.abs(Math.log2(a.centroid / b.centroid)) + Math.abs(a.low - b.low) + Math.abs(a.high - b.high);
+        expect(dist, `${STEM_IDS[i]} vs ${STEM_IDS[j]}`).toBeGreaterThan(0.2);
+      }
   });
 
   it('every music state mix stays below clipping at full sliders, and gets louder with intensity', () => {

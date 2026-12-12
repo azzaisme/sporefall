@@ -139,6 +139,22 @@ describe('AudioManager lifecycle', () => {
     expect(am.activeBeds).toBe(2);
   });
 
+  it('settings sliders drive the master / music / SFX buses live (perceptual curve, 0 = silent)', () => {
+    const { am } = mixer();
+    am.setVolumes(80, 70, 85);
+    expect(am.busGains).toBeNull();
+    am.unlock();
+    const g0 = am.busGains!;
+    expect(g0.master).toBeCloseTo(Math.pow(0.8, 1.6), 6);
+    am.setVolumes(100, 0, 50);
+    const g1 = am.busGains!;
+    expect(g1.master).toBe(1);
+    expect(g1.music).toBe(0);
+    expect(g1.sfx).toBeCloseTo(Math.pow(0.5, 1.6), 6);
+    am.setVolumes(0, 100, 100);
+    expect(am.busGains!.master).toBe(0);
+  });
+
   it('dispose closes the context and silences everything', () => {
     const { am, ctx } = mixer();
     am.unlock();

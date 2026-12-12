@@ -199,6 +199,8 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     expect(started.travel!.locked).toBe(true);
     expect(started.travel!.lockReason).toContain('HEART ENCOUNTER IN PROGRESS');
     const tel = await waitFor(page, (x) => /WAVE 1\/2/.test(x.ui.contract.status), 5_000, 'wave HUD');
+    // Chunk 12: the heart-battle layer takes over while the encounter runs.
+    await waitFor(page, (x) => x.audio.music.state === 'heart', 3_000, 'music: heart');
     expect(tel.ui.contract.status).toMatch(/WAVE 1\/2 (INCOMING|· \d HOSTILES? LEFT)/);
     // Wave 1 with the real weapon; the HUD counts only required creatures.
     const fighting = await waitFor(page, (x) => x.contract.encounter?.stage === 'fighting' && x.contract.encounter.members.length > 0, 15_000, 'wave 1 spawned');
@@ -206,6 +208,7 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     await page.screenshot({ path: `${SHOTS}/m5-heart-wave.png` });
     await clearWaves(page, 'fire');
     const ch = await waitFor(page, (x) => x.contract.encounter?.stage === 'channel', 10_000, 'channel stage');
+    expect(ch.audio.music.state).toBe('channel');
     expect(ch.contract.stats.wavesCleared).toBe(2);
     expect(ch.travel!.locked).toBe(true);
     // Hold E 2.2 s at the heart (screenshot mid-channel), harvest.
@@ -303,6 +306,7 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     await api(page, 'tapAction', 'interact');
     await waitForPhase(page, 'extraction', 10_000);
     const hold = await waitFor(page, (x) => x.contract.extraction.status === 'holdout', 10_000, 'holdout');
+    await waitFor(page, (x) => x.audio.music.state === 'holdout' || x.audio.music.state === 'countdown', 3_000, 'music: holdout');
     expect(hold.contract.extraction.holdoutSeconds).toBe(35);
     expect(hold.travel!.locked).toBe(true);
     expect(hold.travel!.lockReason).toContain('CONTRACT LOCKED');
@@ -338,6 +342,8 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     await waitForPhase(page, 'escape', 10_000);
     const esc = await s(page);
     expect(esc.contract.immune).toBe(true);
+    // The director reads the phase on the next frame.
+    await waitFor(page, (x) => x.audio.music.state === 'escape', 2_000, 'music: escape');
     expect(esc.simulating).toBe(false);
     const ticks = esc.sessionTicks;
     await waitFor(page, (x) => x.results.escapeTime > 1.5, 15_000, 'escape lift-off');
@@ -348,6 +354,10 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     await waitForPhase(page, 'victory', 15_000);
     const vic = await s(page);
     expect(vic.sessionTicks).toBe(ticks);
+    // Success sting on the music bus; the score drops out for the results.
+    expect(vic.audio.music.stings).toBeGreaterThanOrEqual(1);
+    expect(vic.audio.music.state).toBe('results');
+    expect(vic.audio.loops).toBe(0);
     const r = vic.results.results!;
     expect(r.victory).toBe(true);
     expect(r.hearts).toBe(3);

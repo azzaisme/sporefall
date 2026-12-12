@@ -62,7 +62,13 @@ export interface Snapshot {
   gameplay: GameplaySnap | null;
   travel: TravelSnap | null;
   ui: UiSnap | null;
-  audio: { state: string; contextsCreated: number; voices: number; loops: number; played: number; paused: boolean; dropped: number };
+  audio: {
+    state: string; contextsCreated: number; voices: number; loops: number; played: number; paused: boolean; hidden: boolean; dropped: number; stolen: number;
+    ambience: string[];
+    render: { progress: number; jobs: number; workerMs: number; maxIngestMs: number; readyMs: number };
+    music: { state: string; stems: number; gains: Record<string, number>; transitions: number; menuLevel: number; ornaments: number; stings: number; ducks: number };
+    limiterDb: number;
+  };
   diagnosticsVisible: boolean;
   drawCalls: number;
 }

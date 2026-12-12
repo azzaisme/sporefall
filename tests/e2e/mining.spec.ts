@@ -61,6 +61,19 @@ test.describe('E03 mining, loot, currency and the Rivet Carbine', () => {
     expect(s0.audio.contextsCreated).toBe(1);
     // The context resumes asynchronously once the simulation runs (resume() is a promise).
     await expect.poll(async () => (await snap(page)).audio.state, { timeout: 3_000 }).toBe('running');
+    // Chunk 12: the procedural bank + score render off the main thread (no Start hitch), the
+    // exploration score and the biome ambience play, and positional audio pans in the camera's
+    // radial frame (real PannerNode, OfflineAudioContext probe).
+    const sound = await waitFor(page, (s) => s.audio.render.progress === 1 && s.audio.music.stems === 5 && s.audio.music.state === 'explore', 30_000);
+    console.log(`[e2e] audio render: ${sound.audio.render.jobs} jobs, worker ${sound.audio.render.workerMs} ms, ready ${sound.audio.render.readyMs} ms after the gesture, max main-thread ingest ${sound.audio.render.maxIngestMs.toFixed(1)} ms`);
+    expect(sound.audio.render.maxIngestMs).toBeLessThan(30);
+    expect(sound.audio.ambience).toEqual(expect.arrayContaining(['ambDrone', 'ambSun']));
+    expect(sound.audio.ambience.some((a) => a.startsWith('bed'))).toBe(true);
+    const pan = await page.evaluate(() => (window as unknown as { __SPOREFALL_TEST__: { audioPanProbe(): Promise<{ right: { l: number; r: number }; left: { l: number; r: number }; front: { l: number; r: number }; up: number[] }> } }).__SPOREFALL_TEST__.audioPanProbe());
+    console.log(`[e2e] pan probe (camera up ${pan.up.map((v) => v.toFixed(2)).join(', ')}): right L/R ${pan.right.l.toFixed(3)}/${pan.right.r.toFixed(3)}, left ${pan.left.l.toFixed(3)}/${pan.left.r.toFixed(3)}`);
+    expect(pan.right.r).toBeGreaterThan(pan.right.l * 4 + 0.01);
+    expect(pan.left.l).toBeGreaterThan(pan.left.r * 4 + 0.01);
+    expect(Math.abs(pan.front.l - pan.front.r)).toBeLessThan(0.01);
     expect(s0.gameplay!.currency).toBe(0);
     expect(s0.gameplay!.weapon.ammo).toBe(24);
     await expect(page.locator('.currency-value')).toHaveText('0');
@@ -149,6 +162,9 @@ test.describe('E03 mining, loot, currency and the Rivet Carbine', () => {
     const paused = await waitFor(page, (s) => !s.gameplay!.mining.active);
     expect(paused.audio.loops).toBe(0);
     expect(paused.audio.paused).toBe(true);
+    // Menu pause: gameplay sound stopped (no ambience), music attenuated, context still running.
+    expect(paused.audio.ambience).toEqual([]);
+    expect(paused.audio.music.menuLevel).toBeLessThan(1);
     expect(paused.player!.mining).toBe(false);
     await page.mouse.up({ button: 'right' });
     // Clicking around the pause menu never fires the weapon.
@@ -168,6 +184,7 @@ test.describe('E03 mining, loot, currency and the Rivet Carbine', () => {
     }
     const resumed = await waitFor(page, (s) => s.simulating && !s.audio.paused);
     expect(resumed.audio.loops).toBe(0);
+    expect(resumed.audio.music.menuLevel).toBe(1);
     expect(resumed.gameplay!.weapon.shotsFired).toBe(0);
     expect(resumed.audio.contextsCreated).toBe(1);
     expect(watch.problems).toEqual([]);

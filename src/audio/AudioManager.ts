@@ -263,6 +263,12 @@ export class AudioManager {
     return { master: volumeCurve(this.volumes.master), music: volumeCurve(this.volumes.music), sfx: volumeCurve(this.volumes.sfx) };
   }
 
+  /** Live bus node gains (null before the context exists) — what the sliders actually drive. */
+  get busGains(): { master: number; music: number; sfx: number } | null {
+    if (!this.master || !this.music || !this.sfx) return null;
+    return { master: this.master.gain.value, music: this.music.gain.value, sfx: this.sfx.gain.value };
+  }
+
   /** Listener at the camera (world space; the camera's up is the radial up). */
   setListener(pos: ReadonlyV3, forward: ReadonlyV3, up: ReadonlyV3): void {
     if (this.ctx) applyListener(this.ctx, pos, forward, up);

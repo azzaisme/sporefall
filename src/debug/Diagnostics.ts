@@ -51,6 +51,7 @@ export class Diagnostics implements DiagnosticsSink {
       `render     quality ${game.renderState().quality}  post ${game.renderState().post ? 'bloom' : 'off'}${game.renderState().postFailure ? ' (failed)' : ''}  fx budget ${game.renderState().fxBudget}`,
       `canvas     ${app?.graphicsDevice.width ?? 0}x${app?.graphicsDevice.height ?? 0}  pixelRatio ${(app?.graphicsDevice.maxPixelRatio ?? 0).toFixed(2)}`,
       `phase      ${s.phase} / overlay ${s.overlay}`,
+      `audio      ${s.audio.state}  music ${s.audio.music.state} (${s.audio.music.stems}/5 stems)  voices ${s.audio.voices}  loops ${s.audio.loops}  beds ${s.audio.ambience.length}  dropped ${s.audio.dropped}  render ${Math.round(s.audio.render.progress * 100)}%  limiter ${s.audio.limiterDb.toFixed(1)} dB`,
       `capture    ${s.captured ? 'locked' : 'free'}  simulating ${s.simulating}  lockDenied ${s.lockDenied}`,
       `steps      total ${s.totalSteps}  dropped ${s.droppedSteps}  clampedFrames ${s.clampedFrames}`,
       `run        #${s.sessionId ?? '-'}  active ${s.activeSeconds.toFixed(2)} s  ticks ${s.sessionTicks}`,
