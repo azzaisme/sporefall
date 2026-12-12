@@ -18,7 +18,13 @@ import type { WeaponId } from '../config/weapons';
 const SPECIES_CUES: Readonly<Partial<Record<EnemyId, { spawn: SoundId; move: SoundId; telegraph: SoundId; attack: SoundId; hit: SoundId; death: SoundId; moveEvery: number }>>> = {
   skitter: { spawn: 'skitterSpawn', move: 'skitterChitter', telegraph: 'skitterTelegraph', attack: 'skitterBite', hit: 'skitterHit', death: 'skitterDeath', moveEvery: 0.55 },
   sporeling: { spawn: 'sporelingSpawn', move: 'sporelingStep', telegraph: 'sporelingTelegraph', attack: 'sporelingSpit', hit: 'sporelingHit', death: 'sporelingDeath', moveEvery: 0.38 },
+  leaper: { spawn: 'leaperSpawn', move: 'leaperStep', telegraph: 'leaperTelegraph', attack: 'leaperPounce', hit: 'leaperHit', death: 'leaperDeath', moveEvery: 0.7 },
+  bulwark: { spawn: 'bulwarkSpawn', move: 'bulwarkStep', telegraph: 'bulwarkTelegraph', attack: 'bulwarkCharge', hit: 'bulwarkHit', death: 'bulwarkDeath', moveEvery: 0.6 },
+  nodekeeper: { spawn: 'nodekeeperSpawn', move: 'nodekeeperStep', telegraph: 'nodeWaveTell', attack: 'nodeFan', hit: 'nodekeeperHit', death: 'nodekeeperDeath', moveEvery: 0.9 },
 };
+
+/** Nodekeeper telegraph / release cue per attack (0 wave, 1 fan, 2 root). */
+const NODE_TELL: readonly SoundId[] = ['nodeWaveTell', 'nodeFanTell', 'nodeRootTell'];
 
 /** World context for continuous cues (enemy movement, low-health heartbeat). */
 export interface AudioContextInfo {
@@ -159,6 +165,26 @@ export class GameAudio {
         case 'enemy':
           this.enemyCue(e.ev);
           break;
+        case 'environment': {
+          const ev = e.ev;
+          if (ev.type === 'podRupture') a.play('podRupture', { position: ev.position });
+          else if (ev.type === 'podBlast') a.play('podBlast', { position: ev.position });
+          else if (ev.type === 'veinSevered') a.play('veinSever', { position: ev.position });
+          else if (ev.type === 'podHit' || ev.type === 'veinHit') a.play('impactRock', { position: ev.position, volume: 0.6 });
+          break;
+        }
+        case 'hazard':
+          if (e.ev.type === 'poolSpawn') a.play('hazardForm', { position: e.ev.position });
+          else if (e.ev.type === 'poolTick') a.play('hazardTick');
+          break;
+        case 'alarmBand':
+          if (e.band > e.previous) a.play('alarmRise');
+          break;
+        case 'globalTier':
+          // Audio drop, then the network-wake bass hit + throb (stinger bypasses the duck).
+          a.duck(0.85, 0.06, 0.45, 1.6);
+          a.play('networkWake', { delay: 0.32, stinger: true });
+          break;
         case 'projectile':
           if (e.ev.type === 'impact' && !e.ev.hitPlayer) a.play('sporeImpact', { position: e.ev.position, volume: 0.8 });
           break;
@@ -210,16 +236,35 @@ export class GameAudio {
       }
       case 'telegraph': {
         const c = SPECIES_CUES[ev.species];
-        if (c) a.play(c.telegraph, { position: ev.position });
+        if (ev.species === 'nodekeeper') a.play(NODE_TELL[ev.attack ?? 0] ?? 'nodeWaveTell', { position: ev.position });
+        else if (c) a.play(c.telegraph, { position: ev.position });
         break;
       }
       case 'strike': {
         const c = SPECIES_CUES[ev.species];
-        if (c && ev.species !== 'skitter') a.play(c.attack, { position: ev.position });
+        if (ev.species === 'nodekeeper') {
+          if (ev.attack === 1) a.play('nodeFan', { position: ev.position });
+        } else if (c && ev.species !== 'skitter') a.play(c.attack, { position: ev.position });
         break;
       }
       case 'bite':
-        a.play('skitterBite', { position: ev.position, volume: ev.hit ? 1 : 0.7 });
+        if (ev.species === 'bulwark') a.play('bulwarkImpact', { position: ev.position, volume: ev.hit ? 1 : 0.6 });
+        else a.play('skitterBite', { position: ev.position, volume: ev.hit ? 1 : 0.7 });
+        break;
+      case 'landing':
+        a.play('leaperLand', { position: ev.position, volume: ev.hit ? 1 : 0.8 });
+        break;
+      case 'impact':
+        a.play('bulwarkImpact', { position: ev.position });
+        break;
+      case 'wave':
+        a.play('nodeWave', { position: ev.position });
+        break;
+      case 'summon':
+        a.play('nodeSummon', { position: ev.position });
+        break;
+      case 'enrage':
+        a.play('nodeEnrage', { position: ev.position });
         break;
       case 'hit': {
         const c = SPECIES_CUES[ev.species];

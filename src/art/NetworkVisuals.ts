@@ -20,6 +20,7 @@ uniform float uNetIntensity;
 uniform float uNetGlobalTime;
 uniform float uEdgeDelay;
 uniform float uEdgeDir;
+uniform float uNetTier;
 void getEmission() {
   float t = vVertexColor.a;
   // Two slow pulses per strand drifting a → b.
@@ -29,7 +30,11 @@ void getEmission() {
   float tg = uEdgeDir > 0.0 ? t : 1.0 - t;
   float front = (uNetGlobalTime - uEdgeDelay) * 0.9;
   float g = (1.0 - smoothstep(0.0, 0.16, abs(tg - front))) * step(-0.2, front) * step(front, 1.25);
-  dEmission = vVertexColor.rgb * material_emissiveIntensity * uNetIntensity * (0.2 + 0.85 * band + 3.0 * g);
+  // Global hostility: brighter strands and, at Critical, a slow belt-wide breathing of the bridges
+  // (≈ 0.2 Hz — never rapid flashing). Colour warms toward threat orange tier by tier.
+  float breathe = step(2.5, uNetTier) * (0.5 + 0.5 * sin(uNetTime * 1.25 - t * 6.2831));
+  vec3 col = mix(vVertexColor.rgb, vec3(1.0, 0.34, 0.16) * 0.7, min(1.0, uNetTier / 3.0));
+  dEmission = col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g);
 }
 `;
 
@@ -48,6 +53,9 @@ export class NetworkVisuals {
   private globalTime = -1000;
   /** Base glow multiplier (global hostility tier hook, chunk 09). */
   intensity = 1;
+  /** Global hostility tier shown by the strands (eased toward `targetTier`). */
+  tier = 0;
+  targetTier = 0;
   readonly triangles: number;
 
   constructor(app: AppBase, scope: ResourceScope, private readonly belt: BeltLayout, planets: ReadonlyMap<WorldId, PlanetSurvey>) {
@@ -69,6 +77,7 @@ export class NetworkVisuals {
     m.setParameter('uNetTime', 0);
     m.setParameter('uNetIntensity', 1);
     m.setParameter('uNetGlobalTime', this.globalTime);
+    m.setParameter('uNetTier', 0);
     m.update();
     scope.own(m);
     this.material = m;
@@ -131,7 +140,11 @@ export class NetworkVisuals {
       if (this.globalTime > 30) this.globalTime = -1000;
     }
     this.material.setParameter('uNetTime', this.time);
+    // The tier change eases in behind the hop-by-hop global pulse (≈ 4 s), not as a flash.
+    this.tier += (this.targetTier - this.tier) * Math.min(1, dt * 0.35);
+    this.intensity = 1 + this.tier * 0.3;
     this.material.setParameter('uNetIntensity', this.intensity);
+    this.material.setParameter('uNetTier', this.tier);
     this.material.setParameter('uNetGlobalTime', this.globalTime);
   }
 }

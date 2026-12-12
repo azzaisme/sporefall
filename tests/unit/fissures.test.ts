@@ -42,7 +42,7 @@ describe('contextual hints (§11.1)', () => {
     mining: { active: false, targetId: null, beamHit: false, beamDistance: 0, ticks: 0 },
     currency: 0, earned: 0, pickups: { active: 0, pending: 0, credited: 0, positions: [] }, deposits: [], depletions: 0,
     damage: { applied: 0, ignored: 0, kills: 0 },
-    aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', enemySpecies: null, hp: 40, maxHp: 40, inMiningRange: true },
+    aim: { hit: true, distance: 4, targetId: 'd', targetKind: 'deposit', depositTier: 'standard', enemySpecies: null, hp: 40, maxHp: 40, inMiningRange: true, exposed: false },
     enemies: [],
     combat: { alive: 0, spawned: 0, killed: 0, killRewards: 0, healthPacks: 0, projectiles: 0, projectilesFired: 0, windups: 0, maxWindups: 0, spawner: 'dormant', alarm: 0, playerHits: 0, damageTaken: 0 },
     hostility: {} as GameplayState['hostility'],

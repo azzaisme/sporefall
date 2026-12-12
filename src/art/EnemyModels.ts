@@ -8,7 +8,8 @@
  * (ground-aligned IK legs, crouch, strike pose, death collapse) and renders each creature in ONE
  * skinned draw call. Model frame: +Y up, +Z forward (facing), +X = up × forward; metres.
  *
- * Budgets (§12.3): Skitter ≈ 1.9k triangles, Sporeling ≈ 2.6k.
+ * Budgets (§12.3, 1k–4k): Skitter ≈ 2.7k triangles, Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
+ * Nodekeeper ≈ 3.8k (elite).
  */
 import type { EnemyId } from '../config/enemies';
 import { mulberry32 } from '../math/seededRandom';
@@ -452,6 +453,337 @@ function buildSporeling(): EnemyModelDef {
   };
 }
 
+// ---------------------------------------------------------------- leaper
+
+const LEAPER_GLOW: [number, number, number] = [1.0, 0.22, 0.72];
+
+/**
+ * Leaper: compressed spring-like body (a coiled, ringed thorax between a chest and a haunch),
+ * elongated grasshopper limbs (long folded hind legs, thin front legs) and a magenta crest fan
+ * that flares on the telegraph. ≈ 1.7k triangles.
+ */
+function buildLeaper(): EnemyModelDef {
+  const b = new GeoBuilder();
+  const bones: BoneDef[] = [];
+  const bone = (name: string, parent: number, pivot: P3): number => {
+    bones.push({ name, parent, pivot });
+    return bones.length - 1;
+  };
+  const Y = 0.58;
+  const ROOT = bone('root', -1, [0, Y, 0]);
+  const crestGlow = rgb('#ff4fb6', 1);
+  const crestDim = rgb('#c0338a', 0.6);
+  const eye = rgb('#ff9ad8', 1);
+  const ringCol = rgb('#433a52');
+
+  // --- haunch (rear mass) on the root
+  b.bone = ROOT;
+  ellipsoid(b, { c: [0, Y + 0.02, -0.38], r: [0.27, 0.22, 0.3], seg: 10, rings: 6, tiltX: -0.25, color: (n, lat) => chitinShade(n, lat, ANATOMY.flesh) });
+  ellipsoid(b, { c: [0, Y + 0.1, -0.4], r: [0.29, 0.2, 0.3], seg: 10, rings: 3, latMin: 0.5, latMax: 1, flat: true, tiltX: -0.3, color: (n) => mixColor(ANATOMY.chitinDark, ANATOMY.chitinRim, Math.max(0, 1 - n[1] * 1.4) * 0.5) });
+  // spore vents on the haunch
+  orb(b, [0.1, Y + 0.2, -0.6], 0.035, crestDim, 5, 3);
+  orb(b, [-0.1, Y + 0.2, -0.6], 0.035, crestDim, 5, 3);
+
+  // --- spring thorax: stacked chitin rings (the "coil")
+  const SPINE = bone('spine', ROOT, [0, Y + 0.04, -0.1]);
+  b.bone = SPINE;
+  for (let k = 0; k < 5; k++) {
+    const z = -0.2 + k * 0.1;
+    const r = 0.17 - Math.abs(k - 2) * 0.012;
+    ellipsoid(b, { c: [0, Y + 0.05 + Math.sin(k * 0.9) * 0.015, z], r: [r, r * 0.95, 0.06], seg: 10, rings: 3, flat: true, color: (n) => (Math.abs(n[2]) > 0.6 ? ANATOMY.fleshDeep : mixColor(ringCol, ANATOMY.chitinRim, Math.max(0, n[1]) * 0.4)) });
+  }
+  // pale mycelium tendon along the coil (reads the spring under tension)
+  strand(b, [[0, Y + 0.2, -0.32], [0, Y + 0.23, -0.1], [0, Y + 0.22, 0.12], [0, Y + 0.18, 0.3]], 0.018, 0.012, ANATOMY.mycelium);
+
+  // --- chest + head
+  const CHEST = bone('chest', SPINE, [0, Y + 0.08, 0.28]);
+  b.bone = CHEST;
+  ellipsoid(b, { c: [0, Y + 0.1, 0.34], r: [0.2, 0.17, 0.2], seg: 10, rings: 5, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshLight) });
+  const HEAD = bone('head', CHEST, [0, Y + 0.16, 0.48]);
+  b.bone = HEAD;
+  ellipsoid(b, { c: [0, Y + 0.18, 0.6], r: [0.13, 0.11, 0.19], seg: 10, rings: 5, tiltX: 0.15, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep) });
+  ellipsoid(b, { c: [0, Y + 0.22, 0.58], r: [0.15, 0.07, 0.18], seg: 8, rings: 3, latMin: 0.5, latMax: 1, flat: true, tiltX: 0.2, color: () => ANATOMY.chitinDark });
+  orb(b, [0.075, Y + 0.22, 0.74], 0.033, eye);
+  orb(b, [-0.075, Y + 0.22, 0.74], 0.033, eye);
+  orb(b, [0.11, Y + 0.19, 0.69], 0.022, eye, 5, 3);
+  orb(b, [-0.11, Y + 0.19, 0.69], 0.022, eye, 5, 3);
+  // needle mandibles
+  claw(b, [0.04, Y + 0.12, 0.76], [0.1, -0.4, 1], [0, 1, 0], 0.16, 0.022, ANATOMY.bone, ANATOMY.chitinDark, -0.35, 2);
+  claw(b, [-0.04, Y + 0.12, 0.76], [-0.1, -0.4, 1], [0, 1, 0], 0.16, 0.022, ANATOMY.bone, ANATOMY.chitinDark, 0.35, 2);
+  // --- magenta crest: a fan of fin spines with glowing membrane (separate bone: flares on tell)
+  const CREST = bone('crest', HEAD, [0, Y + 0.28, 0.56]);
+  b.bone = CREST;
+  const spines = 7;
+  for (let i = 0; i < spines; i++) {
+    const a = -0.9 + (i / (spines - 1)) * 1.8;
+    const base: P3 = [Math.sin(a) * 0.05, Y + 0.28, 0.56 - Math.abs(a) * 0.05];
+    const tip: P3 = [Math.sin(a) * 0.2, Y + 0.28 + Math.cos(a) * 0.3 + 0.05, 0.4 - Math.abs(a) * 0.12];
+    limb(b, base, tip, 0.016, 0.006, 4, ANATOMY.chitinDark, crestGlow);
+    if (i < spines - 1) {
+      const a2 = -0.9 + ((i + 1) / (spines - 1)) * 1.8;
+      const base2: P3 = [Math.sin(a2) * 0.05, Y + 0.28, 0.56 - Math.abs(a2) * 0.05];
+      const tip2: P3 = [Math.sin(a2) * 0.2, Y + 0.28 + Math.cos(a2) * 0.3 + 0.05, 0.4 - Math.abs(a2) * 0.12];
+      const mid = (p: P3, q: P3, t: number): V => add(p, mul(sub(q, p), t));
+      // two-sided membrane
+      b.flatQuad(base, base2, mid(base2, tip2, 0.85), mid(base, tip, 0.85), crestDim, crestGlow);
+      b.flatQuad(mid(base, tip, 0.85), mid(base2, tip2, 0.85), base2, base, crestGlow, crestDim);
+    }
+  }
+
+  // --- legs: long folded hind legs (jumpers) + thin front legs
+  const legs: LegDef[] = [];
+  for (let side = 1; side >= -1; side -= 2) {
+    // hind
+    {
+      const hipPos: P3 = [side * 0.24, Y - 0.02, -0.38];
+      const kneePos: P3 = [side * 0.44, Y + 0.42, -0.12];
+      const footPos: P3 = [side * 0.5, 0, -0.62];
+      const hip = bone(`hip${legs.length}`, ROOT, hipPos);
+      const knee = bone(`knee${legs.length}`, hip, kneePos);
+      b.bone = hip;
+      // thick thigh with a pale tendon stripe
+      limb(b, hipPos, kneePos, 0.1, 0.06, 6, ANATOMY.chitin, ANATOMY.chitinRim);
+      strand(b, [add(hipPos, [side * 0.05, 0.05, -0.02]), add(kneePos, [side * 0.03, -0.03, -0.04])], 0.012, 0.01, ANATOMY.mycelium);
+      b.bone = knee;
+      orb(b, kneePos, 0.06, ANATOMY.fleshLight, 6, 3);
+      const ankle = add(footPos, [0, 0.12, 0.06]);
+      limb(b, kneePos, ankle, 0.05, 0.032, 5, ANATOMY.chitinDark, ANATOMY.chitin);
+      claw(b, ankle, sub(add(footPos, [0, 0, -0.08]), ankle), [1, 0, 0], 0.17, 0.03, ANATOMY.chitin, ANATOMY.bone, -0.25, 3);
+      legs.push({ hip, knee, hipPos, kneePos, footPos, side, phase: side > 0 ? 0 : 0.5 });
+    }
+    // front
+    {
+      const hipPos: P3 = [side * 0.15, Y + 0.02, 0.36];
+      const kneePos: P3 = [side * 0.36, Y + 0.18, 0.56];
+      const footPos: P3 = [side * 0.42, 0, 0.72];
+      const hip = bone(`hip${legs.length}`, ROOT, hipPos);
+      const knee = bone(`knee${legs.length}`, hip, kneePos);
+      b.bone = hip;
+      limb(b, hipPos, kneePos, 0.05, 0.04, 5, ANATOMY.chitin, ANATOMY.chitinRim);
+      b.bone = knee;
+      orb(b, kneePos, 0.042, ANATOMY.fleshDeep, 5, 3);
+      const lowerEnd = add(footPos, [0, 0.08, -0.02]);
+      limb(b, kneePos, lowerEnd, 0.036, 0.024, 5, ANATOMY.chitinDark, ANATOMY.chitin);
+      claw(b, lowerEnd, sub(footPos, lowerEnd), [1, 0, 0], 0.1, 0.022, ANATOMY.chitin, ANATOMY.bone, 0.3, 2);
+      legs.push({ hip, knee, hipPos, kneePos, footPos, side, phase: side > 0 ? 0.5 : 0 });
+    }
+  }
+  return {
+    species: 'leaper', mesh: b.build(), boneIndices: b.boneIndices(), bones, legs, triangles: b.triangleCount,
+    glow: LEAPER_GLOW, stride: 0.8, extent: 1.4,
+  };
+}
+
+// ---------------------------------------------------------------- bulwark
+
+const BULWARK_GLOW: [number, number, number] = [0.3, 1.0, 0.82];
+
+/**
+ * Bulwark: broad beetle body under a domed shell; the FRONT half is clad in overlapping ivory
+ * fungal armour plates (the −55 % shell), the rear is exposed flesh with gill bands; glowing teal
+ * seams run along both sides; a seam weakspot opens on the back when the shell lifts (stun). A
+ * low ivory plough-head for the charge. ≈ 2.7k triangles.
+ */
+function buildBulwark(): EnemyModelDef {
+  const b = new GeoBuilder();
+  const bones: BoneDef[] = [];
+  const bone = (name: string, parent: number, pivot: P3): number => {
+    bones.push({ name, parent, pivot });
+    return bones.length - 1;
+  };
+  const Y = 0.62;
+  const ROOT = bone('root', -1, [0, Y, 0]);
+  const ivory = rgb('#e9dcc0');
+  const ivoryDark = rgb('#b9a98a');
+  const ivoryPore = rgb('#8c7c62');
+  const seam = rgb('#7dffe0', 1);
+  const seamDim = rgb('#3fc9a8', 0.7);
+
+  // --- body core + exposed fleshy rear (gill bands)
+  b.bone = ROOT;
+  ellipsoid(b, { c: [0, Y, 0], r: [0.72, 0.4, 0.95], seg: 14, rings: 7, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep) });
+  ellipsoid(b, { c: [0, Y + 0.05, -0.72], r: [0.6, 0.42, 0.42], seg: 12, rings: 7, color: (n, lat) => (n[2] < -0.2 ? (Math.floor(lat * 14) % 2 === 0 ? ANATOMY.flesh : ANATOMY.fleshLight) : chitinShade(n, lat, ANATOMY.flesh)) });
+  // side seams (always-glowing lines where shell meets body)
+  for (const side of [1, -1]) {
+    const pts: P3[] = [];
+    for (let k = 0; k <= 8; k++) {
+      const z = 0.75 - k * 0.2;
+      pts.push([side * (0.74 - Math.abs(z) * 0.12), Y + 0.22 - Math.abs(z + 0.1) * 0.08, z]);
+    }
+    strand(b, pts, 0.032, 0.026, seam);
+  }
+
+  // --- shell (separate bone: lifts during the stun to expose the seam weakspot)
+  const SHELL = bone('shell', ROOT, [0, Y + 0.2, -0.4]);
+  b.bone = SHELL;
+  ellipsoid(b, { c: [0, Y + 0.24, -0.1], r: [0.82, 0.48, 1.0], seg: 16, rings: 5, latMin: 0.5, latMax: 1, flat: true, color: (n) => mixColor(ANATOMY.chitinDark, ANATOMY.chitinRim, Math.max(0, 1 - n[1] * 1.3) * 0.5) });
+  // ivory armour plates over the front half (overlapping scales, porous fungal texture)
+  const rnd = mulberry32(4242);
+  for (let row = 0; row < 3; row++) {
+    const n = 5 + row;
+    for (let i = 0; i < n; i++) {
+      const a = -1.15 + (i / (n - 1)) * 2.3;
+      const zc = 0.62 - row * 0.26;
+      const yc = Y + 0.6 - row * 0.03 - Math.abs(a) * 0.18;
+      const c: P3 = [Math.sin(a) * (0.62 + row * 0.06), yc, zc + Math.cos(a) * 0.16];
+      const col = rnd() < 0.25 ? ivoryDark : ivory;
+      ellipsoid(b, { c, r: [0.2, 0.11, 0.19], seg: 7, rings: 3, latMin: 0.45, latMax: 1, flat: true, tiltX: 0.55, jitter: 0.08, seed: row * 13 + i,
+        color: (nn, lat) => (lat < 0.55 ? ivoryPore : nn[1] > 0.85 && rnd() < 0.2 ? ivoryPore : col) });
+    }
+  }
+  // seam weakspot on the back (glows hot; the shell rim covers it until lifted)
+  ellipsoid(b, { c: [0, Y + 0.44, -0.2], r: [0.36, 0.06, 0.3], seg: 10, rings: 3, color: () => seamDim });
+  orb(b, [0, Y + 0.47, -0.2], 0.16, seam, 8, 4, [1.8, 0.5, 1.5]);
+
+  // --- head: low plough of ivory with a horn, small eyes under the brow
+  const HEAD = bone('head', ROOT, [0, Y - 0.05, 0.82]);
+  b.bone = HEAD;
+  ellipsoid(b, { c: [0, Y - 0.08, 1.0], r: [0.32, 0.22, 0.26], seg: 10, rings: 5, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep) });
+  ellipsoid(b, { c: [0, Y + 0.02, 1.06], r: [0.42, 0.16, 0.24], seg: 10, rings: 3, latMin: 0.5, latMax: 1, flat: true, tiltX: 0.4, color: (n) => (n[1] > 0.6 ? ivory : ivoryDark) });
+  claw(b, [0, Y + 0.08, 1.2], [0, 0.6, 1], [1, 0, 0], 0.34, 0.07, ivory, ivoryDark, -0.35, 3);
+  claw(b, [0.26, Y - 0.04, 1.14], [0.6, -0.1, 1], [0, 1, 0], 0.2, 0.05, ivory, ivoryDark, -0.4, 2);
+  claw(b, [-0.26, Y - 0.04, 1.14], [-0.6, -0.1, 1], [0, 1, 0], 0.2, 0.05, ivory, ivoryDark, 0.4, 2);
+  const eyeC = rgb('#b6fff0', 1);
+  orb(b, [0.16, Y - 0.06, 1.2], 0.035, eyeC, 5, 3);
+  orb(b, [-0.16, Y - 0.06, 1.2], 0.035, eyeC, 5, 3);
+
+  // --- six stubby, heavy legs
+  const legs: LegDef[] = [];
+  const zs = [0.5, 0.0, -0.5];
+  for (let side = 1; side >= -1; side -= 2) {
+    for (let i = 0; i < 3; i++) {
+      const zh = zs[i]!;
+      const hipPos: P3 = [side * 0.62, Y - 0.12, zh];
+      const kneePos: P3 = [side * 0.98, Y + 0.08, zh * 1.15];
+      const footPos: P3 = [side * 1.05, 0, zh * 1.3];
+      const hip = bone(`hip${legs.length}`, ROOT, hipPos);
+      const knee = bone(`knee${legs.length}`, hip, kneePos);
+      b.bone = hip;
+      limb(b, hipPos, kneePos, 0.13, 0.11, 6, ANATOMY.chitin, ANATOMY.chitinRim);
+      b.bone = knee;
+      orb(b, kneePos, 0.1, ivoryDark, 6, 3);
+      const ankle = add(footPos, [0, 0.12, 0]);
+      limb(b, kneePos, ankle, 0.1, 0.075, 6, ANATOMY.chitinDark, ANATOMY.chitin);
+      ellipsoid(b, { c: [footPos[0], 0.05, footPos[2]], r: [0.13, 0.06, 0.13], seg: 7, rings: 3, color: (_n, lat) => (lat < 0.5 ? ANATOMY.chitinDark : ivoryDark) });
+      const group = (side > 0 ? i % 2 === 0 : i === 1) ? 0 : 0.5;
+      legs.push({ hip, knee, hipPos, kneePos, footPos, side, phase: group });
+    }
+  }
+  return {
+    species: 'bulwark', mesh: b.build(), boneIndices: b.boneIndices(), bones, legs, triangles: b.triangleCount,
+    glow: BULWARK_GLOW, stride: 0.7, extent: 1.8,
+  };
+}
+
+// ---------------------------------------------------------------- nodekeeper
+
+const NODEKEEPER_GLOW: [number, number, number] = [0.62, 0.8, 1.0];
+
+/**
+ * Nodekeeper (elite, 3.2 m): a fungal node on six arching root-legs, a ribbed trunk with a cage of
+ * root petals around a luminous central core (opens during recovery), and a radial root crown with
+ * glowing spore tips (the fan volley leaves from here). ≈ 3.8k triangles.
+ */
+function buildNodekeeper(): EnemyModelDef {
+  const b = new GeoBuilder();
+  const bones: BoneDef[] = [];
+  const bone = (name: string, parent: number, pivot: P3): number => {
+    bones.push({ name, parent, pivot });
+    return bones.length - 1;
+  };
+  const ROOT = bone('root', -1, [0, 0.9, 0]);
+  const core = rgb('#d8ecff', 1);
+  const coreVein = rgb('#bcd2ff', 0.92);
+  const tip = rgb('#b7c8ff', 1);
+  const bark = rgb('#2a2433');
+  const barkRim = rgb('#5d5170');
+
+  // --- base node (bulb the roots spring from)
+  b.bone = ROOT;
+  ellipsoid(b, { c: [0, 0.85, 0], r: [0.7, 0.45, 0.7], seg: 14, rings: 6, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep, bark) });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    strand(b, [[Math.sin(a) * 0.55, 1.05, Math.cos(a) * 0.55], [Math.sin(a) * 0.68, 0.85, Math.cos(a) * 0.68], [Math.sin(a) * 0.6, 0.6, Math.cos(a) * 0.6]], 0.02, 0.012, ANATOMY.mycelium);
+  }
+
+  // --- six arching root legs (radial)
+  const legs: LegDef[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const sx = Math.sin(a), cz = Math.cos(a);
+    const hipPos: P3 = [sx * 0.55, 0.78, cz * 0.55];
+    const kneePos: P3 = [sx * 1.15, 1.25, cz * 1.15];
+    const footPos: P3 = [sx * 1.55, 0, cz * 1.55];
+    const hip = bone(`hip${i}`, ROOT, hipPos);
+    const knee = bone(`knee${i}`, hip, kneePos);
+    b.bone = hip;
+    limb(b, hipPos, kneePos, 0.16, 0.12, 6, bark, barkRim);
+    strand(b, [add(hipPos, [0, 0.12, 0]), add(kneePos, [0, 0.1, 0])], 0.022, 0.016, ANATOMY.myceliumDim);
+    b.bone = knee;
+    orb(b, kneePos, 0.13, ANATOMY.fleshDeep, 6, 3);
+    const ankle = add(footPos, [sx * -0.05, 0.18, cz * -0.05]);
+    limb(b, kneePos, ankle, 0.12, 0.07, 6, bark, ANATOMY.chitinDark);
+    // splayed rootlets at the foot
+    for (let r = -1; r <= 1; r++) {
+      const d: P3 = [sx + Math.cos(a) * r * 0.6, -0.7, cz - Math.sin(a) * r * 0.6];
+      claw(b, ankle, d, [Math.cos(a), 0, -Math.sin(a)], 0.24, 0.04, bark, ANATOMY.bone, 0.3 * r, 2);
+    }
+    legs.push({ hip, knee, hipPos, kneePos, footPos, side: sx >= 0 ? 1 : -1, phase: i % 2 === 0 ? 0 : 0.5 });
+  }
+
+  // --- trunk with ribbed bark plates
+  const TRUNK = bone('torso', ROOT, [0, 1.1, 0]);
+  b.bone = TRUNK;
+  limb(b, [0, 1.0, -0.05], [0, 2.4, -0.12], 0.46, 0.38, 10, ANATOMY.flesh, ANATOMY.fleshDeep, false);
+  for (let k = 0; k < 4; k++) {
+    ellipsoid(b, { c: [0, 1.25 + k * 0.32, -0.16], r: [0.52 - k * 0.03, 0.17, 0.42], seg: 12, rings: 3, latMin: 0.5, latMax: 1, flat: true, tiltX: -1.25, color: (n) => mixColor(k % 2 ? bark : ANATOMY.chitinDark, barkRim, Math.max(0, 1 - Math.abs(n[2]) * 1.3) * 0.5) });
+  }
+
+  // --- luminous core (front) in its own bone (pulses; brighter when enraged)
+  const CORE = bone('core', TRUNK, [0, 1.85, 0.5]);
+  b.bone = CORE;
+  orb(b, [0, 1.85, 0.52], 0.32, core, 10, 7, [1, 1.1, 0.9], coreVein);
+  orb(b, [0, 1.85, 0.6], 0.2, rgb('#ffffff', 1), 8, 5);
+
+  // --- root cage petals around the core (4 bones: open during recovery)
+  const petals: [string, number, number][] = [['petalL', 1, 0], ['petalR', -1, 0], ['petalT', 0, 1], ['petalB', 0, -1]];
+  for (const [name, px, py] of petals) {
+    const pivot: P3 = [px * 0.36, 1.85 + py * 0.4, 0.32];
+    const pb = bone(name, TRUNK, pivot);
+    b.bone = pb;
+    for (let r = -1; r <= 1; r++) {
+      const off: P3 = py === 0 ? [0, r * 0.14, 0] : [r * 0.14, 0, 0];
+      const a0 = add(pivot, off);
+      const a1 = add(add([px * 0.24, 1.85 + py * 0.26, 0.78], off), [0, 0, 0]);
+      const a2: P3 = [px * 0.05 + off[0] * 0.4, 1.85 + py * 0.05 + off[1] * 0.4, 0.9];
+      strand(b, [a0, a1, a2], 0.05, 0.022, r === 0 ? bark : ANATOMY.chitinDark);
+    }
+  }
+
+  // --- radial root crown with glowing spore tips
+  const CROWN = bone('crown', TRUNK, [0, 2.45, -0.12]);
+  b.bone = CROWN;
+  ellipsoid(b, { c: [0, 2.55, -0.12], r: [0.5, 0.22, 0.5], seg: 12, rings: 4, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep, bark) });
+  const spikes = 9;
+  for (let i = 0; i < spikes; i++) {
+    const a = (i / spikes) * Math.PI * 2;
+    const sx = Math.sin(a), cz = Math.cos(a);
+    const base: P3 = [sx * 0.35, 2.65, -0.12 + cz * 0.35];
+    const mid: P3 = [sx * 0.75, 3.0, -0.12 + cz * 0.75];
+    const end: P3 = [sx * 0.95, 3.18 + (i % 2) * 0.06, -0.12 + cz * 0.95];
+    strand(b, [base, mid, end], 0.07, 0.028, bark);
+    // branch
+    const br: P3 = [sx * 0.62 + cz * 0.15, 3.08, -0.12 + cz * 0.62 - sx * 0.15];
+    strand(b, [mid, br], 0.035, 0.015, barkRim);
+    orb(b, end, 0.065, tip, 6, 4);
+    orb(b, br, 0.04, tip, 5, 3);
+  }
+  return {
+    species: 'nodekeeper', mesh: b.build(), boneIndices: b.boneIndices(), bones, legs, triangles: b.triangleCount,
+    glow: NODEKEEPER_GLOW, stride: 1.1, extent: 3.4,
+  };
+}
+
 const cache = new Map<EnemyId, EnemyModelDef>();
 
 /** Build (cached) the model definition of a species. */
@@ -460,7 +792,9 @@ export function enemyModel(species: EnemyId): EnemyModelDef {
   if (!m) {
     if (species === 'skitter') m = buildSkitter();
     else if (species === 'sporeling') m = buildSporeling();
-    else throw new Error(`No model for ${species} yet`);
+    else if (species === 'leaper') m = buildLeaper();
+    else if (species === 'bulwark') m = buildBulwark();
+    else m = buildNodekeeper();
     cache.set(species, m);
   }
   return m;

@@ -39,6 +39,7 @@ import { DepositView } from '../fx/DepositView';
 import { FxSystem } from '../fx/FxSystem';
 import { EnemyView } from '../fx/EnemyView';
 import { CombatFx } from '../fx/CombatFx';
+import { EnvironmentView } from '../fx/EnvironmentView';
 import { glowTexture } from '../fx/FxBatch';
 import { TransferFx, type TravelVisualState } from '../fx/TransferFx';
 import type { TravelFeedback } from '../app/TravelSystem';
@@ -82,6 +83,7 @@ export class RunWorld {
   fx: FxSystem | null = null;
   enemyView: EnemyView | null = null;
   combatFx: CombatFx | null = null;
+  environment: EnvironmentView | null = null;
   transferFx: TransferFx | null = null;
   private reducedMotion = false;
   /** Non-active world whose full view was built ahead of a transfer. */
@@ -221,9 +223,11 @@ export class RunWorld {
     const t0 = now();
     this.deposits = new DepositView(this.app, body.nearScope, this.planet, this.view, gameplay.deposits);
     this.deposits.reducedMotion = this.reducedMotion;
+    this.environment = new EnvironmentView(this.app, body.nearScope, this.planet, this.view, gameplay.environment);
+    this.environment.reducedMotion = this.reducedMotion;
     this.fx?.rebind(this.planet, this.view, this.deposits);
     this.enemyView?.setCollision(this.planet.collision);
-    this.combatFx?.setCenter(this.planet.spec.center);
+    this.combatFx?.setCenter(this.planet.spec.center, this.planet.collision);
     this.lastRebindMs = now() - t0;
   }
 
@@ -271,10 +275,12 @@ export class RunWorld {
   attachGameplay(gameplay: Gameplay): void {
     const body = this.bodies.get(this.activeId) as WorldBody;
     this.deposits = new DepositView(this.app, body.nearScope ?? this.scope, this.planet, this.view, gameplay.deposits);
+    this.environment = new EnvironmentView(this.app, body.nearScope ?? this.scope, this.planet, this.view, gameplay.environment);
+    this.environment.reducedMotion = this.reducedMotion;
     this.fx = new FxSystem(this.app, this.scope, this.root, this.planet, this.view, this.camera, this.viewmodel, this.deposits);
     this.enemyView = new EnemyView(this.app, this.scope, this.root, this.planet.collision);
     this.enemyView.reducedMotion = this.reducedMotion;
-    this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera);
+    this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera, this.planet.collision);
     this.transferFx = new TransferFx(this.app, this.scope, this.root, this.camera);
     this.transferFx.reducedMotion = this.reducedMotion;
     this.deposits.reducedMotion = this.reducedMotion;
@@ -295,6 +301,8 @@ export class RunWorld {
   /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
   renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay, alpha = 1): void {
     this.deposits?.update(dt);
+    if (!gameplay.detached) this.environment?.update(dt, gameplay.worldStates.get(gameplay.planet.spec.id).alarm, gameplay.globalTier);
+    if (this.network) this.network.targetTier = gameplay.globalTier;
     this.enemyView?.update(gameplay.enemies.enemies, alpha, dt, gameplay.enemies.time, this.camera.worldPosition, this.combatFx?.batch ?? null);
     this.combatFx?.update(dt, events, gameplay);
     this.fx?.update(dt, events, gameplay);
@@ -326,6 +334,8 @@ export class RunWorld {
     if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
     if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
     if (this.enemyView) this.enemyView.reducedMotion = fx.reducedMotion;
+    if (this.environment) this.environment.reducedMotion = fx.reducedMotion;
+    if (this.combatFx) this.combatFx.reducedMotion = fx.reducedMotion;
     if (this.transferFx) this.transferFx.reducedMotion = fx.reducedMotion;
   }
 

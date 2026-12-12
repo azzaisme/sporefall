@@ -16,7 +16,7 @@ import type { FramePreset } from '../scene/RunWorld';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number; network: { tier: number; targetTier: number; intensity: number; pulseAge: number; veins: { alarm: number; tier: number; deadNodes: number } | null; podsVisible: number } | null; audioDucks: number };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -44,7 +44,7 @@ export interface SporefallTestApi {
   /** Scenario: apply damage through the real PlayerVitals API. Returns applied amount. */
   damagePlayer(amount: number): number;
   /** Scenario: spawn a creature `distance` m ahead of the player (real AI afterwards). */
-  spawnEnemy(species: 'skitter' | 'sporeling', distance: number, opts?: { lateral?: number; emerge?: boolean; aggro?: boolean; intro?: boolean }): string | null;
+  spawnEnemy(species: 'skitter' | 'sporeling' | 'leaper' | 'bulwark' | 'nodekeeper', distance: number, opts?: { lateral?: number; emerge?: boolean; aggro?: boolean; intro?: boolean }): string | null;
   /** Scenario: turn the view to an enemy's body centre (or its weakspot). */
   aimAtEnemy(id: string, weakspot?: boolean): boolean;
   /** QA framing: orbit camera around an enemy (`null` returns to first person). */
@@ -59,6 +59,14 @@ export interface SporefallTestApi {
   frameWorld(id: string | null, distance?: number): boolean;
   /** Test/debug: fire the fungal network's global pulse from a world (chunk 09/10 hook). */
   networkPulse(worldId: string): boolean;
+  /** TEST ONLY: set the global hostility tier (may lower it; production code only raises it). */
+  setGlobalTier(tier: number): number;
+  /** Chunk 10 hook under test: a heart harvested on `worldId` (tier +1, monotonic). */
+  harvestHeart(worldId: string): number;
+  /** Scenario: set the active world's local alarm (0–100). */
+  setAlarm(value: number): number;
+  /** Scenario: stand `distance` m from spore pod / vein node `index` of the active world, aiming at it. */
+  approachTarget(kind: 'pod' | 'vein', index: number, distance: number): { id: string; targetId: string; distance: number } | null;
   /** Scenario: enable/disable the ambient spawner (default on). */
   setAmbientSpawning(on: boolean): boolean;
   /**
@@ -86,11 +94,14 @@ export interface UiSnapshot {
   hudWorld: string;
   /** Upgrade overlay (chunk 08): active tab, cards (button label + disabled), currency, status. */
   upgrades: { visible: boolean; tab: string; currency: string; status: string; cards: { id: string; label: string; disabled: boolean; rank: string; lines: string }[] };
+  /** Hostility HUD (chunk 09): alarm band label/value/reason, global response text, tier banner. */
+  hostility: { band: string; value: number; reason: string | null; tier: string; banner: string | null; target: string; targetSub: string };
   /** HUD weapon block: name, ammo text, owned chips shown. */
   weapon: { name: string; ammo: string; chips: string[]; equippedChip: string };
 }
 
 export interface UiProbe {
+  readonly hostility?: { readonly snapshot: { band: string; value: number; reason: string | null; tier: string; banner: string | null } };
   readonly travelHud: { promptText: string; noticeTexts: string[]; markers: { shown: UiSnapshot['markers'] } };
   readonly map: { drawn: UiSnapshot['map'] };
 }
@@ -148,6 +159,11 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         map: ui.map.drawn,
         hudWorld: document.querySelector('.hud-world')?.textContent ?? '',
         upgrades: upgradesUi(),
+        hostility: {
+          ...(ui.hostility?.snapshot ?? { band: '', value: 0, reason: null, tier: '', banner: null }),
+          target: document.querySelector('.target-bar:not([hidden]) .target-label')?.textContent ?? '',
+          targetSub: document.querySelector('.target-bar:not([hidden]) .target-sub:not([hidden])')?.textContent ?? '',
+        },
         weapon: {
           name: document.querySelector('.hud-weapon .weapon-name')?.textContent ?? '',
           ammo: document.querySelector('.hud-weapon .ammo')?.textContent ?? '',
@@ -156,6 +172,12 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         },
       } : null,
       terminal: game.session?.terminalState ?? null,
+      network: (() => {
+        const n = game.session?.world.network;
+        const env = game.session?.world.environment;
+        return n ? { tier: n.tier, targetTier: n.targetTier, intensity: n.intensity, pulseAge: n.globalPulseAge, veins: env?.levels ?? null, podsVisible: env?.podsVisible ?? 0 } : null;
+      })(),
+      audioDucks: game.audio.ducks,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
     }),
@@ -199,6 +221,24 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       if (g) g.enemiesFrozen = on;
       return !!g;
     },
+    setGlobalTier: (tier) => {
+      const g = game.session?.gameplay;
+      if (g) g.globalTier = tier;
+      return g?.globalTier ?? -1;
+    },
+    harvestHeart: (worldId) => {
+      const g = game.session?.gameplay;
+      g?.heartHarvested(worldId);
+      return g?.globalTier ?? -1;
+    },
+    setAlarm: (value) => {
+      const g = game.session?.gameplay;
+      if (!g) return -1;
+      const st = g.worldStates.get(g.planet.spec.id);
+      st.alarm = Math.max(0, Math.min(100, value));
+      return st.alarm;
+    },
+    approachTarget: (kind, index, distance) => game.session?.scenarioApproachTarget(kind, index, distance) ?? null,
     setAmbientSpawning: (on) => {
       const g = game.session?.gameplay;
       if (g) g.ambientSpawning = on;

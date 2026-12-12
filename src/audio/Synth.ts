@@ -821,3 +821,314 @@ export const uiFocus: Recipe = (sr, seed) => {
   modes(o, sr, 0, [[2400 + r() * 100, 0.3, 0.008], [4800, 0.1, 0.004]]);
   return finish(o, sr, 0.3);
 };
+
+// ---------------------------------------------------------------- chunk 09: late wildlife, environment, hostility
+
+/** Leaper burrows out: short scrabble + a springy twang. */
+export const leaperSpawn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.9);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.6, attack: 0.15, decay: 0.2, gain: 0.7, f: 1100, q: 0.9 });
+  clicks(o, sr, r, 0.2, 6, 0.05, 3300, 0.8);
+  sweep(o, sr, { start: 0.45, dur: 0.35, f0: 260, f1: 520, attack: 0.005, decay: 0.12, gain: 0.45, drive: 2 });
+  return finish(o, sr, 0.85);
+};
+
+/** Leaper footfall: light double tick. */
+export const leaperStep: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.12);
+  clicks(o, sr, r, 0, 2, 0.035, 2600 + r() * 600, 0.9);
+  return finish(o, sr, 0.6);
+};
+
+/** Leaper crouch: coil creak under tension rising in pitch + magenta crest rattle. */
+export const leaperTelegraph: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.7);
+  sweep(o, sr, { start: 0, dur: 0.65, f0: 180, f1: 640, attack: 0.4, decay: 0.15, gain: 0.55, drive: 3.5 });
+  for (let i = 0; i < 9; i++) modes(o, sr, i * 0.07, [[900 + i * 120, 0.12, 0.02], [1900 + i * 200, 0.06, 0.012]]);
+  noiseBurst(o, sr, r, { start: 0.1, dur: 0.55, attack: 0.3, decay: 0.12, gain: 0.25, f: 4200, q: 3, sweepTo: 7000 });
+  return finish(o, sr, 0.85);
+};
+
+/** Leaper launch: air whoosh. */
+export const leaperPounce: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.6);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.55, attack: 0.04, decay: 0.18, gain: 0.9, f: 700, q: 0.8, sweepTo: 2600 });
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 140, f1: 60, attack: 0.002, decay: 0.04, gain: 0.6 });
+  return finish(o, sr, 0.8);
+};
+
+/** Leaper landing shock: heavy thump + ground crack. */
+export const leaperLand: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.6);
+  sweep(o, sr, { start: 0, dur: 0.3, f0: 120, f1: 40, attack: 0.002, decay: 0.09, gain: 1, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.4, attack: 0.002, decay: 0.08, gain: 0.8, f: 600, q: 0.8, sweepTo: 250 });
+  modes(o, sr, 0.01, [[1600 + r() * 300, 0.2, 0.02], [2700, 0.12, 0.012]]);
+  return finish(o, sr, 0.9);
+};
+
+export const leaperHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.2);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.12, attack: 0.001, decay: 0.03, gain: 0.8, f: 1400, q: 1.1, sweepTo: 800 });
+  modes(o, sr, 0, [[1700 + r() * 300, 0.3, 0.015], [3100, 0.15, 0.01]]);
+  return finish(o, sr, 0.75);
+};
+
+export const leaperDeath: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.0);
+  sweep(o, sr, { start: 0, dur: 0.6, f0: 900, f1: 180, attack: 0.01, decay: 0.25, gain: 0.5, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0.05, dur: 0.9, attack: 0.05, decay: 0.3, gain: 0.5, f: 2800, q: 0.7 });
+  clicks(o, sr, r, 0.1, 5, 0.06, 2400, 0.6);
+  return finish(o, sr, 0.85);
+};
+
+/** Bulwark emerging: grinding shell plates + deep groan. */
+export const bulwarkSpawn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.5);
+  sweep(o, sr, { start: 0, dur: 1.4, f0: 48, f1: 34, attack: 0.3, decay: 0.6, gain: 0.8, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0.1, dur: 1.3, attack: 0.4, decay: 0.4, gain: 0.7, f: 420, q: 1.5 });
+  for (let i = 0; i < 5; i++) modes(o, sr, 0.3 + i * 0.2, [[320 + r() * 80, 0.25, 0.06], [710, 0.12, 0.04]]);
+  return finish(o, sr, 0.9);
+};
+
+/** Bulwark footfall: heavy thud. */
+export const bulwarkStep: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.25);
+  sweep(o, sr, { start: 0, dur: 0.2, f0: 85 + r() * 10, f1: 40, attack: 0.003, decay: 0.06, gain: 0.9 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.15, attack: 0.003, decay: 0.04, gain: 0.3, f: 300, q: 0.8 });
+  return finish(o, sr, 0.7);
+};
+
+/** Bulwark windup: low growl + scraping dig-in, rising. */
+export const bulwarkTelegraph: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.0);
+  sweep(o, sr, { start: 0, dur: 0.95, f0: 70, f1: 120, attack: 0.5, decay: 0.2, gain: 0.8, drive: 3 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.95, attack: 0.5, decay: 0.15, gain: 0.6, f: 650, q: 1.2, sweepTo: 1400 });
+  clicks(o, sr, r, 0.1, 8, 0.09, 1200, 0.5);
+  return finish(o, sr, 0.9);
+};
+
+/** Bulwark charge: rumbling rush. */
+export const bulwarkCharge: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.1);
+  sweep(o, sr, { start: 0, dur: 1.0, f0: 60, f1: 48, attack: 0.03, decay: 0.5, gain: 0.8, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.0, attack: 0.05, decay: 0.45, gain: 0.8, f: 380, q: 0.7 });
+  for (let i = 0; i < 8; i++) sweep(o, sr, { start: i * 0.12, dur: 0.1, f0: 90, f1: 45, attack: 0.002, decay: 0.03, gain: 0.5 });
+  return finish(o, sr, 0.9);
+};
+
+/** Bulwark hits an obstacle: armour clang + crunch (the stun). */
+export const bulwarkImpact: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.9);
+  sweep(o, sr, { start: 0, dur: 0.25, f0: 150, f1: 45, attack: 0.001, decay: 0.08, gain: 1, drive: 2 });
+  modes(o, sr, 0, [[420 + r() * 40, 0.4, 0.18], [980, 0.3, 0.12], [1730, 0.2, 0.08], [2600, 0.12, 0.05]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.5, attack: 0.001, decay: 0.1, gain: 0.7, f: 900, q: 0.7, sweepTo: 300 });
+  return finish(o, sr, 0.95);
+};
+
+export const bulwarkHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.25);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.15, attack: 0.001, decay: 0.04, gain: 0.9, f: 650, q: 0.9, sweepTo: 350 });
+  sweep(o, sr, { start: 0, dur: 0.1, f0: 140, f1: 70, attack: 0.001, decay: 0.03, gain: 0.5 });
+  return finish(o, sr, 0.75);
+};
+
+export const bulwarkDeath: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.4);
+  sweep(o, sr, { start: 0, dur: 1.2, f0: 110, f1: 32, attack: 0.02, decay: 0.5, gain: 0.8, drive: 2 });
+  modes(o, sr, 0.15, [[360, 0.3, 0.2], [800, 0.2, 0.12]]);
+  noiseBurst(o, sr, r, { start: 0.2, dur: 1.1, attack: 0.1, decay: 0.4, gain: 0.5, f: 2000, q: 0.6 });
+  return finish(o, sr, 0.9);
+};
+
+/** Nodekeeper erupting from the ground: deep roar, roots tearing, luminous swell. */
+export const nodekeeperSpawn: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 2.0);
+  sweep(o, sr, { start: 0, dur: 1.9, f0: 36, f1: 52, attack: 0.5, decay: 0.8, gain: 0.9, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.8, attack: 0.6, decay: 0.5, gain: 0.7, f: 300, q: 1.2, sweepTo: 900 });
+  for (let i = 0; i < 6; i++) modes(o, sr, 0.4 + i * 0.18, [[200 + r() * 60, 0.25, 0.1], [460, 0.12, 0.06]]);
+  sweep(o, sr, { start: 1.0, dur: 0.9, f0: 300, f1: 900, attack: 0.4, decay: 0.3, gain: 0.25 });
+  return finish(o, sr, 0.95);
+};
+
+/** Nodekeeper root step: woody creak. */
+export const nodekeeperStep: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.35);
+  modes(o, sr, 0, [[180 + r() * 40, 0.35, 0.06], [390, 0.2, 0.04], [820, 0.1, 0.02]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.25, attack: 0.02, decay: 0.06, gain: 0.3, f: 500, q: 2 });
+  return finish(o, sr, 0.65);
+};
+
+/** Wave windup: deep charging hum, swelling. */
+export const nodeWaveTell: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.2);
+  sweep(o, sr, { start: 0, dur: 1.1, f0: 45, f1: 95, attack: 0.9, decay: 0.15, gain: 0.9, drive: 3 });
+  sweep(o, sr, { start: 0, dur: 1.1, f0: 220, f1: 470, attack: 0.9, decay: 0.15, gain: 0.25 });
+  noiseBurst(o, sr, r, { start: 0.3, dur: 0.8, attack: 0.6, decay: 0.1, gain: 0.3, f: 1200, q: 2 });
+  return finish(o, sr, 0.9);
+};
+
+/** Wave release: ground slam boom + rolling sweep outward. */
+export const nodeWave: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.4);
+  sweep(o, sr, { start: 0, dur: 0.5, f0: 110, f1: 30, attack: 0.002, decay: 0.2, gain: 1, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.3, attack: 0.01, decay: 0.45, gain: 0.7, f: 500, q: 0.7, sweepTo: 180 });
+  noiseBurst(o, sr, r, { start: 0.05, dur: 1.0, attack: 0.05, decay: 0.35, gain: 0.3, f: 2500, q: 1.5, sweepTo: 900 });
+  return finish(o, sr, 0.95);
+};
+
+/** Fan windup: long inhale hiss through the crown pores. */
+export const nodeFanTell: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.95);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.9, attack: 0.7, decay: 0.1, gain: 0.8, f: 1500, q: 1.5, sweepTo: 4200 });
+  sweep(o, sr, { start: 0.2, dur: 0.7, f0: 300, f1: 760, attack: 0.5, decay: 0.1, gain: 0.3 });
+  return finish(o, sr, 0.85);
+};
+
+/** Fan release: five staggered spore puffs. */
+export const nodeFan: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.8);
+  for (let i = 0; i < 5; i++) {
+    const st = i * 0.04 + r() * 0.01;
+    noiseBurst(o, sr, r, { start: st, dur: 0.35, attack: 0.004, decay: 0.08, gain: 0.7, f: 900 + i * 180, q: 1.2, sweepTo: 2600 });
+    sweep(o, sr, { start: st, dur: 0.1, f0: 260 + i * 20, f1: 120, attack: 0.002, decay: 0.03, gain: 0.35 });
+  }
+  return finish(o, sr, 0.9);
+};
+
+/** Root windup: roots grinding into the ground. */
+export const nodeRootTell: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.2);
+  sweep(o, sr, { start: 0, dur: 1.1, f0: 42, f1: 36, attack: 0.3, decay: 0.5, gain: 0.8, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.1, attack: 0.3, decay: 0.4, gain: 0.7, f: 260, q: 1.4 });
+  for (let i = 0; i < 7; i++) modes(o, sr, 0.1 + i * 0.14, [[150 + r() * 50, 0.2, 0.07], [330, 0.1, 0.04]]);
+  return finish(o, sr, 0.9);
+};
+
+/** Summon: burrowing chitter swarm cue. */
+export const nodeSummon: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.9);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.7, attack: 0.1, decay: 0.25, gain: 0.6, f: 850, q: 0.9 });
+  clicks(o, sr, r, 0.1, 12, 0.05, 3400, 0.8);
+  sweep(o, sr, { start: 0, dur: 0.5, f0: 70, f1: 45, attack: 0.05, decay: 0.2, gain: 0.5 });
+  return finish(o, sr, 0.85);
+};
+
+/** Enrage: roar with a bright harmonic shriek. */
+export const nodeEnrage: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.3);
+  sweep(o, sr, { start: 0, dur: 1.2, f0: 90, f1: 60, attack: 0.1, decay: 0.5, gain: 0.9, drive: 4 });
+  sweep(o, sr, { start: 0.05, dur: 1.0, f0: 700, f1: 1300, attack: 0.2, decay: 0.35, gain: 0.3, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.2, attack: 0.1, decay: 0.4, gain: 0.5, f: 1800, q: 0.8 });
+  return finish(o, sr, 0.95);
+};
+
+export const nodekeeperHit: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.3);
+  modes(o, sr, 0, [[240 + r() * 40, 0.4, 0.05], [610, 0.2, 0.03]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.2, attack: 0.001, decay: 0.05, gain: 0.6, f: 900, q: 1, sweepTo: 400 });
+  return finish(o, sr, 0.75);
+};
+
+/** Nodekeeper death: collapsing roar, crystalline release of the core. */
+export const nodekeeperDeath: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 2.2);
+  sweep(o, sr, { start: 0, dur: 1.8, f0: 120, f1: 28, attack: 0.05, decay: 0.8, gain: 0.9, drive: 2.5 });
+  noiseBurst(o, sr, r, { start: 0, dur: 2.0, attack: 0.1, decay: 0.7, gain: 0.6, f: 600, q: 0.7, sweepTo: 200 });
+  modes(o, sr, 0.4, [[1320, 0.3, 0.5], [1980, 0.2, 0.4], [2640, 0.15, 0.3], [3520, 0.1, 0.2]]);
+  return finish(o, sr, 0.95);
+};
+
+/** Spore pod rupturing (warning): wet tear + rising hiss. */
+export const podRupture: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.4);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.35, attack: 0.002, decay: 0.12, gain: 0.8, f: 1200, q: 1.6, sweepTo: 4200 });
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 300, f1: 120, attack: 0.002, decay: 0.04, gain: 0.5 });
+  return finish(o, sr, 0.8);
+};
+
+/** Spore pod blast: low boom + wet burst + spore hiss tail. */
+export const podBlast: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.2);
+  sweep(o, sr, { start: 0, dur: 0.45, f0: 140, f1: 35, attack: 0.001, decay: 0.15, gain: 1, drive: 3 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.6, attack: 0.001, decay: 0.12, gain: 1, f: 800, q: 0.6, sweepTo: 300 });
+  noiseBurst(o, sr, r, { start: 0.05, dur: 1.1, attack: 0.05, decay: 0.4, gain: 0.35, f: 4500, q: 0.8 });
+  return finish(o, sr, 0.95);
+};
+
+/** Vein node severed: fibrous snap, organic tear, descending moan. */
+export const veinSever: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.3);
+  modes(o, sr, 0, [[2100 + r() * 200, 0.4, 0.02], [3400, 0.25, 0.012]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.4, attack: 0.002, decay: 0.1, gain: 0.8, f: 1500, q: 1, sweepTo: 500 });
+  sweep(o, sr, { start: 0.05, dur: 1.2, f0: 320, f1: 80, attack: 0.05, decay: 0.45, gain: 0.5, drive: 2 });
+  return finish(o, sr, 0.9);
+};
+
+/** Hazard pool forming: bubbling fizz (warning). */
+export const hazardForm: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.7);
+  for (let i = 0; i < 10; i++) modes(o, sr, i * 0.05 + r() * 0.02, [[600 + r() * 900, 0.15, 0.015]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.6, attack: 0.05, decay: 0.2, gain: 0.4, f: 3000, q: 1.2 });
+  return finish(o, sr, 0.7);
+};
+
+/** Standing in a pool: acid sizzle tick. */
+export const hazardTick: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.3);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.28, attack: 0.005, decay: 0.08, gain: 0.8, f: 5200, q: 1.5, sweepTo: 3000 });
+  modes(o, sr, 0, [[700, 0.2, 0.03]]);
+  return finish(o, sr, 0.75);
+};
+
+/** Local alarm rising a band: two-tone organic warning (pitch up). */
+export const alarmRise: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.9);
+  modes(o, sr, 0, [[392, 0.35, 0.18], [784, 0.12, 0.1]]);
+  modes(o, sr, 0.22, [[523, 0.35, 0.22], [1046, 0.12, 0.12]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.6, attack: 0.1, decay: 0.2, gain: 0.15, f: 900, q: 3 });
+  return finish(o, sr, 0.7);
+};
+
+/**
+ * Global response (spec §8.4/§13 "network wake bass hit"): after the brief audio drop, a sub
+ * hit and a slow bass throb (three swells) with a low shimmer.
+ */
+export const networkWake: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 4.2);
+  sweep(o, sr, { start: 0, dur: 1.2, f0: 64, f1: 30, attack: 0.004, decay: 0.5, gain: 1, drive: 2 });
+  for (let i = 0; i < 3; i++) sweep(o, sr, { start: 1.0 + i * 0.95, dur: 0.9, f0: 46, f1: 40, attack: 0.25, decay: 0.3, gain: 0.7 - i * 0.12, drive: 1.5 });
+  noiseBurst(o, sr, r, { start: 0.2, dur: 3.6, attack: 1.2, decay: 1.2, gain: 0.12, f: 2600, q: 4, sweepTo: 1400 });
+  return finish(o, sr, 0.95);
+};

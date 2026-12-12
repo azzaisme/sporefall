@@ -26,6 +26,10 @@ export interface PlayOptions {
   rate?: number;
   /** Variation index (default random from the audio RNG). */
   variant?: number;
+  /** Start delay in seconds. */
+  delay?: number;
+  /** Route around the duck bus (stingers that play during an audio drop). */
+  stinger?: boolean;
 }
 
 interface Voice {
@@ -51,6 +55,8 @@ export class AudioManager {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
+  /** Shared duck stage for music + SFX (global-response audio drop). */
+  private duckBus: GainNode | null = null;
   private sfx: GainNode | null = null;
   private bank: SoundBank | null = null;
   private readonly allocator = new VoiceAllocator(MAX_VOICES);
@@ -146,20 +152,43 @@ export class AudioManager {
     src.buffer = variants[((v % variants.length) + variants.length) % variants.length]!;
     src.playbackRate.value = o.rate ?? 1 + (this.rnd() * 2 - 1) * def.pitchVariation;
     const gain = ctx.createGain();
-    gain.gain.value = def.volume * (o.volume ?? 1);
+    const out = o.stinger && this.master ? this.master : this.sfx;
+    gain.gain.value = def.volume * (o.volume ?? 1) * (o.stinger ? this.sfx.gain.value : 1);
     src.connect(gain);
     const panner = o.position ? this.takePanner(o.position) : null;
     if (panner) {
       gain.connect(panner);
-      panner.connect(this.sfx);
-    } else gain.connect(this.sfx);
+      panner.connect(out);
+    } else gain.connect(out);
     const voice: Voice = { id: a.id, src, gain, panner };
     this.voices.set(a.id, voice);
     src.onended = () => this.cleanupVoice(a.id);
-    src.start();
+    src.start(o.delay ? ctx.currentTime + o.delay : 0);
     this.played++;
     return a.id;
   }
+
+  /**
+   * Brief audio drop (spec §8.4: "audio drops briefly then a bass throb"): music + SFX dip to
+   * `1 − depth` within `attack` s, hold, and recover over `release` s. Stingers bypass it.
+   */
+  duck(depth = 0.8, attack = 0.08, hold = 0.35, release = 1.2): boolean {
+    const ctx = this.ctx;
+    const d = this.duckBus;
+    if (!ctx || !d || this.paused || ctx.state !== 'running') return false;
+    const t = ctx.currentTime;
+    const g = d.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(Math.max(0.02, 1 - depth), t + attack);
+    g.setValueAtTime(Math.max(0.02, 1 - depth), t + attack + hold);
+    g.linearRampToValueAtTime(1, t + attack + hold + release);
+    this.ducks++;
+    return true;
+  }
+
+  /** Number of audio drops performed (tests / diagnostics). */
+  ducks = 0;
 
   /** Start (or keep) a named loop with an attack ramp. */
   startLoop(key: string, id: SoundId, o: { attack?: number; volume?: number; position?: ReadonlyV3 } = {}): void {
@@ -255,10 +284,12 @@ export class AudioManager {
     limiter.connect(ctx.destination);
     this.master = ctx.createGain();
     this.master.connect(limiter);
+    this.duckBus = ctx.createGain();
+    this.duckBus.connect(this.master);
     this.music = ctx.createGain();
-    this.music.connect(this.master);
+    this.music.connect(this.duckBus);
     this.sfx = ctx.createGain();
-    this.sfx.connect(this.master);
+    this.sfx.connect(this.duckBus);
     for (let i = 0; i < PANNER_POOL; i++) {
       const p = ctx.createPanner();
       p.panningModel = 'equalpower';

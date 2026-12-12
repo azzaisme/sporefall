@@ -16,7 +16,11 @@ export type SoundId =
   | 'shieldHit' | 'shieldBreak' | 'shieldRegen' | 'hpDamage' | 'heal' | 'heartbeat' | 'threatCue'
   | 'launchSwell' | 'flightRush' | 'captureRumble' | 'landingImpact' | 'padReady' | 'launchDenied'
   | 'scatterShot' | 'arcShot' | 'arcChain' | 'scatterOpen' | 'shellIn' | 'scatterClose' | 'cellOut' | 'cellIn' | 'arcCharge'
-  | 'upgradeBuy' | 'upgradeDenied' | 'uiFocus';
+  | 'upgradeBuy' | 'upgradeDenied' | 'uiFocus'
+  | 'leaperSpawn' | 'leaperStep' | 'leaperTelegraph' | 'leaperPounce' | 'leaperLand' | 'leaperHit' | 'leaperDeath'
+  | 'bulwarkSpawn' | 'bulwarkStep' | 'bulwarkTelegraph' | 'bulwarkCharge' | 'bulwarkImpact' | 'bulwarkHit' | 'bulwarkDeath'
+  | 'nodekeeperSpawn' | 'nodekeeperStep' | 'nodeWaveTell' | 'nodeWave' | 'nodeFanTell' | 'nodeFan' | 'nodeRootTell' | 'nodeSummon' | 'nodeEnrage' | 'nodekeeperHit' | 'nodekeeperDeath'
+  | 'podRupture' | 'podBlast' | 'veinSever' | 'hazardForm' | 'hazardTick' | 'alarmRise' | 'networkWake';
 
 export interface SoundDef {
   readonly variants: number;
@@ -86,6 +90,38 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   upgradeBuy: { variants: 1, priority: 3, volume: 0.7, pitchVariation: 0, render: S.upgradeBuy },
   upgradeDenied: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.upgradeDenied },
   uiFocus: { variants: 2, priority: 3, volume: 0.35, pitchVariation: 0.02, render: S.uiFocus },
+  leaperSpawn: { variants: 1, priority: 2, volume: 0.8, pitchVariation: 0.05, render: S.leaperSpawn },
+  leaperStep: { variants: 2, priority: 1, volume: 0.4, pitchVariation: 0.06, render: S.leaperStep },
+  leaperTelegraph: { variants: 2, priority: 3, volume: 0.85, pitchVariation: 0.04, render: S.leaperTelegraph },
+  leaperPounce: { variants: 1, priority: 3, volume: 0.7, pitchVariation: 0.05, render: S.leaperPounce },
+  leaperLand: { variants: 2, priority: 3, volume: 0.9, pitchVariation: 0.05, render: S.leaperLand },
+  leaperHit: { variants: 2, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.leaperHit },
+  leaperDeath: { variants: 1, priority: 2, volume: 0.85, pitchVariation: 0.05, render: S.leaperDeath },
+  bulwarkSpawn: { variants: 1, priority: 2, volume: 0.9, pitchVariation: 0.04, render: S.bulwarkSpawn },
+  bulwarkStep: { variants: 2, priority: 1, volume: 0.55, pitchVariation: 0.06, render: S.bulwarkStep },
+  bulwarkTelegraph: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0.03, render: S.bulwarkTelegraph },
+  bulwarkCharge: { variants: 1, priority: 3, volume: 0.85, pitchVariation: 0.04, render: S.bulwarkCharge },
+  bulwarkImpact: { variants: 1, priority: 3, volume: 0.95, pitchVariation: 0.04, render: S.bulwarkImpact },
+  bulwarkHit: { variants: 2, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.bulwarkHit },
+  bulwarkDeath: { variants: 1, priority: 2, volume: 0.9, pitchVariation: 0.04, render: S.bulwarkDeath },
+  nodekeeperSpawn: { variants: 1, priority: 3, volume: 1, pitchVariation: 0.02, render: S.nodekeeperSpawn },
+  nodekeeperStep: { variants: 2, priority: 1, volume: 0.55, pitchVariation: 0.06, render: S.nodekeeperStep },
+  nodeWaveTell: { variants: 1, priority: 3, volume: 0.95, pitchVariation: 0.02, render: S.nodeWaveTell },
+  nodeWave: { variants: 1, priority: 3, volume: 1, pitchVariation: 0.03, render: S.nodeWave },
+  nodeFanTell: { variants: 1, priority: 3, volume: 0.85, pitchVariation: 0.03, render: S.nodeFanTell },
+  nodeFan: { variants: 1, priority: 3, volume: 0.85, pitchVariation: 0.04, render: S.nodeFan },
+  nodeRootTell: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0.03, render: S.nodeRootTell },
+  nodeSummon: { variants: 1, priority: 3, volume: 0.8, pitchVariation: 0.04, render: S.nodeSummon },
+  nodeEnrage: { variants: 1, priority: 3, volume: 1, pitchVariation: 0.02, render: S.nodeEnrage },
+  nodekeeperHit: { variants: 2, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.nodekeeperHit },
+  nodekeeperDeath: { variants: 1, priority: 3, volume: 1, pitchVariation: 0.02, render: S.nodekeeperDeath },
+  podRupture: { variants: 1, priority: 3, volume: 0.75, pitchVariation: 0.05, render: S.podRupture },
+  podBlast: { variants: 2, priority: 3, volume: 0.95, pitchVariation: 0.05, render: S.podBlast },
+  veinSever: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0.03, render: S.veinSever },
+  hazardForm: { variants: 1, priority: 2, volume: 0.6, pitchVariation: 0.06, render: S.hazardForm },
+  hazardTick: { variants: 2, priority: 3, volume: 0.55, pitchVariation: 0.06, render: S.hazardTick },
+  alarmRise: { variants: 1, priority: 3, volume: 0.55, pitchVariation: 0, render: S.alarmRise },
+  networkWake: { variants: 1, priority: 3, volume: 1, pitchVariation: 0, render: S.networkWake },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

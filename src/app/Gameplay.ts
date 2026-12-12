@@ -97,6 +97,8 @@ export interface AimInfo {
   hp: number;
   maxHp: number;
   inMiningRange: boolean;
+  /** Targeted creature's weakspot is exposed (Bulwark seam / Nodekeeper core). */
+  exposed: boolean;
 }
 
 export interface GameplayState {
@@ -242,7 +244,7 @@ export class Gameplay {
    */
   readonly accuracy = { eligibleShots: 0, enemyHitShots: 0, byWeapon: {} as Partial<Record<WeaponId, { shots: number; hits: number }>> };
   private readonly chainCandidates: ChainCandidate[] = [];
-  readonly aim: AimInfo = { hit: false, distance: 0, targetId: null, targetKind: null, depositTier: null, enemySpecies: null, hp: 0, maxHp: 0, inMiningRange: false };
+  readonly aim: AimInfo = { hit: false, distance: 0, targetId: null, targetKind: null, depositTier: null, enemySpecies: null, hp: 0, maxHp: 0, inMiningRange: false, exposed: false };
   private readonly aimHit: ShotHit = createShotHit();
   private readonly viewDir = v3();
   private readonly weaponInput: WeaponInput = emptyWeaponInput();
@@ -437,7 +439,7 @@ export class Gameplay {
 
   private resetAim(): void {
     const a = this.aim;
-    a.hit = false; a.distance = 0; a.targetId = null; a.targetKind = null; a.depositTier = null; a.enemySpecies = null; a.hp = 0; a.maxHp = 0; a.inMiningRange = false;
+    a.hit = false; a.distance = 0; a.targetId = null; a.targetKind = null; a.depositTier = null; a.enemySpecies = null; a.hp = 0; a.maxHp = 0; a.inMiningRange = false; a.exposed = false;
   }
 
   /** Run totals across every planet bound so far. */
@@ -705,7 +707,9 @@ export class Gameplay {
     a.hp = t ? t.hp : 0;
     a.maxHp = t ? t.maxHp : 0;
     a.depositTier = t && t.kind === 'deposit' ? (this.deposits.get(t.id)?.tier ?? null) : null;
-    a.enemySpecies = t && t.kind === 'enemy' ? (this.enemies.get(t.id)?.species ?? null) : null;
+    const en = t && t.kind === 'enemy' ? this.enemies.get(t.id) : undefined;
+    a.enemySpecies = en?.species ?? null;
+    a.exposed = !!en && en.exposed > 0;
     a.inMiningRange = h.hit && h.distance <= MINING.range;
   }
 

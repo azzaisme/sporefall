@@ -19,6 +19,8 @@ import { weaponIcon } from './icons';
 import { WEAPON_HUD, WEAPON_ORDER, type WeaponId } from '../config/weapons';
 import { DamageNumberPool, DamageNumbersView, type NumberProjector } from './DamageNumbers';
 import { PlayerFeedbackHud } from './PlayerFeedbackHud';
+import { HostilityHud } from './HostilityHud';
+import { ENVIRONMENT } from '../config/enemies';
 
 const TIER_LABEL = { standard: 'STANDARD DEPOSIT', rich: 'RICH DEPOSIT', rare: 'RARE DEPOSIT' } as const;
 /** Heal numbers rise beside the crosshair (screen fractions). */
@@ -76,6 +78,8 @@ export class CombatHud {
   readonly overlay: HTMLElement;
   readonly numbers = new DamageNumbersView(new DamageNumberPool());
   readonly playerFx = new PlayerFeedbackHud();
+  readonly hostility = new HostilityHud();
+  private readonly targetSub: HTMLElement;
   private readonly wv = new Vec3();
   private readonly sv = new Vec3();
   private readonly ray = createRayHit();
@@ -122,9 +126,12 @@ export class CombatHud {
     this.targetLabel = el('span', { className: 'target-label', text: '' });
     this.targetValue = el('span', { className: 'target-value', text: '' });
     this.targetFill = el('div', { className: 'target-fill' });
+    this.targetSub = el('div', { className: 'target-sub', text: '' });
+    this.targetSub.hidden = true;
     this.target = el('div', { className: 'target-bar', attrs: { 'aria-live': 'off' } }, [
       el('div', { className: 'target-head' }, [this.targetLabel, this.targetValue]),
       el('div', { className: 'target-track' }, [this.targetFill]),
+      this.targetSub,
     ]);
     this.target.hidden = true;
     this.hint = el('div', { className: 'hud-hint', text: '' });
@@ -188,13 +195,15 @@ export class CombatHud {
       else if (e.type === 'pickupCollected' && e.kind === 'health') this.numbers.pool.add(null, 'heal', e.amount, HEAL_ANCHOR, { screen: true });
       else if (e.type === 'enemy' && e.ev.type === 'hit') {
         const up = C.upAt(e.ev.position, { x: 0, y: 0, z: 0 });
-        this.numbers.pool.add(e.ev.id, e.ev.crit ? 'crit' : 'normal', e.ev.amount, lift(e.ev.position, up, 0.3), { kill: e.ev.killed });
+        this.numbers.pool.add(e.ev.id, e.ev.crit ? 'crit' : e.ev.armoured ? 'armour' : 'normal', e.ev.amount, lift(e.ev.position, up, 0.3), { kill: e.ev.killed });
       } else if (e.type === 'depositShatter') {
         const up = C.upAt(e.info.position, { x: 0, y: 0, z: 0 });
         this.numbers.pool.add(`dep-${e.info.depositId}`, 'mining', e.info.reward, lift(e.info.position, up, 0.7));
       }
     }
     this.playerFx.frame(dt, this.events, session);
+    this.hostility.reducedMotion = this.reducedMotion;
+    this.hostility.frame(dt, session, this.events);
     this.events.length = 0;
     this.numbers.frame(dt, this.projector, typeof window !== 'undefined' ? window.innerWidth : 1280, typeof window !== 'undefined' ? window.innerHeight : 720);
 
@@ -257,10 +266,24 @@ export class CombatHud {
     } else if (a.targetKind === 'enemy' && a.enemySpecies && a.maxHp > 0) {
       this.target.hidden = false;
       this.target.dataset.tier = 'enemy';
-      this.targetLabel.textContent = ENEMIES[a.enemySpecies].name.toUpperCase();
+      this.targetLabel.textContent = ENEMIES[a.enemySpecies].name.toUpperCase() + (ENEMIES[a.enemySpecies].elite ? ' · ELITE' : '');
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
+      // Armour is shown apart from health: the shell rule, and when the weakspot is open.
+      const sub = a.enemySpecies === 'bulwark' ? (a.exposed ? 'SEAM EXPOSED — SHOOT THE BACK' : 'FRONT SHELL −55% · REAR UNARMOURED')
+        : a.enemySpecies === 'nodekeeper' ? (a.exposed ? 'CORE EXPOSED ×1.5' : 'CORE SHIELDED · WAIT FOR RECOVERY') : '';
+      this.targetSub.textContent = sub;
+      this.targetSub.hidden = !sub;
+    } else if ((a.targetKind === 'pod' || a.targetKind === 'vein') && a.maxHp > 0) {
+      this.target.hidden = false;
+      this.target.dataset.tier = a.targetKind;
+      this.targetLabel.textContent = a.targetKind === 'pod' ? 'SPORE POD' : 'VEIN NODE';
+      this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
+      this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
+      this.targetSub.textContent = a.targetKind === 'pod' ? `EXPLODES · ${ENVIRONMENT.sporePod.enemyRadius} M BLAST` : `SEVER: ALARM −${ENVIRONMENT.veinNode.alarmReduction} · +${ENVIRONMENT.veinNode.reward} M`;
+      this.targetSub.hidden = false;
     } else this.target.hidden = true;
+    if (this.target.hidden || (a.targetKind !== 'enemy' && a.targetKind !== 'pod' && a.targetKind !== 'vein')) this.targetSub.hidden = true;
     // Hints.
     const hint = this.enabledHints && !this.suppressHint ? computeHint(s, g.counters, bindings) : null;
     this.hint.hidden = !hint;

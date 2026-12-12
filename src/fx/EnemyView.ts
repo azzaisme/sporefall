@@ -53,8 +53,17 @@ interface View {
 }
 
 const DOWN = { x: 0, y: -1, z: 0 };
-const SKITTER_BASE_GLOW = 1.4;
-const SPORELING_BASE_GLOW = 1.25;
+const BASE_GLOW: Readonly<Record<EnemyId, number>> = { skitter: 1.4, sporeling: 1.25, leaper: 1.5, bulwark: 1.2, nodekeeper: 1.6 };
+const boneIndexCache = new WeakMap<EnemyModelDef, Map<string, number>>();
+/** Bone index by name (cached per model). */
+function bi(def: EnemyModelDef, name: string): number {
+  let m = boneIndexCache.get(def);
+  if (!m) {
+    m = new Map(def.bones.map((b, i) => [b.name, i]));
+    boneIndexCache.set(def, m);
+  }
+  return m.get(name) ?? 0;
+}
 
 export class EnemyView {
   private readonly assets = new Map<EnemyId, SpeciesAsset>();
@@ -138,7 +147,7 @@ export class EnemyView {
     material.emissive = new Color(def.glow[0], def.glow[1], def.glow[2]);
     material.emissiveVertexColor = true;
     material.emissiveVertexColorChannel = 'a';
-    material.emissiveIntensity = species === 'skitter' ? SKITTER_BASE_GLOW : SPORELING_BASE_GLOW;
+    material.emissiveIntensity = BASE_GLOW[species];
     material.update();
     this.scope.own(material);
     const mi = new MeshInstance(asset.mesh, material);
@@ -232,7 +241,7 @@ export class EnemyView {
     normalize(this.left, this.left);
     qFromBasis(this.q, this.left, up, v.face);
     // Emergence: rise out of the ground; death: sink slightly.
-    const sink = spawning ? (1 - easeOutCubic(emergeT)) * (e.ai.height + 0.25) : dying ? smooth(0.35, 1, deathT) * 0.25 : 0;
+    const sink = (spawning ? (1 - easeOutCubic(emergeT)) * (e.ai.height + 0.25) : dying ? smooth(0.35, 1, deathT) * 0.25 : 0) - e.lift;
     ent.setPosition(pos.x - up.x * sink, pos.y - up.y * sink, pos.z - up.z * sink);
     ent.setRotation(this.q.x, this.q.y, this.q.z, this.q.w);
     const s = spawning ? 0.7 + 0.3 * emergeT : dying ? Math.max(0.02, 1 - smooth(0.4, 1, deathT)) : 1;
@@ -253,18 +262,22 @@ export class EnemyView {
     const flashAge = time - e.lastHitAt;
     const flash = flashAge >= 0 && flashAge < 0.075 && !dying;
     const m = v.material;
-    const baseGlow = v.species === 'skitter' ? SKITTER_BASE_GLOW : SPORELING_BASE_GLOW;
+    const baseGlow = BASE_GLOW[v.species] * (e.enraged ? 1.7 + Math.sin(time * 9) * 0.25 : 1);
     const fade = dying ? 1 - deathT : 1;
     const d = flash ? 2.8 : dying ? 1 - deathT * 0.55 : 1;
     m.diffuse.set(d, d * (dying ? 0.95 : 1), d * (dying ? 0.9 : 1));
-    m.emissiveIntensity = (baseGlow + e.telegraph * 3.2 + (flash ? 2 : 0)) * fade;
+    const exposedGlow = e.exposed > 0 ? 1.6 + Math.sin(time * 14) * 0.5 : 0;
+    m.emissiveIntensity = (baseGlow + e.telegraph * 3.2 + exposedGlow + (flash ? 2 : 0)) * fade;
     m.update();
 
     // Terrain-height for feet (only near the camera; distant creatures keep rest feet).
     const near = Math.hypot(cam.x - pos.x, cam.y - pos.y, cam.z - pos.z) < 28;
 
     if (v.species === 'skitter') this.poseSkitter(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
-    else this.poseSporeling(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
+    else if (v.species === 'sporeling') this.poseSporeling(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
+    else if (v.species === 'leaper') this.poseLeaper(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
+    else if (v.species === 'bulwark') this.poseBulwark(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
+    else this.poseNodekeeper(v, e, def, time, sp, lvx, lvz, near, deathT, emergeT, ent);
 
     // Spores while emerging / dissolving (render-only particles, capped by the batch).
     if (fx && (spawning || dying)) {
@@ -401,11 +414,139 @@ export class EnemyView {
     }
   }
 
+
+  private poseLeaper(v: View, e: Enemy, def: EnemyModelDef, time: number, sp: number, lvx: number, lvz: number, near: boolean, deathT: number, emergeT: number, ent: Entity): void {
+    const b = v.bones;
+    const rootPivot = def.bones[0]!.pivot;
+    const run = Math.min(1, sp / 6.5);
+    const phase = e.gait / def.stride + (e.state === 'spawn' ? time * 3 : 0) + Math.abs(e.yawRate) * time * 0.05;
+    const tele = e.telegraph;
+    const motion = this.reducedMotion ? 0.5 : 1;
+    const airT = e.airborne && e.airDuration > 0 ? Math.min(1, e.airTime / e.airDuration) : -1;
+    const air = airT >= 0 ? Math.sin(Math.min(1, airT * 1.4) * Math.PI * 0.5) : 0;
+    const recover = e.state === 'recover' ? Math.max(0, 1 - e.stateTime / Math.max(0.1, e.recoverDuration)) : 0;
+    const stumble = e.missed && e.state === 'recover' ? Math.sin(e.stateTime * 18) * recover : 0;
+    const stagger = e.state === 'stagger' ? Math.sin(Math.min(1, e.stateTime / e.ai.staggerSeconds) * Math.PI) : 0;
+    const fl = v.flinch;
+    // Crouch (spring compression) on the telegraph, landing squash in the recovery.
+    const crouch = tele * 0.26 + (e.state === 'recover' ? recover * 0.16 : 0);
+    const bob = Math.abs(Math.sin(phase * Math.PI * 2)) * 0.05 * run * motion;
+    b[0]!.setLocalPosition(rootPivot[0] + v.flinchDir.x * -0.05 * fl, rootPivot[1] + bob - crouch - deathT * 0.4, rootPivot[2] + v.flinchDir.z * -0.05 * fl);
+    // Pitch: rear up on the crouch, nose-up at take-off, nose-down into the landing.
+    const flightPitch = airT >= 0 ? (0.5 - airT) * 0.9 : 0;
+    qAxisAngle(this.q, X_AXIS, tele * -0.22 - flightPitch + stagger * -0.3 + fl * 0.1 + deathT * 0.4);
+    qAxisAngle(this.q2, Z_AXIS, stumble * 0.25 + deathT * 0.7 + Math.sin(phase * Math.PI * 2) * 0.04 * run * motion);
+    qMul(this.q, this.q2, this.q);
+    this.setRot(b[0]!, this.q);
+    const rootRot = this.q3;
+    qSet(rootRot, this.q.x, this.q.y, this.q.z, this.q.w);
+    // Spring coil compresses on the crouch, stretches in the air.
+    const spine = b[bi(def, 'spine')]!;
+    const k = 1 - tele * 0.22 + air * 0.18;
+    spine.setLocalScale(1, 1 - tele * 0.08, k);
+    // Head tracks; crest flares magenta on the telegraph and stays raised in flight.
+    const head = b[bi(def, 'head')]!;
+    qAxisAngle(this.q, X_AXIS, -tele * 0.25 + air * 0.2 + Math.sin(time * 2.7 + e.serial) * 0.05 * (1 - tele) * motion - deathT * 0.4);
+    this.setRot(head, this.q);
+    const crest = b[bi(def, 'crest')]!;
+    const flare = 1 + tele * 0.55 + air * 0.35 + Math.sin(time * 5 + e.serial) * 0.04 * motion;
+    crest.setLocalScale(flare, flare, 1);
+    qAxisAngle(this.q, X_AXIS, -tele * 0.3 - air * 0.2);
+    this.setRot(crest, this.q);
+    for (const leg of def.legs) this.solveLeg(v, e, leg, rootPivot, rootRot, phase, run, lvx, lvz, sp, near, deathT, emergeT, ent, 0.14, 1.4, air, tele * 0.6);
+  }
+
+  private poseBulwark(v: View, e: Enemy, def: EnemyModelDef, time: number, sp: number, lvx: number, lvz: number, near: boolean, deathT: number, emergeT: number, ent: Entity): void {
+    const b = v.bones;
+    const rootPivot = def.bones[0]!.pivot;
+    const charging = e.state === 'attack';
+    const run = Math.min(1, sp / (charging ? 6 : 2.9));
+    const phase = e.gait / def.stride + (e.state === 'spawn' ? time * 1.4 : 0) + Math.abs(e.yawRate) * time * 0.06;
+    const tele = e.telegraph;
+    const motion = this.reducedMotion ? 0.5 : 1;
+    const stun = e.exposed > 0 && e.state === 'recover' ? Math.min(1, e.exposed / 0.3) : 0;
+    const fl = v.flinch;
+    const shiver = tele * Math.sin(time * 40) * 0.012 * motion;
+    // Windup: dig in, front low; charge: head down, heavy bob; stun: rocked back, wobbling.
+    const bob = Math.abs(Math.sin(phase * Math.PI * 2)) * (charging ? 0.07 : 0.03) * run * motion;
+    b[0]!.setLocalPosition(rootPivot[0] + shiver + v.flinchDir.x * -0.03 * fl, rootPivot[1] + bob - tele * 0.12 - deathT * 0.4, rootPivot[2] - tele * 0.08);
+    const pitch = tele * 0.16 + (charging ? 0.12 : 0) - stun * 0.22 + fl * 0.05 + deathT * 0.25;
+    qAxisAngle(this.q, X_AXIS, pitch);
+    qAxisAngle(this.q2, Z_AXIS, stun * Math.sin(time * 9) * 0.08 + Math.sin(phase * Math.PI * 2) * 0.03 * run * motion + deathT * 0.6);
+    qMul(this.q, this.q2, this.q);
+    this.setRot(b[0]!, this.q);
+    const rootRot = this.q3;
+    qSet(rootRot, this.q.x, this.q.y, this.q.z, this.q.w);
+    // Shell lifts at the front edge when stunned (seam exposed), clamps down on the windup.
+    const shell = b[bi(def, 'shell')]!;
+    qAxisAngle(this.q, X_AXIS, -stun * 0.42 + tele * 0.04 + Math.sin(time * 1.3 + e.serial) * 0.015 * motion);
+    this.setRot(shell, this.q);
+    const head = b[bi(def, 'head')]!;
+    qAxisAngle(this.q, X_AXIS, tele * 0.25 + (charging ? 0.2 : 0) - stun * 0.3 + Math.sin(time * 2 + e.serial) * 0.04 * motion - deathT * 0.3);
+    qAxisAngle(this.q2, Y_AXIS, Math.sin(time * 1.4 + e.serial) * 0.1 * (1 - tele) * (1 - run) * motion);
+    qMul(this.q, this.q2, this.q);
+    this.setRot(head, this.q);
+    for (const leg of def.legs) this.solveLeg(v, e, leg, rootPivot, rootRot, phase, run, lvx, lvz, sp, near, deathT, emergeT, ent, 0.12, charging ? 1.8 : 1.1, 0, tele);
+  }
+
+  private poseNodekeeper(v: View, e: Enemy, def: EnemyModelDef, time: number, sp: number, lvx: number, lvz: number, near: boolean, deathT: number, emergeT: number, ent: Entity): void {
+    const b = v.bones;
+    const rootPivot = def.bones[0]!.pivot;
+    const run = Math.min(1, sp / 3.4);
+    const phase = e.gait / def.stride + (e.state === 'spawn' ? time * 0.8 : 0) + Math.abs(e.yawRate) * time * 0.04;
+    const tele = e.telegraph;
+    const motion = this.reducedMotion ? 0.5 : 1;
+    const kind = e.attackKind;
+    const strike = e.strikeTime >= 0 && e.state === 'attack' ? Math.max(0, 1 - e.stateTime / 0.35) : 0;
+    const open = e.exposed > 0 ? Math.min(1, e.exposed / 0.25, (e.recoverDuration - e.stateTime + 0.25) / 0.25) : 0;
+    const fl = v.flinch;
+    const pulse = Math.sin(time * (e.enraged ? 6 : 3.2) + e.serial) * 0.5 + 0.5;
+    // Wave: crouch then slam; root: sink into the ground; fan: lean back.
+    const wave = kind === 0 ? tele : 0;
+    const root = kind === 2 ? tele : 0;
+    const fan = kind === 1 ? tele : 0;
+    const drop = wave * 0.35 + root * 0.3 - (kind === 0 ? strike * 0.35 : 0);
+    const sway = Math.sin(time * 1.1 + e.serial) * 0.03 * motion;
+    b[0]!.setLocalPosition(rootPivot[0] + v.flinchDir.x * -0.04 * fl, rootPivot[1] - drop - deathT * 0.8 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.04 * run * motion, rootPivot[2] + v.flinchDir.z * -0.04 * fl);
+    qAxisAngle(this.q, X_AXIS, -fan * 0.25 + (kind === 1 ? strike * 0.3 : 0) + fl * 0.05 + deathT * 0.5);
+    qAxisAngle(this.q2, Z_AXIS, sway + deathT * 0.4);
+    qMul(this.q, this.q2, this.q);
+    this.setRot(b[0]!, this.q);
+    const rootRot = this.q3;
+    qSet(rootRot, this.q.x, this.q.y, this.q.z, this.q.w);
+    const torso = b[bi(def, 'torso')]!;
+    qAxisAngle(this.q, Y_AXIS, root * Math.sin(time * 20) * 0.04 * motion + Math.sin(time * 0.7 + e.serial) * 0.05 * motion);
+    this.setRot(torso, this.q);
+    // Core: breathes (faster when enraged), swells on telegraphs.
+    const core = b[bi(def, 'core')]!;
+    const cs = (1 + pulse * 0.08 * motion + tele * 0.15 + open * 0.12) * (1 - deathT * 0.7);
+    core.setLocalScale(cs, cs, cs);
+    // Cage petals open during the recovery (core exposed), clench on telegraphs.
+    const pa = open * 0.95 - tele * 0.12;
+    qAxisAngle(this.q, Y_AXIS, pa);
+    this.setRot(b[bi(def, 'petalL')]!, this.q);
+    qAxisAngle(this.q, Y_AXIS, -pa);
+    this.setRot(b[bi(def, 'petalR')]!, this.q);
+    qAxisAngle(this.q, X_AXIS, -pa);
+    this.setRot(b[bi(def, 'petalT')]!, this.q);
+    qAxisAngle(this.q, X_AXIS, pa);
+    this.setRot(b[bi(def, 'petalB')]!, this.q);
+    // Crown: spreads on the fan telegraph, rotates slowly.
+    const crown = b[bi(def, 'crown')]!;
+    const spread = 1 + fan * 0.3 + (kind === 1 ? strike * 0.15 : 0);
+    crown.setLocalScale(spread, 1 + fan * 0.12, spread);
+    qAxisAngle(this.q, Y_AXIS, time * 0.25 * motion);
+    qAxisAngle(this.q2, X_AXIS, -fan * 0.3);
+    qMul(this.q, this.q2, this.q);
+    this.setRot(crown, this.q);
+    for (const leg of def.legs) this.solveLeg(v, e, leg, rootPivot, rootRot, phase, run, lvx, lvz, sp, near, deathT, emergeT, ent, 0.18, 1, 0, Math.max(root, wave));
+  }
+
   /**
    * Gait foot target + analytic two-bone IK in the root bone's space.
    * `lift` = swing height (m), `reach` = stride scale.
    */
-  private solveLeg(v: View, e: Enemy, leg: LegDef, rootPivot: readonly number[], rootRot: Q, phase: number, run: number, lvx: number, lvz: number, sp: number, near: boolean, deathT: number, emergeT: number, ent: Entity, lift: number, reach: number): void {
+  private solveLeg(v: View, e: Enemy, leg: LegDef, rootPivot: readonly number[], rootRot: Q, phase: number, run: number, lvx: number, lvz: number, sp: number, near: boolean, deathT: number, emergeT: number, ent: Entity, lift: number, reach: number, air = 0, plant = 0): void {
     const def = v.asset.def;
     const hip = { x: leg.hipPos[0], y: leg.hipPos[1], z: leg.hipPos[2] };
     const kneeRest = { x: leg.kneePos[0], y: leg.kneePos[1], z: leg.kneePos[2] };
@@ -441,8 +582,19 @@ export class EnemyView {
     }
     // Emergence: scrabbling claws reach up and out of the burrow.
     if (emergeT < 1) foot.y += Math.max(0, Math.sin(p * Math.PI * 2)) * 0.25 * (1 - emergeT);
+    // Airborne (Leaper hop): legs trail/stretch instead of stepping.
+    if (air > 0) {
+      foot.y = footRest.y + 0.12 * air;
+      foot.z = footRest.z + (footRest.z < 0 ? -0.32 : 0.22) * air;
+    }
+    // Planted stance (Bulwark windup / Nodekeeper rooting): feet spread out and dig in.
+    if (plant > 0) {
+      foot.x = footRest.x * (1 + 0.12 * plant);
+      foot.z = footRest.z * (1 + 0.12 * plant);
+      foot.y = footRest.y - 0.05 * plant;
+    }
     // Ground alignment: lower/raise to the real terrain under the foot.
-    if (near && deathT === 0 && emergeT >= 1) {
+    if (near && deathT === 0 && emergeT >= 1 && air === 0) {
       const w = ent.getWorldTransform();
       this.pcVec.set(foot.x, foot.y, foot.z);
       w.transformPoint(this.pcVec, this.pcVec);

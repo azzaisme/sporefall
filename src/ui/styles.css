@@ -412,7 +412,41 @@ html:not(.reduced-motion) .threat-marker[hidden] { display: none; }
 .dmg-num.kill { font-size: clamp(19px, 1.75vw, 31px); }
 .dmg-num.heal { color: #6dff97; text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 9px rgba(60, 240, 120, 0.5); }
 .dmg-num.mining { color: var(--mycelite-hi); text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95), 0 0 9px rgba(42, 217, 231, 0.6); }
+.dmg-num.armour { color: #c9c2b2; font-size: clamp(13px, 1.1vw, 20px); text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.95); }
 .dmg-num[hidden] { display: none; }
+
+/* Hostility HUD (chunk 09): local alarm meter (label + 4 segments + band name) and global response */
+.hud-alarm { margin-top: 0.6rem; width: 15.5em; }
+.alarm-head { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.85em; letter-spacing: 0.08em; }
+.alarm-label { color: var(--muted); }
+.alarm-band { font-family: var(--font-display); letter-spacing: 0.14em; color: var(--text); }
+.alarm-value { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.alarm-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 0.3rem; }
+.alarm-seg { position: relative; height: 0.5em; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 1px; overflow: hidden; }
+.alarm-seg-fill { position: absolute; inset: 0 auto 0 0; width: 0; transition: width 0.2s linear; }
+.alarm-seg.band-0 .alarm-seg-fill { background: #7f93a8; }
+.alarm-seg.band-1 .alarm-seg-fill { background: #e6c45c; }
+.alarm-seg.band-2 .alarm-seg-fill { background: #ff9a40; }
+.alarm-seg.band-3 .alarm-seg-fill { background: repeating-linear-gradient(135deg, #ff5a36 0 5px, #c2301c 5px 8px); }
+.alarm-seg.active { border-color: rgba(255, 255, 255, 0.6); }
+.hud-alarm[data-band="1"] .alarm-band { color: #ffe08a; }
+.hud-alarm[data-band="2"] .alarm-band { color: #ffb070; }
+.hud-alarm[data-band="3"] .alarm-band { color: var(--danger); }
+.hud-alarm.offworld { opacity: 0.55; }
+.alarm-reason { margin-top: 0.25rem; font-size: 0.78em; letter-spacing: 0.1em; color: var(--muted); }
+.alarm-reason[data-dir="down"] { color: var(--mycelite-hi); }
+.alarm-reason[data-dir="up"] { color: #ffb070; }
+.hud-tier { margin-top: 0.35rem; font-size: 0.85em; letter-spacing: 0.1em; display: flex; justify-content: flex-end; align-items: center; gap: 0.45rem; }
+.tier-pips { display: inline-flex; gap: 3px; }
+.tier-pip { width: 0.6em; height: 0.6em; transform: rotate(45deg); border: 1px solid rgba(255, 255, 255, 0.5); }
+.tier-pip.on { background: var(--fungal); border-color: #ffb6d7; }
+.hud-tier[data-tier="3"] .tier-text { color: var(--danger); }
+.hud-tier[data-tier="1"] .tier-text, .hud-tier[data-tier="2"] .tier-text { color: #ffb6d7; }
+.tier-banner { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); text-align: center; padding: 0.6rem 1.4rem; background: rgba(20, 8, 22, 0.72); border-top: 1px solid rgba(255, 182, 215, 0.55); border-bottom: 1px solid rgba(255, 182, 215, 0.55); max-width: min(40em, 86vw); }
+.tier-banner-title { font-family: var(--font-display); letter-spacing: 0.22em; color: #ffb6d7; font-size: 1.15em; }
+.tier-banner[data-tier="3"] .tier-banner-title { color: var(--danger); }
+.tier-banner-text { margin-top: 0.3rem; font-size: 0.85em; color: var(--text); letter-spacing: 0.04em; }
+.target-sub { font-size: 0.75em; color: #d8cfbd; letter-spacing: 0.06em; margin-top: 0.15rem; }
 
 .target-bar[data-tier="enemy"] .target-head { color: #ffb08f; }
 .target-bar[data-tier="enemy"] .target-fill { background: var(--danger); }

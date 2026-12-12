@@ -11,7 +11,8 @@
  */
 import type { ReadonlyV3 } from '../math/vec3';
 
-export type NumberKind = 'normal' | 'crit' | 'heal' | 'mining';
+/** `armour`: a hit reduced by armour (grey, with a shield mark) — armour reads apart from health. */
+export type NumberKind = 'normal' | 'crit' | 'armour' | 'heal' | 'mining';
 
 export const DAMAGE_NUMBERS = {
   cap: 64,
@@ -75,15 +76,16 @@ export class DamageNumberPool {
    */
   add(key: string | null, kind: NumberKind, value: number, anchor: ReadonlyV3, o: { kill?: boolean; screen?: boolean } = {}): DamageNumber | null {
     if (!(value > 0) || !Number.isFinite(value)) return null;
-    const damage = kind === 'normal' || kind === 'crit';
+    const damage = kind === 'normal' || kind === 'crit' || kind === 'armour';
     if (key !== null) {
       for (const d of this.items) {
         if (!d.active || d.key !== key || d.age > this.window) continue;
-        const dDamage = d.kind === 'normal' || d.kind === 'crit';
+        const dDamage = d.kind === 'normal' || d.kind === 'crit' || d.kind === 'armour';
         if (dDamage !== damage || (!damage && d.kind !== kind)) continue;
         d.value += value;
         d.hits++;
         if (kind === 'crit') d.kind = 'crit';
+        else if (kind === 'normal' && d.kind === 'armour') d.kind = 'normal';
         if (o.kill) d.kill = true;
         d.dirty = true;
         this.merged++;
@@ -140,6 +142,7 @@ export function numberText(d: Pick<DamageNumber, 'kind' | 'value'>): string {
   const v = Math.max(1, Math.round(d.value));
   if (d.kind === 'heal') return `+${v}`;
   if (d.kind === 'mining') return `+${v}`;
+  if (d.kind === 'armour') return `⛉${v}`;
   return String(v);
 }
 

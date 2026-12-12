@@ -92,6 +92,10 @@ export class UIManager implements GameView {
   private hudDash!: HTMLElement;
   private readonly combat = new CombatHud();
   readonly travelHud = new TravelHud();
+  /** Hostility HUD (alarm meter, global response) — exposed for the test probe. */
+  get hostility(): CombatHud['hostility'] {
+    return this.combat.hostility;
+  }
   readonly map = new MapOverlay();
   readonly upgrades = new UpgradeOverlay();
   private mapAcc = 0;
@@ -260,8 +264,10 @@ export class UIManager implements GameView {
       el('div', { className: 'hud-top-left' }, [
         this.hudWorld,
         el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
+        this.combat.hostility.alarmBlock,
       ]),
-      el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' }), this.hudSeed]),
+      el('div', { className: 'hud-top-right' }, [el('div', { className: 'hud-objective', text: 'RECOVER 3 CORES • 0/3' }), this.combat.hostility.tierBlock, this.hudSeed]),
+      this.combat.hostility.banner,
       this.combat.centre,
       this.travelHud.prompt,
       el('div', { className: 'hud-bottom-left' }, [this.hudVitals, this.hudDash]),

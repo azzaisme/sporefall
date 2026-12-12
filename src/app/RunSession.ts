@@ -35,6 +35,7 @@ import { Interactables } from '../world/Interactables';
 import { planTransfer, type TransferRoute } from '../world/TransferRoute';
 import type { TravelVisualState } from '../fx/TransferFx';
 import type { WorldId } from '../config/world';
+import { SOLID_MASK } from '../world/CollisionWorld';
 import type { LaunchPad } from '../world/LaunchPads';
 
 export interface RunConfig {
@@ -122,7 +123,7 @@ export interface PlayerState extends PlayerSnapshot {
 }
 
 /** Feedback the HUD consumes (hit markers, rewards, numbers, damage indicators, markers). */
-const HUD_EVENTS: ReadonlySet<FeedbackEvent['type']> = new Set(['hitMarker', 'pickupCollected', 'shot', 'dryFire', 'enemy', 'playerDamaged', 'depositShatter', 'killReward', 'shieldRegen']);
+const HUD_EVENTS: ReadonlySet<FeedbackEvent['type']> = new Set(['hitMarker', 'pickupCollected', 'shot', 'dryFire', 'enemy', 'playerDamaged', 'depositShatter', 'killReward', 'shieldRegen', 'alarmChange', 'alarmBand', 'globalTier', 'environment']);
 
 export const runSessionStats = {
   created: 0,
@@ -396,6 +397,38 @@ export class RunSession {
     const aim = v3(d.base.x + d.up.x * Math.min(0.45, d.height * 0.35), d.base.y + d.up.y * Math.min(0.45, d.height * 0.35), d.base.z + d.up.z * Math.min(0.45, d.height * 0.35));
     this.player.lookAt(aim);
     return { id: d.id, distance: Math.hypot(aim.x - this.player.eye.x, aim.y - this.player.eye.y, aim.z - this.player.eye.z) };
+  }
+
+  /**
+   * Scenario (test hooks only): stand `distance` m from spore pod / vein node `index` (intact ones
+   * only) of the active world and aim at it. Shooting still goes through real input.
+   */
+  scenarioApproachTarget(kind: 'pod' | 'vein', index: number, distance: number): { id: string; targetId: string; distance: number } | null {
+    const env = this.gameplay.environment;
+    const list = (kind === 'pod' ? env.pods : env.veins).filter((x) => !x.destroyed);
+    const t = list[Math.max(0, Math.min(list.length - 1, index))];
+    if (!t) return null;
+    const C = this.world.planet.collision;
+    const eye = this.player.eye;
+    const dir = v3(eye.x - t.base.x, eye.y - t.base.y, eye.z - t.base.z);
+    const k = dir.x * t.up.x + dir.y * t.up.y + dir.z * t.up.z;
+    dir.x -= t.up.x * k; dir.y -= t.up.y * k; dir.z -= t.up.z * k;
+    const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    // Try a few bearings so the player does not stand inside a prop.
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const c = Math.cos(a), sn = Math.sin(a);
+      const side = v3(t.up.y * dir.z - t.up.z * dir.y, t.up.z * dir.x - t.up.x * dir.z, t.up.x * dir.y - t.up.y * dir.x);
+      const dx = (dir.x / l) * c + (side.x / l) * sn, dy = (dir.y / l) * c + (side.y / l) * sn, dz = (dir.z / l) * c + (side.z / l) * sn;
+      const foot = v3(t.base.x + dx * distance + t.up.x * 1.5, t.base.y + dy * distance + t.up.y * 1.5, t.base.z + dz * distance + t.up.z * 1.5);
+      C.surfacePointBelow(foot, foot);
+      const probe = v3(foot.x + t.up.x * 0.9, foot.y + t.up.y * 0.9, foot.z + t.up.z * 0.9);
+      if (i < 7 && C.overlapSphere(probe, 0.45, SOLID_MASK, []) > 0) continue;
+      this.player.spawn(foot, v3(-dx, -dy, -dz));
+      this.player.lookAt(t.centre);
+      break;
+    }
+    return { id: t.id, targetId: t.target.id, distance: Math.hypot(t.centre.x - this.player.eye.x, t.centre.y - this.player.eye.y, t.centre.z - this.player.eye.z) };
   }
 
   /**
@@ -720,6 +753,11 @@ export class RunSession {
         const r = WEAPON_RECOIL[e.record.weapon as WeaponId] ?? WEAPON_RECOIL.rivetCarbine;
         vm.kick(r.kick, r.pitch);
         this.world.camera.addShake(r.shake);
+      } else if (e.type === 'globalTier') {
+        // §8.4: a visible pulse leaves the world that triggered it and travels the network hop by
+        // hop; the strands/veins ease to the new tier behind it (no rapid belt-wide flashing).
+        this.world.network?.triggerGlobalPulse((e.change.worldId ?? this.world.activeId) as WorldId);
+        this.world.camera.addShake(0.22);
       } else if (e.type === 'playerDamaged') {
         // Stagger feedback without taking control: view shake + weapon jolt (visual only).
         this.world.camera.addShake(e.healthDamage > 0 ? 0.34 : 0.18);
