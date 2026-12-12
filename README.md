@@ -60,11 +60,11 @@ Settings, best scores and tutorial progress are saved in `localStorage` on this 
 | `npm ci` | Installs the exact pinned dependencies from `package-lock.json`. |
 | `npm run dev` | Starts the Vite dev server on port 5173 (open http://localhost:5173/). |
 | `npm run typecheck` | Runs `tsc --noEmit` (strict). |
-| `npm test` | Runs the Vitest unit and headless-simulation tests (`tests/unit`, ~4–5 min). |
+| `npm test` | Runs the Vitest unit and headless-simulation tests (`tests/unit`, about 1.5 min). |
 | `npm run build` | Typechecks, then builds the production bundle into `dist/` with relative `./` asset paths, no source maps and no test hooks. |
 | `npm run preview` | Serves `dist/` (http://localhost:4173/). |
 | `npm run build:test` | Builds the test-mode bundle into `dist-test/`. This is the only build that exposes `window.__SPOREFALL_TEST__`. |
-| `npm run test:e2e` | Builds both bundles, then runs Playwright (`tests/e2e`, one worker) against `vite preview` servers. About 25–30 min on a 4-vCPU machine; **run it on an otherwise idle machine**, because background CPU load starves the software renderer and causes timeouts. |
+| `npm run test:e2e` | Builds both bundles, then runs Playwright (`tests/e2e`, one worker) against `vite preview` servers. About 23 min on a 4-vCPU machine; **run it on an otherwise idle machine**, because background CPU load starves the software renderer and causes timeouts. |
 | `npm run package` | Builds, then writes **`release/sporefall-itch.zip`**: `index.html` at the ZIP root, relative paths, no source maps, no test hooks, `THIRD_PARTY_NOTICES.txt` included. The files are sorted with fixed timestamps (deterministic), and the archive is read back and verified. |
 | `npm run package:smoke` | Extracts the ZIP to a temp directory, serves it from `/games/sporefall/` and inside an itch-like cross-origin iframe, and boots it to the title and into a run with Playwright (pointer lock, focus, fullscreen). |
 | `npm run package:itch` | Zips an existing `dist/` without rebuilding. |
@@ -94,7 +94,7 @@ Optional QA captures: `E2E_QUALITY=default npx playwright test` runs the suite a
 - `src/debug/`: the F3 diagnostics overlay and the test-build-only hooks (compiled out of production by `__SPOREFALL_TEST_HOOKS__`).
 
 ## Known issues
-See [QA_REPORT.md § Known issues](QA_REPORT.md#known-issues). In short: no human playtest or real-GPU measurement yet, the economy pays above the spec's band, Hard may be too forgiving, the High preset uses more than 250 draw calls (SSAO), retained heap grows slightly across restarts, and the e2e suite is slow (~25 min).
+See [QA_REPORT.md § Known issues](QA_REPORT.md#known-issues). In short: no human playtest or real-GPU measurement yet, the economy pays above the spec's band, Hard may be too forgiving, the High preset uses more than 250 draw calls (SSAO), retained heap grows slightly across restarts, and the e2e suite is slow (~23 min).
 
 ## Project decisions (owner, 2026-12-11)
 - All art, audio and music are original and procedurally generated in code. No third-party assets.

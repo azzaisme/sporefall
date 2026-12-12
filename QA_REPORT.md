@@ -17,13 +17,44 @@ Detailed per-chunk evidence is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STAT
 | Build | `1.0.0-rc.1` on branch `chunk/14b-release` |
 
 ## 2. Release gates (final run, idle machine, 2026-12-12)
-GATES_PLACEHOLDER
+| Command | Result | Time |
+|---|---|---|
+| `npm ci` (clean `node_modules`) | exit 0 | 5 s |
+| `npm run typecheck` | exit 0 | 1 s |
+| `npm test` | **44 files passed, 1 skipped; 407 tests passed, 1 skipped** | 81 s |
+| `npm run build` | exit 0 (only the known single-chunk size warning) | 2 s |
+| `npm run test:e2e -- --trace off` | **58 passed, 0 failed, 9 skipped** (opt-in QA captures: `qa-art`, `qa-station`), 1 worker, quality Low | 22.5 min (22.6 min including both builds) |
+| `npm run package` | `release/sporefall-itch.zip` written and verified: **850.1 KiB** (870,508 bytes), 3,033 KiB raw, 6 entries | 3 s |
+| `npm run package:smoke` | extracted ZIP: **5 passed** (static, nested path, itch-like iframe, blur, iframe without fullscreen) | 86 s |
+
+Release screenshots (separate run, Medium quality, `E2E_QUALITY=default QA_ART=1`): 64 passed, 2 skipped and 1 failed (a test that assumed the seeded Low state; fixed, and `quality.spec` re-run 3/3 green at Medium). 35.1 min.
 
 ## 3. Test evidence
 ### 3.1 Spec §16.1 unit matrix (U01–U16) and §16.2 browser matrix (E01–E15)
 Every item passes. The table names the test file(s) for each; the full descriptions are in IMPLEMENTATION_STATUS §3.
 
-MATRIX_PLACEHOLDER
+| ID | Test file(s) | | ID | Test file(s) |
+|---|---|---|---|---|
+| U01 | `seededRandom`, `belt`, `terrain`, `planet` | | E01 | `boot.spec` |
+| U02 | `belt` (120 seeds) | | E02 | `run.spec`, `world.spec`, `player.spec`, `ui.spec` |
+| U03 | `terrain`, `collision`, `planet` | | E03 | `mining.spec`, `enemies.spec` |
+| U04 | `radialOrientation` | | E04 | `upgrades.spec` |
+| U05 | `playerMovement`, `playerModes`, `playerSimulation` | | E05 | `transfer.spec` |
+| U06 | `transfer`, `travelUi` | | E06 | `transfer.spec` |
+| U07 | `combat`, `enemies`, `playerVitals`, `species` | | E07 | `contract.spec` |
+| U08 | `weapons`, `arsenal` | | E08 | `contract.spec` |
+| U09 | `economy`, `gameplay`, `transfer` | | E09 | `enemies.spec`, `adversarial.spec` |
+| U10 | `upgrades`, `terminal`, `economy` | | E10 | `run.spec`, `mining.spec`, `ui.spec`, `packaging.spec` |
+| U11 | `hostility`, `enemies`, `directorSoak*` | | E11 | `run.spec`, `player.spec`, `ui.spec` |
+| U12 | `contract`, `contractSim` | | E12 | `run.spec` (10 restarts + 3 menu cycles) |
+| U13 | `contract` | | E13 | `ui.spec`, `enemies.spec`, `adversarial.spec` |
+| U14 | `results`, `stores` | | E14 | `packaging.spec` (+ `npm run package:smoke`), `boot.spec` |
+| U15 | `stores` | | E15 | `boot.spec`, `run.spec`, `ui.spec` |
+| U16 | `lifecycle`, `PhaseMachine`, `InputState`, `GameLoop`, `runTeardown` | | | |
+
+Unit files are in `tests/unit/*.test.ts`; browser specs are in `tests/e2e/*.spec.ts`. There are extra suites beyond the spec's list: audio (`audio`, `music`, `audioMixer`), UI/onboarding (`ui`, `onboarding`), time-slicing (`slicing`), adversarial inputs (`adversarial.test`, `adversarial.spec`) and render quality (`quality.spec`).
+
+Measured in the final run: E12 retained heap 40.6 MB after the first run, then 41.7 → 43.9 MB over 10 restarts. Belt generation's longest slice was 49 ms (worst unit 19 ms). In flight, the median frame was 92 ms and the maximum 646 ms (SwiftShader); the destination planet's full-view build took 145 ms in total, with the worst slice per frame 12 ms.
 
 ### 3.2 Packaging (E14) in detail
 `tests/e2e/packaging.spec.ts` runs in the default e2e suite against `dist/`. `npm run package:smoke` runs it again against the **extracted release ZIP**. It starts two static servers on different origins: one serves the game only under `/games/sporefall/`, the other serves itch-like host pages that embed the game in a cross-origin `<iframe>`.
@@ -62,7 +93,7 @@ Each capture comes from a test that asserts the matching game state, so none is 
 | Draw calls, Safehaven first view | Low 178 · **Medium 228** (aim ≤ 250) · High 331 | `quality.spec.ts` |
 | Worst belt-generation slice while deploying (45 ms budget) | 55–58 ms (budget + one unit); worst indivisible unit 21–23 ms | `belt.spec.ts` (`belt.longestSliceMs`, `worstUnit`) |
 | Building the destination planet near a launch pad | about 120–150 ms total, spread over frames; worst slice per frame 9–13 ms; 0 ms left at launch | `transfer.spec.ts` |
-| Bundle | 3.0 MB raw; ZIP **ZIP_KIB KiB** | `npm run package` |
+| Bundle | 3.0 MB raw; ZIP **850 KiB** | `npm run package` |
 | Runtime external requests | none | `watchPage` on every spec, packaging spec |
 | Time to title (test build, headless) | ≈ 0.8–0.9 s | `startRun` profile |
 | Enemy / projectile / particle caps | hard cap of 24 enemies, 64 projectiles, 120 pickups (merged), 64 pooled damage numbers; bots never saw more than 16 enemies alive after tuning | unit soaks, balance bot |
@@ -101,7 +132,7 @@ Five seeds per row. Run it with `BOT_MATRIX=1 npm run balance`; the raw JSON is 
 
 ## Known issues
 1. **No human playtest and no real-GPU measurement** (see the caveats above).
-2. **Slow e2e suite:** the suite takes about SUITE_MIN minutes on a 4-vCPU machine with one worker. It must run on an idle machine, because background load starves SwiftShader and causes timeouts in the belt and start waits. Two workers fail on 4 vCPUs. On ≥ 8 cores, `--workers=2` or sharding is the realistic speed-up.
+2. **Slow e2e suite:** the suite takes about 22–25 minutes on a 4-vCPU machine with one worker. It must run on an idle machine, because background load starves SwiftShader and causes timeouts in the belt and start waits. Two workers fail on 4 vCPUs. On ≥ 8 cores, `--workers=2` or sharding is the realistic speed-up.
 3. **The High preset uses about 331 draw calls**, over the 250 aim. The engine's SSAO needs a depth prepass that redraws every opaque mesh. The aim is met on Medium (228). If High struggles on real GPUs, disable SSAO in High first (`QUALITY_PROFILES.high.ssao`).
 4. **The economy pays above the spec's 500–850 M band:** the bot earns about 1,070–1,450 M on Normal and buys its whole 14-item list (910 M). The spec's fixed rewards alone (hearts, tendrils, scripted waves) already pay about 570 M. If it feels too generous, the levers are fewer deposits per world (`CONTENT_BUDGETS`), lower wave-creature pay, or higher later-rank costs.
 5. **Hard may be too forgiving:** average and skilled bots win 5/5, and the holdout minimum HP is 74–78 %. Easy is very forgiving (≤ 151 damage per run).

@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-12 — chunk 14a (M7 part 1: performance/hitches, bot-driven balance pass, adversarial sweep, suite runtime) on branch `chunk/14a-perf-balance`. See §29–30.
+Last updated: 2026-12-12 — chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs) on branch `chunk/14b-release`. **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
 
 ---
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-12 — chunk 14a (M7 part 1: performance/hitches, bot-driv
 | 12 | M6 | Audio & music | **Done** — see §25 |
 | 13 | M6 | HUD/menus polish, onboarding/tutorial, settings, accessibility | **Done** — see §27 |
 | 14a | M7 | Performance & hitches, balance (bot runs), adversarial sweep, §16.5 review, e2e runtime | **Done** — see §29 |
-| 14b | M7 | Remaining test-matrix gaps, packaging, README / QA_REPORT / RELEASE_NOTES, release ZIP | Not started — see §30 |
+| 14b | M7 | Remaining test-matrix gaps, packaging, README / QA_REPORT / RELEASE_NOTES, release ZIP | **Done** — see §31 |
 
 ## 2. Milestones and acceptance gates (spec §15)
 
@@ -39,7 +39,7 @@ Last updated: 2026-12-12 — chunk 14a (M7 part 1: performance/hitches, bot-driv
 | M4 Progression | All upgrades change actual behaviour; all enemies telegraph and die; alarm and tier affect actual spawns/visuals; economy atomic | **Done** — chunk 08 (§17): three weapons, every upgrade real, atomic economy, difficulty. Chunk 09 (§19): all five species telegraph (painted/animated/audible) and die in a real browser; local alarm and global tier drive the real director (budget/cap/unlocks, unit + 10-min-per-tier soak) and visuals (veins by alarm band, network/veins by tier, HUD meter + GLOBAL RESPONSE); pods/veins/hazards; newly spawned enemies scaled by tier in a real browser |
 | M5 Full contract | At least one whole successful run and one defeat; all heart orders supported; no softlocks; restart/new seed works; no debug cheats needed for manual win | **Done** — chunk 10 (§21): headless bot plays whole contracts with real inputs and real flights (all six heart orders on seed 7 + three more seeds on Easy/Hard/Normal) to boarding, plus a mid-encounter defeat; real browser E07/E08 (three hearts through the real encounter logic, holdout, boarding, cinematic, victory results, New Belt) and E09 (lethal → results → same-seed retry resets). Manual (human) win not played yet — owner playtest at the end, per owner decision |
 | M6 Presentation | No placeholder models/buttons/text; title and gameplay screenshot visually coherent; sounds distinct; all settings functional; readable at 720p | **Done (automated evidence; human review pending by owner decision)** — chunk 11 (§23): art pass, title backdrop, quality presets. Chunk 12 (§25): every §13 cue present and measured distinct, adaptive score, offline-verified mix. Chunk 13 (§27): every screen/overlay redesigned, every setting proven live + persisted + reset in a real browser, automated no-overlap check of the HUD across 9 states × 3 viewports (720p, 1080p, 1024×640), high-contrast mode, onboarding director. See §27.4 for the M6 gate table |
-| M7 Release QA | Mandatory gates in §16 pass or explicit unresolved blockers; static production build verified in iframe-like host; ZIP contains root index and works; deliver actual release artifacts | **Partial** — 14a: perf (§29.2), balance by bot (§29.3), adversarial (§29.4), §16.5 review (§29.5: only the release ZIP open). 14b: packaging, iframe/nested-path check, docs |
+| M7 Release QA | Mandatory gates in §16 pass or explicit unresolved blockers; static production build verified in iframe-like host; ZIP contains root index and works; deliver actual release artifacts | **Done** — 14a: perf (§29.2), balance by bot (§29.3), adversarial (§29.4). 14b (§31): every U/E matrix item Done with a named test file (§31.2); E14 automated — production build and the **extracted release ZIP** served from `/games/sporefall/` and inside an itch-like cross-origin iframe, boot → run with real pointer lock, focus/blur pause, fullscreen (`packaging.spec.ts`, `npm run package:smoke`); `release/sporefall-itch.zip` (index.html at root, no maps / test hooks) committed; README, QA_REPORT, RELEASE_NOTES, THIRD_PARTY_NOTICES, docs/ITCH_LISTING; all §16.5 blockers cleared (§31.3); §17.3 checklist ticked (§31.4). Human-only checks (playtest, real GPU, listening) are listed for the owner in QA_REPORT |
 
 ## 3. Test matrix (spec §16)
 
@@ -1345,3 +1345,118 @@ Earlier runs this chunk (kept honest): one full e2e run had 4 failures while bot
 - **Test hooks added**: `finishBelt()`; snapshots: `belt.worstUnit`, `belt.unitMaxMs`, `travel.prepareSliceMaxMs`, `travel.lastPrepareSyncMs`, `travel.preparing`.
 - **QA screenshots**: the default suite now captures `qa/screenshots/*` on quality **Low** (refreshed in this chunk). For release evidence re-capture on Medium: `E2E_QUALITY=default npx playwright test` (and `QA_ART=1` for the art set).
 - **Remaining matrix gaps for 14b** (per §3): E14 automated nested-path/iframe check, E12 now Done; any U-row marked Partial.
+
+## 31. M7 part 2 evidence (chunk 14b: test-matrix gaps, packaging, release ZIP, docs)
+
+All measurements come from the same 4-vCPU container with headless Chromium/SwiftShader as §29. No human playtest and no real GPU (owner decision and an environment limit). The owner checklist is in `QA_REPORT.md`.
+
+### 31.1 What changed
+- **E14 automated** (`tests/e2e/packaging.spec.ts`, 5 tests): a production build served **only** under `/games/sporefall/` on one origin, and itch-like host pages on a second origin embedding it in a cross-origin `<iframe>`. Covers static checks, nested-path boot into a run with a real pointer lock, iframe boot / click-to-lock / keyboard focus / blur pause / real fullscreen enter-exit with the canvas resizing, and an iframe without fullscreen permission. The spec is part of the default e2e suite (against `dist/`) and runs again on the **extracted release ZIP** through `npm run package:smoke`.
+- **Packaging commands**:
+  - `npm run package` builds, then runs `scripts/package-itch.mjs`, which now also refuses `__SPOREFALL_TEST__`, `sourceMappingURL` and root-absolute `/assets/` URLs in any shipped file. The archive is deterministic and verified on read-back.
+  - `npm run package:smoke` (`scripts/smoke-package.mjs` + `playwright.package.config.ts`) extracts the ZIP to a temp dir, checks the listing allowlist, and runs the packaging spec on it.
+  - `package:itch` is kept (zip only). `release/sporefall-itch.zip` is committed (`.gitignore` allows only that file in `release/`).
+- **Fullscreen inside an embed without permission**: Settings → Display used to show a dead, disabled button. It now explains where the host's fullscreen control is (`SettingsScreen` `#set-fullscreen-help`). This is the only game-code change in 14b.
+- **U16 completed** (`tests/unit/runTeardown.test.ts`, 2): the run's systems release the shared interactables registry, the Gameplay listener sets and the kill-reward filter; consecutive same-seed runs share no registrations.
+- **Test fix**: `quality.spec` "Low (suite default)" relied on the seeded Low storage state and failed under `E2E_QUALITY=default`. It now seeds Low itself.
+- **Notices**: `THIRD_PARTY_NOTICES.md` (repo) and `public/THIRD_PARTY_NOTICES.txt` (shipped in the ZIP) both cover PlayCanvas 2.24.4 (MIT), checked against `package.json`, the bare imports in `src/`, the installed `LICENSE` and the bundle; plus a public-domain acknowledgement for the simplex noise. `ui.test.ts` now also checks that both files contain the installed licence's copyright line and the MIT text.
+- **Release screenshots** recaptured at **Medium** (`E2E_QUALITY=default QA_ART=1 npx playwright test`: 64 passed, 2 opt-in skipped, 1 failed, the test bug above, fixed and re-run green; 35.1 min). The title was recaptured after the version bump.
+- **Docs**: `README.md` (rewritten), `QA_REPORT.md`, `RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`, `docs/ITCH_LISTING.md`. Version `1.0.0-rc.1` (shown on the title screen).
+- **No balance values changed** (they wait for the owner's playtest).
+
+### 31.2 Final test matrix (spec §16.1 / §16.2) — every item Done
+| ID | Status | Test file(s) |
+|---|---|---|
+| U01 PRNG/seed | Done | `seededRandom.test.ts`, `belt.test.ts`, `terrain.test.ts`, `planet.test.ts` |
+| U02 100+ seeds | Done | `belt.test.ts` (120 seeds) |
+| U03 Geometry | Done | `terrain.test.ts`, `collision.test.ts`, `planet.test.ts` |
+| U04 Radial orientation | Done | `radialOrientation.test.ts` |
+| U05 Movement | Done | `playerMovement.test.ts`, `playerModes.test.ts`, `playerSimulation.test.ts` |
+| U06 Transfer | Done | `transfer.test.ts`, `travelUi.test.ts` |
+| U07 Hit/damage | Done | `combat.test.ts`, `enemies.test.ts`, `playerVitals.test.ts`, `species.test.ts` |
+| U08 Weapons | Done | `weapons.test.ts`, `arsenal.test.ts` |
+| U09 Mining/reward | Done | `economy.test.ts`, `gameplay.test.ts`, `transfer.test.ts` |
+| U10 Economy/upgrades | Done | `upgrades.test.ts`, `terminal.test.ts`, `economy.test.ts` |
+| U11 Director | Done | `hostility.test.ts`, `enemies.test.ts`, `directorSoak.test.ts`, `directorSoakHigh.test.ts` |
+| U12 Encounters | Done | `contract.test.ts`, `contractSim.test.ts` |
+| U13 Extraction | Done | `contract.test.ts` |
+| U14 Stats/scoring | Done | `results.test.ts`, `stores.test.ts` |
+| U15 Persistence | Done | `stores.test.ts` |
+| U16 Lifecycle | Done (14b: run scope) | `lifecycle.test.ts`, `PhaseMachine.test.ts`, `InputState.test.ts`, `GameLoop.test.ts`, `runTeardown.test.ts`; browser: `run.spec.ts` E12 |
+| (extra) U17 Audio · U18 UI/onboarding · U19 slicing · U20 adversarial | Done | `audio.test.ts`, `music.test.ts`, `audioMixer.test.ts` · `ui.test.ts`, `onboarding.test.ts` · `slicing.test.ts` · `adversarial.test.ts` |
+| E01 Production URL | Done | `boot.spec.ts` |
+| E02 New contract | Done | `run.spec.ts`, `world.spec.ts`, `player.spec.ts`, `ui.spec.ts` |
+| E03 Mine/fire/reload | Done | `mining.spec.ts`, `enemies.spec.ts` |
+| E04 Upgrade terminal | Done | `upgrades.spec.ts` |
+| E05 Transfer | Done | `transfer.spec.ts` |
+| E06 Map | Done | `transfer.spec.ts` |
+| E07 Heart encounter | Done | `contract.spec.ts` |
+| E08 Complete run | Done | `contract.spec.ts` |
+| E09 Defeat/retry | Done | `enemies.spec.ts`, `adversarial.spec.ts` |
+| E10 Focus and menus | Done | `run.spec.ts`, `mining.spec.ts`, `ui.spec.ts`, `packaging.spec.ts` (iframe blur) |
+| E11 Settings | Done | `run.spec.ts`, `player.spec.ts`, `ui.spec.ts` |
+| E12 10 restarts | Done (still covered) | `run.spec.ts` — 10 pause→restart + 3 menu cycles, counters/heap/audio (re-run green in 31.5) |
+| E13 Viewport | Done | `ui.spec.ts`, `enemies.spec.ts`, `adversarial.spec.ts` |
+| E14 Packaging | **Done (14b)** | `packaging.spec.ts` (+ `npm run package:smoke` on the extracted ZIP), `boot.spec.ts` |
+| E15 Failure recovery | Done | `boot.spec.ts` (stage failure, no WebGL 2), `run.spec.ts` (corrupt storage, lock denial), `ui.spec.ts` (storage throwing) |
+
+### 31.3 §16.5 hard release blockers — final
+| Blocker | Status / evidence |
+|---|---|
+| Game fails to start | **Clear**: E01 (test + production), `quality.spec` Low/Medium/High, packaging spec (nested path, iframe, extracted ZIP) |
+| Controls unusable in a supported browser | **Clear** for Chromium: real pointer lock + keyboard/mouse e2e, including inside a cross-origin iframe; lock denial handled (E15). Firefox/Safari not testable here and on the owner checklist (justified: environment) |
+| Radial movement / transfer breaks the route | **Clear**: U04–U06, E05, ≈ 120 bot contracts (512 real flights, §29.5) |
+| Unreachable heart / extraction | **Clear**: 120-seed validation, all six heart orders, bot victories |
+| Rewards duplicated / progress lost on revisit | **Clear**: U09, revisit tests, adversarial revisit |
+| No victory / defeat / restart | **Clear**: E08, E09, E12 |
+| Missing mandatory enemy / weapon / upgrade / encounter | **Clear**: chunks 05–10 |
+| UI button without action | **Clear**: chunk 13 audit; the fullscreen button in an embed without permission now explains itself (14b) |
+| Absent core SFX / visual feedback | **Clear** by automated checks (chunks 11–12); human look/listen is on the owner checklist |
+| Runtime asset errors | **Clear**: no 404s, console errors or external requests in any spec, including the extracted ZIP |
+| Unbounded enemy / particle / resource growth | **Clear**: caps, soaks, 10-restart counters; heap +0.2 MB per restart is bounded (known issue) |
+| Incomplete production ZIP | **Clear (14b)**: `release/sporefall-itch.zip`, verified and smoke-tested (31.5) |
+| Unlicensed required assets | **Clear**: all procedural; PlayCanvas MIT notice shipped |
+| Known reproducible crash / softlock | **None known** |
+
+### 31.4 §17.3 final completion checklist
+- [x] **Actual PlayCanvas Engine implementation, source controlled, reproducible dependencies.** PlayCanvas 2.24.4 standalone; exact pins plus `package-lock.json`; `npm ci` from clean (31.5).
+- [x] **Title, loading, start/briefing, settings, controls, credits and pause UX.** E01, E02, E10, E11; chunk 13 §27.
+- [x] **Radial FPS controller, camera, jump, sprint, dash, collision.** U04/U05, M1 §7, `player.spec`.
+- [x] **Seven seeded worlds, valid graph, seamless transfers, tactical map, persistent run state.** U01/U02/U06, E05/E06, M3 §13/§15.
+- [x] **Mining, visual damage stages, pickups, currency, three weapons, reload and switching.** U08/U09, E03, §9/§17.
+- [x] **Five enemy species, telegraphs, damage/health, environmental combat, capped director.** U07/U11, `hostility.spec`, §11/§19.
+- [x] **Local alarm and permanent network hostility with gameplay, visual and audio responses.** U11, `hostility.spec`, music director (U17).
+- [x] **Every upgrade and difficulty, actual purchases and stats.** U10, E04, §17.
+- [x] **Three distinct heart encounters, all orders, narrative reveal, extraction holdout, shuttle escape.** U12/U13, E07/E08, §21.
+- [x] **Victory, defeat, scoring, replay, saved settings, no debug scores.** U14/U15, E08/E09/E11.
+- [x] **Coherent final art, models, particles, HUD, original audio and music, accessibility.** M6 §23/§25/§27; Medium screenshots in `qa/screenshots/`. The human review is the owner's (declared, not claimed).
+- [x] **Unit and browser tests, actual screenshots, balance and performance review, no known hard blockers.** 31.2, 31.3, 31.5; §29.2/§29.3 (bot balance, SwiftShader perf, both declared as such).
+- [x] **Verified build and itch-ready ZIP, README, QA report, credits, release notes.** 31.5; `README.md`, `QA_REPORT.md`, `RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`, `docs/ITCH_LISTING.md`.
+
+Not claimed: human playtest, real-GPU performance, a real browser other than headless Chromium, upload to itch.io (owner steps; checklist in QA_REPORT).
+
+### 31.5 Commands run and results (2026-12-12, idle machine, clean `node_modules`/`dist`/`release`)
+```
+npm ci                          → exit 0 (5 s)
+npm run typecheck               → exit 0
+npm test                        → Test Files 44 passed | 1 skipped (45); Tests 407 passed | 1 skipped (408); 81 s
+npm run build                   → exit 0 (single-chunk size warning as before)
+npm run test:e2e -- --trace off → 58 passed, 9 skipped (opt-in QA), 0 failed; 22.5 min, 1 worker, Low
+                                  quality.spec: Low 178 / Medium 228 / High 331 draw calls; belt.spec longest slice 49 ms (worst unit 19 ms);
+                                  transfer.spec flight frames median 92 / max 646 ms, full-view build 145 ms (worst slice 12 ms, 0 ms at launch);
+                                  run.spec E12 heap 40.6 → 43.9 MB over 10 restarts
+npm run package                 → release/sporefall-itch.zip 850.1 KiB (870,508 B; 3,033 KiB raw), 6 entries:
+                                  THIRD_PARTY_NOTICES.txt, assets/AudioRender-*.js, assets/audioRender.worker-*.js, assets/index-*.js, assets/index-*.css, index.html
+npm run package:smoke           → extracted ZIP: 5 passed (1.4 min)
+E2E_QUALITY=default QA_ART=1 npx playwright test → 64 passed, 2 skipped, 1 failed (test assumption, fixed; quality.spec 3/3 re-run) — Medium screenshots
+```
+
+### 31.6 Deviations / decisions
+- `npm run package` builds and zips; the smoke test is a separate command (`npm run package:smoke`), so packaging still works on a machine without Playwright's Chromium. Both are in the release gate.
+- `release/sporefall-itch.zip` is committed (≈ 0.85 MB, under the 5 MB limit set for this chunk). It is deterministic (sorted entries, fixed timestamps), so rebuilding identical sources gives an identical ZIP.
+- Version bumped to `1.0.0-rc.1`: a release candidate until the owner's playtest.
+- The packaging spec reads the run state from `data-phase`/`data-overlay` and from the browser's `pointerLockElement`/`fullscreenElement`, because production builds have no hooks. The belt map key is retried until the sliced belt generation finishes (a few seconds of SwiftShader frames in production).
+- The committed screenshots are the Medium set. The default suite (Low) rewrites `qa/screenshots/` when it runs; after the final gate run the Medium set was restored from git.
+
+### 31.7 Known issues / open items (owner)
+See `QA_REPORT.md` → Known issues and the owner playtest checklist: no human playtest or real-GPU numbers; e2e suite ≈ 23–25 min on 4 vCPUs and needs an idle machine; High preset > 250 draw calls (SSAO prepass); economy above the 500–850 M band; Hard may be too forgiving; retained heap +0.2 MB per restart; first-deploy shader compile hitch unmeasured on hardware; only Chromium tested.

@@ -33,4 +33,4 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 - **Retained JS heap grows about 0.2 MB per restart** (bounded and tested; the cause has not been identified).
 - The first seconds after deploying can hitch while shaders compile (4–9 s in SwiftShader; not measured on hardware).
 - Desktop only: mouse and keyboard, WebGL 2. Tested only in headless Chromium. Firefox, Safari and real Chrome/Edge have not been tested.
-- The e2e suite takes about 25–30 minutes on a 4-vCPU machine and must run on an idle machine.
+- The e2e suite takes about 23–25 minutes on a 4-vCPU machine and must run on an idle machine.
