@@ -1149,7 +1149,16 @@ AUDIO_PREVIEW=1 npx vitest run tests/unit/audioPreview.test.ts → qa/audio, 7.7
 - Iterated on: marker labels clipped at the right edge → flip to the icon's left; DASH READY wrapping → fixed width; world name truncated at 1024 px → wraps; a pre-empted arrival note resurfacing on another world → pre-empted notices expire; "UPGRADE AVAILABLE" marker during the extraction lock → suppressed while terminals are locked / a status is up; target bar aim blocked by the onboarding deposit in the test → enemies spawned off-axis.
 
 ### 27.6 Commands run and results (2026-12-13, this branch)
-RESULTS_PLACEHOLDER
+```
+npm run typecheck   → exit 0
+npm test            → Test Files 41 passed | 1 skipped (42), Tests 393 passed | 1 skipped (394)  (+22: ui.test 20, onboarding.test 2)
+npm run build       → exit 0 (single-chunk size warning as before)
+npm run test:e2e    → final full run (a923727): 45 passed, 1 failed, 9 skipped (opt-in QA), 23.9 min
+                      the failure = belt.spec E-belt `longestSliceMs < 150` (151) — see 27.8; previous full run
+                      (d315bac+): 46 passed, 2 failed (both fixed and re-run green: run.spec 10/10, ui.spec 5/5)
+npx playwright test run.spec ui.spec   → re-run after the fixes: all passed (ui E13 + E11 re-run on the final code)
+```
+- `ui.spec.ts` ≈ 4.5 min on quality Low (E13 state walk 1.5 min, menus 0.6 min, E11 1 min, E10 0.4 min, E15 0.3 min).
 
 ### 27.7 Deviations / decisions
 - Key remapping covers one primary key per remappable action (the spec's list). Weapon slots 1–3, the wheel, Tab (map), Esc and F3 stay fixed and are listed as such in Settings / How to Play.
@@ -1167,6 +1176,7 @@ RESULTS_PLACEHOLDER
 - World markers and damage numbers are world-space and may pass behind HUD text momentarily; the overlap check intentionally covers only HUD text blocks.
 - The bottom-right weapon readout still sits over the viewmodel's right edge at 16:9 (readable thanks to its backing; unchanged from chunk 08).
 - E2E runs in SwiftShader at ~0.6× real time; onboarding timings (8 s move hint) are simulated-time based and were verified there.
+- **Pre-existing flaky threshold**: `belt.spec` "all seven worlds…" asserts the worst belt-generation slice < 150 ms. Measured in this container: pre-chunk-13 build (77e6fa5) 126 / 142 ms, this branch 147 / 151 / 245 ms — the margin was already thin (chunk 06 recorded ~31 ms; it grew with the chunk 11 art in `addPlanet`). Chunk 13 adds ~1 ms per Safehaven survey (synchronous, not sliced). The spec now logs the value; chunk 14 should split `onWorldReady` view building into its own slice (or budget-check inside `advance`) rather than loosen the limit.
 
 ## 28. Hand-off notes for chunk 14 (QA / balance / perf / packaging)
 - **New tests**: `tests/e2e/ui.spec.ts` (5 tests, quality Low via stored settings: E13 overlap states × viewports, menus at 1024×640, E11 all settings, E10 menus, E15 storage), `tests/unit/ui.test.ts`, `tests/unit/onboarding.test.ts`. The overlap check (`overlapReport` / `HUD_BLOCKS`) is reusable: call it in any state you add.

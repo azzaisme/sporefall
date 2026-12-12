@@ -196,7 +196,7 @@ export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'pad
       let d: V3;
       // Start world: near the edge of the first view (peripheral, §11.1), 9–12 m away.
       const ob = BELT.onboarding.terminalBearing;
-      if (viewAngle !== null && t < MAX_TRIES / 2) d = around(viewAngle + (rng.chance(0.5) ? 1 : -1) * rng.range(ob[0], ob[1] + Math.min(0.5, t * 0.004)), rng.range(R.safeArrival + 3, R.safeArrival + 6));
+      if (viewAngle !== null && t < MAX_TRIES / 2) d = around(viewAngle + (rng.chance(0.5) ? 1 : -1) * rng.range(ob[0], ob[1] + Math.min(0.5, t * 0.02)), rng.range(R.safeArrival + 3, R.safeArrival + 6));
       else {
         const j = randomDirection(rng, v3());
         d = offsetDirection(arr, j, rng.range(R.safeArrival + 4, R.safeArrival + 8), radius, v3());
@@ -374,13 +374,13 @@ export function* placeContentSteps(input: PlacementInput, sampler: TerrainSample
     let tries = 0;
     const ok = placeDeposit('standard', () => {
       tries++;
-      const ang = onboarding ? firstSide * rng.range(ob.depositBearing[0], ob.depositBearing[1] + Math.min(0.5, tries * 0.004))
+      const ang = onboarding ? firstSide * rng.range(ob.depositBearing[0], ob.depositBearing[1] + Math.min(0.5, tries * 0.02))
         : input.viewDir ? -firstSide * rng.range(0.12, 0.42) : rng.range(-0.7, 0.7);
       const c = Math.cos(ang), s = Math.sin(ang);
       // rotate facing around arrival normal by ang
       const side = cross(v3(), arrival.dir, facing);
       const dirT = set(v3(), facing.x * c + side.x * s, facing.y * c + side.y * s, facing.z * c + side.z * s);
-      const dist = onboarding ? rng.range(ob.depositDistance[0], ob.depositDistance[1] + Math.min(3, tries * 0.02)) : rng.range(arrival.radius + 1.8, arrival.radius + 5);
+      const dist = onboarding ? rng.range(ob.depositDistance[0], ob.depositDistance[1] + Math.min(3, tries * 0.05)) : rng.range(arrival.radius + 1.8, arrival.radius + 5);
       return offsetDirection(arrival.dir, dirT, dist, radius, v3());
     }, onboarding ? 0.35 : 1.2);
     if (ok) guaranteed++;

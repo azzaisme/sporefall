@@ -108,6 +108,7 @@ test.describe.serial('M3 belt (chunk 06)', () => {
     // Time to play from START incl. the briefing skip (headless SwiftShader; real GPUs are faster).
     expect(timeToPlay).toBeLessThan(25_000);
     // Belt generation never blocks a frame for long (time-sliced during the briefing).
+    console.log(`[belt] longestSliceMs ${b.longestSliceMs} gen ${b.generationMs}`);
     expect(b.longestSliceMs).toBeLessThan(150);
     expect(watch.problems).toEqual([]);
   });
