@@ -89,12 +89,13 @@ test.describe.serial('M1 Safehaven world', () => {
       expect(all.distinct, path).toBeGreaterThan(150);
       expect(all.maxLum - all.minLum, path).toBeGreaterThan(80);
       if (preset === 'orbit') {
-        // The planet fills the centre: brighter than the surrounding sky.
+        // The planet fills the centre: brighter on average than the surrounding sky (mean, not
+        // max: a single bright star in the sky region saturates the corner's maximum).
         const W = img.width;
         const H = img.height;
         const centre = regionStats(img, Math.floor(W * 0.42), Math.floor(H * 0.4), Math.floor(W * 0.58), Math.floor(H * 0.6));
         const corner = regionStats(img, 0, Math.floor(H * 0.3), Math.floor(W * 0.15), Math.floor(H * 0.5));
-        expect(centre.maxLum).toBeGreaterThan(corner.maxLum);
+        expect(centre.meanLum).toBeGreaterThan(corner.meanLum);
         expect(s.world!.highLod).toBe(true);
       }
     }

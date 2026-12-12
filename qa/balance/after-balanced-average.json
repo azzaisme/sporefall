@@ -1,0 +1,1517 @@
+[
+ {
+  "seed": 7,
+  "difficulty": "easy",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 624,
+  "hearts": 3,
+  "heartTimes": [
+   135,
+   310,
+   522
+  ],
+  "firstUpgradeAt": 36.73333333333253,
+  "firstTransferAt": 44.63333333333208,
+  "earned": 1281,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 38,
+  "kills": 93,
+  "killsBySpecies": {
+   "skitter": 56,
+   "sporeling": 13,
+   "leaper": 18,
+   "bulwark": 5,
+   "nodekeeper": 1
+  },
+  "damageTaken": 133,
+  "ambientDamage": 22,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 23,
+    "damage": 8,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 37,
+    "damage": 34,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 40,
+    "damage": 8,
+    "minHpFraction": 1,
+    "upgradesOwned": 13
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 40,
+    "damage": 62,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 10,
+  "meanAlive": 3.5,
+  "flights": 10,
+  "walkTeleports": 3,
+  "deaths": 0,
+  "menuSeconds": 120,
+  "earnedBy": {
+   "pickup": 1041,
+   "heart": 240
+  },
+  "fightSeconds": 113.34999999999485,
+  "income": {
+   "crystals": 678,
+   "kills": 429
+  },
+  "encounterKills": 48
+ },
+ {
+  "seed": 11,
+  "difficulty": "easy",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 568,
+  "hearts": 3,
+  "heartTimes": [
+   133,
+   288,
+   462
+  ],
+  "firstUpgradeAt": 36.99999999999918,
+  "firstTransferAt": 43.61666666666547,
+  "earned": 1156,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 95,
+  "killsBySpecies": {
+   "skitter": 58,
+   "sporeling": 12,
+   "leaper": 14,
+   "bulwark": 9,
+   "nodekeeper": 2
+  },
+  "damageTaken": 151,
+  "ambientDamage": 26,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 18,
+    "damage": 7,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 1,
+    "seconds": 31,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 39,
+    "damage": 50,
+    "minHpFraction": 1,
+    "upgradesOwned": 12
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 39,
+    "damage": 68,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 13,
+  "meanAlive": 4.3,
+  "flights": 9,
+  "walkTeleports": 1,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 916,
+   "heart": 240
+  },
+  "fightSeconds": 117.31666666666129,
+  "income": {
+   "crystals": 630,
+   "kills": 463
+  },
+  "encounterKills": 48
+ },
+ {
+  "seed": 23,
+  "difficulty": "easy",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 562,
+  "hearts": 3,
+  "heartTimes": [
+   143,
+   311,
+   455
+  ],
+  "firstUpgradeAt": 38.09999999999912,
+  "firstTransferAt": 44.466666666665425,
+  "earned": 1178,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 99,
+  "killsBySpecies": {
+   "skitter": 59,
+   "sporeling": 17,
+   "leaper": 17,
+   "bulwark": 4,
+   "nodekeeper": 2
+  },
+  "damageTaken": 217,
+  "ambientDamage": 92,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 27,
+    "damage": 14,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 37,
+    "damage": 38,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 40,
+    "damage": 24,
+    "minHpFraction": 1,
+    "upgradesOwned": 11
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 44,
+    "damage": 49,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 10,
+  "meanAlive": 3.3,
+  "flights": 8,
+  "walkTeleports": 0,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 938,
+   "heart": 240
+  },
+  "fightSeconds": 117.48333333332795,
+  "income": {
+   "crystals": 618,
+   "kills": 467
+  },
+  "encounterKills": 54
+ },
+ {
+  "seed": 97,
+  "difficulty": "easy",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 544,
+  "hearts": 3,
+  "heartTimes": [
+   131,
+   302,
+   443
+  ],
+  "firstUpgradeAt": 39.483333333332375,
+  "firstTransferAt": 46.84999999999862,
+  "earned": 1088,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 82,
+  "killsBySpecies": {
+   "skitter": 49,
+   "sporeling": 12,
+   "leaper": 14,
+   "bulwark": 5,
+   "nodekeeper": 2
+  },
+  "damageTaken": 184,
+  "ambientDamage": 50,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 19,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 31,
+    "damage": 8,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 38,
+    "damage": 32,
+    "minHpFraction": 1,
+    "upgradesOwned": 11
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 40,
+    "damage": 94,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 10,
+  "meanAlive": 4.3,
+  "flights": 8,
+  "walkTeleports": 2,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 848,
+   "heart": 240
+  },
+  "fightSeconds": 99.86666666666228,
+  "income": {
+   "crystals": 534,
+   "kills": 400
+  },
+  "encounterKills": 45
+ },
+ {
+  "seed": 1234,
+  "difficulty": "easy",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 561,
+  "hearts": 3,
+  "heartTimes": [
+   142,
+   314,
+   457
+  ],
+  "firstUpgradeAt": 37.299999999999166,
+  "firstTransferAt": 43.98333333333212,
+  "earned": 1169,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 86,
+  "killsBySpecies": {
+   "skitter": 49,
+   "sporeling": 17,
+   "leaper": 13,
+   "bulwark": 4,
+   "nodekeeper": 3
+  },
+  "damageTaken": 67,
+  "ambientDamage": 17,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 19,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 31,
+    "damage": 8,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 37,
+    "damage": 15,
+    "minHpFraction": 1,
+    "upgradesOwned": 11
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 40,
+    "damage": 27,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 9,
+  "meanAlive": 2.9,
+  "flights": 8,
+  "walkTeleports": 0,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 929,
+   "heart": 240
+  },
+  "fightSeconds": 107.06666666666187,
+  "income": {
+   "crystals": 576,
+   "kills": 434
+  },
+  "encounterKills": 49
+ },
+ {
+  "seed": 7,
+  "difficulty": "normal",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 662,
+  "hearts": 3,
+  "heartTimes": [
+   137,
+   320,
+   543
+  ],
+  "firstUpgradeAt": 35.5333333333326,
+  "firstTransferAt": 42.33333333333221,
+  "earned": 1438,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 38,
+  "kills": 127,
+  "killsBySpecies": {
+   "skitter": 77,
+   "sporeling": 19,
+   "leaper": 22,
+   "bulwark": 7,
+   "nodekeeper": 2
+  },
+  "damageTaken": 376,
+  "ambientDamage": 142,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 23,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 34,
+    "damage": 50,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 49,
+    "damage": 50,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 54,
+    "damage": 135,
+    "minHpFraction": 0.91,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 13,
+  "meanAlive": 4.3,
+  "flights": 10,
+  "walkTeleports": 5,
+  "deaths": 0,
+  "menuSeconds": 120,
+  "earnedBy": {
+   "pickup": 1198,
+   "heart": 240
+  },
+  "fightSeconds": 169.1000000000267,
+  "income": {
+   "crystals": 678,
+   "kills": 593
+  },
+  "encounterKills": 63
+ },
+ {
+  "seed": 11,
+  "difficulty": "normal",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 628,
+  "hearts": 3,
+  "heartTimes": [
+   140,
+   315,
+   501
+  ],
+  "firstUpgradeAt": 36.99999999999918,
+  "firstTransferAt": 45.33333333333204,
+  "earned": 1402,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 138,
+  "killsBySpecies": {
+   "skitter": 88,
+   "sporeling": 19,
+   "leaper": 23,
+   "bulwark": 5,
+   "nodekeeper": 3
+  },
+  "damageTaken": 351,
+  "ambientDamage": 121,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 22,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 1,
+    "seconds": 36,
+    "damage": 32,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 42,
+    "damage": 51,
+    "minHpFraction": 1,
+    "upgradesOwned": 13
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 50,
+    "damage": 146,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 11,
+  "meanAlive": 4.3,
+  "flights": 9,
+  "walkTeleports": 5,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1162,
+   "heart": 240
+  },
+  "fightSeconds": 178.250000000034,
+  "income": {
+   "crystals": 618,
+   "kills": 640
+  },
+  "encounterKills": 64
+ },
+ {
+  "seed": 23,
+  "difficulty": "normal",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 595,
+  "hearts": 3,
+  "heartTimes": [
+   144,
+   314,
+   461
+  ],
+  "firstUpgradeAt": 37.499999999999154,
+  "firstTransferAt": 43.83333333333213,
+  "earned": 1223,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 116,
+  "killsBySpecies": {
+   "skitter": 71,
+   "sporeling": 21,
+   "leaper": 17,
+   "bulwark": 6,
+   "nodekeeper": 1
+  },
+  "damageTaken": 469,
+  "ambientDamage": 219,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 26,
+    "damage": 22,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 42,
+    "damage": 104,
+    "minHpFraction": 0.9,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 39,
+    "damage": 36,
+    "minHpFraction": 1,
+    "upgradesOwned": 11
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 60,
+    "damage": 88,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 14,
+  "meanAlive": 4.6,
+  "flights": 8,
+  "walkTeleports": 2,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 983,
+   "heart": 240
+  },
+  "fightSeconds": 158.05000000001792,
+  "income": {
+   "crystals": 576,
+   "kills": 516
+  },
+  "encounterKills": 70
+ },
+ {
+  "seed": 97,
+  "difficulty": "normal",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 620,
+  "hearts": 3,
+  "heartTimes": [
+   141,
+   328,
+   485
+  ],
+  "firstUpgradeAt": 40.56666666666565,
+  "firstTransferAt": 47.91666666666523,
+  "earned": 1173,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 115,
+  "killsBySpecies": {
+   "skitter": 75,
+   "sporeling": 18,
+   "leaper": 16,
+   "bulwark": 4,
+   "nodekeeper": 2
+  },
+  "damageTaken": 284,
+  "ambientDamage": 77,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 25,
+    "damage": 12,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 45,
+    "damage": 39,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 47,
+    "damage": 24,
+    "minHpFraction": 1,
+    "upgradesOwned": 12
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 65,
+    "damage": 131,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 13,
+  "meanAlive": 5,
+  "flights": 8,
+  "walkTeleports": 4,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 933,
+   "heart": 240
+  },
+  "fightSeconds": 147.15000000000924,
+  "income": {
+   "crystals": 564,
+   "kills": 513
+  },
+  "encounterKills": 66
+ },
+ {
+  "seed": 1234,
+  "difficulty": "normal",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 605,
+  "hearts": 3,
+  "heartTimes": [
+   139,
+   320,
+   487
+  ],
+  "firstUpgradeAt": 37.08333333333251,
+  "firstTransferAt": 44.18333333333211,
+  "earned": 1241,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 126,
+  "killsBySpecies": {
+   "skitter": 91,
+   "sporeling": 16,
+   "leaper": 13,
+   "bulwark": 5,
+   "nodekeeper": 1
+  },
+  "damageTaken": 300,
+  "ambientDamage": 124,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 21,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 36,
+    "damage": 13,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 45,
+    "damage": 61,
+    "minHpFraction": 1,
+    "upgradesOwned": 12
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 51,
+    "damage": 101,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 13,
+  "meanAlive": 4.8,
+  "flights": 8,
+  "walkTeleports": 4,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1001,
+   "heart": 240
+  },
+  "fightSeconds": 145.50000000000793,
+  "income": {
+   "crystals": 564,
+   "kills": 514
+  },
+  "encounterKills": 62
+ },
+ {
+  "seed": 7,
+  "difficulty": "hard",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 691,
+  "hearts": 3,
+  "heartTimes": [
+   137,
+   319,
+   560
+  ],
+  "firstUpgradeAt": 35.5333333333326,
+  "firstTransferAt": 42.33333333333221,
+  "earned": 1480,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 38,
+  "kills": 153,
+  "killsBySpecies": {
+   "skitter": 101,
+   "sporeling": 16,
+   "leaper": 27,
+   "bulwark": 7,
+   "nodekeeper": 2
+  },
+  "damageTaken": 576,
+  "ambientDamage": 212,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 21,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 39,
+    "damage": 78,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 42,
+    "damage": 65,
+    "minHpFraction": 1,
+    "upgradesOwned": 14
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 59,
+    "damage": 220,
+    "minHpFraction": 0.94,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 16,
+  "meanAlive": 4.2,
+  "flights": 10,
+  "walkTeleports": 4,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1240,
+   "heart": 240
+  },
+  "fightSeconds": 202.78333333338685,
+  "income": {
+   "crystals": 678,
+   "kills": 685
+  },
+  "encounterKills": 59
+ },
+ {
+  "seed": 11,
+  "difficulty": "hard",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 679,
+  "hearts": 3,
+  "heartTimes": [
+   142,
+   334,
+   529
+  ],
+  "firstUpgradeAt": 37.066666666665846,
+  "firstTransferAt": 44.083333333332114,
+  "earned": 1481,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 170,
+  "killsBySpecies": {
+   "skitter": 116,
+   "sporeling": 24,
+   "leaper": 23,
+   "bulwark": 5,
+   "nodekeeper": 2
+  },
+  "damageTaken": 729,
+  "ambientDamage": 265,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 24,
+    "damage": 45,
+    "minHpFraction": 0.95,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 1,
+    "seconds": 39,
+    "damage": 68,
+    "minHpFraction": 0.94,
+    "upgradesOwned": 9
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 41,
+    "damage": 70,
+    "minHpFraction": 1,
+    "upgradesOwned": 13
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 73,
+    "damage": 283,
+    "minHpFraction": 0.56,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 14,
+  "meanAlive": 5.4,
+  "flights": 9,
+  "walkTeleports": 4,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1241,
+   "heart": 240
+  },
+  "fightSeconds": 236.9500000000807,
+  "income": {
+   "crystals": 630,
+   "kills": 724
+  },
+  "encounterKills": 72
+ },
+ {
+  "seed": 23,
+  "difficulty": "hard",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 661,
+  "hearts": 3,
+  "heartTimes": [
+   138,
+   317,
+   486
+  ],
+  "firstUpgradeAt": 39.49999999999904,
+  "firstTransferAt": 45.88333333333201,
+  "earned": 1442,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 186,
+  "killsBySpecies": {
+   "skitter": 121,
+   "sporeling": 30,
+   "leaper": 27,
+   "bulwark": 7,
+   "nodekeeper": 1
+  },
+  "damageTaken": 723,
+  "ambientDamage": 246,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 23,
+    "damage": 30,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 39,
+    "damage": 130,
+    "minHpFraction": 0.43,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 43,
+    "damage": 8,
+    "minHpFraction": 0.69,
+    "upgradesOwned": 12
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 78,
+    "damage": 309,
+    "minHpFraction": 0.44,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 16,
+  "meanAlive": 5.6,
+  "flights": 8,
+  "walkTeleports": 6,
+  "deaths": 0,
+  "menuSeconds": 80,
+  "earnedBy": {
+   "pickup": 1202,
+   "heart": 240
+  },
+  "fightSeconds": 262.53333333342323,
+  "income": {
+   "crystals": 630,
+   "kills": 790
+  },
+  "encounterKills": 82
+ },
+ {
+  "seed": 97,
+  "difficulty": "hard",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 656,
+  "hearts": 3,
+  "heartTimes": [
+   146,
+   332,
+   518
+  ],
+  "firstUpgradeAt": 42.633333333332196,
+  "firstTransferAt": 50.09999999999844,
+  "earned": 1253,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 142,
+  "killsBySpecies": {
+   "skitter": 89,
+   "sporeling": 21,
+   "leaper": 23,
+   "bulwark": 7,
+   "nodekeeper": 2
+  },
+  "damageTaken": 606,
+  "ambientDamage": 252,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 0,
+    "seconds": 28,
+    "damage": 45,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 1,
+    "seconds": 37,
+    "damage": 16,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 2,
+    "seconds": 48,
+    "damage": 115,
+    "minHpFraction": 0.74,
+    "upgradesOwned": 12
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 62,
+    "damage": 178,
+    "minHpFraction": 0.78,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 13,
+  "meanAlive": 5,
+  "flights": 8,
+  "walkTeleports": 0,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1013,
+   "heart": 240
+  },
+  "fightSeconds": 206.18333333338956,
+  "income": {
+   "crystals": 534,
+   "kills": 646
+  },
+  "encounterKills": 67
+ },
+ {
+  "seed": 1234,
+  "difficulty": "hard",
+  "build": "balanced",
+  "skill": "average",
+  "outcome": "victory",
+  "reason": "victory",
+  "seconds": 650,
+  "hearts": 3,
+  "heartTimes": [
+   155,
+   349,
+   507
+  ],
+  "firstUpgradeAt": 37.8666666666658,
+  "firstTransferAt": 44.56666666666542,
+  "earned": 1323,
+  "spent": 910,
+  "upgrades": 14,
+  "purchases": [
+   "weaponPower",
+   "extractionCoil",
+   "armourPlating",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "weaponPower",
+   "expandedMagazine",
+   "quickLoader",
+   "weaponPower",
+   "armourPlating",
+   "sprintActuator",
+   "cycleAccelerator",
+   "shieldCapacitor",
+   "extractionCoil"
+  ],
+  "depositsMined": 34,
+  "kills": 137,
+  "killsBySpecies": {
+   "skitter": 87,
+   "sporeling": 20,
+   "leaper": 23,
+   "bulwark": 5,
+   "nodekeeper": 2
+  },
+  "damageTaken": 535,
+  "ambientDamage": 188,
+  "encounters": [
+   {
+    "kind": "heart",
+    "world": "A",
+    "ordinal": 0,
+    "seconds": 24,
+    "damage": 0,
+    "minHpFraction": 1,
+    "upgradesOwned": 2
+   },
+   {
+    "kind": "heart",
+    "world": "D",
+    "ordinal": 1,
+    "seconds": 39,
+    "damage": 16,
+    "minHpFraction": 1,
+    "upgradesOwned": 8
+   },
+   {
+    "kind": "heart",
+    "world": "B",
+    "ordinal": 2,
+    "seconds": 44,
+    "damage": 83,
+    "minHpFraction": 1,
+    "upgradesOwned": 13
+   },
+   {
+    "kind": "holdout",
+    "world": "X",
+    "ordinal": 3,
+    "seconds": 81,
+    "damage": 248,
+    "minHpFraction": 0.81,
+    "upgradesOwned": 14
+   }
+  ],
+  "maxAlive": 14,
+  "meanAlive": 4.1,
+  "flights": 8,
+  "walkTeleports": 5,
+  "deaths": 0,
+  "menuSeconds": 100,
+  "earnedBy": {
+   "pickup": 1083,
+   "heart": 240
+  },
+  "fightSeconds": 200.30000000005154,
+  "income": {
+   "crystals": 582,
+   "kills": 617
+  },
+  "encounterKills": 62
+ }
+]

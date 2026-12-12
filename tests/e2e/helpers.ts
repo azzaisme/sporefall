@@ -405,10 +405,12 @@ export function decodePng(buf: Buffer): Image {
 }
 
 /** Distinct quantised colours and luminance spread inside a region (proves a real 3D render). */
-export function regionStats(img: Image, x0: number, y0: number, x1: number, y1: number): { distinct: number; minLum: number; maxLum: number } {
+export function regionStats(img: Image, x0: number, y0: number, x1: number, y1: number): { distinct: number; minLum: number; maxLum: number; meanLum: number } {
   const colours = new Set<number>();
   let minLum = 255;
   let maxLum = 0;
+  let sumLum = 0;
+  let n = 0;
   for (let y = y0; y < y1; y += 2) {
     for (let x = x0; x < x1; x += 2) {
       const i = (y * img.width + x) * img.channels;
@@ -419,7 +421,9 @@ export function regionStats(img: Image, x0: number, y0: number, x1: number, y1: 
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       minLum = Math.min(minLum, lum);
       maxLum = Math.max(maxLum, lum);
+      sumLum += lum;
+      n++;
     }
   }
-  return { distinct: colours.size, minLum, maxLum };
+  return { distinct: colours.size, minLum, maxLum, meanLum: n > 0 ? sumLum / n : 0 };
 }

@@ -84,6 +84,26 @@ export class EnemyView {
   private readonly q2 = quat();
   private readonly q3 = quat();
   private readonly qInv = quat();
+  // Leg IK scratch (solveLeg).
+  private readonly ikHip = v3();
+  private readonly ikKneeRest = v3();
+  private readonly ikFootRest = v3();
+  private readonly ikH = v3();
+  private readonly ikK0 = v3();
+  private readonly ikF0 = v3();
+  private readonly ikA = v3();
+  private readonly ikB = v3();
+  private readonly ikC = v3();
+  private readonly ikDir = v3();
+  private readonly ikBend = v3();
+  private readonly ikK = v3();
+  private readonly ikTc = v3();
+  private readonly ikSide = v3(0, 1, 0);
+  private readonly ikQ1 = quat();
+  private readonly ikQd = quat();
+  private readonly ikQabs = quat();
+  private readonly ikQinv = quat();
+  private readonly ikQ2 = quat();
   private readonly pcVec = new Vec3();
   private readonly rng = new Rng(0xe11e);
   private readonly rnd = (): number => this.rng.next();
@@ -548,9 +568,10 @@ export class EnemyView {
    */
   private solveLeg(v: View, e: Enemy, leg: LegDef, rootPivot: readonly number[], rootRot: Q, phase: number, run: number, lvx: number, lvz: number, sp: number, near: boolean, deathT: number, emergeT: number, ent: Entity, lift: number, reach: number, air = 0, plant = 0): void {
     const def = v.asset.def;
-    const hip = { x: leg.hipPos[0], y: leg.hipPos[1], z: leg.hipPos[2] };
-    const kneeRest = { x: leg.kneePos[0], y: leg.kneePos[1], z: leg.kneePos[2] };
-    const footRest = { x: leg.footPos[0], y: leg.footPos[1], z: leg.footPos[2] };
+    // Scratch (no per-leg allocations: this runs for every leg of every creature each frame).
+    const hip = set(this.ikHip, leg.hipPos[0]!, leg.hipPos[1]!, leg.hipPos[2]!);
+    const kneeRest = set(this.ikKneeRest, leg.kneePos[0]!, leg.kneePos[1]!, leg.kneePos[2]!);
+    const footRest = set(this.ikFootRest, leg.footPos[0]!, leg.footPos[1]!, leg.footPos[2]!);
     // Step vector (model XZ): along the local velocity; turning adds a tangential sweep.
     const amp = def.stride * 0.5 * reach * Math.min(1, run * 1.2 + (e.state === 'spawn' ? 0.6 : 0));
     let sx = 0, sz = 0;
@@ -607,33 +628,34 @@ export class EnemyView {
     set(this.tmp2, foot.x - rp.x, foot.y - rp.y, foot.z - rp.z);
     this.qInv.x = -rootRot.x; this.qInv.y = -rootRot.y; this.qInv.z = -rootRot.z; this.qInv.w = rootRot.w;
     const T = qRotate(this.tmp2, this.qInv, this.tmp2);
-    const H = { x: hip.x - rootPivot[0]!, y: hip.y - rootPivot[1]!, z: hip.z - rootPivot[2]! };
-    const K0 = { x: kneeRest.x - rootPivot[0]!, y: kneeRest.y - rootPivot[1]!, z: kneeRest.z - rootPivot[2]! };
-    const F0 = { x: footRest.x - rootPivot[0]!, y: footRest.y - rootPivot[1]!, z: footRest.z - rootPivot[2]! };
+    const H = set(this.ikH, hip.x - rootPivot[0]!, hip.y - rootPivot[1]!, hip.z - rootPivot[2]!);
+    const K0 = set(this.ikK0, kneeRest.x - rootPivot[0]!, kneeRest.y - rootPivot[1]!, kneeRest.z - rootPivot[2]!);
+    const F0 = set(this.ikF0, footRest.x - rootPivot[0]!, footRest.y - rootPivot[1]!, footRest.z - rootPivot[2]!);
     const L1 = Math.hypot(K0.x - H.x, K0.y - H.y, K0.z - H.z);
     const L2 = Math.hypot(F0.x - K0.x, F0.y - K0.y, F0.z - K0.z);
-    const dv = sub(v3(), T, H);
+    const dv = sub(this.ikA, T, H);
     let dist = Math.hypot(dv.x, dv.y, dv.z);
     const dmax = (L1 + L2) * 0.995, dmin = Math.abs(L1 - L2) + 0.02;
     dist = Math.max(dmin, Math.min(dmax, dist));
-    const dir = normalize(v3(), dv, DOWN);
+    const dir = normalize(this.ikDir, dv, DOWN);
     // Pole: the rest bend direction.
-    const restDir = normalize(v3(), sub(v3(), F0, H));
-    const restBend = sub(v3(), K0, H);
+    const restDir = normalize(this.ikB, sub(this.ikB, F0, H));
+    const restBend = sub(this.ikC, K0, H);
     addScaled(restBend, restBend, restDir, -dot(restBend, restDir));
-    const bend = addScaled(v3(), restBend, dir, -dot(restBend, dir));
-    normalize(bend, bend, { x: leg.side, y: 1, z: 0 });
+    const bend = addScaled(this.ikBend, restBend, dir, -dot(restBend, dir));
+    this.ikSide.x = leg.side;
+    normalize(bend, bend, this.ikSide);
     const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist);
     const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-    const K = v3(H.x + dir.x * a + bend.x * h, H.y + dir.y * a + bend.y * h, H.z + dir.z * a + bend.z * h);
-    const Tc = v3(H.x + dir.x * dist, H.y + dir.y * dist, H.z + dir.z * dist);
+    const K = set(this.ikK, H.x + dir.x * a + bend.x * h, H.y + dir.y * a + bend.y * h, H.z + dir.z * a + bend.z * h);
+    const Tc = set(this.ikTc, H.x + dir.x * dist, H.y + dir.y * dist, H.z + dir.z * dist);
     // Upper: rest (K0−H) → (K−H). Lower: absolute rotation taking q1·(F0−K0) to (Tc−K), local = q1⁻¹·abs.
-    const q1 = qFromTo(quat(), normalize(v3(), sub(v3(), K0, H)), normalize(v3(), sub(v3(), K, H)));
-    const restLower = qRotate(v3(), q1, normalize(v3(), sub(v3(), F0, K0)));
-    const qd = qFromTo(quat(), restLower, normalize(v3(), sub(v3(), Tc, K)));
-    const abs2 = qMul(quat(), qd, q1);
-    const q1inv = quat(-q1.x, -q1.y, -q1.z, q1.w);
-    const q2 = qNormalize(quat(), qMul(quat(), q1inv, abs2));
+    const q1 = qFromTo(this.ikQ1, normalize(this.ikA, sub(this.ikA, K0, H)), normalize(this.ikB, sub(this.ikB, K, H)));
+    const restLower = qRotate(this.ikC, q1, normalize(this.ikA, sub(this.ikA, F0, K0)));
+    const qd = qFromTo(this.ikQd, restLower, normalize(this.ikB, sub(this.ikB, Tc, K)));
+    const abs2 = qMul(this.ikQabs, qd, q1);
+    const q1inv = qSet(this.ikQinv, -q1.x, -q1.y, -q1.z, q1.w);
+    const q2 = qNormalize(this.ikQ2, qMul(this.ikQ2, q1inv, abs2));
     this.setRot(v.bones[leg.hip]!, q1);
     this.setRot(v.bones[leg.knee]!, q2);
   }
