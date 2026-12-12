@@ -79,8 +79,11 @@ export class TitleBackdrop {
   reducedMotion = false;
   /** Triangles generated (diagnostics). */
   readonly triangles: number;
+  /** Generation time on construction (ms; time-to-title budget §14.6). */
+  readonly buildMs: number;
 
   constructor(private readonly app: AppBase, scope: ResourceScope) {
+    const t0 = performance.now();
     this.root = scope.own(new Entity('title-backdrop'));
     app.root.addChild(this.root);
     let tris = 0;
@@ -266,6 +269,7 @@ export class TitleBackdrop {
     scope.add(() => this.postFx.destroy());
     this.triangles = tris;
     this.update(0);
+    this.buildMs = Math.round(performance.now() - t0);
   }
 
   applyQuality(p: QualityProfile): void {

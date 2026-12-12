@@ -16,7 +16,9 @@
 import { Entity, MeshInstance, Quat, Vec3, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import type { TravelFeedback } from '../app/TravelSystem';
-import { affine, GeoBuilder, rgb, shade } from '../art/GeoBuilder';
+import { affine, GeoBuilder, rgb, shade, type P3, type RGBA } from '../art/GeoBuilder';
+import { bevelBox } from '../art/ViewmodelModels';
+import { tube } from '../art/BiomeModels';
 import { createMesh } from '../art/MeshFactory';
 import { lathe } from '../art/ProceduralModels';
 import { qFromBasis, quat } from '../math/quat';
@@ -349,31 +351,59 @@ function tangentPair(up: ReadonlyV3, t1: V3, t2: V3): void {
  * destination's elevation `elev` (radians). Matte = alloy, glow = lens / band / status lights.
  */
 function deviceModel(elev: number): { matte: GeoBuilder; glow: GeoBuilder } {
+  // VANTA launch targeting device: hex foot plate, armoured base housing with hazard band and a
+  // status screen facing the pad, a sturdy post, a U-yoke holding the emitter head (barrel + cyan
+  // lens + orange VANTA ring) tilted to the launch elevation, and a cable run to the pad.
   const matte = new GeoBuilder();
   const glow = new GeoBuilder();
-  const alloy = rgb('#2a3140');
-  const alloyLight = rgb('#4b5668');
+  const alloy = rgb('#2f3747');
+  const alloyLight = rgb('#56627a');
+  const dark = rgb('#181c24');
+  const hazard = rgb('#d3a45f');
   const vanta = rgb('#ff8a3a', 0.85);
   const lens = rgb('#7ff3ff', 1);
   const lensDim = rgb('#2fa8c0', 0.7);
-  // Foot plate (hexagonal) + post.
-  lathe(matte, { profile: [[0.36, -0.05], [0.38, 0.04], [0.3, 0.08], [0.1, 0.1]], colors: [shade(alloy, 0.7), alloy, alloyLight, alloy], seg: 6 });
-  lathe(matte, { profile: [[0.07, 0.08], [0.06, 0.8], [0.075, 0.86], [0.075, 1.0]], colors: [alloy, alloyLight, alloy, alloy], seg: 8 });
-  lathe(glow, { profile: [[0.078, 0.55], [0.078, 0.62]], colors: [vanta, vanta], seg: 8 });
+  const box = (t: GeoBuilder, h: P3, at: P3, c: RGBA, bevel = 0.02, tiltX = 0): void => t.append(bevelBox(h[0], h[1], h[2], Math.min(bevel, h[0] * 0.45, h[1] * 0.45, h[2] * 0.45), c), affine(0, tiltX, 0, 1, at));
+  // Foot plate (hexagonal) with bolts.
+  lathe(matte, { profile: [[0.4, -0.05], [0.42, 0.04], [0.34, 0.08], [0.12, 0.1]], colors: [shade(alloy, 0.7), alloy, alloyLight, alloy], seg: 6 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    lathe(matte, { profile: [[0.025, 0.07], [0.025, 0.1], [0.001, 0.105]], colors: [alloyLight, alloyLight, alloyLight], seg: 6, at: [Math.cos(a) * 0.33, 0, Math.sin(a) * 0.33] });
+  }
+  // Base housing + hazard band + screen (toward the pad, −X) + side vents.
+  box(matte, [0.17, 0.2, 0.15], [0, 0.29, 0], alloy, 0.03);
+  box(matte, [0.175, 0.025, 0.155], [0, 0.42, 0], hazard, 0.008);
+  box(matte, [0.012, 0.09, 0.11], [-0.18, 0.27, 0], dark, 0.006);
+  box(glow, [0.006, 0.07, 0.09], [-0.19, 0.27, 0], lensDim, 0.003);
+  box(glow, [0.006, 0.012, 0.06], [-0.193, 0.31, 0.01], lens, 0.002);
+  for (let i = 0; i < 4; i++) box(matte, [0.13, 0.008, 0.008], [0.0, 0.17 + i * 0.05, 0.155], dark, 0.003);
   // Status lights on the plate.
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.5;
-    lathe(glow, { profile: [[0.03, 0.08], [0.02, 0.11], [0.001, 0.115]], colors: [lensDim, lens, lens], seg: 5, at: [Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24] });
+    lathe(glow, { profile: [[0.03, 0.08], [0.02, 0.11], [0.001, 0.115]], colors: [lensDim, lens, lens], seg: 5, at: [Math.cos(a) * 0.26, 0, Math.sin(a) * 0.26] });
   }
-  // Emitter head: ring + lens built along +Y, then tilted toward −Z by (90° − elev) at the yoke.
+  // Post + collar.
+  lathe(matte, { profile: [[0.085, 0.44], [0.075, 0.78], [0.1, 0.82], [0.1, 0.9]], colors: [alloy, alloyLight, alloy, alloy], seg: 8 });
+  lathe(glow, { profile: [[0.088, 0.6], [0.088, 0.66]], colors: [vanta, vanta], seg: 8 });
+  // U-yoke.
+  box(matte, [0.34, 0.035, 0.07], [0, 0.9, 0], alloyLight, 0.015);
+  for (const x of [-0.33, 0.33]) {
+    box(matte, [0.03, 0.17, 0.06], [x, 1.05, 0], alloy, 0.012);
+    lathe(matte, { profile: [[0.05, -0.04], [0.05, 0.04]], colors: [alloyLight, alloyLight], seg: 8, at: [x, 1.08, 0] });
+  }
+  // Emitter head: housing, barrel, lens and VANTA ring, built along +Y then tilted toward −Z
+  // (the launch direction) by (90° − elev) about the yoke axis.
   const head = new GeoBuilder();
   const headGlow = new GeoBuilder();
-  lathe(head, { profile: [[0.12, -0.12], [0.24, -0.06], [0.26, 0.06], [0.2, 0.1]], colors: [alloy, alloyLight, alloyLight, alloy], seg: 14 });
-  lathe(headGlow, { profile: [[0.19, 0.095], [0.15, 0.13], [0.001, 0.15]], colors: [lens, lens, lens], seg: 14 });
-  lathe(headGlow, { profile: [[0.262, -0.02], [0.262, 0.03]], colors: [vanta, vanta], seg: 14 });
+  lathe(head, { profile: [[0.14, -0.16], [0.25, -0.08], [0.27, 0.04], [0.2, 0.1], [0.13, 0.12], [0.12, 0.3], [0.15, 0.33]], colors: [alloy, alloyLight, alloyLight, alloy, dark, alloy, alloyLight], seg: 16 });
+  lathe(headGlow, { profile: [[0.13, 0.33], [0.1, 0.355], [0.001, 0.37]], colors: [lens, lens, lens], seg: 16 });
+  lathe(headGlow, { profile: [[0.272, -0.02], [0.272, 0.03]], colors: [vanta, vanta], seg: 16 });
+  lathe(headGlow, { profile: [[0.123, 0.2], [0.123, 0.23]], colors: [lensDim, lensDim], seg: 12 });
   const tilt = -(Math.PI / 2 - Math.max(0.15, Math.min(Math.PI / 2, elev)));
   const m = affine(0, tilt, 0, 1, [0, 1.08, 0]);
   matte.append(head, m);
   glow.append(headGlow, m);
+  // Cable run toward the pad along the ground (−X).
+  tube(matte, { pts: [[-0.12, 0.12, 0.08], [-0.3, 0.05, 0.1], [-0.7, 0.03, 0.05], [-1.0, 0.03, -0.05]], radii: [0.025, 0.025, 0.025, 0.02], colors: [dark, dark, dark, dark], seg: 5 });
   return { matte, glow };
 }

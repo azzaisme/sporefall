@@ -880,3 +880,88 @@ Iterated on: heart core was a flat magenta ball and the membrane opaque → dark
 ### 22.4 Tests
 - Unit rigs: `tests/unit/contractHarness.ts` (`contractRig(seed, { difficulty, invulnerable })`, `travelTo`, `cutTendrils`, `standAtHeart`, `fightWaves`, `channelHarvest`, `harvestHeart`, `extract`) — the bot plays with real inputs; `contract.test.ts` has a fast `warp` + damage-request helpers.
 - E2E: `contract.spec.ts` (one shared Easy run; ~2.7 min). Hooks listed in §21.1.
+
+## 23. M6 art evidence (chunk 11)
+
+### 23.1 What was built
+- **Render quality presets** (`src/scene/RenderQuality.ts`, new): `QUALITY_PROFILES` low/medium/high change real settings — pixel-ratio cap (1 / 1.25 / 1.5) × render-scale multiplier (0.72 / 0.9 / 1.0, multiplied with the user's render-scale slider, `effectivePixelRatio`), sun shadows (1024×1 cascade 26 m / 2048×2 cascades 42 m / 2048×2 cascades 52 m PCF5), HDR post through the engine's `CameraFrame` (Medium: bloom 0.022 @ threshold 0.85; High: bloom 0.028 @ 0.8 high-quality + SSAO contact shading; Low: no post, camera's own ACES), FX sprite budget (`FxBatch.budgetScale` 0.4 / 1 / 1). `PostFx` wraps one camera; any CameraFrame failure (no HDR format etc.) falls back to the Low path and is reported (`postFailure`). Wired now: `GameApp.applySettings` (`quality` / `renderScale` changes apply live, mid-run, no rebuild) → `RunWorld.applyQuality` (lighting + post) and `TitleBackdrop.applyQuality`. `GameApp.renderState()` (diagnostics, test snapshot `render`).
+- **Lighting** (`art/Lighting.ts`): warm shadow-casting sun key unchanged in direction; the old static opposite fill became a **sky fill** that follows the player — it shines down the local up (tilted away from the sun) and strengthens on the night hemisphere (`night` factor 0–1), so night-side landing circles and heart arenas stay legible; a faint **view fill** (camera-aligned, no specular, 0.10 day → 0.32 night) so faces toward the viewer never go pure black (neighbour worlds seen from their night side, threats in shadow); brighter cool ambient (#46527c). **Contact AO approximation**: terrain vertex colours carry a baked cavity term (height vs four neighbours 1.6 m away: hollows/slope feet darker, crests lighter), plus SSAO on High. Facet normal blend 0.4 → 0.32 (softer, still deliberately faceted).
+- **Sky** (`art/Sky.ts`): ~1.9k **round soft stars** (additive radial fans, not squares) with power-law magnitudes, five temperature tints, faint halos on the brighter ones and thin four-point glints only on the brightest few, denser in the galactic band; **nebula wisps** (ridged-noise filaments, violet-pink near the band, teal away) on a 4× finer dome; **distant dust** (90 large, very dim warm/violet glows along the band); **sun** disc with a soft limb, three-layer corona and six faint rays (HDR intensity → bloom). All generated once per run.
+- **Fungal heart** (`art/HeartModel.ts`, `fx/ContractView.ts`): six slender roots that bow OUT around the membrane into a crown (they frame the core instead of the eight thick slabs that hid it), six low claws cupping the membrane, a root mound, glowing seams on roots and claws; five magenta petals (#D64A89 → seams #FFB6D7) open onto a layered core (pink bulb around a white-hot nucleus); membrane with a faint cellular lattice; brighter glow levels per state; **one local pink omni light** on the active heart only (spec §12.2 "local point light for heart only if affordable"), breathing/beating with the heart. States read as: shielded = pale lattice membrane + arcs; exposed = membrane gone, hot core; harvesting = beat + fragments; husk = grey (unchanged logic). Dimensions unchanged (`HEART_DIMENSIONS`; collision/sites untouched).
+- **Shuttle** (`art/ExtractionModels.ts`): rebuilt as the VANTA "Kestrel" lifter — lofted chamfered octagonal fuselage of alternating alloy plates (dark blue-grey, not white: the sun key had blown the old hull out to a flat box), lighter top plates, dark belly, glazed nose shoulders, dorsal spine with heat-sink fins and sensor mast, armour belts, hazard bands, VANTA chevrons and number plate, red/green navigation lights and amber strobes, rear engine sponsons with intakes and glowing nozzles, belly thrusters, articulated landing legs with hazard-marked pads, recessed lit door. Footprint/hinge/ramp unchanged; fallback hull path untouched.
+- **Launch targeting device** (`fx/TransferFx.ts` `deviceModel`): bolted hex plate, armoured base housing with hazard band, status screen facing the pad and vents, collar, U-yoke holding a barrelled emitter head (cyan lens, VANTA ring) tilted to the launch elevation, cable run to the pad.
+- **Belt network** (`art/NetworkGeometry.ts`, `art/NetworkVisuals.ts`): each strand bundle gains spore **nodules** along the braid and an additive **sheath** tube (same pulse shader, faded in with view depth via `1/gl_FragCoord.w` so it only shows from afar) — strands now read from the belt overview; tiers still warm the colour and raise brightness/pulse, and the sheath carries that. Still non-colliding, one extra draw per strand.
+- **Arc Driver bolts** (`fx/FxSystem.ts`): glow/core widths scale with distance from the camera (≈ constant on-screen thickness beyond ~9 m, capped ×3.2) and are thicker overall, so bolts read at range without bloom (Low).
+- **Viewmodel sleeves** (`art/ViewmodelModels.ts`): slate canvas in quilted padding ribs, an orange accent stripe, an armoured forearm plate with a hazard edge and status light (was flat brown).
+- **Escape cinematic** (`scene/RunWorld.ts`): the shuttle's course now aims at a point between the final belt vantage and the belt centre (in front of every world from the pull-back camera) instead of a fixed climb; the camera goes close shot → chase behind the climbing craft (the extraction world falls away below, never between camera and shuttle) → belt vantage, with the look target keeping the shuttle weighted in frame; a distance-scaled warm engine glint keeps it readable when small. QA data: the shuttle's projected screen position stays inside the frame at 0.8/1.6/2.4/3.2/4.0/4.8 s (`results.escapeShuttle` in the test snapshot).
+- **Title scene** (`scene/TitleBackdrop.ts`, replaces the chunk 01 spheres): a generated dark basalt asteroid (real `TerrainSampler` + cube-sphere mesh with the cavity AO) in the lower-right foreground with nine cyan crystal clusters (`crystalPrism`), thin luminous cyan seams, pink branching fungal filaments with small mushrooms, and a fungal thread rising to a neighbouring world; three neighbouring tiny worlds (Glass Reef / Cinder Bloom / Violet Lung palettes) at different depths; the run sky (stars, wisps, dust) with the warm sun in the upper right; warm key + rim, cool fill, cyan bounce light; Medium/High bloom. Slow camera drift and dolly, a slight sway, filament breathing; reduced motion ≈ static (0.12× time, no pulse). Left third kept dark for the menu (chunk 13's layout). ~48k triangles, ~35 draw calls, built once in ~0.3 s (SwiftShader) and reused across runs.
+- **QA tooling**: `tests/e2e/qa-art.spec.ts` (opt-in `QA_ART=1`, groups via `QA_ART_ONLY=title,safehaven,biomes,enemies,weapons,heart,escape`, `QA_QUALITY=low|medium|high`, `QA_OUT=dir`) captures every `m6-*` view and logs draw calls per shot; `contractHarvest(worldId)` scenario hook (real harvest path, no encounter; QA only, flags the run `debugUsed`); snapshot `render` (quality, pixel ratio, post on/failure, FX budget, night factor, shadow settings, draw calls, title build ms/triangles) and `results.escapeShuttle`.
+
+### 23.2 Asset checklist (spec §12.3 rows; §12.2 palette)
+Judged from the `m6-*` captures and the existing suite screenshots (SwiftShader, 1280×720, Medium unless noted).
+
+| §12.3 row | State before chunk 11 | Chunk 11 |
+|---|---|---|
+| Planet terrain | 7 role meshes, faceted strata/flecks/moss per biome, LODs; night sides near-black; flat facet look | Cavity AO baked into vertex colours (hollows darker, crests lighter); facet blend 0.4 → 0.32; sky fill + view fill keep night sides readable. Decision: the faceted look stays — it reads as deliberate low-poly stylisation once AO/strata give it depth (biome tints come from the per-biome strata palettes) |
+| Rocks / slabs / arches | 5 silhouettes, layered slabs, arches; read well | Reviewed, unchanged; benefit from the AO/fill pass |
+| Crystals (3 tiers × 3) + shards | Tapered prisms, glowing cores and damage cracks | Reviewed, unchanged models; emissive cores now bloom (restrained, Medium/High) |
+| Fungi (caps, shelves, sprouts, springcap) | Three cap families, gills, stems; read well | Reviewed, unchanged |
+| Mycelium (roots, veins, tendrils, threads) | Interplanetary strands 0.06–0.15 m: sub-pixel from the belt overview; tiers read mostly as colour | Strand nodules + distance-faded additive sheath; tiers brighten sheath + pulse as well as warming colour |
+| Heart | Thick dark cage slabs hid a dark core; membrane hard to read | Rebuilt: framing roots, open petals onto a layered luminous core, cellular membrane, local heart light; four states distinct (see §23.4) |
+| Wildlife (5) | Articulated procedural models, eyes/weakspots, telegraphs | Reviewed at close range and at ~14 m (silhouettes read); unchanged models; telegraph readability amid particles checked in `m4-mixed-telegraphs.png` |
+| Weapons (3) + mining emitter | Detailed viewmodels, moving reload parts | Unchanged models; Arc bolts thicker and distance-scaled; scatter/carbine tracers unchanged |
+| Player viewmodel | Gloves + flat brown sleeves | Padded slate sleeves with accent stripe and armoured forearm plate |
+| Industry (station, beacon, shuttle/ramp, targeting device, VANTA decal) | Station/beacon good; shuttle a white box; device a thin pole | Shuttle rebuilt (lofted plated hull, lights, sponsons, legs); targeting device rebuilt; station/beacon reviewed, unchanged; VANTA chevrons on shuttle/device |
+| FX | Pooled batches, layered | Unchanged systems; quality-preset sprite budget; bloom on additive FX at Medium/High |
+| UI icons / wordmark | — | Chunk 13 |
+| Sky | Square star sprites, sun disc + corona, nebula gradient | Round soft stars with magnitudes/tints/glints, nebula wisps, distant dust, sun limb/corona/rays |
+| Title backdrop (§11.2) | Temporary spheres (chunk 01) | Replaced: generated asteroid with crystal seams, fungal filaments and thread, three neighbour worlds, sun, slow drift |
+
+### 23.3 Performance (§14.6) — measured, with limits
+Headless Chromium + SwiftShader (software GL) at 1280×720; frame rates there say nothing about a real GPU, so only counts are reported. Draw calls from `app.stats.drawCalls.total` (includes shadow passes and post passes), logged per capture by `qa-art.spec.ts`:
+
+| View | Low | Medium (default) | High |
+|---|---|---|---|
+| Safehaven first view (4 neighbours + strands + props) | 179 | 234 | 335 |
+| Sky-up view | 167 | 220 | 308 |
+| Belt overview (all 7 worlds) | 87 | 104 | 178 |
+| Glass Reef with 3 weapons + a Bulwark | — | 231–247 | — |
+| Title backdrop | — | 35 | — |
+
+- Medium stays under the 250 draw-call aim in the busiest captured gameplay views; High is over it because SSAO adds a depth prepass (High is the opt-in "good GPU" preset; drop SSAO first if real hardware disagrees). Low drops shadows to one 1024 cascade and has no post.
+- Triangles (model counts, not a GPU counter — the engine's primitive counter reads 0 in this build): heart 7.0k + ~0.8k per tendril (§12.3 asks 4–8k), shuttle hull+ramp 6.3k (was 3.3k), beacon 4.1k (unchanged), title scene ≈ 48k total, sky dome 18k (geodesic f = 30) + stars/dust/sun ≈ 10k (estimated from counts: ~1.3k stars × 6 tris), four draws, strands +~6% (sheath + nodules).
+- Load: the title backdrop builds in ~0.3 s in SwiftShader (`render.titleBuildMs`), once per page; no per-frame texture or geometry generation was added (sky, title, heart, shuttle, device, strands all built once). The belt-ready / time-to-play e2e assertions still pass (see 23.5).
+- Not measured: real-GPU fps/frame time, memory. No device available; chunk 14 must measure on hardware.
+
+### 23.6 Deviations / decisions
+- Faceted terrain kept as the stylisation (softened, with cavity AO), not replaced by smooth shading.
+- The view fill and the night-boosted sky fill are deliberate legibility cheats (§12.2 "legible on dark monitors"); they are not physically motivated. The title key light also comes from further right than the visible sun disc, so the asteroid has a lit warm flank.
+- One local omni light exists (the active heart); no other dynamic point lights were added. The title scene has one cyan bounce omni.
+- High uses SSAO (depth prepass) and exceeds 250 draw calls in busy views; Medium is the default and the budget preset.
+- "Low simplified blob shadows" (§14.6): Low keeps real shadows but one 1024 cascade over 26 m instead of blob shadows (cheaper to keep one path; no blob decals added).
+- Escape: the shuttle now flies toward the camera side of the belt (between vantage and centroid), not "away" — readable departure was preferred over literal direction.
+- The membrane/heart light tint makes the heart arena floor pinker; intended (landmark), kept at a modest intensity/range (6.5 m).
+- Bloom thresholds are scene-referred; on real HDR-capable GPUs the look may need a small retune (judged only in SwiftShader).
+
+### 23.7 Known issues / limitations
+- Visuals were judged from headless SwiftShader screenshots only (no real GPU, no human playtest — owner decision). Bloom, SSAO and shadow quality on real hardware are unverified.
+- Enemy, rock, crystal and fungus models were reviewed but not remodelled; material variation there is still vertex-colour only.
+- The shuttle's rear engine pods dominate the ramp close-up a little.
+- The escape shuttle becomes a small glint by the end of the pull-back (it stays in frame; it is intentionally small against the whole belt).
+- The engine's primitive counter is 0 in this build, so triangle numbers are model counts, not per-frame GPU counts.
+
+## 24. Hand-off notes for chunks 12–14
+
+### 24.1 Chunk 13 (settings UI) — quality preset API
+- Setting `Settings.quality` (`'low' | 'medium' | 'high'`) and `renderScale` through `SettingsStore` is all the UI needs: `GameApp.applySettings` applies them live (pixel ratio, shadows, bloom/SSAO, FX budget) to the run and the title, mid-run, without rebuilding the world.
+- What each preset does: `QUALITY_PROFILES` in `src/scene/RenderQuality.ts` (render scale multiplier, pixel-ratio cap, shadow resolution/cascades/distance/filter, post on/off, bloom intensity/threshold, SSAO, FX budget). The effective pixel ratio is `effectivePixelRatio(level, userScale, devicePixelRatio)`; show that, not the raw slider, if you display a resolution.
+- `GameApp.renderState()` reports what is in effect (`post`, `postFailure` when the HDR path is unavailable — show "Bloom unavailable on this device" rather than a dead toggle).
+- `QUALITY_PIXEL_RATIO_CAP` in `SettingsStore` is now unused by the app (kept for compatibility); `RenderQuality` is the source of truth.
+- Title layout: the backdrop keeps the left third dark for the wordmark/menu; the camera frames the asteroid lower right and the sun upper right.
+- Reduced motion: the title backdrop reads `reducedMotion` (≈ static); the heart breath/beat, network and escape already honour it.
+
+### 24.2 Chunk 12 (audio)
+- No audio changes. The title scene has no sound hooks; the heart light/beat (`ContractView.updateHeart`) and escape timeline (`RunWorld.updateEscape`, 5.4 s: lift-off 0–0.9 s, chase 0.8–2 s, pull-back 1.9–4.9 s) are the visual beats to sync music/stings to.
+
+### 24.3 Chunk 14 (QA / perf)
+- `QA_ART=1 npx playwright test qa-art` (after `npm run build:test`) regenerates every `m6-*` view; `QA_QUALITY=low|high` for preset comparisons; per-shot draw calls are printed. Measure fps/frame ms on real hardware with F3 diagnostics (now shows quality / post / FX budget).

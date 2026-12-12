@@ -675,10 +675,14 @@ export class GameApp {
   // ---------------------------------------------------------------- introspection
 
   /** Render settings in effect (diagnostics / tests / chunk 13 settings UI). */
-  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number } {
+  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number } {
     const w = this.session?.world;
     const sun = w?.lighting.sun.light;
+    const st = this.app?.stats;
     return {
+      drawCalls: st?.drawCalls.total ?? 0,
+      titleBuildMs: this.backdrop?.buildMs ?? -1,
+      titleTriangles: this.backdrop?.triangles ?? 0,
       quality: this.settings.values.quality,
       pixelRatio: this.app?.graphicsDevice.maxPixelRatio ?? 0,
       post: w?.postFx.enabled ?? false,

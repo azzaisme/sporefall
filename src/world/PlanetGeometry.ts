@@ -297,7 +297,7 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
   const colors = new Uint8Array(outCount * 4);
   const outIdx = outCount > 65535 ? new Uint32Array(outCount) : new Uint16Array(outCount);
   const fc = new Uint8Array(4);
-  const FACET = 0.4;
+  const FACET = 0.32;
   for (let t = 0; t < triCount; t++) {
     const ia = indices[t * 3] as number;
     const ib = indices[t * 3 + 1] as number;

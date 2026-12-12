@@ -12,6 +12,10 @@ const OUT = process.env.QA_OUT ?? 'qa/screenshots';
 const ONLY = (process.env.QA_ART_ONLY ?? '').split(',').filter(Boolean);
 const want = (g: string): boolean => ONLY.length === 0 || ONLY.includes(g);
 mkdirSync(OUT, { recursive: true });
+const QUALITY = process.env.QA_QUALITY;
+test.beforeEach(async ({ page }) => {
+  if (QUALITY) await page.addInitScript((q) => localStorage.setItem('sporefall.settings.v1', JSON.stringify({ version: 1, values: { quality: q } })), QUALITY);
+});
 
 type V = [number, number, number];
 const sub = (a: readonly number[], b: readonly number[]): V => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
@@ -39,7 +43,11 @@ async function waitFor(page: Page, pred: (x: Any) => boolean, timeout: number, w
     await page.waitForTimeout(60);
   }
 }
-const shot = (page: Page, name: string) => page.screenshot({ path: `${OUT}/${name}.png` });
+const shot = async (page: Page, name: string) => {
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+  const r = (await s(page)).render;
+  if (r) console.log(`perf ${name} draw=${r.drawCalls}`);
+};
 async function hideUi(page: Page): Promise<() => Promise<void>> {
   const tag = await page.addStyleTag({ content: '#ui-root { visibility: hidden !important; }' });
   return async () => { await tag.evaluate((n) => (n as HTMLElement).remove()); };
@@ -77,6 +85,7 @@ test('title', async ({ page }) => {
   test.skip(!want('title'));
   await gotoTitle(page);
   await page.waitForTimeout(2500);
+  console.log('render title', JSON.stringify((await s(page)).render));
   await shot(page, 'm6-title');
   await page.waitForTimeout(4000);
   await shot(page, 'm6-title-later');
@@ -92,6 +101,11 @@ test('safehaven, sky, belt', async ({ page }) => {
   await lookHorizon(page, 0.55);
   await page.waitForTimeout(400);
   await shot(page, 'm6-sky');
+  await api(page, 'approachPad', null, 4.5);
+  await page.waitForTimeout(200);
+  await api(page, 'mouseMove', 0, -260);
+  await page.waitForTimeout(400);
+  await shot(page, 'm6-launch-pad');
   const show = await hideUi(page);
   await api(page, 'frameCamera', 'belt');
   await page.waitForTimeout(900);
@@ -172,7 +186,7 @@ test('weapons', async ({ page }) => {
   for (const [key, w] of [['Digit1', 'carbine'], ['Digit2', 'scatter'], ['Digit3', 'arc']] as const) {
     await page.keyboard.press(key);
     await page.waitForTimeout(500);
-    const id = await api<string>(page, 'spawnEnemy', 'bulwark', 11, { emerge: false, aggro: false });
+    const id = await api<string>(page, 'spawnEnemy', 'bulwark', 7, { emerge: false, aggro: false });
     await page.waitForTimeout(300);
     await api(page, 'freezeEnemies', true);
     await api(page, 'aimAtEnemy', id, false);

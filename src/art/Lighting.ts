@@ -112,6 +112,8 @@ export class Lighting {
     this.fill.setRotation(rotationWithUp(this.fillDir));
     const l = this.fill.light;
     if (l) l.intensity = 0.42 + this.night * 0.95;
+    const h = this.head.light;
+    if (h) h.intensity = 0.1 + this.night * 0.22;
   }
 
   applyQuality(p: QualityProfile): void {

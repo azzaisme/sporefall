@@ -48,6 +48,7 @@ export class Diagnostics implements DiagnosticsSink {
       `SPOREFALL diagnostics (F3)`,
       `fps        ${fps.toFixed(1)}   frame ${avgMs.toFixed(2)} ms  worst ${(this.worstFrame * 1000).toFixed(1)} ms`,
       `draw calls ${app?.stats.drawCalls.total ?? 0}`,
+      `render     quality ${game.renderState().quality}  post ${game.renderState().post ? 'bloom' : 'off'}${game.renderState().postFailure ? ' (failed)' : ''}  fx budget ${game.renderState().fxBudget}`,
       `canvas     ${app?.graphicsDevice.width ?? 0}x${app?.graphicsDevice.height ?? 0}  pixelRatio ${(app?.graphicsDevice.maxPixelRatio ?? 0).toFixed(2)}`,
       `phase      ${s.phase} / overlay ${s.overlay}`,
       `capture    ${s.captured ? 'locked' : 'free'}  simulating ${s.simulating}  lockDenied ${s.lockDenied}`,

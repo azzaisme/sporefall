@@ -13,7 +13,7 @@ import type { PlanetSurvey } from '../world/Planet';
 import { createMesh } from './MeshFactory';
 import { buildNetworkGeometry, type StrandGeometry } from './NetworkGeometry';
 
-const PULSE_CHUNK = /* glsl */ `
+const PULSE_CHUNK_SRC = /* glsl */ `
 uniform float material_emissiveIntensity;
 uniform float uNetTime;
 uniform float uNetIntensity;
@@ -41,9 +41,13 @@ void getEmission() {
   // Harvested hearts: the strands dim around those nodes (stronger during the escape sequence).
   float dim = uDimA * (1.0 - smoothstep(0.0, 0.55, t)) + uDimB * smoothstep(0.45, 1.0, t);
   float keep = 1.0 - uNetDim * 0.85 * clamp(dim, 0.0, 1.0);
-  dEmission = keep * col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g + 2.2 * uNetSync);
+  dEmission = SHEATH_FADE keep * col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g + 2.2 * uNetSync);
 }
 `;
+
+/** Strand body: full emission. Sheath: faded in with view depth (only reads from afar). */
+const PULSE_CHUNK = PULSE_CHUNK_SRC.replace('SHEATH_FADE', '');
+const SHEATH_CHUNK = PULSE_CHUNK_SRC.replace('SHEATH_FADE', 'smoothstep(12.0, 55.0, 1.0 / gl_FragCoord.w) *');
 
 interface EdgeRender {
   readonly a: WorldId;
@@ -107,7 +111,7 @@ export class NetworkVisuals {
     gm.depthWrite = false;
     gm.cull = CULLFACE_NONE;
     gm.shaderChunksVersion = '2.24';
-    gm.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', PULSE_CHUNK);
+    gm.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', SHEATH_CHUNK);
     gm.update();
     scope.own(gm);
     this.glowMaterial = gm;
