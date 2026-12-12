@@ -1,41 +1,102 @@
 # SPOREFALL
 
-First-person arcade mining shooter on miniature planets, built with PlayCanvas Engine (standalone), TypeScript and Vite.
+*Mine the worlds. Wake the organism. Escape the belt.*
 
-The full product specification is in [`docs/SPEC.md`](docs/SPEC.md). Progress is tracked in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
+SPOREFALL is a first-person arcade mining shooter set on a belt of seven miniature planets. You walk all the way around each tiny world under its own spherical gravity, mine luminous Mycelite, fight alien wildlife and launch yourself through real space from one planet to the next. Your contract: recover the cores of three fungal hearts. The planets are connected, though. Every heart you harvest makes the organism that links them more hostile, until the last holdout at the extraction beacon. A full contract is designed to take about 12–20 minutes. That target has not been checked against human play yet (see [QA_REPORT.md](QA_REPORT.md)).
+
+- **Build:** `1.0.0-rc.1`, a release candidate waiting for the owner's playtest. The version is shown on the title screen.
+- **Engine:** PlayCanvas Engine 2.24.4 (standalone), TypeScript, Vite.
+- **Assets:** every model, texture, sound effect and music stem is original and generated procedurally in code. No third-party assets are included ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- **Release ZIP:** [`release/sporefall-itch.zip`](release/sporefall-itch.zip) (≈ 0.85 MB), ready to upload to itch.io.
+
+The full product specification is in [`docs/SPEC.md`](docs/SPEC.md). [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) has the evidence for every milestone. [`QA_REPORT.md`](QA_REPORT.md) covers tests, performance, balance and the owner playtest checklist. [`RELEASE_NOTES.md`](RELEASE_NOTES.md) summarises features and known issues.
+
+## Gameplay overview
+1. **Deploy** on Safehaven, the quiet starting world. Mine crystal deposits (RMB) for Mycelite (M, the currency) and shoot the wildlife that mining wakes up (LMB).
+2. **Upgrade** at the terminal: damage, fire rate, magazines, armour, shields, mobility, mining and magnet upgrades, plus two more weapons (Scatter Drill and Arc Driver).
+3. **Travel** by stepping onto a launch pad, aiming at the target world and pressing E (or holding Space). The flight is a real arc through space, with no loading screen. Tab opens the belt map, which shows the route to whichever heart you select.
+4. **Harvest three fungal hearts.** You can take them in any order. Cut both tendrils, survive the waves, then hold E to channel the core. Each harvest raises the network's global hostility for the rest of the run.
+5. **Extract.** Once you have all three cores, activate the beacon, hold out until the shuttle lands (35 / 45 / 55 s on Easy / Normal / Hard), then board it.
+
+There are five enemy species: Skitter, Sporeling, Leaper, Bulwark and the elite Nodekeeper. Each one telegraphs its attacks. Local alarm builds as you mine and fight on a world; global hostility tiers come from harvested hearts. Difficulty is chosen per contract: Easy "Surveyor", Normal "Contractor" or Hard "Extinction". **Seeds:** leave the seed empty for a random belt, or type one to replay the same layout. The results screen shows the seed and has a Copy Seed button, and RETRY SAME SEED restarts the same belt.
+
+## Controls (defaults)
+| Action | Key |
+|---|---|
+| Move | W A S D |
+| Look | Mouse (click the game to capture the pointer) |
+| Fire | Left mouse button |
+| Mine | Right mouse button (hold) |
+| Jump | Space |
+| Sprint | Shift (hold or toggle, in Settings) |
+| Dash | Q |
+| Reload | R |
+| Interact / launch from a pad / channel a heart | E (hold where needed); holding Space on a pad also launches |
+| Switch weapon | 1 / 2 / 3 or mouse wheel |
+| Belt map | Tab |
+| Pause / release the mouse | Esc |
+| Diagnostics overlay (fps, draw calls) | F3 |
+
+Movement, Jump, Sprint, Dash, Reload, Interact, Fire and Mine can be remapped under **Settings → Controls**. If a new key is already in use, the two actions swap. Esc, Tab, 1/2/3, the wheel and F3 cannot be remapped. All menus work with the keyboard alone (Tab / arrow keys / Enter / Esc).
+
+## Accessibility
+These are under Settings → Accessibility / Display / Audio:
+- reduced motion (no shake, bob, strong vignette or rapid pulses)
+- high-contrast colours (solid HUD backings, brighter markers, warning-yellow ground telegraphs)
+- damage numbers on/off, camera shake and head bob toggles, FOV, mouse sensitivity, invert Y
+- tutorial hints, subtitles / system messages (objectives and warnings always show)
+- master/music/SFX volume and a global mute (every audio cue also has a visual)
+
+Settings, best scores and tutorial progress are saved in `localStorage` on this device. If storage is blocked, the game says so and still runs.
+
+## Requirements
+- **To play:** a desktop browser with WebGL 2 and a mouse and keyboard. Chrome, Edge or Firefox (current versions) are recommended. Safari 15+ supports WebGL 2 but has not been tested. Touch-only devices get a "desktop required" screen. **SharedArrayBuffer and cross-origin isolation are not used**, so no COOP/COEP headers are needed.
+- **To build:** Node.js ≥ 22.12 (see `.nvmrc`; Vite 8 needs it) and npm.
+- **For e2e tests:** Chromium for Playwright 1.63 (`npx playwright install chromium` if it is not already installed).
+
+## Run, build, test, package
+| Command | What it does |
+|---|---|
+| `npm ci` | Installs the exact pinned dependencies from `package-lock.json`. |
+| `npm run dev` | Starts the Vite dev server on port 5173 (open http://localhost:5173/). |
+| `npm run typecheck` | Runs `tsc --noEmit` (strict). |
+| `npm test` | Runs the Vitest unit and headless-simulation tests (`tests/unit`, ~4–5 min). |
+| `npm run build` | Typechecks, then builds the production bundle into `dist/` with relative `./` asset paths, no source maps and no test hooks. |
+| `npm run preview` | Serves `dist/` (http://localhost:4173/). |
+| `npm run build:test` | Builds the test-mode bundle into `dist-test/`. This is the only build that exposes `window.__SPOREFALL_TEST__`. |
+| `npm run test:e2e` | Builds both bundles, then runs Playwright (`tests/e2e`, one worker) against `vite preview` servers. About 25–30 min on a 4-vCPU machine; **run it on an otherwise idle machine**, because background CPU load starves the software renderer and causes timeouts. |
+| `npm run package` | Builds, then writes **`release/sporefall-itch.zip`**: `index.html` at the ZIP root, relative paths, no source maps, no test hooks, `THIRD_PARTY_NOTICES.txt` included. The files are sorted with fixed timestamps (deterministic), and the archive is read back and verified. |
+| `npm run package:smoke` | Extracts the ZIP to a temp directory, serves it from `/games/sporefall/` and inside an itch-like cross-origin iframe, and boots it to the title and into a run with Playwright (pointer lock, focus, fullscreen). |
+| `npm run package:itch` | Zips an existing `dist/` without rebuilding. |
+| `npm run balance` | Runs the balance bot (headless whole-contract runs; see QA_REPORT). Not part of `npm test`. |
+
+Optional QA captures: `E2E_QUALITY=default npx playwright test` runs the suite at the shipping Medium quality (the default suite uses Low to save time). `QA_ART=1` adds the art screenshot set, written to `qa/screenshots/`.
+
+## Uploading to itch.io
+1. Run `npm ci && npm run package && npm run package:smoke`, or use the committed `release/sporefall-itch.zip`.
+2. On itch.io, choose **Create new project**, then set **Kind of project: HTML**.
+3. Under **Uploads**, upload `sporefall-itch.zip` and tick **"This file will be played in the browser"**.
+4. **Embed options:** set the viewport to **1280 × 720** (16:9) and tick **Fullscreen button**. You can leave "Mobile friendly" off (the game is desktop-only). Leave "Automatically start on page load" off so that the first click goes to the game, which is what pointer lock needs. **SharedArrayBuffer support: leave it off**, because the game does not use it.
+5. Save, then open the page and test it **embedded**: click into the game, start a contract, check that the mouse locks, press Esc, and try itch's fullscreen button and the in-game Settings → Display → Fullscreen.
+6. Copy the store text from [`docs/ITCH_LISTING.md`](docs/ITCH_LISTING.md) and the screenshots it names (from `qa/screenshots/`). Check any jam rules and AI-disclosure requirements yourself before publishing.
+
+## Architecture
+- `src/main.ts`: capability check (WebGL 2, touch-only devices), then creates `GameApp`, the UI and diagnostics.
+- `src/app/`: `GameApp` is the persistent engine app (phase/overlay state machine, one engine update path, pause/focus handling). `RunSession` holds everything one contract owns and disposes it on restart. Also here: `GameLoop` (fixed 1/60 s accumulator), `InputState`/`InputManager` (actions, rebinding, pointer lock), `EventBus`/`ResourceScope` (scoped teardown), the gameplay systems (`Gameplay`, `TravelSystem`, `TerminalSystem`, `HeartSystem`, `ExtractionSystem`, `Contract`) and the settings/score/tutorial stores.
+- `src/config/`: every tuning table from the spec as typed data (player, weapons, enemies, hostility, upgrades, difficulty, world budgets, biomes, credits).
+- `src/world/`: seeded belt generation and validation (`BeltGenerator`, `BeltValidator`, `BeltBuilder` time-slices it), per-planet terrain (`TerrainSampler`, the one surface function shared by rendering and collision), geodesic LOD meshes, placement, analytic collision, navigation graph, launch pads and transfer routes.
+- `src/player/`: radial (spherical-gravity) FPS controller, camera and frame, weapons, mining beam, vitals, viewmodel, transfer flight.
+- `src/combat/`: enemies and AI, spawn director, hostility (alarm / tiers), hazards, hitscan / projectiles, damage.
+- `src/economy/`: deposits, pickups, currency ledger, rewards.
+- `src/art/`, `src/fx/`, `src/scene/`: procedural models and materials, sky, lighting, particles and decals, render-quality presets (Low / Medium / High).
+- `src/audio/`: procedural SFX and music, synthesised in a Web Worker; the mixer, spatial audio and the music director.
+- `src/ui/`: DOM/CSS overlay (HUD, menus, settings, map, upgrades, results, notifications, onboarding).
+- `src/debug/`: the F3 diagnostics overlay and the test-build-only hooks (compiled out of production by `__SPOREFALL_TEST_HOOKS__`).
+
+## Known issues
+See [QA_REPORT.md § Known issues](QA_REPORT.md#known-issues). In short: no human playtest or real-GPU measurement yet, the economy pays above the spec's band, Hard may be too forgiving, the High preset uses more than 250 draw calls (SSAO), retained heap grows slightly across restarts, and the e2e suite is slow (~25 min).
 
 ## Project decisions (owner, 2026-12-11)
 - All art, audio and music are original and procedurally generated in code. No third-party assets.
-- No jam deadline; build to the full spec.
-- Work proceeds in sequential chunks; each verified chunk is merged into `main`.
-
-## Requirements
-- Node.js 22 (see `.nvmrc`; Vite 8 needs ≥ 22.12) and npm 10.
-- A desktop browser with WebGL 2 (Chrome, Edge or Firefox recommended).
-- For e2e tests: Chromium for Playwright 1.63 (`npx playwright install chromium` if not already present).
-
-## Commands
-| Command | What it does |
-|---|---|
-| `npm ci` | Install the exact pinned dependencies from `package-lock.json`. |
-| `npm run dev` | Vite dev server on port 5173. |
-| `npm run typecheck` | `tsc --noEmit` (strict). |
-| `npm test` | Vitest unit tests (`tests/unit`). |
-| `npm run build` | Typecheck + production build into `dist/` (relative `./` asset paths). |
-| `npm run build:test` | Test-mode build into `dist-test/` — the only build exposing `window.__SPOREFALL_TEST__`. |
-| `npm run test:e2e` | Builds both bundles, then runs Playwright (`tests/e2e`) against `vite preview` servers (test build :4174, production :4173). |
-| `npm run preview` / `npm run preview:test` | Serve `dist/` / `dist-test/`. |
-| `npm run package:itch` | Zip `dist/` into `release/sporefall-itch.zip` with `index.html` at the ZIP root (run `npm run build` first). |
-
-## Controls (default)
-WASD move · Mouse look · LMB fire · RMB mine · Space jump · Shift sprint · Q dash · R reload · E interact/launch · 1/2/3 or wheel switch weapon · Tab map · Esc pause · F3 diagnostics.
-
-## Architecture (overview)
-- `src/main.ts` — capability check (WebGL 2, touch-only devices), creates `GameApp`, UI and diagnostics.
-- `src/app/` — `GameApp` (persistent engine app, phase/overlay state machine, single engine update path), `RunSession` (everything owned by one run, disposed on restart), `GameLoop` (fixed 1/60 s accumulator), `InputState`/`InputManager` (actions, edges, pointer lock), `EventBus`/`ResourceScope` (scoped teardown), settings/score/tutorial stores.
-- `src/config/` — spec tuning tables as typed data.
-- `src/math/` — seeded PRNG (mulberry32, named derived seeds), simplex noise, vectors, spherical helpers, analytic collision primitives.
-- `src/world/` — per-planet pipeline: `TerrainSampler` (the single surface function), `PlanetGeometry` (geodesic LOD meshes), `Placement`, `CollisionWorld`, `NavigationGraph`, `Planet` (`generatePlanet`), `PlanetView` (rendering).
-- `src/art/` — procedural prop models, mesh upload/instancing, materials, sky, lighting.
-- `src/ui/` — DOM/CSS overlay; `src/debug/` — F3 diagnostics and test-build-only hooks.
-- `src/scene/` — `RunWorld` (in-run scene: planet + sky + lights), the **temporary** survey camera (replaced by the player controller in chunk 03) and the temporary title backdrop (chunk 11).
+- No jam deadline: build to the full spec, with quality and completeness first.
+- The owner playtests the finished build; every pre-release balance and feel number comes from bots and tests (see QA_REPORT).

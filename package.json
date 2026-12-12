@@ -1,6 +1,6 @@
 {
   "name": "sporefall",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "private": true,
   "description": "SPOREFALL — first-person arcade mining shooter on miniature planets (PlayCanvas Engine, TypeScript, Vite).",
   "type": "module",

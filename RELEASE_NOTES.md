@@ -1,0 +1,36 @@
+# SPOREFALL — release notes
+
+## 1.0.0-rc.1 (2026-12-12): release candidate for the owner's playtest
+
+This is the first complete build of the full specification (`docs/SPEC.md`, milestones M0–M7). The ZIP is ready to upload to itch.io: `release/sporefall-itch.zip`, about 0.85 MB, with `index.html` at the root. Before this build is published, the owner playtests it ([QA_REPORT.md → owner playtest checklist](QA_REPORT.md#owner-playtest-checklist)). Every balance and performance number so far comes from bots and headless software rendering, not from people or real GPUs.
+
+### What's in the game
+- **Seven seeded miniature worlds** with spherical gravity: Safehaven, Glass Reef, Cinder Bloom, The Graft, Violet Lung, Marrow Knot and Last Light. Each has its own biome, landmarks, deposits and wildlife. Every generated belt is validated: graph connectivity, reachable hearts and extraction, safe landings and clear flight corridors.
+- **Seamless interplanetary travel.** Launch pads fire you on a real flight through space to the neighbouring world, with no loading screen. The destination grows as you approach, and landing is safe. Worlds keep their state: mined deposits stay mined and wildlife persists.
+- **A radial FPS controller** that walks around tiny planets and over the poles, with sprint (hold or toggle), jump with coyote time and buffering, an air dash, slopes and collision against props.
+- **Mining and economy.** The mining beam breaks deposits through visible damage stages. Shattered deposits drop orbs that a magnet collects. All of it pays out exactly once.
+- **Three weapons**: Rivet Carbine (automatic), Scatter Drill (8-pellet shotgun with falloff) and Arc Driver (chaining arc). Each has reload, switching and real hit detection, including weak spots and armour.
+- **Fourteen upgrades** at the terminal (Weapon Power, Cycle Accelerator, Quick Loader, Expanded Magazine, Armour Plating, Shield Capacitor, Sprint Actuator, Dash Capacitor, Extraction Coil, Magnet Array, High-Yield Refining, Emergency Repair, plus the Scatter Drill and Arc Driver unlocks). Every purchase changes the actual gameplay stats, and purchases are atomic.
+- **Five enemy species**: Skitter, Sporeling, Leaper, Bulwark (armoured front) and Nodekeeper (elite). Each telegraphs its attacks, and melee attacks are staggered. Spore-pod hazards are in play too, and a capped spawn director runs the ambient pressure.
+- **Two layers of hostility.** Local alarm per world rises with mining and gunfire and decays when you are quiet. Global hostility tiers are permanent and rise with each harvested heart, which changes spawns, enemy stats, the network visuals and the music.
+- **Three heart encounters** in any order: cut the tendrils, survive the waves, channel the core. Story lines reveal what connects the worlds.
+- **Extraction.** Activate the beacon, hold out until the shuttle lands (35 / 45 / 55 s by difficulty), then board under fire. An escape cinematic follows.
+- **Victory and defeat results** with score, seed, Copy Seed, retry with the same seed, a new belt, and a local best-score history. Test or debug runs are never saved.
+- **Three difficulties**: Surveyor (Easy), Contractor (Normal) and Extinction (Hard).
+- **Presentation.** Original procedural art (models, materials, sky, VFX, decals) and original procedural audio: SFX with variations, positional sound, and layered music that follows alarm, encounters and hostility tier. The HUD, title, briefing, pause, How to Play, Credits and onboarding hints all use the live key bindings.
+- **Settings and accessibility**: volumes and mute, sensitivity, invert Y, FOV, key remapping, quality presets (Low / Medium / High), render scale, fullscreen, reduced motion, high contrast, damage numbers, camera shake, head bob, tutorial hints and system messages. Settings are saved locally and the game handles blocked storage.
+- **Robustness.** Pausing on blur, pointer unlock or a hidden tab freezes the run with no time jump. The game shows clear screens for missing WebGL 2, touch-only devices and a failed loading stage (with Retry). Restarting ten times leaves no leaked entities, listeners or loops.
+
+### Packaging
+- `npm run package` builds the ZIP and verifies it (relative paths, no source maps, no test hooks). `npm run package:smoke` boots the extracted ZIP from a nested path and inside a cross-origin iframe, with pointer lock, focus/blur pause and fullscreen.
+- Third-party code: PlayCanvas Engine 2.24.4 (MIT) only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Known limitations
+- **No human playtest yet** (owner decision). Run length, difficulty feel, "first 90 seconds enjoyable" and the audio mix are unverified by people. Nobody has listened to the audio; previews are in `qa/audio/`.
+- **No real-GPU measurement.** All frame and draw-call numbers come from headless Chromium with SwiftShader (software GL).
+- **The economy pays above the spec's 500–850 M band**: the bot earns about 1,070–1,450 M on Normal and buys its whole 14-item list. **Hard may be too forgiving** for a strong player (the bots win 5/5).
+- **The High quality preset uses about 330 draw calls** (the 250 aim is for Medium; SSAO's depth prepass redraws opaque meshes). If High struggles on real hardware, turn off SSAO in High first.
+- **Retained JS heap grows about 0.2 MB per restart** (bounded and tested; the cause has not been identified).
+- The first seconds after deploying can hitch while shaders compile (4–9 s in SwiftShader; not measured on hardware).
+- Desktop only: mouse and keyboard, WebGL 2. Tested only in headless Chromium. Firefox, Safari and real Chrome/Edge have not been tested.
+- The e2e suite takes about 25–30 minutes on a 4-vCPU machine and must run on an idle machine.

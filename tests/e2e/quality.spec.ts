@@ -56,6 +56,8 @@ test.describe('render quality presets', () => {
   });
 
   test('Low (suite default): no post, single cascade', async ({ page }) => {
+    // Explicit, so the check also holds under E2E_QUALITY=default (no seeded storage state).
+    await page.addInitScript(() => localStorage.setItem('sporefall.settings.v1', JSON.stringify({ version: 1, values: { quality: 'low' } })));
     await gotoTitle(page);
     await waitForHooks(page);
     await startRun(page);
