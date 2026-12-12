@@ -205,6 +205,7 @@ type Hooks = {
   setAmbientSpawning(on: boolean): boolean;
   approachPad(to: string | null, distance?: number): { to: string; index: number } | null;
   grantCurrency(n: number): number;
+  finishBelt(): boolean;
 };
 
 /** Call a test hook by name inside the page. */
@@ -291,7 +292,7 @@ export async function ensureCaptured(page: Page): Promise<'real' | 'simulated'> 
 }
 
 /** Title → New contract → Start → skip briefing → playing with capture. */
-export async function startRun(page: Page, opts: { difficulty?: 'easy' | 'normal' | 'hard'; seed?: string } = {}): Promise<'real' | 'simulated'> {
+export async function startRun(page: Page, opts: { difficulty?: 'easy' | 'normal' | 'hard'; seed?: string; slicedBelt?: boolean } = {}): Promise<'real' | 'simulated'> {
   await page.getByRole('button', { name: 'START CONTRACT' }).click();
   await waitForOverlay(page, 'newRun');
   if (opts.difficulty) await page.locator(`input[name="difficulty"][value="${opts.difficulty}"]`).check();
@@ -300,6 +301,9 @@ export async function startRun(page: Page, opts: { difficulty?: 'easy' | 'normal
   await waitForPhase(page, 'briefing');
   await page.getByRole('button', { name: /SKIP/ }).click();
   await waitForPhase(page, 'playing');
+  // Suite speed: finish the belt synchronously (real RunSession path) instead of waiting ~6 s of
+  // SwiftShader deploy frames per test; belt.spec covers the time-sliced generation itself.
+  if (!opts.slicedBelt) await hook(page, 'finishBelt');
   const mode = await ensureCaptured(page);
   await waitForOverlay(page, 'none');
   await waitForBelt(page);

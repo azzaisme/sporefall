@@ -71,6 +71,8 @@ export class BeltBuilder {
   worstUnit: { label: string; ms: number } = { label: '', ms: 0 };
   /** Per-label maximum unit cost (ms): generator steps, view builds, validation, final tasks. */
   readonly unitMaxMs = new Map<string, number>();
+  /** Per-kind moving average of unit cost (ms) — the scheduling estimate. */
+  private readonly unitAvgMs = new Map<string, number>();
   private readonly queue: BeltWorldDef[];
   private current: { def: BeltWorldDef; gen: Generator<void, PlanetData> } | null = null;
   /** Listener notifications and final tasks run as their own units (never stacked onto a generator step). */
@@ -135,8 +137,11 @@ export class BeltBuilder {
 
   /**
    * Advance generation for about `budgetMs` of work. A unit is only started when the slice has
-   * room for it by the largest cost seen so far for that kind of unit (the first unit of a slice
-   * always runs), so a slice overshoots the budget by at most one unexpectedly long unit.
+   * room for it by the TYPICAL (moving-average) cost of that kind of unit; the first unit of a
+   * slice always runs. A slice therefore overshoots the budget by at most one unit, and only when
+   * that unit is unusually long (the worst unit is reported). Using the average rather than the
+   * maximum keeps throughput up with small budgets: one 30 ms outlier must not throttle every
+   * later slice to a single unit.
    * Returns true when everything is done.
    */
   step(budgetMs: number): boolean {
@@ -145,8 +150,8 @@ export class BeltBuilder {
     const deadline = t0 + budgetMs;
     let ran = 0;
     while (!this.complete) {
-      const label = this.nextLabel();
-      if (ran > 0 && now() + (this.unitMaxMs.get(label) ?? 0) > deadline) break;
+      const key = unitKey(this.nextLabel());
+      if (ran > 0 && now() + (this.unitAvgMs.get(key) ?? 0) > deadline) break;
       this.advance();
       ran++;
       if (now() >= deadline) break;
@@ -201,9 +206,10 @@ export class BeltBuilder {
     const t0 = now();
     this.runUnit();
     const ms = now() - t0;
-    // Generator steps share one estimate (their cost depends on the step, not the world).
-    const key = label.startsWith('gen:') ? 'gen' : label;
+    const key = unitKey(label);
     if (ms > (this.unitMaxMs.get(key) ?? 0)) this.unitMaxMs.set(key, ms);
+    const avg = this.unitAvgMs.get(key);
+    this.unitAvgMs.set(key, avg === undefined ? ms : avg * 0.8 + ms * 0.2);
     if (key !== label && ms > (this.unitMaxMs.get(label) ?? 0)) this.unitMaxMs.set(label, ms);
     if (ms > this.worstUnit.ms) this.worstUnit = { label, ms };
   }
@@ -241,6 +247,11 @@ export class BeltBuilder {
     }
     this.complete = true;
   }
+}
+
+/** Generator steps share one estimate (their cost depends on the step, not the world). */
+function unitKey(label: string): string {
+  return label.startsWith('gen:') ? 'gen' : label;
 }
 
 function dist(a: BeltWorldDef, b: BeltWorldDef): number {

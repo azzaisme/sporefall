@@ -95,6 +95,13 @@ export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId
         const snap = input.consumeTick();
         intentFromInput(snap, { sensitivity: 1, invertY: false }, intent);
         const dead = vitals.dead;
+        if (dead) {
+          // As RunSession.tick: no new player actions once dead (looking only).
+          intent.moveX = 0;
+          intent.moveY = 0;
+          intent.jumpPressed = false;
+          intent.dashPressed = false;
+        }
         travel.beforePlayer(DT, intent, !dead && snap.pressed.has('interact'), dead);
         player.tick(intent, DT);
         travel.afterPlayer(rig.time);

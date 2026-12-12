@@ -21,26 +21,31 @@ export interface EnemyTuning {
   readonly unlock: string;
 }
 
+/**
+ * Kill rewards: chunk 14a balance pass lowered the §8.1 table (5/8/10/12) to 3/5/7/9 M — still
+ * inside §3.4's "kills yield 3–12 M"; the elite keeps 25 M. Kills were ~55–65% of a run's
+ * income in bot runs (target band §3.4: 500–850 M per normal route).
+ */
 export const ENEMIES: Readonly<Record<EnemyId, EnemyTuning>> = {
   skitter: {
     id: 'skitter', name: 'Skitter', hp: 42, speed: 5.8,
     attack: { damage: 10, range: 1.5, telegraphSeconds: 0.4, cooldownSeconds: 1.2 },
-    reward: 5, spawnCost: 1, elite: false, unlock: 'start',
+    reward: 3, spawnCost: 1, elite: false, unlock: 'start',
   },
   sporeling: {
     id: 'sporeling', name: 'Sporeling', hp: 65, speed: 3.7,
     attack: { damage: 12, range: 22, telegraphSeconds: 0.65, cooldownSeconds: 2.4 },
-    reward: 8, spawnCost: 2, elite: false, unlock: 'alarm 25 / heart worlds',
+    reward: 5, spawnCost: 2, elite: false, unlock: 'alarm 25 / heart worlds',
   },
   leaper: {
     id: 'leaper', name: 'Leaper', hp: 78, speed: 6.5,
     attack: { damage: 18, range: 2, telegraphSeconds: 0.65, cooldownSeconds: 3.5 },
-    reward: 10, spawnCost: 3, elite: false, unlock: 'heart 1 or encounter',
+    reward: 7, spawnCost: 3, elite: false, unlock: 'heart 1 or encounter',
   },
   bulwark: {
     id: 'bulwark', name: 'Bulwark', hp: 180, speed: 2.9,
     attack: { damage: 24, range: 2.5, telegraphSeconds: 0.95, cooldownSeconds: 4 },
-    reward: 12, spawnCost: 4, elite: false, unlock: 'heart 2 or encounter',
+    reward: 9, spawnCost: 4, elite: false, unlock: 'heart 2 or encounter',
   },
   nodekeeper: {
     id: 'nodekeeper', name: 'Nodekeeper', hp: 450, speed: 3.4,
@@ -71,6 +76,11 @@ export const ENEMY_SPECIALS = {
 /** AI limits (§8.2). */
 export const AI = {
   maxConcurrentMeleeWindupsNormal: 3,
+  /**
+   * Minimum gap between two creatures starting a melee windup (s). Group bites land as a readable
+   * sequence instead of one burst (§8.1 "group attacks staggered"; chunk 14a: 0.18 → 0.4).
+   */
+  meleeTokenGapSeconds: 0.4,
   navRecomputeHz: [2, 4] as const,
   spawnDistance: [8, 20] as const,
   emergenceSeconds: 1,

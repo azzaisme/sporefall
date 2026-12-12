@@ -122,7 +122,10 @@ describe('Enemy AI state machine (§8.2)', () => {
         expect(w.sys.windupCount).toBeLessThanOrEqual(max);
       }
       expect(peak).toBeLessThanOrEqual(max);
-      expect(w.sys.stats.maxWindups).toBe(max);
+      // Tokens start ≥ AI.meleeTokenGapSeconds apart (chunk 14a: 0.4 s), so with ~1 s windups the
+      // cap of 3 is rarely reached; at least two overlap.
+      expect(w.sys.stats.maxWindups).toBeGreaterThanOrEqual(2);
+      expect(w.sys.stats.maxWindups).toBeLessThanOrEqual(max);
       // Group attacks are staggered, not simultaneous: several distinct attackers over time.
       expect(w.sys.enemies.filter((e) => e.attacks > 0).length).toBeGreaterThanOrEqual(4);
     }

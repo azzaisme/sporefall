@@ -145,7 +145,7 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
     expect(seenNumbers.length).toBeGreaterThan(0);
     expect(seenNumbers.some((n) => /^\d+\|dmg-num (normal|crit)/.test(n))).toBe(true);
 
-    // Kill reward exactly once: 5 M orbs magnetise to the player.
+    // Kill reward exactly once: the Skitter reward (3 M since the chunk 14a balance pass) magnetises to the player.
     const killed = await waitFor(page, (x) => x.gameplay.combat.killRewards >= 1, 5_000, 'kill reward');
     expect(killed.gameplay.combat.killed).toBeGreaterThanOrEqual(1);
     // Orbs dropped within magnet range are credited where we stand; any that landed farther
@@ -163,7 +163,7 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
       await page.waitForTimeout(150);
       paid = await s(page);
     }
-    expect(paid.gameplay.currency - depositReward).toBe(paid.gameplay.combat.killRewards * 5 + paid.gameplay.combat.healthPacks * 0);
+    expect(paid.gameplay.currency - depositReward).toBe(paid.gameplay.combat.killRewards * 3 + paid.gameplay.combat.healthPacks * 0);
     expect(paid.gameplay.combat.killRewards).toBe(paid.gameplay.combat.killed);
 
     // A second Skitter follows the first encounter.

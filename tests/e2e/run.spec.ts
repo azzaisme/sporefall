@@ -195,9 +195,15 @@ test.describe('E10 pause semantics', () => {
 });
 
 test.describe('E12 repeated restarts', () => {
-  test('restart 5× and menu cycles without listener/entity/loop growth', async ({ page }) => {
-    // 8 runs, each regenerating the seven-world belt (chunk 06) under headless SwiftShader.
-    test.setTimeout(180_000);
+  test('restart 10× and menu cycles without listener/entity/loop/audio/heap growth', async ({ page }) => {
+    // 13 runs, each regenerating the seven-world belt (chunk 06) under headless SwiftShader.
+    test.setTimeout(300_000);
+    const cdp = await page.context().newCDPSession(page);
+    const heapMb = async (): Promise<number> => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const h = (await cdp.send('Runtime.getHeapUsage')) as { usedSize: number };
+      return h.usedSize / 1048576;
+    };
     const watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
@@ -206,8 +212,10 @@ test.describe('E12 repeated restarts', () => {
     const base = await snap(page);
     expect(base.liveSessions).toBe(1);
     expect(base.updateHandlers).toBe(1);
+    const heap0 = await heapMb();
+    const heaps: number[] = [];
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       await releaseCapture(page);
       await waitForOverlay(page, 'pause');
       await page.getByRole('button', { name: 'RESTART CONTRACT' }).click();
@@ -227,7 +235,16 @@ test.describe('E12 repeated restarts', () => {
       expect(s.liveTimers).toBe(base.liveTimers);
       expect(s.updateHandlers).toBe(1);
       expect(s.activeSeconds).toBeLessThan(2); // fresh clock
+      // Audio (E12 ghost sounds): one context ever, no looping voices carried over.
+      expect(s.audio.contextsCreated).toBe(1);
+      expect(s.audio.loops).toBeLessThanOrEqual(base.audio.loops);
+      expect(s.audio.voices).toBeLessThanOrEqual(Math.max(8, base.audio.voices));
+      heaps.push(await heapMb());
     }
+    // Retained JS heap after GC stays flat across restarts (pools are reused, sessions released).
+    console.log(`[e2e] heap after GC: first run ${heap0.toFixed(1)} MB, restarts ${heaps.map((h) => h.toFixed(1)).join(' / ')} MB`);
+    expect(heaps[heaps.length - 1]! - heaps[1]!).toBeLessThan(12);
+    expect(Math.max(...heaps)).toBeLessThan(heap0 + 40);
 
     // Main menu → new contract cycles.
     for (let i = 0; i < 3; i++) {

@@ -87,6 +87,12 @@ export interface SporefallTestApi {
   approachPad(to: string | null, distance?: number): { to: string; index: number } | null;
   /** Scenario: deposit currency into the ledger (onboarding beats need "some currency"). */
   grantCurrency(amount: number): number;
+  /**
+   * TEST ONLY (suite speed, chunk 14a): complete the remaining belt generation now through the
+   * real synchronous path (`RunSession.finishGeneration`) instead of waiting for the time-sliced
+   * deploy frames. belt.spec keeps exercising the sliced path. Returns true when the belt is ready.
+   */
+  finishBelt(): boolean;
   /** Test API for chunk 10's lock: lock/unlock all launch pads with a reason. */
   lockLaunch(key: string, reason: string | null): boolean;
   /**
@@ -305,6 +311,12 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       return !!g;
     },
     approachPad: (to, distance) => game.session?.scenarioApproachPad(to as never, distance ?? 1.2) ?? null,
+    finishBelt: () => {
+      const session = game.session;
+      if (!session) return false;
+      session.finishGeneration();
+      return session.beltReady;
+    },
     grantCurrency: (amount) => {
       const g = game.session?.gameplay;
       if (!g) return 0;

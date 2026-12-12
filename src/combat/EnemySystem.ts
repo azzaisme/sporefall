@@ -389,7 +389,7 @@ export class EnemySystem implements AiHost {
   requestToken(e: Enemy): boolean {
     if (e.hasToken) return true;
     if (this.windups.size >= this.maxMeleeWindups) return false;
-    if (this.time - this.lastTokenAt < 0.18) return false;
+    if (this.time - this.lastTokenAt < AI.meleeTokenGapSeconds) return false;
     this.windups.add(e.id);
     e.hasToken = true;
     this.lastTokenAt = this.time;

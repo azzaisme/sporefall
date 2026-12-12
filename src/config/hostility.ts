@@ -38,10 +38,15 @@ export const GLOBAL_TIERS: readonly GlobalTier[] = [
 ];
 
 export const DIRECTOR = {
-  /** budget/s = (base + alarm/100 * alarmScale + tier * tierScale) * difficultySpawnMultiplier */
-  budgetBase: 0.12,
-  budgetAlarmScale: 0.42,
-  budgetTierScale: 0.13,
+  /**
+   * budget/s = (base + alarm/100 * alarmScale + tier * tierScale) * difficultySpawnMultiplier.
+   * Chunk 14a balance pass (bot runs, IMPLEMENTATION_STATUS §29.2): spec starting values 0.12 /
+   * 0.42 / 0.13 → 0.10 / 0.32 / 0.11. Ambient pressure was the main cause of Hard deaths
+   * (1/5 bot wins) and of kill-farming income; spec §16.4 asks to reduce cadence first.
+   */
+  budgetBase: 0.1,
+  budgetAlarmScale: 0.32,
+  budgetTierScale: 0.11,
   budgetMax: 12,
   spendIntervalSeconds: 1.5,
   populationBase: 6,

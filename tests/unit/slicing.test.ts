@@ -102,9 +102,16 @@ describe('BeltBuilder scheduling', () => {
     expect(b.progress.label).toBe('Belt ready');
   });
 
-  it('slices stay near the budget: a unit only starts when its known cost fits', () => {
+  it('slices stay near the budget: a unit only starts when its typical cost fits', () => {
     const b = new BeltBuilder(generateBelt(7));
-    while (!b.done) b.step(12);
+    let frames = 0;
+    while (!b.done) {
+      b.step(12);
+      frames++;
+    }
+    // Throughput: one slow outlier unit must not throttle later slices to a single unit (the
+    // frame count stays close to busy time / budget, not to the number of units).
+    expect(frames).toBeLessThan((b.busyMs / 12) * 1.8 + 30);
     // A slice is the budget plus at most one unit whose cost was not known yet (first of its kind).
     expect(b.longestSliceMs).toBeLessThan(12 + b.worstUnit.ms + 5);
     expect(b.issues).toEqual([]);

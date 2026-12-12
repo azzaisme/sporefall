@@ -16,7 +16,8 @@
     "build:test": "vite build --mode test --outDir dist-test",
     "preview": "vite preview --host 0.0.0.0",
     "preview:test": "vite preview --mode test --outDir dist-test --port 4174 --strictPort",
-    "package:itch": "node scripts/package-itch.mjs"
+    "package:itch": "node scripts/package-itch.mjs",
+    "balance": "vitest run --config vitest.balance.config.ts"
   },
   "dependencies": {
     "playcanvas": "2.24.4"

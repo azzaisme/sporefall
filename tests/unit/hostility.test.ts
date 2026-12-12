@@ -131,11 +131,12 @@ describe('global hostility (§8.4)', () => {
 
 describe('spawn director rules (§8.5)', () => {
   it('budget formula, costs, population cap clamp 6–18 (difficulty-adjusted), unlocks', () => {
-    expect(budgetRate(0, 0, 1)).toBeCloseTo(0.12, 9);
-    expect(budgetRate(100, 3, 1)).toBeCloseTo(0.12 + 0.42 + 0.39, 9);
-    expect(budgetRate(50, 1, 1.25)).toBeCloseTo((0.12 + 0.21 + 0.13) * 1.25, 9);
-    expect(budgetRate(50, 1, 1, 0.25)).toBeCloseTo((0.12 + 0.21 + 0.13) * 0.75, 9);
-    expect(budgetRate(50, 1, 1, 0.9)).toBeCloseTo((0.12 + 0.21 + 0.13) * 0.5, 9);
+    // Spec §8.5 formula shape with the chunk 14a balance values (0.10 / 0.32 / 0.11).
+    expect(budgetRate(0, 0, 1)).toBeCloseTo(0.1, 9);
+    expect(budgetRate(100, 3, 1)).toBeCloseTo(0.1 + 0.32 + 0.33, 9);
+    expect(budgetRate(50, 1, 1.25)).toBeCloseTo((0.1 + 0.16 + 0.11) * 1.25, 9);
+    expect(budgetRate(50, 1, 1, 0.25)).toBeCloseTo((0.1 + 0.16 + 0.11) * 0.75, 9);
+    expect(budgetRate(50, 1, 1, 0.9)).toBeCloseTo((0.1 + 0.16 + 0.11) * 0.5, 9);
     expect(['skitter', 'sporeling', 'leaper', 'bulwark', 'nodekeeper'].map((s) => spawnCost(s as never))).toEqual([1, 2, 3, 4, 8]);
     expect(populationCap(0, 0)).toBe(6);
     expect(populationCap(34, 0)).toBe(6);
