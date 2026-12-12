@@ -20,7 +20,9 @@ export type SoundId =
   | 'leaperSpawn' | 'leaperStep' | 'leaperTelegraph' | 'leaperPounce' | 'leaperLand' | 'leaperHit' | 'leaperDeath'
   | 'bulwarkSpawn' | 'bulwarkStep' | 'bulwarkTelegraph' | 'bulwarkCharge' | 'bulwarkImpact' | 'bulwarkHit' | 'bulwarkDeath'
   | 'nodekeeperSpawn' | 'nodekeeperStep' | 'nodeWaveTell' | 'nodeWave' | 'nodeFanTell' | 'nodeFan' | 'nodeRootTell' | 'nodeSummon' | 'nodeEnrage' | 'nodekeeperHit' | 'nodekeeperDeath'
-  | 'podRupture' | 'podBlast' | 'veinSever' | 'hazardForm' | 'hazardTick' | 'alarmRise' | 'networkWake';
+  | 'podRupture' | 'podBlast' | 'veinSever' | 'hazardForm' | 'hazardTick' | 'alarmRise' | 'networkWake'
+  | 'tendrilCut' | 'heartReveal' | 'heartPulse' | 'harvestChannel' | 'waveStart' | 'encounterStart' | 'abortHarvest'
+  | 'beaconStart' | 'countdownWarn' | 'shuttleArrival' | 'rampOpen' | 'shuttleLaunch' | 'stingSuccess' | 'stingFailure';
 
 export interface SoundDef {
   readonly variants: number;
@@ -122,6 +124,20 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   hazardTick: { variants: 2, priority: 3, volume: 0.55, pitchVariation: 0.06, render: S.hazardTick },
   alarmRise: { variants: 1, priority: 3, volume: 0.55, pitchVariation: 0, render: S.alarmRise },
   networkWake: { variants: 1, priority: 3, volume: 1, pitchVariation: 0, render: S.networkWake },
+  tendrilCut: { variants: 2, priority: 3, volume: 0.85, pitchVariation: 0.05, render: S.tendrilCut },
+  heartReveal: { variants: 1, priority: 3, volume: 0.95, pitchVariation: 0, render: S.heartReveal },
+  heartPulse: { variants: 1, priority: 3, volume: 1, pitchVariation: 0, render: S.heartPulse },
+  harvestChannel: { variants: 1, priority: 3, volume: 0.6, pitchVariation: 0, render: S.harvestChannel },
+  waveStart: { variants: 2, priority: 3, volume: 0.85, pitchVariation: 0.03, render: S.waveStart },
+  encounterStart: { variants: 1, priority: 3, volume: 0.8, pitchVariation: 0, render: S.encounterStart },
+  abortHarvest: { variants: 1, priority: 3, volume: 0.75, pitchVariation: 0, render: S.abortHarvest },
+  beaconStart: { variants: 1, priority: 3, volume: 0.85, pitchVariation: 0, render: S.beaconStart },
+  countdownWarn: { variants: 1, priority: 3, volume: 0.65, pitchVariation: 0, render: S.countdownWarn },
+  shuttleArrival: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0, render: S.shuttleArrival },
+  rampOpen: { variants: 1, priority: 3, volume: 0.75, pitchVariation: 0, render: S.rampOpen },
+  shuttleLaunch: { variants: 1, priority: 3, volume: 0.95, pitchVariation: 0, render: S.shuttleLaunch },
+  stingSuccess: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0, render: S.stingSuccess },
+  stingFailure: { variants: 1, priority: 3, volume: 0.9, pitchVariation: 0, render: S.stingFailure },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

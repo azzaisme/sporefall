@@ -39,6 +39,8 @@ export class TerminalSystem {
   facing = false;
   /** Successful open requests this run. */
   opens = 0;
+  /** Extraction holdout (spec §9.2): stations refuse to open (the prompt explains). */
+  locked = false;
   private requested: TerminalInfo | null = null;
   private readonly offs: (() => void)[] = [];
   private readonly ray = createRayHit();
@@ -80,7 +82,7 @@ export class TerminalSystem {
 
   /** E pressed (pads did not take it): request the overlay if a station is in reach. */
   interact(): boolean {
-    if (!this.nearby) return false;
+    if (!this.nearby || this.locked) return false;
     this.requested = this.nearby;
     return true;
   }

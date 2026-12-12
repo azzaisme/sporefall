@@ -70,8 +70,30 @@ export const HEART_WAVES: readonly (readonly WaveSpec[])[] = [
 export const HEART = {
   waveTelegraphSeconds: 2,
   interWaveSeconds: [2, 3] as const,
+  /** Interaction range from the heart's root cage (m). */
   interactRange: 2.8,
   channelSeconds: 2.2,
+  harvestReward: 80,
+  harvestHeal: 25,
+  /** A required wave creature making no progress toward the fight this long burrows out again near the arena. */
+  stuckRelocateSeconds: 8,
+  /** ABORT HARVEST needs a second E within this window (no accidental aborts). */
+  abortConfirmSeconds: 2.5,
+  /** Scripted wave spawn band around the heart (m). */
+  waveSpawnBand: [7, 15] as const,
+  /** Health pack after this wave (0-based) of the FINAL (third) heart encounter, if the player is hurt. */
+  finalHealthPackAfterWave: 1,
+} as const;
+
+export const STORY = {
+  objectiveCores: 'RECOVER 3 CORES',
+  objectiveHearts: 'FUNGAL HEARTS',
+  afterHeart: [
+    'BIOLOGICAL SIGNAL DETECTED. ALL BODIES RESPONDING.',
+    'CLASSIFICATION ERROR: BELT IS A SINGLE ORGANISM.',
+    'NETWORK RESPONSE: CRITICAL. EXTRACTION BEACON ACTIVE.',
+  ],
+  success: 'CONTRACT COMPLETE. ORGANISM STATUS: UNKNOWN.',
 } as const;
 
 /** Extraction holdout schedule for Normal (§9.2); scaled proportionally to difficulty duration. */
@@ -81,6 +103,12 @@ export const EXTRACTION = {
   boardRange: 2.5,
   boardSeconds: 1,
   escapeCinematicSeconds: [4, 6] as const,
+  /** Real-time length of the escape sequence (inside the 4–6 s band). */
+  escapeSeconds: 5.4,
+  /** The shuttle becomes visible on its descent this long before the countdown ends (s). */
+  shuttleDescentSeconds: 8,
+  /** Holdout spawn band around the player (m). */
+  spawnBand: [9, 20] as const,
   escapeSkipAfterSeconds: 1,
   schedule: [
     { atSeconds: 0, wave: { skitter: 4, sporeling: 2 }, optional: false },

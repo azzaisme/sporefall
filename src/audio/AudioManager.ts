@@ -30,6 +30,8 @@ export interface PlayOptions {
   delay?: number;
   /** Route around the duck bus (stingers that play during an audio drop). */
   stinger?: boolean;
+  /** Route through the music bus (musical stings follow the music volume). */
+  music?: boolean;
 }
 
 interface Voice {
@@ -152,8 +154,8 @@ export class AudioManager {
     src.buffer = variants[((v % variants.length) + variants.length) % variants.length]!;
     src.playbackRate.value = o.rate ?? 1 + (this.rnd() * 2 - 1) * def.pitchVariation;
     const gain = ctx.createGain();
-    const out = o.stinger && this.master ? this.master : this.sfx;
-    gain.gain.value = def.volume * (o.volume ?? 1) * (o.stinger ? this.sfx.gain.value : 1);
+    const out = o.music && this.music ? this.music : o.stinger && this.master ? this.master : this.sfx;
+    gain.gain.value = def.volume * (o.volume ?? 1) * (o.stinger && !o.music ? this.sfx.gain.value : 1);
     src.connect(gain);
     const panner = o.position ? this.takePanner(o.position) : null;
     if (panner) {

@@ -16,6 +16,7 @@ import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
 import { masksFor, placeContentSteps, placeReserved, runToEnd, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
 import { TerrainSampler } from './TerrainSampler';
 import { addTerminalCollision, terminalFrame, type TerminalFrame } from './TerminalSite';
+import { addBeaconCollision, addHeartCollision, beaconFrame, heartFrame, type BeaconFrame, type HeartFrame, type HeartShapes } from './ContractSites';
 
 export interface PlanetSpec {
   readonly id: string;
@@ -54,6 +55,11 @@ export interface PlanetData {
   readonly propShapes: ReadonlyMap<string, readonly number[]>;
   /** VANTA supply station frame (start / resource / extraction worlds), or null. */
   readonly terminal: TerminalFrame | null;
+  /** Fungal heart + tendrils (heart worlds), or null; `heartShapes` = its solid cage/core shapes. */
+  readonly heart: HeartFrame | null;
+  readonly heartShapes: HeartShapes | null;
+  /** Last Light beacon + shuttle landing zone (extraction world), or null. */
+  readonly beacon: BeaconFrame | null;
   readonly timings: { readonly totalMs: number; readonly attempts: number };
 }
 
@@ -94,7 +100,16 @@ function registerShape(world: CollisionWorld, prop: PropInstance, def: ShapeDef,
   );
 }
 
-export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): { world: CollisionWorld; propShapes: Map<string, number[]>; terminal: TerminalFrame | null } {
+export interface CollisionBuild {
+  world: CollisionWorld;
+  propShapes: Map<string, number[]>;
+  terminal: TerminalFrame | null;
+  heart: HeartFrame | null;
+  heartShapes: HeartShapes | null;
+  beacon: BeaconFrame | null;
+}
+
+export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): CollisionBuild {
   const world = new CollisionWorld(center, sampler);
   const propShapes = new Map<string, number[]>();
   for (const prop of layout.props) {
@@ -108,7 +123,12 @@ export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layo
   // The upgrade station on its reserved site is solid (walk around it; shots stop on it).
   const terminal = terminalFrame(layout, sampler, center);
   if (terminal) addTerminalCollision(world, terminal);
-  return { world, propShapes, terminal };
+  // Contract sites (spec §9): the heart's root cage + core and the Last Light beacon are solid.
+  const heart = heartFrame(layout, sampler, center);
+  const heartShapes = heart ? addHeartCollision(world, heart) : null;
+  const beacon = beaconFrame(layout, sampler, center);
+  if (beacon) addBeaconCollision(world, beacon);
+  return { world, propShapes, terminal, heart, heartShapes, beacon };
 }
 
 /** Validate reachability/clearance of the mandatory points (spec §5.2 step 8). */
@@ -206,6 +226,9 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
   let world: CollisionWorld | null = null;
   let propShapes = new Map<string, number[]>();
   let terminal: TerminalFrame | null = null;
+  let heart: HeartFrame | null = null;
+  let heartShapes: HeartShapes | null = null;
+  let beacon: BeaconFrame | null = null;
   let nav: NavigationGraph | null = null;
   let validation: PlanetValidation = { ok: false, issues: ['not generated'] };
   let attempts = 0;
@@ -220,7 +243,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
       }
       yield* pause();
     }
-    ({ world, propShapes, terminal } = buildCollision(sampler, spec.center, layout, catalog));
+    ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog));
     yield* pause();
     const navSteps = NavigationGraph.buildSteps(world);
     for (;;) {
@@ -243,7 +266,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
     for (const victim of clusters) {
       props = props.filter((p) => p.clusterId !== victim.clusterId);
       layout = { ...layout, props };
-      ({ world, propShapes, terminal } = buildCollision(sampler, spec.center, layout, catalog));
+      ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog));
       nav = NavigationGraph.build(world);
       validation = validatePlanet(layout, world, nav);
       attempts++;
@@ -263,6 +286,9 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
     validation,
     propShapes,
     terminal,
+    heart,
+    heartShapes,
+    beacon,
     timings: { totalMs: busy, attempts },
   };
 }

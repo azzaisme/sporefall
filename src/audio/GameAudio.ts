@@ -13,6 +13,7 @@ import type { AudioManager } from './AudioManager';
 import { pickupSound, type SoundId } from './SoundBank';
 import type { TravelFeedback } from '../app/TravelSystem';
 import type { WeaponId } from '../config/weapons';
+import type { Contract, ContractEvent } from '../app/Contract';
 
 /** Per-species cue set (spec §13 "each distinct spawn, movement, telegraph, attack, damage and death"). */
 const SPECIES_CUES: Readonly<Partial<Record<EnemyId, { spawn: SoundId; move: SoundId; telegraph: SoundId; attack: SoundId; hit: SoundId; death: SoundId; moveEvery: number }>>> = {
@@ -87,6 +88,60 @@ export class GameAudio {
     this.rush = rushing;
     if (padSelected && !this.padSelected && !flight) a.play('padReady');
     this.padSelected = padSelected;
+  }
+
+  private channeling = false;
+
+  /**
+   * Contract cues (spec §13 hearts/escape + basic music stings; chunk 12 builds the adaptive score):
+   * tendril cut, shield break / heart reveal, encounter start / abort, wave start, harvest channel
+   * (loop while held), heart pulse on harvest, beacon start, countdown warnings, shuttle arrival,
+   * ramp, boarding → launch. Musical stings go through the music bus.
+   */
+  contract(events: readonly ContractEvent[], contract: Contract): void {
+    const a = this.audio;
+    for (const e of events) {
+      if (e.type === 'heart') {
+        const ev = e.ev;
+        switch (ev.type) {
+          case 'tendrilCut': a.play('tendrilCut', { position: ev.position }); break;
+          case 'tendrilHit': a.play('impactCrystal', { position: ev.position, volume: 0.5 }); break;
+          case 'shieldBreak': a.play('heartReveal', { position: ev.position, volume: 1 }); a.duck(0.4, 0.05, 0.3, 0.9); break;
+          case 'encounterStart': a.play('encounterStart', { music: true }); break;
+          case 'waveTelegraph': a.play('waveStart'); break;
+          case 'abort': a.play('abortHarvest', { music: true }); break;
+          case 'channelReady': a.play('alarmRise', { volume: 0.6 }); break;
+          case 'harvest': a.play('heartPulse', { stinger: true }); break;
+          case 'relocate': a.play('skitterSpawn', { position: ev.position, volume: 0.6 }); break;
+          case 'healthPack': a.play('heal', { volume: 0.6 }); break;
+          default: break;
+        }
+      } else if (e.type === 'extraction') {
+        const ev = e.ev;
+        switch (ev.type) {
+          case 'beaconActive': a.play('beaconStart', { volume: 0.6, music: true }); break;
+          case 'arming': a.play('beaconStart', { position: ev.position }); break;
+          case 'holdoutStart': a.play('waveStart', { volume: 1 }); break;
+          case 'countdownWarning': a.play('countdownWarn'); break;
+          case 'shuttleInbound': a.play('shuttleArrival'); break;
+          case 'shuttleLanded': a.play('rampOpen', { position: ev.position, delay: 0.3 }); break;
+          case 'boardingStart': a.play('uiFocus'); break;
+          case 'boardingInterrupted': a.play('upgradeDenied', { volume: 0.7 }); break;
+          case 'boarded': a.play('shuttleLaunch', { stinger: true }); break;
+          default: break;
+        }
+      }
+    }
+    const enc = contract.hearts.encounter;
+    const ch = !!enc && enc.stage === 'channel' && enc.channel > 0;
+    if (ch && !this.channeling) a.startLoop('heart-channel', 'harvestChannel', { attack: 0.05 });
+    else if (!ch && this.channeling) a.stopLoop('heart-channel', 0.12);
+    this.channeling = ch;
+  }
+
+  /** Musical stings at the end of a contract (success / failure). */
+  sting(victory: boolean): void {
+    this.audio.play(victory ? 'stingSuccess' : 'stingFailure', { music: true, stinger: true });
   }
 
   /** Consume one render's feedback. `reloadProgress` is the weapon's real progress (null = idle). */
@@ -321,6 +376,7 @@ export class GameAudio {
 
   /** Session end / pause / death: stop loops immediately. */
   stop(): void {
+    this.channeling = false;
     this.audio.stopLoops();
     this.reloading = false;
     this.rush = false;

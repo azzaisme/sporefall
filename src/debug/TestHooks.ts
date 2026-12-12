@@ -13,10 +13,12 @@ import type { Action } from '../app/InputState';
 import type { BeltState, PlayerState, RunSession, ViewState, WorldState } from '../app/RunSession';
 import type { ViewmodelPose } from '../player/Viewmodel';
 import type { FramePreset } from '../scene/RunWorld';
+import type { RunResults } from '../app/RunResults';
+import { ContractView } from '../fx/ContractView';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number; network: { tier: number; targetTier: number; intensity: number; pulseAge: number; veins: { alarm: number; tier: number; deadNodes: number } | null; podsVisible: number } | null; audioDucks: number };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number; network: { tier: number; targetTier: number; intensity: number; pulseAge: number; veins: { alarm: number; tier: number; deadNodes: number } | null; podsVisible: number; dim: number; sync: number } | null; audioDucks: number; contract: RunSession['contractState'] | null; results: { results: RunResults | null; outcome: GameApp['scoreOutcome']; escapeTime: number; shown: Record<string, string>; scoresStored: number; contractView: Record<string, number | boolean> | null } };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -83,6 +85,20 @@ export interface SporefallTestApi {
    * facing it. Reaching it and opening it still need real movement + the real E key.
    */
   approachTerminal(distance: number): { worldId: string; distance: number } | null;
+  /** Scenario (chunk 10): stand `distance` m from the active world's heart cage, facing the core. */
+  approachHeart(distance: number): { worldId: string; distance: number } | null;
+  /** Scenario: stand `distance` m from tendril `index`'s weak segment, aiming at it. */
+  approachTendril(index: number, distance: number): { worldId: string; index: number } | null;
+  /** Scenario: stand at the beacon console / shuttle ramp of the extraction world (must be active). */
+  approachExtraction(which: 'beacon' | 'shuttle', distance: number): boolean;
+  /** Scenario (accelerated travel): move to a world through the real depart/arrive path. */
+  warpTo(worldId: string): boolean;
+  /** Scenario: weapon damage to an enemy through the real DamageSystem (resolved next tick). */
+  damageEnemy(id: string, amount: number): boolean;
+  /** TEST ONLY: the player ignores damage (long scripted runs). */
+  setInvulnerable(on: boolean): boolean;
+  /** TEST ONLY: build the plain fallback shuttle (asset-failure path) for runs started afterwards. */
+  forceShuttleFallback(on: boolean): boolean;
 }
 
 /** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */
@@ -96,6 +112,8 @@ export interface UiSnapshot {
   upgrades: { visible: boolean; tab: string; currency: string; status: string; cards: { id: string; label: string; disabled: boolean; rank: string; lines: string }[] };
   /** Hostility HUD (chunk 09): alarm band label/value/reason, global response text, tier banner. */
   hostility: { band: string; value: number; reason: string | null; tier: string; banner: string | null; target: string; targetSub: string };
+  /** Contract HUD (chunk 10): objective title/detail, story message, encounter / holdout status. */
+  contract: { objective: string; detail: string; story: string; status: string; statusSub: string };
   /** HUD weapon block: name, ammo text, owned chips shown. */
   weapon: { name: string; ammo: string; chips: string[]; equippedChip: string };
 }
@@ -104,6 +122,8 @@ export interface UiProbe {
   readonly hostility?: { readonly snapshot: { band: string; value: number; reason: string | null; tier: string; banner: string | null } };
   readonly travelHud: { promptText: string; noticeTexts: string[]; markers: { shown: UiSnapshot['markers'] } };
   readonly map: { drawn: UiSnapshot['map'] };
+  readonly contractHud?: { readonly shown: UiSnapshot['contract'] };
+  readonly results?: { readonly shown: Record<string, string> };
 }
 
 declare global {
@@ -158,6 +178,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         markers: ui.travelHud.markers.shown.slice(),
         map: ui.map.drawn,
         hudWorld: document.querySelector('.hud-world')?.textContent ?? '',
+        contract: ui.contractHud ? { ...ui.contractHud.shown } : { objective: '', detail: '', story: '', status: '', statusSub: '' },
         upgrades: upgradesUi(),
         hostility: {
           ...(ui.hostility?.snapshot ?? { band: '', value: 0, reason: null, tier: '', banner: null }),
@@ -175,8 +196,17 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       network: (() => {
         const n = game.session?.world.network;
         const env = game.session?.world.environment;
-        return n ? { tier: n.tier, targetTier: n.targetTier, intensity: n.intensity, pulseAge: n.globalPulseAge, veins: env?.levels ?? null, podsVisible: env?.podsVisible ?? 0 } : null;
+        return n ? { tier: n.tier, targetTier: n.targetTier, intensity: n.intensity, pulseAge: n.globalPulseAge, veins: env?.levels ?? null, podsVisible: env?.podsVisible ?? 0, dim: n.dim, sync: n.sync } : null;
       })(),
+      contract: game.session?.contractState ?? null,
+      results: {
+        results: game.results,
+        outcome: game.scoreOutcome,
+        escapeTime: game.escapeTime,
+        shown: ui?.results?.shown ?? {},
+        scoresStored: game.scores.history().length,
+        contractView: game.session?.world.contractView ? { ...game.session.world.contractView.stats } : null,
+      },
       audioDucks: game.audio.ducks,
       diagnosticsVisible: diagnosticsVisible(),
       drawCalls: game.app?.stats.drawCalls.total ?? 0,
@@ -252,6 +282,22 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       return g.ledger.balance;
     },
     approachTerminal: (distance) => game.session?.scenarioApproachTerminal(distance) ?? null,
+    approachHeart: (distance) => game.session?.scenarioApproachHeart(distance) ?? null,
+    approachTendril: (index, distance) => game.session?.scenarioApproachTendril(index, distance) ?? null,
+    approachExtraction: (which, distance) => game.session?.scenarioApproachExtraction(which, distance) ?? false,
+    warpTo: (id) => game.session?.scenarioWarpTo(id as never) ?? false,
+    damageEnemy: (id, amount) => game.session?.scenarioDamageEnemy(id, amount) ?? false,
+    setInvulnerable: (on) => {
+      const s = game.session;
+      if (!s) return false;
+      s.debugUsed = true;
+      s.vitals.immune = on;
+      return true;
+    },
+    forceShuttleFallback: (on) => {
+      ContractView.forceShuttleFallback = on;
+      return true;
+    },
     lockLaunch: (key, reason) => {
       const t = game.session?.travel;
       if (!t) return false;

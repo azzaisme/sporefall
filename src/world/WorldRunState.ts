@@ -10,6 +10,9 @@ import type { EnemySnapshot } from '../combat/Enemy';
 import type { DirectorState } from '../combat/SpawnDirector';
 import { initialAlarm } from '../combat/Hostility';
 import type { PickupKind } from '../economy/PickupSystem';
+import { ENVIRONMENT } from '../config/enemies';
+
+const HEART_TENDRIL_HP = ENVIRONMENT.heartTendril.hp;
 
 export interface DepositRunState {
   hp: number;
@@ -22,11 +25,19 @@ export interface VeinRunState {
 }
 
 /** Heart encounter progress on a heart world (chunk 10 drives it; the map reads `harvested`). */
+export type HeartStatus = 'shielded' | 'exposed' | 'waves' | 'channel' | 'harvested';
+
 export interface HeartRunState {
   tendrilsDestroyed: [boolean, boolean];
+  /** Tendril HP (no regeneration: partial damage persists across revisits). */
+  tendrilHp: [number, number];
   harvested: boolean;
-  /** 'dormant' | 'shielded' | 'waves' | 'channel' | 'harvested' … (chunk 10 owns the values). */
-  encounterStatus: string;
+  /** Encounter progress (HeartSystem owns the values). */
+  encounterStatus: HeartStatus;
+  /** Encounter attempts started (aborts included). */
+  attempts: number;
+  /** Heart ordinal (0 = first harvested) once harvested, else null. */
+  ordinal: number | null;
 }
 
 export interface PickupSnapshot {
@@ -64,7 +75,7 @@ export interface PlanetRunState {
 export function createPlanetRunState(id: string, alarm = 0, role: string | null = null): PlanetRunState {
   return {
     id, alarm, visited: false, lastActiveTime: 0, deposits: {}, veins: {}, pods: {},
-    heart: role === 'heart' ? { tendrilsDestroyed: [false, false], harvested: false, encounterStatus: 'dormant' } : null,
+    heart: role === 'heart' ? { tendrilsDestroyed: [false, false], tendrilHp: [HEART_TENDRIL_HP, HEART_TENDRIL_HP], harvested: false, encounterStatus: 'shielded', attempts: 0, ordinal: null } : null,
     pickups: [], enemies: [], director: null, alarmTimers: null, depletedCount: 0,
   };
 }

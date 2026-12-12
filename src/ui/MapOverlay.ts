@@ -239,6 +239,7 @@ export class MapOverlay {
       drawnEdges.push(e.id);
     }
     const drawnNodes: MapOverlay['drawn']['nodes'] = [];
+    const beaconActive = session.contract.extraction.active;
     for (const w of belt.worlds) {
       const n = this.nodeEls.get(w.id);
       if (!n) continue;
@@ -251,9 +252,9 @@ export class MapOverlay {
       else if (available.has(w.id)) status.push('LAUNCH ROUTE');
       if (w.role === 'heart') status.push(harvested ? 'HEART HARVESTED' : 'HEART INTACT');
       if (w.role === 'start' || w.role === 'resource' || w.role === 'extraction') status.push('TERMINAL');
-      if (w.role === 'extraction') status.push('EXTRACTION');
+      if (w.role === 'extraction') status.push(beaconActive ? 'BEACON ACTIVE' : 'EXTRACTION');
       if (!visited && !isCur) status.push('UNVISITED');
-      const cls = ['map-node', `role-${w.role}`, isCur ? 'current' : '', visited ? 'visited' : 'uncharted', available.has(w.id) ? 'available' : '', target === w.id ? 'waypoint' : '', harvested ? 'harvested' : ''].filter(Boolean).join(' ');
+      const cls = ['map-node', `role-${w.role}`, isCur ? 'current' : '', visited ? 'visited' : 'uncharted', available.has(w.id) ? 'available' : '', target === w.id ? 'waypoint' : '', harvested ? 'harvested' : '', w.role === 'extraction' && beaconActive ? 'beacon-active' : ''].filter(Boolean).join(' ');
       if (n.g.getAttribute('class') !== cls) n.g.setAttribute('class', cls);
       n.disc.setAttribute('fill', harvested ? '#59606b' : WORLD_COLOURS[w.id]);
       const text = status.join(' · ');
@@ -265,7 +266,7 @@ export class MapOverlay {
       const w = belt.worlds.find((x) => x.id === id)!;
       const harvested = !!states.get(id).heart?.harvested;
       const j = hops.get(id) ?? 0;
-      const label = w.role === 'heart' ? `${w.name.toUpperCase()} · ${harvested ? 'HARVESTED' : 'INTACT'}` : `${w.name.toUpperCase()} · EXTRACTION`;
+      const label = w.role === 'heart' ? `${w.name.toUpperCase()} · ${harvested ? 'HARVESTED' : 'INTACT'}` : `${w.name.toUpperCase()} · ${beaconActive ? 'BEACON ACTIVE' : 'EXTRACTION'}`;
       if (h.label.textContent !== label) h.label.textContent = label;
       const hopText = id === current ? 'HERE' : `${j} JUMP${j === 1 ? '' : 'S'}`;
       if (h.hops.textContent !== hopText) h.hops.textContent = hopText;

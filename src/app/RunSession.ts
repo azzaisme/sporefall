@@ -37,6 +37,10 @@ import type { TravelVisualState } from '../fx/TransferFx';
 import type { WorldId } from '../config/world';
 import { SOLID_MASK } from '../world/CollisionWorld';
 import type { LaunchPad } from '../world/LaunchPads';
+import { Contract, type ContractEvent } from './Contract';
+import { buildResults, type RunResults } from './RunResults';
+import type { HeartTickInput } from './HeartSystem';
+import { HEART_DIMENSIONS } from '../world/ContractSites';
 
 export interface RunConfig {
   readonly seed: number;
@@ -180,6 +184,13 @@ export class RunSession {
   readonly travelFrames: { t: number; ms: number; mode: string }[] = [];
   private lastFrameWall = 0;
   private travelTail = 0;
+  /** Hearts, extraction, objective text, narrative (spec §2, §9). */
+  readonly contract: Contract;
+  /** Contract feedback since the last render (VFX/audio) and for the HUD. */
+  private readonly contractPending: ContractEvent[] = [];
+  private readonly contractHud: ContractEvent[] = [];
+  /** Set when any scenario / debug hook touched this run (its score is never saved). */
+  debugUsed = false;
 
   constructor(
     app: AppBase,
@@ -243,6 +254,18 @@ export class RunSession {
     this.world.setPads(this.travel.pads.pads);
     this.scope.add(() => this.travel.dispose());
     this.scope.add(this.gameplay.onDepositDepleted((d) => this.events.emit('depositDepleted', { sessionId: this.id, ...d })));
+    // Contract (spec §9): hearts register as their worlds finish generating; extraction on X.
+    this.contract = new Contract(this.belt, this.gameplay, this.interactables, this.difficulty, config.seed, {
+      lockLaunch: (k, r) => this.travel.lockLaunch(k, r),
+      unlockLaunch: (k) => this.travel.unlockLaunch(k),
+      lockTerminals: (l) => (this.terminals.locked = l),
+      nearestHeart: () => this.travel.nearestHeart(),
+    });
+    this.contract.addWorld(start);
+    this.builder.onWorldReady((p) => this.contract.addWorld(p));
+    this.world.attachContract(this.contract);
+    this.builder.onWorldReady((p) => this.world.contractView?.addWorld(p));
+    this.scope.add(() => this.contract.dispose());
     this.sound = audio ? new GameAudio(audio) : null;
     this.scope.add(() => {
       this.sound?.stop();
@@ -635,6 +658,169 @@ export class RunSession {
     };
   }
 
+  /** UI: take the contract events (story messages, waves, extraction) since the last call. */
+  drainContractHud(out: ContractEvent[]): ContractEvent[] {
+    for (const e of this.contractHud) out.push(e);
+    this.contractHud.length = 0;
+    return out;
+  }
+
+  /** End-of-run summary (spec §10.3) from the authoritative state. */
+  results(victory: boolean): RunResults {
+    const g = this.gameplay;
+    const visited = this.belt.worlds.filter((w) => g.worldStates.get(w.id).visited).map((w) => w.name);
+    return buildResults({
+      victory,
+      seed: this.config.seed,
+      seedLabel: this.config.seedLabel,
+      difficulty: this.config.difficulty,
+      hearts: this.contract.harvested,
+      activeSeconds: this.activeSeconds,
+      visitedWorlds: visited,
+      crystalsMined: g.totals.depletions,
+      currencyEarned: g.ledger.earned,
+      currencySpent: g.ledger.spent,
+      killsBySpecies: g.killsBySpecies,
+      damageDealt: g.damageDealt,
+      damageReceived: this.vitals.damageTaken,
+      eligibleShots: g.accuracy.eligibleShots,
+      enemyHitShots: g.accuracy.enemyHitShots,
+      purchases: g.upgrades.history,
+      cause: this.vitals.lastSource,
+    });
+  }
+
+  /** Contract snapshot (tests / diagnostics / HUD). */
+  get contractState() {
+    const c = this.contract;
+    const hs = c.hearts;
+    const enc = hs.encounter;
+    const ex = c.extraction;
+    const wid = this.travel.worldId;
+    return {
+      harvested: c.harvested,
+      harvestOrder: hs.harvestOrder.slice(),
+      hearts: [...hs.hearts.values()].map((h) => ({
+        worldId: h.worldId, name: h.name, status: h.state.encounterStatus, harvested: h.state.harvested, tendrils: h.state.tendrilsDestroyed.slice(), tendrilHp: h.state.tendrilHp.slice(), attempts: h.state.attempts, ordinal: h.state.ordinal,
+        base: [h.frame.base.x, h.frame.base.y, h.frame.base.z] as [number, number, number],
+        core: [h.frame.core.x, h.frame.core.y, h.frame.core.z] as [number, number, number],
+        nodes: h.frame.tendrils.map((t) => [t.node.x, t.node.y, t.node.z] as [number, number, number]),
+        coreSolid: (h.planet.heartShapes?.core ?? -1) >= 0,
+      })),
+      encounter: enc ? { worldId: enc.heart.worldId, ordinal: enc.ordinal, attempt: enc.attempt, wave: enc.wave, waves: enc.waves.length, stage: enc.stage, remaining: hs.waveRemaining, channel: enc.channel, members: hs.waveMembers(), species: hs.waveSpecies() } : null,
+      heartDistance: Number.isFinite(hs.distance) ? hs.distance : null,
+      nearHeart: hs.nearHeart?.worldId ?? null,
+      abortConfirm: hs.abortConfirm,
+      stats: { ...hs.stats },
+      extraction: {
+        status: ex.status, timer: ex.timer, countdown: ex.countdown, holdoutSeconds: ex.holdoutSeconds, worldId: ex.worldId, descent: ex.shuttleDescent,
+        nearBeacon: ex.nearBeacon, nearShuttle: ex.nearShuttle, beaconDistance: Number.isFinite(ex.beaconDistance) ? ex.beaconDistance : null, rampDistance: Number.isFinite(ex.rampDistance) ? ex.rampDistance : null,
+        schedule: ex.schedule.map((w) => ({ at: w.at, fired: w.fired, optional: w.optional })), deferred: ex.deferred.length, shuttleSolid: ex.shuttleSolid, stats: { ...ex.stats },
+        beacon: ex.beacon ? [ex.beacon.base.x, ex.beacon.base.y, ex.beacon.base.z] as [number, number, number] : null,
+      },
+      objective: c.objective(wid, this.travel.flying),
+      prompt: c.prompt ? { ...c.prompt } : null,
+      story: c.story.slice(),
+      terminalsLocked: this.terminals.locked,
+      immune: this.vitals.immune,
+    };
+  }
+
+  // ---------------------------------------------------------------- contract scenario hooks (tests)
+
+  /** Scenario: stand `distance` m from the active world's heart cage, facing the core. */
+  scenarioApproachHeart(distance: number): { worldId: string; distance: number } | null {
+    this.debugUsed = true;
+    const rec = this.contract.hearts.hearts.get(this.travel.worldId);
+    if (!rec) return null;
+    const f = rec.frame;
+    this.placeNear(f.base, f.up, HEART_DIMENSIONS.cageRadius + Math.max(0.6, distance), f.core);
+    return { worldId: rec.worldId, distance: Math.max(0.6, distance) };
+  }
+
+  /** Scenario: stand `distance` m from tendril `index`'s weak segment, aiming at it. */
+  scenarioApproachTendril(index: number, distance: number): { worldId: string; index: number } | null {
+    this.debugUsed = true;
+    const rec = this.contract.hearts.hearts.get(this.travel.worldId);
+    const t = rec?.frame.tendrils[index];
+    if (!rec || !t) return null;
+    this.placeNear(t.node, t.nodeUp, distance, t.node);
+    return { worldId: rec.worldId, index };
+  }
+
+  /** Scenario: stand at the beacon console (`which = 'beacon'`) or the shuttle ramp (`'shuttle'`). */
+  scenarioApproachExtraction(which: 'beacon' | 'shuttle', distance: number): boolean {
+    this.debugUsed = true;
+    const b = this.contract.extraction.beacon;
+    if (!b || this.contract.extraction.worldId !== this.travel.worldId) return false;
+    if (which === 'beacon') this.placeNear(b.front, b.up, Math.max(0.2, distance), b.console, b.facing);
+    else this.placeNear(b.rampFoot, b.landingUp, Math.max(0.2, distance), v3(b.landing.x + b.landingUp.x * 1.2, b.landing.y + b.landingUp.y * 1.2, b.landing.z + b.landingUp.z * 1.2), b.rampDir);
+    return true;
+  }
+
+  /**
+   * Scenario (accelerated travel for tests): move to world `id` through the same depart / arrive /
+   * activate path a real flight uses, landing in its first landing circle. Gameplay continues there
+   * with the real systems (persistence, grace, director, contract).
+   */
+  scenarioWarpTo(id: WorldId): boolean {
+    this.debugUsed = true;
+    if (this.travel.flying || id === this.travel.worldId || !this.beltReady) return false;
+    const planet = this.builder.planets.get(id);
+    if (!planet) return false;
+    this.gameplay.departPlanet(this.activeSeconds);
+    this.world.prepareWorld(id);
+    this.gameplay.arrivePlanet(planet, this.activeSeconds);
+    this.world.setActiveWorld(id);
+    this.world.rebindGameplay(this.gameplay);
+    this.travel.bindActiveWorld();
+    this.world.setPads(this.travel.pads.pads);
+    this.player.setBody({ id: planet.spec.id, collision: planet.collision });
+    const landing = planet.layout.reserved.find((r) => r.kind === 'landing') ?? planet.layout.reserved.find((r) => r.kind === 'arrival')!;
+    const c = planet.spec.center;
+    const r = planet.sampler.surfaceRadius(landing.dir);
+    const foot = v3(c.x + landing.dir.x * (r + 1), c.y + landing.dir.y * (r + 1), c.z + landing.dir.z * (r + 1));
+    planet.collision.surfacePointBelow(foot, foot);
+    const fwd = v3(1, 0, 0);
+    const k = fwd.x * landing.dir.x + fwd.y * landing.dir.y + fwd.z * landing.dir.z;
+    fwd.x -= landing.dir.x * k; fwd.y -= landing.dir.y * k; fwd.z -= landing.dir.z * k;
+    if (Math.hypot(fwd.x, fwd.y, fwd.z) < 1e-3) { fwd.x = 0; fwd.z = 1; }
+    this.player.spawn(foot, fwd);
+    return true;
+  }
+
+  /** Scenario: apply weapon damage to an enemy through the real DamageSystem (resolved next tick). */
+  scenarioDamageEnemy(id: string, amount: number): boolean {
+    this.debugUsed = true;
+    const e = this.gameplay.enemies.get(id);
+    if (!e || e.state === 'death') return false;
+    const c = this.gameplay.enemies.centre(e, v3());
+    this.gameplay.damage.request({ source: 'test', sourceKind: 'weapon', targetId: e.target.id, amount, position: c });
+    return true;
+  }
+
+  private placeNear(target: { x: number; y: number; z: number }, up: { x: number; y: number; z: number }, distance: number, look: { x: number; y: number; z: number }, prefer?: { x: number; y: number; z: number }): void {
+    const C = this.world.planet.collision;
+    const u = v3(up.x, up.y, up.z);
+    const t1 = prefer ? v3(prefer.x, prefer.y, prefer.z) : (Math.abs(u.y) < 0.9 ? v3(u.z, 0, -u.x) : v3(0, -u.z, u.y));
+    const k0 = t1.x * u.x + t1.y * u.y + t1.z * u.z;
+    t1.x -= u.x * k0; t1.y -= u.y * k0; t1.z -= u.z * k0;
+    const l1 = Math.hypot(t1.x, t1.y, t1.z) || 1;
+    t1.x /= l1; t1.y /= l1; t1.z /= l1;
+    const t2 = v3(u.y * t1.z - u.z * t1.y, u.z * t1.x - u.x * t1.z, u.x * t1.y - u.y * t1.x);
+    for (let i = 0; i < 16; i++) {
+      const a = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8);
+      const dx = t1.x * Math.cos(a) + t2.x * Math.sin(a), dy = t1.y * Math.cos(a) + t2.y * Math.sin(a), dz = t1.z * Math.cos(a) + t2.z * Math.sin(a);
+      const foot = v3(target.x + dx * distance + u.x * 2, target.y + dy * distance + u.y * 2, target.z + dz * distance + u.z * 2);
+      C.surfacePointBelow(foot, foot);
+      const probe = v3(foot.x + u.x * 0.9, foot.y + u.y * 0.9, foot.z + u.z * 0.9);
+      if (i < 15 && C.overlapSphere(probe, 0.45, SOLID_MASK, []) > 0) continue;
+      this.player.spawn(foot, v3(-dx, -dy, -dz));
+      this.player.lookAt(look);
+      return;
+    }
+  }
+
   /** UI: take the HUD feedback accumulated since the last call. */
   drainHudFeedback(out: FeedbackEvent[]): FeedbackEvent[] {
     for (const e of this.hudQueue) out.push(e);
@@ -722,7 +908,28 @@ export class RunSession {
     if (canAct && input.pressed.has('interact') && !this.travel.pads.selected && !this.travel.flying) this.terminals.interact();
     // Nearby shots may still land during the launch window; protected in transit/capture.
     const targetable = canAct || (inFlight && !dead && !(this.travel.transfer?.protected ?? true));
+    const hits0 = this.vitals.hits;
+    const shots0 = this.gameplay.counters.shotsFired;
     this.gameplay.tick(dt, input, canAct, inFlight, targetable);
+    // §14.4 step 5: contract interactions AFTER damage resolution — a death this tick wins over a
+    // same-tick harvest / boarding. E goes to a launch pad zone, then an (unlocked) terminal, then
+    // the heart / beacon / shuttle.
+    const terminalOwnsE = this.terminals.nearby !== null && !this.terminals.locked;
+    this.contract.tick(dt, {
+      worldId: this.travel.worldId, foot: this.player.position, eye: this.player.eye, view: this.player.frame.viewDir(this.viewTmp),
+      canAct: canAct && !this.travel.flying, dead: this.vitals.dead,
+      interactPressed: input.pressed.has('interact') && !this.travel.pads.selected && !this.travel.flying && !terminalOwnsE,
+      interactHeld: input.down('interact'),
+      fired: this.gameplay.counters.shotsFired !== shots0,
+      damaged: this.vitals.hits !== hits0,
+    });
+    for (const e of this.contract.events) {
+      this.contractPending.push(e);
+      if (e.type === 'extraction' && e.ev.type === 'beaconActive' && this.contract.extraction.worldId) this.travel.guideToExtraction(this.contract.extraction.worldId);
+    }
+    this.contract.events.length = 0;
+    if (this.contractPending.length > 256) this.contractPending.splice(0, this.contractPending.length - 256);
+    for (const r of this.contract.takePhaseRequests()) this.events.emit('contractPhase', { sessionId: this.id, phase: r });
     for (const e of this.travel.feedback) this.travelPending.push(e);
     this.travel.feedback.length = 0;
     this.vitals.tick(dt);
@@ -732,8 +939,18 @@ export class RunSession {
     this.events.emit('simTick', { sessionId: this.id, tick: this.ticks, activeSeconds: this.activeSeconds });
   }
 
-  /** Render: `alpha` interpolates sim states; `dt` is real frame time while simulating, else 0. */
-  render(alpha: number, dt = 0): void {
+  /** End-of-run musical sting (victory / defeat). */
+  playSting(victory: boolean): void {
+    this.sound?.stop();
+    this.sound?.sting(victory);
+  }
+
+  /**
+   * Render: `alpha` interpolates sim states; `dt` is real frame time while simulating, else 0.
+   * `ambientDt` (real time) keeps the belt's fungal pulse, hearts and the escape effects moving
+   * while the run itself is frozen (escape sequence, death beat, results).
+   */
+  render(alpha: number, dt = 0, ambientDt = 0): void {
     if (this.disposed) return;
     if (dt > 0) {
       const k = Math.min(1, dt * 12);
@@ -742,7 +959,7 @@ export class RunSession {
       this.yawAccum = 0;
       this.pitchAccum = 0;
     }
-    this.world.render(this.player, alpha, dt, { yawRate: this.yawRate, pitchRate: this.pitchRate });
+    this.world.render(this.player, alpha, dt, { yawRate: this.yawRate, pitchRate: this.pitchRate }, ambientDt);
     this.drainFeedback();
     const events = this.pending;
     const g = this.gameplay;
@@ -780,6 +997,13 @@ export class RunSession {
       else if (e.type === 'arrive') this.world.setPads(this.travel.pads.pads);
     }
     this.world.renderTravel(dt, this.travelVisualState(), tev);
+    // Contract: hearts (breath, shield, shatter, harvest fragments), beacon / landing zone / shuttle.
+    const cev = this.contractPending;
+    this.world.renderContract(dt > 0 ? dt : ambientDt, this.contract, cev, this.player.eye, this.gameplay);
+    if (this.audio && this.sound) this.sound.contract(cev, this.contract);
+    for (const e of cev) this.contractHud.push(e);
+    if (this.contractHud.length > 64) this.contractHud.splice(0, this.contractHud.length - 64);
+    cev.length = 0;
     // Real (unclamped) frame intervals around travel: world switches / view builds must not hitch.
     const wall = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (dt > 0 && this.lastFrameWall > 0 && (this.travel.flying || tev.length > 0 || this.travelTail > 0)) {
@@ -816,6 +1040,9 @@ export class RunSession {
     f.length = 0;
     if (this.pending.length > 1024) this.pending.splice(0, this.pending.length - 1024);
   }
+
+  /** Unused input type re-export guard (keeps HeartTickInput referenced for API docs). */
+  static readonly heartInput: HeartTickInput | null = null;
 
   dispose(): void {
     if (this.disposed) return;

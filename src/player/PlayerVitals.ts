@@ -44,6 +44,8 @@ export class PlayerVitals {
   /** Seconds since the last damage (Infinity before any). */
   sinceDamage = Number.POSITIVE_INFINITY;
   dead = false;
+  /** Boarded the escape shuttle (spec §9.2): damage is no longer received. */
+  immune = false;
   /** Running totals (results screen / tests). */
   damageTaken = 0;
   hits = 0;
@@ -86,7 +88,7 @@ export class PlayerVitals {
   }
 
   damage(amount: number, source: string | null = null): DamageResult {
-    if (this.dead || !Number.isFinite(amount) || amount <= 0) {
+    if (this.dead || this.immune || !Number.isFinite(amount) || amount <= 0) {
       return { applied: 0, shieldDamage: 0, healthDamage: 0, killed: false, ignored: true };
     }
     const shieldDamage = Math.min(this.shield, amount);

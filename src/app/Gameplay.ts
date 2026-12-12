@@ -46,7 +46,7 @@ import { ENEMIES, ENVIRONMENT, type EnemyId } from '../config/enemies';
 import { GLOBAL_TIERS } from '../config/hostility';
 import { PLAYER } from '../config/player';
 import { AI } from '../config/enemies';
-import type { EnemyState } from '../combat/Enemy';
+import type { Enemy, EnemyState } from '../combat/Enemy';
 import { EnemySystem, type EnemyEvent, type PlayerHitKind } from '../combat/EnemySystem';
 import { SpawnDirector, type DirectorStage } from '../combat/SpawnDirector';
 import { EnvironmentSystem, type EnvironmentEvent } from '../combat/EnvironmentSystem';
@@ -250,6 +250,17 @@ export class Gameplay {
   private readonly weaponInput: WeaponInput = emptyWeaponInput();
   private readonly weaponEvents: WeaponEvent[] = [];
   private readonly depletionListeners = new Set<(d: DepositDepletion) => void>();
+  private readonly boundListeners = new Set<(planet: PlanetData) => void>();
+  private readonly departListeners = new Set<(planet: PlanetData) => void>();
+  /**
+   * Kill-reward gate (chunk 10): returns false for creatures whose currency was already paid in an
+   * earlier attempt (scripted encounter slots pay once across aborted attempts). Health packs and
+   * kill bookkeeping are unaffected.
+   */
+  killRewardFilter: ((e: Enemy) => boolean) | null = null;
+  /** Run-wide results stats (§10.3): kills by species, damage the player dealt to wildlife. */
+  readonly killsBySpecies: Partial<Record<EnemyId, number>> = {};
+  damageDealt = 0;
 
   constructor(
     planet: PlanetData,
@@ -339,10 +350,14 @@ export class Gameplay {
       // Kill reward exactly once (death fires once; the set guards any future double path).
       if (this.rewarded.has(e.id)) return;
       this.rewarded.add(e.id);
-      const reward = e.tuning.reward;
+      this.killsBySpecies[e.species] = (this.killsBySpecies[e.species] ?? 0) + 1;
+      const paid = this.killRewardFilter ? this.killRewardFilter(e) : true;
+      const reward = paid ? e.tuning.reward : 0;
       const pos = this.enemies.centre(e, v3());
-      this.pickups.spawnReward(pos, e.up, reward, killOrbCount(reward, e.tuning.elite), `kill-${e.id}`);
-      this.killRewards++;
+      if (reward > 0) {
+        this.pickups.spawnReward(pos, e.up, reward, killOrbCount(reward, e.tuning.elite), `kill-${e.id}`);
+        this.killRewards++;
+      }
       const pack = this.healthRule.onKill(e.id, e.tuning.elite, this.vitals.health);
       if (pack) {
         this.pickups.spawnHealth(pos, e.up);
@@ -370,6 +385,19 @@ export class Gameplay {
       },
     });
     this.resetAim();
+    for (const l of [...this.boundListeners]) l(planet);
+  }
+
+  /** The active planet is about to be deactivated (unregister per-planet targets / shapes). */
+  onDepart(listener: (planet: PlanetData) => void): () => void {
+    this.departListeners.add(listener);
+    return () => this.departListeners.delete(listener);
+  }
+
+  /** Per-planet systems were (re)built for `planet` (heart tendrils re-register their targets). */
+  onPlanetBound(listener: (planet: PlanetData) => void): () => void {
+    this.boundListeners.add(listener);
+    return () => this.boundListeners.delete(listener);
   }
 
   /**
@@ -389,6 +417,7 @@ export class Gameplay {
     state.enemies = this.enemies.snapshot(c);
     this.enemies.clear();
     this.environment.dispose();
+    for (const l of [...this.departListeners]) l(this.planet);
     this.hazards.clear();
     state.director = this.director.state;
     state.alarmTimers = this.alarm.timers;
@@ -563,6 +592,21 @@ export class Gameplay {
 
   // ---------------------------------------------------------------- chunk 10 hooks
 
+  /** Read-only view of the player's vitals (contract systems). */
+  get vitalsView(): Readonly<PlayerVitals> {
+    return this.vitals;
+  }
+
+  /** Boarded the escape shuttle: the player no longer receives damage. */
+  setPlayerImmune(on: boolean): void {
+    this.vitals.immune = on;
+  }
+
+  /** Heal the player (heart harvest +25 HP). Returns the amount healed. */
+  healPlayer(amount: number): number {
+    return this.vitals.heal(amount);
+  }
+
   /** Heart encounter started on the active world: +8 local alarm, decay paused while active. */
   heartEncounterStarted(): void {
     this.alarm.add(ALARM.heartEncounterGain, 'heart');
@@ -714,6 +758,7 @@ export class Gameplay {
   }
 
   private onDamage(ev: DamageEvent): void {
+    if (ev.targetKind === 'enemy' && ev.sourceKind !== 'enemy' && ev.sourceKind !== 'hazard') this.damageDealt += ev.amount;
     // Hit markers for weapon hits only (mining has its own beam feedback).
     if (ev.sourceKind === 'weapon') this.feedback.push({ type: 'hitMarker', crit: ev.crit, kill: ev.killed, targetKind: ev.targetKind });
   }
@@ -742,7 +787,7 @@ export class Gameplay {
     }
     for (const e of this.enemies.events) {
       f.push({ type: 'enemy', ev: e });
-      if (e.type === 'spawn') {
+      if (e.type === 'spawn' && !e.relocated) {
         this.spawnsBySpecies[e.species] = (this.spawnsBySpecies[e.species] ?? 0) + 1;
         this.lastSpawnRunTime = this.runTime;
       }

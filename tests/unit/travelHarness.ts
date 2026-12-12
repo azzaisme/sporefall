@@ -56,13 +56,15 @@ export interface TravelRig {
   prepared: WorldId[];
   time: number;
   step(n?: number, each?: (rig: TravelRig) => void): void;
+  /** Optional hook after gameplay.tick (contract systems run here, like RunSession). */
+  afterGameplay: ((snap: ReturnType<InputState['consumeTick']>, info: { canAct: boolean; dead: boolean; fired: boolean; damaged: boolean }) => void) | null;
   /** Stand `dist` m from the pad toward `to` (default: first pad of the active world), facing its destination. */
   standAtPad(to?: WorldId, dist?: number): void;
   /** Fly until landed (or `maxTicks`), returns ticks used. */
   flyUntilLanded(maxTicks?: number, each?: (rig: TravelRig) => void): number;
 }
 
-export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId } = {}): TravelRig {
+export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId; difficulty?: keyof typeof DIFFICULTIES } = {}): TravelRig {
   const { belt, planets } = opts.fresh ? freshBelt(seed) : fullBelt(seed);
   const startId = opts.start ?? 'S';
   const start = planets.get(startId) as PlanetData;
@@ -70,8 +72,9 @@ export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId
   const c = start.spec.center;
   const sp = start.layout.spawn;
   player.spawn(v3(c.x + sp.position.x, c.y + sp.position.y, c.z + sp.position.z), sp.forward);
-  const vitals = PlayerVitals.forDifficulty(DIFFICULTIES.normal);
-  const gameplay = new Gameplay(start, player, vitals, seed);
+  const difficulty = DIFFICULTIES[opts.difficulty ?? 'normal'];
+  const vitals = PlayerVitals.forDifficulty(difficulty);
+  const gameplay = new Gameplay(start, player, vitals, seed, difficulty);
   gameplay.worldStates.initBelt(belt.worlds);
   const interactables = new Interactables();
   const activated: WorldId[] = [];
@@ -84,8 +87,9 @@ export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId
   const input = new InputState();
   input.setCaptured(true);
   const intent = emptyIntent();
+  let lastHits = vitals.hits;
   const rig: TravelRig = {
-    belt, planets, player, vitals, gameplay, travel, input, interactables, activated, prepared, time: 0,
+    belt, planets, player, vitals, gameplay, travel, input, interactables, activated, prepared, time: 0, afterGameplay: null,
     step(n = 1, each) {
       for (let i = 0; i < n; i++) {
         const snap = input.consumeTick();
@@ -98,7 +102,12 @@ export function travelRig(seed: number, opts: { fresh?: boolean; start?: WorldId
         const inFlight = mode === 'transfer' || mode === 'capture';
         const canAct = !dead && (mode === 'surface' || mode === 'localAir');
         const targetable = canAct || (inFlight && !(travel.transfer?.protected ?? true));
+        const shots0 = gameplay.counters.shotsFired;
         gameplay.tick(DT, snap, canAct, inFlight, targetable);
+        // Damage since the previous tick (incl. scenario damage applied between steps).
+        const damaged = vitals.hits !== lastHits;
+        lastHits = vitals.hits;
+        rig.afterGameplay?.(snap, { canAct: canAct && !travel.flying, dead: vitals.dead, fired: gameplay.counters.shotsFired !== shots0, damaged });
         vitals.tick(DT);
         rig.time += DT;
         each?.(rig);

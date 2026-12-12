@@ -32,6 +32,8 @@ export class TravelHud {
   readonly prompt: HTMLElement;
   private readonly promptMain: HTMLElement;
   private readonly promptSub: HTMLElement;
+  private readonly promptBar: HTMLElement;
+  private readonly promptBarFill: HTMLElement;
   readonly notices: HTMLElement;
   private readonly noticeNodes: HTMLElement[] = [];
   private readonly queue: Notice[] = [];
@@ -50,7 +52,10 @@ export class TravelHud {
   constructor() {
     this.promptMain = el('div', { className: 'travel-prompt-main', text: '' });
     this.promptSub = el('div', { className: 'travel-prompt-sub', text: '' });
-    this.prompt = el('div', { className: 'travel-prompt', attrs: { 'aria-live': 'polite' } }, [this.promptMain, this.promptSub]);
+    this.promptBarFill = el('div', { className: 'travel-prompt-bar-fill' });
+    this.promptBar = el('div', { className: 'travel-prompt-bar', attrs: { 'aria-hidden': 'true' } }, [this.promptBarFill]);
+    this.promptBar.hidden = true;
+    this.prompt = el('div', { className: 'travel-prompt', attrs: { 'aria-live': 'polite' } }, [this.promptMain, this.promptSub, this.promptBar]);
     this.prompt.hidden = true;
     this.notices = el('div', { className: 'travel-notices', attrs: { 'aria-live': 'polite' } });
     for (let i = 0; i < 2; i++) {
@@ -98,6 +103,8 @@ export class TravelHud {
     let main = '';
     let sub = '';
     let terminal = false;
+    let contract = '';
+    let progress: number | null = null;
     const interact = bindingLabel(bindings, 'interact');
     const jump = bindingLabel(bindings, 'jump');
     if (t.flying) {
@@ -126,8 +133,20 @@ export class TravelHud {
       } else if (session.terminals.nearby && !session.vitals.dead) {
         // §10.1 terminal prompt: one centre prompt at a time (pads win their own zone).
         terminal = true;
-        main = `${interact} — UPGRADE TERMINAL`;
-        sub = `VANTA SUPPLY STATION · ${session.gameplay.ledger.balance} M AVAILABLE · SIMULATION PAUSES`;
+        if (session.terminals.locked) {
+          main = 'TERMINAL LOCKED';
+          sub = 'EXTRACTION IN PROGRESS — NO PURCHASES UNTIL EXTRACTED';
+        } else {
+          main = `${interact} — UPGRADE TERMINAL`;
+          sub = `VANTA SUPPLY STATION · ${session.gameplay.ledger.balance} M AVAILABLE · SIMULATION PAUSES`;
+        }
+      } else if (session.contract.prompt && !session.vitals.dead) {
+        // §9: heart / beacon / shuttle prompts (the key label follows the real binding).
+        const cp = session.contract.prompt;
+        contract = cp.kind;
+        main = cp.main.replace(/^(HOLD )?E\b/, (m) => m.replace('E', interact)).replace(/^E AGAIN/, `${interact} AGAIN`);
+        sub = cp.sub;
+        progress = cp.progress;
       }
     }
     this.active = main !== '';
@@ -139,6 +158,10 @@ export class TravelHud {
       this.prompt.classList.toggle('locked', t.pads.locked && !t.flying);
       this.prompt.classList.toggle('flight', t.flying);
       this.prompt.classList.toggle('terminal', terminal);
+      this.prompt.classList.toggle('contract', contract !== '');
+      this.prompt.dataset.kind = contract;
+      this.promptBar.hidden = progress === null;
+      if (progress !== null) this.promptBarFill.style.width = `${(Math.max(0, Math.min(1, progress)) * 100).toFixed(1)}%`;
     }
 
     // --- markers
@@ -162,11 +185,22 @@ export class TravelHud {
     const guide = t.guideTarget;
     if (guide) {
       const w = session.belt.worlds.find((x) => x.id === guide)!;
-      const role = w.role === 'heart' ? 'HEART' : w.role === 'extraction' ? 'EXTRACTION' : w.role === 'resource' ? 'RESOURCE' : 'SAFEHAVEN';
+      const role = w.role === 'heart' ? 'HEART' : w.role === 'extraction' ? (session.contract.extraction.active ? 'EXTRACTION BEACON' : 'EXTRACTION') : w.role === 'resource' ? 'RESOURCE' : 'SAFEHAVEN';
       out.push({ id: `world-${w.id}`, kind: 'waypoint', label: `${w.name.toUpperCase()} · ${role}`, x: w.center.x, y: w.center.y, z: w.center.z, occlusion: false });
     }
     if (!t.flying) {
-      const pad = session.beckonPad;
+      // Objective markers on this world (heart until harvested, active beacon / landing zone,
+      // open shuttle) — occluded ones are shown muted. Hidden while their own prompt shows.
+      const p = session.player.position;
+      for (const m of session.contract.markers(t.worldId)) {
+        if (out.length >= MAX_MARKERS - 1) break;
+        const d = Math.hypot(m.position.x - p.x, m.position.y - p.y, m.position.z - p.z);
+        used.add(m.id);
+        if (session.contract.prompt && d < 7) continue;
+        out.push({ id: m.id, kind: 'objective', label: m.label, x: m.position.x, y: m.position.y, z: m.position.z, occlusion: true });
+      }
+      // No pad beckoning while launch is locked (heart encounter / extraction holdout).
+      const pad = t.pads.locked ? null : session.beckonPad;
       if (pad && t.pads.selected !== pad) {
         const onboarding = !t.nextPad && session.readyToTravel;
         const label = onboarding ? `${bindingLabel(bindings, 'interact')} — JUMP TO ${pad.toName.toUpperCase()}` : `PAD → ${pad.toName.toUpperCase()}`;

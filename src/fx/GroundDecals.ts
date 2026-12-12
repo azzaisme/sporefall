@@ -119,6 +119,26 @@ export class GroundDecals {
     }
   }
 
+  /** Progress arc: the first `fraction` (0–1) of a ring, starting at `phase`, in `segments` steps. */
+  arc(centre: ReadonlyV3, up: ReadonlyV3, radius: number, width: number, fraction: number, r: number, g: number, b: number, segments = 48, phase = 0): void {
+    const n = Math.max(0, Math.min(segments, Math.round(segments * Math.max(0, Math.min(1, fraction)))));
+    if (n === 0) return;
+    tangentBasis(up, this.t1, this.t2);
+    const T1 = v3(this.t1.x, this.t1.y, this.t1.z), T2 = v3(this.t2.x, this.t2.y, this.t2.z);
+    const pt = (rad: number, a: number, out: V3): V3 => {
+      out.x = centre.x + (T1.x * Math.cos(a) + T2.x * Math.sin(a)) * rad;
+      out.y = centre.y + (T1.y * Math.cos(a) + T2.y * Math.sin(a)) * rad;
+      out.z = centre.z + (T1.z * Math.cos(a) + T2.z * Math.sin(a)) * rad;
+      return this.ground(out);
+    };
+    const r0 = Math.max(0, radius - width * 0.5), r1 = radius + width * 0.5;
+    for (let i = 0; i < n; i++) {
+      const a0 = phase + (i / segments) * Math.PI * 2;
+      const a1 = phase + ((i + 0.9) / segments) * Math.PI * 2;
+      this.quad(pt(r0, a0, this.pa), pt(r0, a1, this.pb), pt(r1, a1, this.qa), pt(r1, a0, this.qb), r, g, b, BAND_UV);
+    }
+  }
+
   /** Strip of `width` from `from` along tangent `dir` for `length` metres, with chevrons. */
   lane(from: ReadonlyV3, dir: ReadonlyV3, up: ReadonlyV3, length: number, width: number, r: number, g: number, b: number, chevronPhase = 0): void {
     const side = v3(dir.y * up.z - dir.z * up.y, dir.z * up.x - dir.x * up.z, dir.x * up.y - dir.y * up.x);

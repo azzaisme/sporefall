@@ -53,7 +53,7 @@ export function createEnemyPlayer(): EnemyPlayer {
 }
 
 export type EnemyEvent =
-  | { readonly type: 'spawn'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3; readonly intro: boolean; readonly emerge: boolean }
+  | { readonly type: 'spawn'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly up: V3; readonly intro: boolean; readonly emerge: boolean; readonly relocated?: boolean }
   | { readonly type: 'emerged'; readonly id: string; readonly species: EnemyId; readonly position: V3 }
   | { readonly type: 'telegraph'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly attack?: number }
   | { readonly type: 'strike'; readonly id: string; readonly species: EnemyId; readonly position: V3; readonly attack?: number }
@@ -970,6 +970,39 @@ export class EnemySystem implements AiHost {
       copy(e.progressRef, e.foot);
     }
     this.stats.maxStuck = Math.max(this.stats.maxStuck, e.stuckTime);
+  }
+
+  /**
+   * Scripted encounters (spec §9.1 "if stuck > 8 s, relocate at visible burrow"): the SAME creature
+   * (same id, HP and reward — never a duplicate) burrows out again at `foot`: it re-enters the
+   * emergence state (≥ 1 s, not hittable, no attack) and hunts the player afterwards.
+   */
+  burrowRelocate(e: Enemy, foot: ReadonlyV3): boolean {
+    if (e.state === 'death') return false;
+    const C = this.collision;
+    const f = C.surfacePointBelow(foot, this.t0);
+    if (!isFiniteV3(f)) return false;
+    copy(e.foot, f);
+    this.transport(e, C.upAt(e.foot, this.t1));
+    copy(e.prevFoot, e.foot);
+    copy(e.prevUp, e.up);
+    copy(e.lastValid, e.foot);
+    set(e.vel, 0, 0, 0);
+    e.stuckTime = 0;
+    e.progressTimer = 0;
+    copy(e.progressRef, e.foot);
+    e.relocations++;
+    this.stats.relocations++;
+    this.releaseToken(e);
+    e.state = 'spawn';
+    e.stateTime = 0;
+    e.aggro = true;
+    copy(e.lastKnown, this.player.foot);
+    e.hasLastKnown = true;
+    this.registry.setHitboxesEnabled(e.id, false);
+    this.updateHitboxes(e);
+    this.events.push({ type: 'spawn', id: e.id, species: e.species, position: v3(e.foot.x, e.foot.y, e.foot.z), up: v3(e.up.x, e.up.y, e.up.z), intro: false, emerge: true, relocated: true });
+    return true;
   }
 
   /** Move a stuck creature to the nearest navigation node (never left stuck > 8 s). */

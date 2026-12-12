@@ -44,6 +44,12 @@ import { glowTexture } from '../fx/FxBatch';
 import { TransferFx, type TravelVisualState } from '../fx/TransferFx';
 import type { TravelFeedback } from '../app/TravelSystem';
 import type { LaunchPad } from '../world/LaunchPads';
+import { ContractView } from '../fx/ContractView';
+import { hopCounts } from '../world/BeltRoutes';
+import type { Contract, ContractEvent } from '../app/Contract';
+import { EXTRACTION } from '../config/hostility';
+import { qFromBasis, quat } from '../math/quat';
+import { Quat } from 'playcanvas';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -85,6 +91,10 @@ export class RunWorld {
   combatFx: CombatFx | null = null;
   environment: EnvironmentView | null = null;
   transferFx: TransferFx | null = null;
+  /** Hearts, beacon, landing zone and shuttle (chunk 10). */
+  contractView: ContractView | null = null;
+  /** Escape sequence state (spec §9.2), null outside the ESCAPE phase. */
+  escape: { t: number; readonly duration: number; readonly from: V3; readonly up: V3; readonly dir: V3; readonly axis: V3; readonly camNear: V3; readonly camFar: V3; readonly lookFar: V3 } | null = null;
   private reducedMotion = false;
   /** Non-active world whose full view was built ahead of a transfer. */
   preparedId: WorldId | null = null;
@@ -226,6 +236,7 @@ export class RunWorld {
     this.environment = new EnvironmentView(this.app, body.nearScope, this.planet, this.view, gameplay.environment);
     this.environment.reducedMotion = this.reducedMotion;
     this.fx?.rebind(this.planet, this.view, this.deposits);
+    this.contractView?.setCollision(this.planet.collision);
     this.enemyView?.setCollision(this.planet.collision);
     this.combatFx?.setCenter(this.planet.spec.center, this.planet.collision);
     this.lastRebindMs = now() - t0;
@@ -287,6 +298,120 @@ export class RunWorld {
     this.fx.reducedMotion = this.reducedMotion;
   }
 
+  /** Build the contract visuals (hearts / beacon / shuttle) for every generated world. */
+  attachContract(_contract: Contract): void {
+    if (this.contractView) return;
+    this.contractView = new ContractView(this.app, this.scope, this.root, this.camera, this.planet.collision);
+    this.contractView.reducedMotion = this.reducedMotion;
+    this.contractView.worlds = this.belt.worlds.map((w) => ({ id: w.id, centre: v3(w.center.x, w.center.y, w.center.z), radius: w.radius }));
+    this.contractView.hops = (from) => hopCounts(this.belt, from);
+    for (const b of this.bodies.values()) if (b.planet) this.contractView.addWorld(b.planet);
+  }
+
+  /** Per-frame contract visuals + network dimming around harvested hearts. */
+  renderContract(dt: number, contract: Contract, events: readonly ContractEvent[], eye: { x: number; y: number; z: number }, gameplay: Gameplay): void {
+    this.contractView?.update(dt, contract, events, eye, gameplay);
+    if (this.network) {
+      this.network.setHarvested(contract.hearts.harvestOrder);
+      this.network.dimTarget = this.escape ? 1 : contract.hearts.harvestOrder.length > 0 ? 0.55 : 0;
+    }
+  }
+
+  /**
+   * Escape sequence (spec §9.2): a real-time external camera over the ACTUAL belt — the shuttle
+   * lifts off Last Light and accelerates away while the camera pulls back to frame the belt, the
+   * worlds pulse in synchrony and the strands dim around the harvested hearts.
+   */
+  startEscape(contract: Contract): boolean {
+    const b = contract.extraction.beacon;
+    if (!b) return false;
+    const up = v3(b.landingUp.x, b.landingUp.y, b.landingUp.z);
+    const axis = v3(b.hullAxis.x, b.hullAxis.y, b.hullAxis.z);
+    const dir = v3(axis.x * 0.72 + up.x * 0.7, axis.y * 0.72 + up.y * 0.7, axis.z * 0.72 + up.z * 0.7);
+    const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    dir.x /= l; dir.y /= l; dir.z /= l;
+    const from = v3(b.landing.x, b.landing.y, b.landing.z);
+    const camNear = v3(from.x + up.x * 3.2 + b.rampDir.x * 13 - axis.x * 5, from.y + up.y * 3.2 + b.rampDir.y * 13 - axis.y * 5, from.z + up.z * 3.2 + b.rampDir.z * 13 - axis.z * 5);
+    const v = this.beltVantage();
+    this.escape = { t: 0, duration: EXTRACTION.escapeSeconds, from, up, dir, axis, camNear, camFar: v.pos, lookFar: v.target };
+    this.viewmodel.setVisible(false);
+    return true;
+  }
+
+  /** Advance the escape sequence by real time; returns true when it has finished. */
+  updateEscape(dt: number, contract: Contract): boolean {
+    const e = this.escape;
+    const cv = this.contractView;
+    if (!e) return true;
+    e.t += dt;
+    const t = e.t;
+    // Shuttle: lift off (0–0.9 s), then accelerate away along a climbing course.
+    const lift = 3.2 * smooth01(t / 0.9);
+    const s = t > 0.9 ? 0.5 * 34 * (t - 0.9) * (t - 0.9) : 0;
+    const pos = v3(e.from.x + e.up.x * lift + e.dir.x * s, e.from.y + e.up.y * lift + e.dir.y * s, e.from.z + e.up.z * lift + e.dir.z * s);
+    const k = smooth01((t - 0.7) / 1.4);
+    const fwd = v3(e.axis.x * (1 - k) + e.dir.x * k, e.axis.y * (1 - k) + e.dir.y * k, e.axis.z * (1 - k) + e.dir.z * k);
+    const fl = Math.hypot(fwd.x, fwd.y, fwd.z) || 1;
+    fwd.x /= fl; fwd.y /= fl; fwd.z /= fl;
+    const side = v3(e.up.y * fwd.z - e.up.z * fwd.y, e.up.z * fwd.x - e.up.x * fwd.z, e.up.x * fwd.y - e.up.y * fwd.x);
+    const sl = Math.hypot(side.x, side.y, side.z) || 1;
+    side.x /= sl; side.y /= sl; side.z /= sl;
+    const upS = v3(fwd.y * side.z - fwd.z * side.y, fwd.z * side.x - fwd.x * side.z, fwd.x * side.y - fwd.y * side.x);
+    // Model basis: +X = nose (fwd), +Y = up, +Z = side.
+    const q = qFromBasis(quat(), fwd, upS, v3(-side.x, -side.y, -side.z));
+    cv?.setShuttlePose(pos, new Quat(q.x, q.y, q.z, q.w));
+    if (cv && dt > 0) {
+      const back = v3(-fwd.x, -fwd.y, -fwd.z);
+      for (let i = 0; i < 2; i++) cv.thrust(v3(pos.x + back.x * 2.6 + upS.x * 1.2, pos.y + back.y * 2.6 + upS.y * 1.2, pos.z + back.z * 2.6 + upS.z * 1.2), back, 1 + Math.min(2, s / 40));
+    }
+    // Camera: close external shot → pull back and up to frame the whole belt.
+    const c = smooth01((t - 1.0) / 3.4);
+    const camPos = v3(e.camNear.x + (e.camFar.x - e.camNear.x) * c, e.camNear.y + (e.camFar.y - e.camNear.y) * c, e.camNear.z + (e.camFar.z - e.camNear.z) * c);
+    const lk = smooth01((t - 1.6) / 3);
+    const look = v3(pos.x + (e.lookFar.x - pos.x) * lk, pos.y + (e.lookFar.y - pos.y) * lk, pos.z + (e.lookFar.z - pos.z) * lk);
+    const camUp = c < 0.5 ? e.up : v3(0, 1, 0);
+    this.camera.setOverride(new Vec3(camPos.x, camPos.y, camPos.z), new Vec3(look.x, look.y, look.z), new Vec3(camUp.x, camUp.y, camUp.z));
+    // The organism: every world pulses in synchrony; strands breathe together and dim at the nodes.
+    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 0.8);
+    if (cv) for (const w of this.belt.worlds) cv.halo(w.center, w.radius * 2.7, (0.1 + 0.32 * pulse) * Math.min(1, t / 1.2), camPos);
+    if (this.network) this.network.sync = 0.35 * pulse * Math.min(1, t / 1.2);
+    void contract;
+    return t >= e.duration;
+  }
+
+  /** Viewpoint above the band where the seven worlds overlap least, looking at the centroid. */
+  beltVantage(scale = 1.5): { pos: V3; target: V3 } {
+    const cen = v3();
+    for (const w of this.belt.worlds) addScaled(cen, cen, w.center, 1 / this.belt.worlds.length);
+    let span = 0;
+    for (const w of this.belt.worlds) span = Math.max(span, Math.hypot(w.center.x - cen.x, w.center.y - cen.y, w.center.z - cen.z) + w.radius);
+    const dir = v3();
+    const pos = v3(cen.x, cen.y + span * scale, cen.z);
+    let best = -Infinity;
+    const N = 240;
+    for (let i = 0; i < N; i++) {
+      fibonacciDirection(i, N, dir);
+      if (dir.y < 0.3 || dir.y > 0.85) continue;
+      const cam = addScaled(v3(), cen, dir, span * scale);
+      const proj = this.belt.worlds.map((w) => {
+        const d = v3(w.center.x - cam.x, w.center.y - cam.y, w.center.z - cam.z);
+        const l = Math.hypot(d.x, d.y, d.z);
+        return { d: v3(d.x / l, d.y / l, d.z / l), r: Math.asin(Math.min(1, (w.radius + 2) / l)) };
+      });
+      let score = Infinity;
+      for (let a = 0; a < proj.length; a++) for (let b = a + 1; b < proj.length; b++) {
+        const pa = proj[a]!, pb = proj[b]!;
+        const sep = Math.acos(Math.max(-1, Math.min(1, pa.d.x * pb.d.x + pa.d.y * pb.d.y + pa.d.z * pb.d.z)));
+        score = Math.min(score, sep - pa.r - pb.r);
+      }
+      if (score > best) {
+        best = score;
+        pos.x = cam.x; pos.y = cam.y; pos.z = cam.z;
+      }
+    }
+    return { pos, target: cen };
+  }
+
   /** Targeting devices beside the active world's launch pads (built once per full view). */
   setPads(pads: readonly LaunchPad[]): void {
     const body = this.bodies.get(this.activeId) as WorldBody;
@@ -337,10 +462,11 @@ export class RunWorld {
     if (this.environment) this.environment.reducedMotion = fx.reducedMotion;
     if (this.combatFx) this.combatFx.reducedMotion = fx.reducedMotion;
     if (this.transferFx) this.transferFx.reducedMotion = fx.reducedMotion;
+    if (this.contractView) this.contractView.reducedMotion = fx.reducedMotion;
   }
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
-  render(player: PlayerController, alpha: number, dt: number, look: { yawRate: number; pitchRate: number }): void {
+  render(player: PlayerController, alpha: number, dt: number, look: { yawRate: number; pitchRate: number }, ambientDt = 0): void {
     this.camera.render(player, alpha, dt);
     this.viewmodel.update({
       dt,
@@ -353,7 +479,8 @@ export class RunWorld {
     const p = this.camera.worldPosition;
     this.sky.follow(p);
     this.updateLod(p);
-    this.network?.update(dt);
+    // Results / escape: the fungal pulse keeps moving on real time while the run is frozen.
+    this.network?.update(dt > 0 ? dt : ambientDt);
   }
 
   /**
@@ -464,4 +591,9 @@ export class RunWorld {
     this.viewmodel.setVisible(false);
     return true;
   }
+}
+
+function smooth01(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
 }

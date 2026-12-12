@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSafeStorage, memoryStorage, type StorageLike } from '../../src/app/storage';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, SettingsStore, sanitizeSettings } from '../../src/app/SettingsStore';
-import { MAX_HISTORY, SCORES_KEY, ScoreStore, computeScore, type ScoreRecord } from '../../src/app/ScoreStore';
+import { LEGACY_SCORES_KEY, MAX_HISTORY, SCORES_KEY, ScoreStore, computeScore, type ScoreRecord } from '../../src/app/ScoreStore';
 import { TUTORIAL_KEY, TutorialStore } from '../../src/app/TutorialStore';
 
 const throwingStorage = (): StorageLike => ({
@@ -11,7 +11,7 @@ const throwingStorage = (): StorageLike => ({
 });
 
 function rec(p: Partial<ScoreRecord> = {}): ScoreRecord {
-  return { score: 100, victory: false, difficulty: 'normal', seed: 1, seedLabel: '1', hearts: 0, activeSeconds: 60, date: '2026-12-11T00:00:00.000Z', ...p };
+  return { score: 100, victory: false, difficulty: 'normal', seed: 1, seedLabel: '1', hearts: 0, activeSeconds: 60, kills: 0, date: '2026-12-11T00:00:00.000Z', ...p };
 }
 
 describe('SafeStorage (U15 unavailable storage)', () => {
@@ -152,6 +152,47 @@ describe('ScoreStore (U14/U15)', () => {
     const s = new ScoreStore(createSafeStorage(throwingStorage));
     expect(s.submit(rec(), { debug: false })).toEqual({ saved: false, newBest: true });
     expect(s.best('normal')?.score).toBe(100);
+  });
+});
+
+describe('ScoreStore chunk 10 (U15): migration, sorting, versions', () => {
+  it('migrates a legacy unversioned list once, best per difficulty + newest five, then removes it', () => {
+    const legacy = [
+      rec({ score: 10, date: '2026-12-01T00:00:00.000Z' }), rec({ score: 70, victory: true, date: '2026-12-03T00:00:00.000Z' }),
+      rec({ score: 40, date: '2026-12-02T00:00:00.000Z' }), rec({ score: 'bad' as unknown as number }), rec({ score: 5, difficulty: 'hard', date: '2026-12-06T00:00:00.000Z' }),
+      rec({ score: 1, date: '2026-12-05T00:00:00.000Z' }), rec({ score: 2, date: '2026-12-04T00:00:00.000Z' }), rec({ score: 3, date: '2026-12-07T00:00:00.000Z' }),
+    ];
+    const mem = memoryStorage({ [LEGACY_SCORES_KEY]: JSON.stringify(legacy) });
+    const s = new ScoreStore(createSafeStorage(() => mem));
+    expect(s.migrated).toBe(true);
+    expect(s.best('normal')?.score).toBe(70);
+    expect(s.bestVictory('normal')?.score).toBe(70);
+    expect(s.best('hard')?.score).toBe(5);
+    expect(s.history().map((h) => h.score)).toEqual([3, 5, 1, 2, 70]);
+    expect(mem.data.has(LEGACY_SCORES_KEY)).toBe(false);
+    expect(JSON.parse(mem.data.get(SCORES_KEY)!).version).toBe(1);
+    expect(new ScoreStore(createSafeStorage(() => mem)).migrated).toBe(false);
+  });
+
+  it('sorts history newest first on load, keeps max five, ignores unknown future versions', () => {
+    const mem = memoryStorage({ [SCORES_KEY]: JSON.stringify({ version: 1, best: {}, history: [1, 2, 3, 4, 5, 6].map((i) => rec({ score: i, date: `2026-12-0${i}T00:00:00.000Z` })) }) });
+    const s = new ScoreStore(createSafeStorage(() => mem));
+    expect(s.history().map((h) => h.score)).toEqual([6, 5, 4, 3, 2]);
+    // bestVictory derived for older v1 data from known victories only.
+    expect(s.bestVictory('normal')).toBeNull();
+    const future = memoryStorage({ [SCORES_KEY]: JSON.stringify({ version: 9, best: { normal: rec({ score: 99 }) }, history: [rec()] }) });
+    const f = new ScoreStore(createSafeStorage(() => future));
+    expect(f.best('normal')).toBeNull();
+    expect(f.history()).toEqual([]);
+  });
+
+  it('out-of-range record fields are clamped or rejected', () => {
+    const mem = memoryStorage({ [SCORES_KEY]: JSON.stringify({ version: 1, history: [rec({ hearts: 7, kills: -4, activeSeconds: -1 }), rec({ score: Number.POSITIVE_INFINITY as unknown as number })] }) });
+    const s = new ScoreStore(createSafeStorage(() => mem));
+    expect(s.history()).toHaveLength(1);
+    expect(s.history()[0]!.hearts).toBe(3);
+    expect(s.history()[0]!.kills).toBe(0);
+    expect(s.history()[0]!.activeSeconds).toBe(0);
   });
 });
 

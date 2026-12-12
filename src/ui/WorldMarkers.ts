@@ -14,7 +14,7 @@ import type { RunSession } from '../app/RunSession';
 import { createRayHit, SOLID_MASK } from '../world/CollisionWorld';
 import { el } from './dom';
 
-export type MarkerKind = 'waypoint' | 'pad' | 'interact';
+export type MarkerKind = 'waypoint' | 'pad' | 'interact' | 'objective';
 
 export interface MarkerTarget {
   readonly id: string;

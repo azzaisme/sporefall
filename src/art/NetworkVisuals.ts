@@ -21,6 +21,10 @@ uniform float uNetGlobalTime;
 uniform float uEdgeDelay;
 uniform float uEdgeDir;
 uniform float uNetTier;
+uniform float uDimA;
+uniform float uDimB;
+uniform float uNetDim;
+uniform float uNetSync;
 void getEmission() {
   float t = vVertexColor.a;
   // Two slow pulses per strand drifting a → b.
@@ -34,7 +38,10 @@ void getEmission() {
   // (≈ 0.2 Hz — never rapid flashing). Colour warms toward threat orange tier by tier.
   float breathe = step(2.5, uNetTier) * (0.5 + 0.5 * sin(uNetTime * 1.25 - t * 6.2831));
   vec3 col = mix(vVertexColor.rgb, vec3(1.0, 0.34, 0.16) * 0.7, min(1.0, uNetTier / 3.0));
-  dEmission = col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g);
+  // Harvested hearts: the strands dim around those nodes (stronger during the escape sequence).
+  float dim = uDimA * (1.0 - smoothstep(0.0, 0.55, t)) + uDimB * smoothstep(0.45, 1.0, t);
+  float keep = 1.0 - uNetDim * 0.85 * clamp(dim, 0.0, 1.0);
+  dEmission = keep * col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g + 2.2 * uNetSync);
 }
 `;
 
@@ -78,6 +85,8 @@ export class NetworkVisuals {
     m.setParameter('uNetIntensity', 1);
     m.setParameter('uNetGlobalTime', this.globalTime);
     m.setParameter('uNetTier', 0);
+    m.setParameter('uNetDim', 0);
+    m.setParameter('uNetSync', 0);
     m.update();
     scope.own(m);
     this.material = m;
@@ -88,6 +97,8 @@ export class NetworkVisuals {
       const mi = new MeshInstance(createMesh(device, s.mesh, scope), m);
       mi.setParameter('uEdgeDelay', 0);
       mi.setParameter('uEdgeDir', 1);
+      mi.setParameter('uDimA', 0);
+      mi.setParameter('uDimB', 0);
       const e = new Entity(`strand-${s.edgeId}`);
       e.addComponent('render', { meshInstances: [mi], castShadows: false, receiveShadows: false });
       this.root.addChild(e);
@@ -132,6 +143,24 @@ export class NetworkVisuals {
     this.globalTime = 0;
   }
 
+  /** Harvested heart worlds: strands dim around them (`strength` 0–1, eased per frame). */
+  dimTarget = 0;
+  dim = 0;
+  /** Escape sequence: every strand pulses in synchrony (0–1). */
+  sync = 0;
+  private harvestedKey = '';
+
+  setHarvested(ids: readonly WorldId[]): void {
+    const key = ids.slice().sort().join(',');
+    if (key === this.harvestedKey) return;
+    this.harvestedKey = key;
+    const set = new Set(ids);
+    for (const e of this.edges) {
+      e.mi.setParameter('uDimA', set.has(e.a) ? 1 : 0);
+      e.mi.setParameter('uDimB', set.has(e.b) ? 1 : 0);
+    }
+  }
+
   /** Per-frame (real time while the run renders; frozen while paused by passing dt = 0). */
   update(dt: number): void {
     this.time += dt;
@@ -146,5 +175,8 @@ export class NetworkVisuals {
     this.material.setParameter('uNetIntensity', this.intensity);
     this.material.setParameter('uNetTier', this.tier);
     this.material.setParameter('uNetGlobalTime', this.globalTime);
+    this.dim += (this.dimTarget - this.dim) * Math.min(1, dt * 0.8);
+    this.material.setParameter('uNetDim', this.dim);
+    this.material.setParameter('uNetSync', this.sync);
   }
 }

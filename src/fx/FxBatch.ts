@@ -116,6 +116,9 @@ export class FxBatch {
   private readonly ribbons: Ribbon[] = [];
   private readonly immediate: Ribbon[] = [];
   private immediateCount = 0;
+  /** Sprites drawn this frame only (steady glows: heart halo, beacon lamp). */
+  private readonly points: { x: number; y: number; z: number; size: number; r: number; g: number; b: number }[] = [];
+  private pointCount = 0;
   private spriteCursor = 0;
   private ribbonCursor = 0;
   private quads = 0;
@@ -202,7 +205,17 @@ export class FxBatch {
     q.travel = 0;
   }
 
+  /** Glow sprite drawn this frame only (no lifetime / no motion). */
+  point(p: ReadonlyV3, size: number, r: number, g: number, b: number): void {
+    if (this.pointCount >= 64) return;
+    let q = this.points[this.pointCount];
+    if (!q) this.points.push((q = { x: 0, y: 0, z: 0, size: 0, r: 0, g: 0, b: 0 }));
+    q.x = p.x; q.y = p.y; q.z = p.z; q.size = size; q.r = r; q.g = g; q.b = b;
+    this.pointCount++;
+  }
+
   clear(): void {
+    this.pointCount = 0;
     for (const s of this.sprites) s.alive = false;
     for (const r of this.ribbons) r.alive = false;
     this.immediateCount = 0;
@@ -270,6 +283,11 @@ export class FxBatch {
       this.writeRibbon(r.ax, r.ay, r.az, r.bx, r.by, r.bz, r.w0, r.w1, r.r, r.g, r.b, cam);
     }
     this.immediateCount = 0;
+    for (let i = 0; i < this.pointCount; i++) {
+      const q = this.points[i]!;
+      this.writeSprite(q.x, q.y, q.z, q.size, q.r, q.g, q.b, camRight, camUp);
+    }
+    this.pointCount = 0;
     this.lastQuadCount = this.quads;
     // Zero the rest of the previously used range (degenerate quads) and upload.
     this.positions.fill(0, this.quads * 12);

@@ -24,6 +24,8 @@ import { QUALITY_PIXEL_RATIO_CAP, SettingsStore, type Settings } from './Setting
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
 import { AudioManager } from '../audio/AudioManager';
+import { scoreRecord, type RunResults } from './RunResults';
+import { EXTRACTION } from '../config/hostility';
 
 export interface LoadingStage {
   readonly id: string;
@@ -72,6 +74,16 @@ export interface DiagnosticsSink {
   toggle(): void;
 }
 
+/**
+ * Whether the run's fixed-step simulation (and with it the ACTIVE clock, spec §10.3) may advance:
+ * only in an active phase with no overlay (pause / upgrades / map / settings freeze it), pointer
+ * captured, tab visible, belt ready — and never during the escape cinematic or the briefing.
+ */
+export function canSimulate(s: { session: boolean; beltReady: boolean; phase: GamePhase; overlay: Overlay; captured: boolean; hidden: boolean }): boolean {
+  const active = s.phase === 'playing' || s.phase === 'extraction';
+  return s.session && s.beltReady && active && s.overlay === 'none' && s.captured && !s.hidden;
+}
+
 export class GameApp {
   readonly canvas: HTMLCanvasElement;
   readonly scope = new ResourceScope('game-app');
@@ -97,6 +109,12 @@ export class GameApp {
   view: GameView | null = null;
   diagnostics: DiagnosticsSink | null = null;
 
+  /** Results of the finished run (victory / defeat screen), null while playing. */
+  results: RunResults | null = null;
+  /** What happened to the result's score record (debug runs are never saved). */
+  scoreOutcome: { saved: boolean; newBest: boolean; debug: boolean } | null = null;
+  /** Real seconds into the escape sequence (Skip after 1 s). */
+  escapeTime = -1;
   /** Last run configuration (for Restart / Retry Same Seed). */
   lastRun: RunConfig | null = null;
   pauseReason: PauseReason = 'paused';
@@ -136,7 +154,14 @@ export class GameApp {
     this.settings.onChange((s, changed) => this.applySettings(s, changed));
     // Lethal damage → short death beat → defeat (spec §2.2; full results screen is chunk 10).
     this.bus.on('playerDied', (e) => {
-      if (this.session && e.sessionId === this.session.id && this.phases.isActivePhase) this.defeatIn = GameApp.DEFEAT_DELAY;
+      if (this.session && e.sessionId === this.session.id && this.phases.isActivePhase && this.phase !== 'escape') this.defeatIn = GameApp.DEFEAT_DELAY;
+    });
+    // Contract (spec §2.2): beacon armed → EXTRACTION_ACTIVE; shuttle boarded → ESCAPE_SEQUENCE.
+    // A death already in progress wins (defeat has priority over a same-tick interaction).
+    this.bus.on('contractPhase', (e) => {
+      if (!this.session || e.sessionId !== this.session.id || this.defeatIn >= 0 || this.session.vitals.dead) return;
+      if (e.phase === 'extraction' && this.phase === 'playing') this.phases.transition('extraction');
+      else if (e.phase === 'escape' && (this.phase === 'extraction' || this.phase === 'playing')) this.phases.transition('escape');
     });
 
     // Audio may only start after a user gesture (autoplay policy, §11.2/§13).
@@ -174,7 +199,8 @@ export class GameApp {
   /** True when the run simulation is allowed to advance this frame. */
   get simulating(): boolean {
     // The run never simulates on an incomplete belt (generation finishes within ~1 s of deploy).
-    return this.session !== null && this.session.beltReady && this.phases.simulationAllowed && this.captured && !this.hidden;
+    // The escape sequence is a real-time cinematic: the run (hostiles, clock) stays frozen.
+    return canSimulate({ session: this.session !== null, beltReady: this.session?.beltReady ?? false, phase: this.phase, overlay: this.overlay, captured: this.captured, hidden: this.hidden });
   }
 
   // ---------------------------------------------------------------- loading
@@ -277,6 +303,10 @@ export class GameApp {
         this.defeatIn -= realDt;
         if (this.defeatIn < 0) this.phases.transition('defeat');
       }
+      if (this.phase === 'escape' && this.session && !this.hidden && this.overlay === 'none') {
+        this.escapeTime += realDt;
+        if (this.session.world.updateEscape(realDt, this.session.contract)) this.phases.transition('victory');
+      }
       const sim = this.simulating;
       // Belt generation (spec §14.6): spread across frames during the briefing / deploy screen.
       // Once deployed (playing) the remaining work gets a larger slice: the simulation is held
@@ -287,15 +317,18 @@ export class GameApp {
         this.wasSimulating = sim;
         this.session?.setSuspended(!sim);
       }
-      // The upgrade overlay keeps the (silent, loop-free) context running for its purchase cues.
-      this.audio.setPaused(this.session !== null && !sim && this.overlay !== 'upgrades');
+      // The upgrade overlay keeps the (silent, loop-free) context running for its purchase cues; the
+      // escape cinematic and the results screens keep it running for their stings.
+      this.audio.setPaused(this.hidden || (this.session !== null && this.phases.isActivePhase && this.phase !== 'escape' && !sim && this.overlay !== 'upgrades'));
       const result = this.loop.frame(realDt, sim);
       // §10.1: E at a terminal (in reach) → upgrade overlay, pausing the run from this frame on.
       if (this.session) {
         const req = this.session.terminals.takeRequest();
         if (req) this.openUpgrades();
       }
-      this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1, this.simulating ? result.clampedDelta : 0);
+      // Escape / results: the run is frozen but the belt keeps breathing on real time.
+      const ambient = !this.simulating && !this.hidden && (this.phase === 'escape' || this.phase === 'victory' || this.phase === 'defeat' || this.defeatIn >= 0) ? Math.min(0.1, realDt) : 0;
+      this.session?.render(result.steps > 0 || this.simulating ? result.alpha : 1, this.simulating ? result.clampedDelta : 0, ambient);
       this.backdrop?.update(realDt);
       this.view?.frame(realDt);
       this.diagnostics?.frame(this, realDt);
@@ -317,11 +350,25 @@ export class GameApp {
     this.loop.reset();
     this.lockDenied = false;
     this.defeatIn = -1;
+    if (to !== 'victory' && to !== 'defeat' && to !== 'escape') {
+      this.results = null;
+      this.scoreOutcome = null;
+    }
+    if (to !== 'escape') this.escapeTime = -1;
     switch (to) {
       case 'defeat':
-        // Simulation stops (not an active phase); free the mouse for the defeat screen.
+      case 'victory':
+        // Simulation stops (not an active phase); free the mouse for the results screen.
         this.input?.releaseCapture();
         this.input?.state.clear();
+        this.finishRun(to === 'victory');
+        break;
+      case 'escape':
+        // Real-time external cinematic: hostiles frozen, player immune, mouse freed for Skip.
+        this.input?.releaseCapture();
+        this.input?.state.clear();
+        this.escapeTime = 0;
+        if (this.session && !this.session.world.startEscape(this.session.contract)) this.phases.transition('victory');
         break;
       case 'title':
       case 'error':
@@ -473,6 +520,36 @@ export class GameApp {
     }
   }
 
+  /** Results + score record (once per finished run; debug/test runs never save). */
+  private finishRun(victory: boolean): void {
+    const s = this.session;
+    if (!s || this.results) return;
+    this.results = s.results(victory);
+    const debug = this.debugRun || s.debugUsed;
+    const r = this.scores.submit(scoreRecord(this.results), { debug });
+    this.scoreOutcome = { ...r, debug };
+    s.playSting(victory);
+    if (victory) this.tutorial.markFirstRunComplete();
+  }
+
+  /** Skip the escape sequence (allowed after 1 s, spec §9.2). */
+  skipEscape(): boolean {
+    if (this.phase !== 'escape' || this.escapeTime < EXTRACTION.escapeSkipAfterSeconds) return false;
+    return this.phases.transition('victory');
+  }
+
+  /** Results → a new contract on a NEW belt (fresh random seed, same difficulty). */
+  newBelt(): void {
+    if (this.phase !== 'victory' && this.phase !== 'defeat') return;
+    const difficulty = this.lastRun?.difficulty ?? this.settings.values.lastDifficulty;
+    const seed = randomSeed();
+    const config: RunConfig = { seed, seedLabel: String(seed), difficulty };
+    this.lastRun = config;
+    this.createSession(config);
+    this.briefingRemaining = TIMING.briefingSeconds;
+    if (!this.phases.transition('briefing')) this.disposeSession();
+  }
+
   /** Restart the current contract with the same seed and difficulty. */
   restartRun(): void {
     if (!this.lastRun || !this.session) return;
@@ -496,6 +573,10 @@ export class GameApp {
 
   private onCaptureChange(captured: boolean): void {
     this.bus.emit('captureChanged', { captured });
+    if (this.phase === 'escape') {
+      this.view?.sync();
+      return;
+    }
     if (captured) {
       this.lockDenied = false;
       if (this.phases.isActivePhase && this.overlay === 'pause') this.phases.closeAllOverlays();
@@ -517,7 +598,7 @@ export class GameApp {
     // Release pointer lock so the pause menu is clickable (browsers usually do this on blur,
     // but not always for a hidden iframe or a synthetic blur).
     if (this.captured) this.input?.releaseCapture();
-    if (this.phases.isActivePhase && this.overlay === 'none') {
+    if (this.phases.isActivePhase && this.overlay === 'none' && this.phase !== 'escape') {
       this.pauseReason = 'paused';
       this.phases.openOverlay('pause');
     }
@@ -526,6 +607,11 @@ export class GameApp {
   private onSystemKey(code: string, ev: KeyboardEvent): void {
     if (code === 'F3') {
       this.diagnostics?.toggle();
+      return;
+    }
+    if (this.phase === 'escape' && (code === 'Escape' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter' || code === 'KeyE')) {
+      ev.preventDefault();
+      this.skipEscape();
       return;
     }
     if (code === 'Escape') {

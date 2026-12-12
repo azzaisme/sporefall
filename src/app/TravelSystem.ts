@@ -70,6 +70,8 @@ export class TravelSystem {
   fallbacks = 0;
   lastCancel: string | null = null;
   lastFlight: FlightRecord | null = null;
+  /** Extraction world once its beacon is active (guidance after landings points there). */
+  extractionWorld: WorldId | null = null;
   /** World the current flight departed from (null when not flying). */
   flightFrom: WorldId | null = null;
   private prepared: WorldId | null = null;
@@ -183,6 +185,12 @@ export class TravelSystem {
     return best ? { id: best.id, jumps: best.jumps } : null;
   }
 
+  /** Beacon came online (third heart): route guidance to the extraction world. */
+  guideToExtraction(id: WorldId): void {
+    this.extractionWorld = id;
+    if (!this.waypoint && this.worldId !== id) this.guidance = { target: id, seconds: GUIDANCE_SECONDS * 1.5 };
+  }
+
   /** Before the player tick: pad zones, prepare destinations, launch requests. */
   beforePlayer(dt: number, intent: PlayerIntent, interactPressed: boolean, dead: boolean): void {
     if (this.guidance) {
@@ -276,8 +284,9 @@ export class TravelSystem {
         };
         if (this.waypoint === to) this.waypoint = null;
         if (!this.waypoint) {
-          const h = this.nearestHeart();
-          this.guidance = h ? { target: h.id, seconds: GUIDANCE_SECONDS } : null;
+          const x = this.extractionWorld && this.extractionWorld !== to ? this.extractionWorld : null;
+          const h = x ? null : this.nearestHeart();
+          this.guidance = x ? { target: x, seconds: GUIDANCE_SECONDS } : h ? { target: h.id, seconds: GUIDANCE_SECONDS } : null;
         }
         this.prepared = null;
         this.feedback.push({ type: 'land', to, position: v3(pos.x, pos.y, pos.z), up: v3(tc.route.landing.up.x, tc.route.landing.up.y, tc.route.landing.up.z), fallback: e.fallback });

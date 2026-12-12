@@ -1132,3 +1132,177 @@ export const networkWake: Recipe = (sr, seed) => {
   noiseBurst(o, sr, r, { start: 0.2, dur: 3.6, attack: 1.2, decay: 1.2, gain: 0.12, f: 2600, q: 4, sweepTo: 1400 });
   return finish(o, sr, 0.95);
 };
+
+// ---------------------------------------------------------------- hearts / extraction / stings (chunk 10)
+
+/** Plain sine partial with attack/decay envelope (musical tones for cues and stings). */
+function tone(out: Float32Array, sr: number, start: number, dur: number, f: number, gain: number, attack: number, decay: number, vibrato = 0): void {
+  const s0 = Math.floor(start * sr);
+  const len = Math.min(out.length - s0, Math.ceil(dur * sr));
+  let ph = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const fv = f * (1 + vibrato * Math.sin(t * TAU * 5.2));
+    ph += (TAU * fv) / sr;
+    // Soft square-ish body: fundamental + odd harmonics, gently.
+    const v = Math.sin(ph) + 0.18 * Math.sin(ph * 3) + 0.06 * Math.sin(ph * 5);
+    out[s0 + i]! += v * gain * env(t, attack, decay) * Math.min(1, (len - i) / (sr * 0.01));
+  }
+}
+
+/** Tendril severed: wet organic snap, tearing fibres, falling squeal. */
+export const tendrilCut: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.1);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.18, attack: 0.001, decay: 0.05, gain: 1, f: 1800, q: 0.9, sweepTo: 600 });
+  for (let i = 0; i < 8; i++) noiseBurst(o, sr, r, { start: 0.03 + i * 0.035 + r() * 0.01, dur: 0.05, attack: 0.001, decay: 0.012, gain: 0.45, f: 2500 + r() * 1500, q: 4 });
+  sweep(o, sr, { start: 0.02, dur: 0.9, f0: 900, f1: 210, attack: 0.01, decay: 0.3, gain: 0.35 });
+  sweep(o, sr, { start: 0, dur: 0.4, f0: 110, f1: 45, attack: 0.002, decay: 0.12, gain: 0.7, drive: 2 });
+  return finish(o, sr, 0.9);
+};
+
+/** Shield break / heart reveal: glassy membrane shatter over a deep organic exhale, then a bright reveal chord. */
+export const heartReveal: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 2.6);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.5, attack: 0.001, decay: 0.12, gain: 0.9, f: 4200, q: 0.8, sweepTo: 1800 });
+  for (let i = 0; i < 14; i++) modes(o, sr, r() * 0.35, [[2200 + r() * 3800, 0.18, 0.05 + r() * 0.08]]);
+  sweep(o, sr, { start: 0, dur: 1.4, f0: 90, f1: 38, attack: 0.01, decay: 0.55, gain: 0.9, drive: 1.8 });
+  // Reveal: open fifth + ninth on D, slow swell.
+  tone(o, sr, 0.35, 2.2, 293.66, 0.18, 0.4, 0.8);
+  tone(o, sr, 0.35, 2.2, 440, 0.14, 0.5, 0.8);
+  tone(o, sr, 0.45, 2.1, 659.25, 0.08, 0.6, 0.7, 0.004);
+  return finish(o, sr, 0.92);
+};
+
+/** Heart pulse (harvest): a huge low heartbeat (lub-dub) with a rising choir-like shimmer. */
+export const heartPulse: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 3.2);
+  for (const [t, g] of [[0, 1], [0.28, 0.75], [1.25, 0.6], [1.53, 0.45]] as const) sweep(o, sr, { start: t, dur: 0.45, f0: 72, f1: 34, attack: 0.004, decay: 0.16, gain: g, drive: 2.4 });
+  tone(o, sr, 0.1, 2.8, 587.33, 0.1, 0.8, 1, 0.006);
+  tone(o, sr, 0.25, 2.6, 880, 0.07, 0.9, 0.9, 0.006);
+  tone(o, sr, 0.4, 2.4, 1174.66, 0.05, 1, 0.8, 0.006);
+  noiseBurst(o, sr, r, { start: 0.1, dur: 2.6, attack: 0.9, decay: 0.8, gain: 0.08, f: 3200, q: 3, sweepTo: 5200 });
+  return finish(o, sr, 0.95);
+};
+
+/** Harvest channel: a rising, building drone while E is held (2.2 s). */
+export const harvestChannel: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 2.4);
+  sweep(o, sr, { start: 0, dur: 2.3, f0: 180, f1: 720, attack: 1.8, decay: 0.6, gain: 0.5 });
+  sweep(o, sr, { start: 0, dur: 2.3, f0: 270, f1: 1080, attack: 1.9, decay: 0.6, gain: 0.25 });
+  noiseBurst(o, sr, r, { start: 0, dur: 2.3, attack: 1.6, decay: 0.8, gain: 0.25, f: 1200, q: 2, sweepTo: 5000 });
+  return finish(o, sr, 0.7);
+};
+
+/** Wave start: an organic horn swell from the network + clicking burrows. */
+export const waveStart: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.9);
+  sweep(o, sr, { start: 0, dur: 1.6, f0: 98, f1: 146, attack: 0.35, decay: 0.6, gain: 0.8, drive: 2.6 });
+  sweep(o, sr, { start: 0.05, dur: 1.5, f0: 147, f1: 220, attack: 0.4, decay: 0.55, gain: 0.35, drive: 2 });
+  for (let i = 0; i < 10; i++) modes(o, sr, 0.5 + r() * 1.1, [[500 + r() * 800, 0.18, 0.02]]);
+  noiseBurst(o, sr, r, { start: 0.2, dur: 1.4, attack: 0.4, decay: 0.5, gain: 0.2, f: 700, q: 1.5 });
+  return finish(o, sr, 0.85);
+};
+
+/** Encounter start / abort: short descending (abort) or ascending (start) organic two-note figure. */
+export const encounterStart: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.4);
+  tone(o, sr, 0, 0.6, 220, 0.3, 0.02, 0.25);
+  tone(o, sr, 0.18, 1.1, 329.63, 0.3, 0.02, 0.4);
+  sweep(o, sr, { start: 0, dur: 0.6, f0: 80, f1: 40, attack: 0.005, decay: 0.2, gain: 0.6, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.8, attack: 0.05, decay: 0.3, gain: 0.15, f: 1500, q: 2 });
+  return finish(o, sr, 0.85);
+};
+
+export const abortHarvest: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.2);
+  tone(o, sr, 0, 0.5, 329.63, 0.28, 0.01, 0.2);
+  tone(o, sr, 0.16, 0.9, 207.65, 0.28, 0.01, 0.35);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.4, attack: 0.002, decay: 0.12, gain: 0.25, f: 900, q: 1.5, sweepTo: 300 });
+  return finish(o, sr, 0.8);
+};
+
+/** Beacon start: VANTA radio handshake — data chirps, a carrier tone and a warm confirmation chord. */
+export const beaconStart: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 2.4);
+  for (let i = 0; i < 16; i++) tone(o, sr, i * 0.07, 0.05, 1200 + Math.floor(r() * 4) * 300, 0.12, 0.002, 0.02);
+  sweep(o, sr, { start: 1.1, dur: 0.25, f0: 600, f1: 1400, attack: 0.01, decay: 0.08, gain: 0.25 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.2, attack: 0.02, decay: 0.5, gain: 0.08, f: 2400, q: 0.8 });
+  tone(o, sr, 1.25, 1.1, 392, 0.22, 0.04, 0.5);
+  tone(o, sr, 1.25, 1.1, 493.88, 0.18, 0.04, 0.5);
+  tone(o, sr, 1.25, 1.1, 587.33, 0.16, 0.04, 0.5);
+  return finish(o, sr, 0.85);
+};
+
+/** Countdown warning: two short clean beeps (10 s / 5 s left). */
+export const countdownWarn: Recipe = (sr) => {
+  const o = buf(sr, 0.5);
+  tone(o, sr, 0, 0.12, 1318.5, 0.4, 0.004, 0.05);
+  tone(o, sr, 0.18, 0.14, 1318.5, 0.4, 0.004, 0.06);
+  return finish(o, sr, 0.75);
+};
+
+/** Shuttle arrival: descending engine roar with thruster crackle and a heavy touchdown. */
+export const shuttleArrival: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 3.4);
+  noiseBurst(o, sr, r, { start: 0, dur: 3.0, attack: 1.2, decay: 0.7, gain: 0.7, f: 500, q: 0.6, sweepTo: 220 });
+  sweep(o, sr, { start: 0, dur: 2.8, f0: 140, f1: 70, attack: 1.0, decay: 0.8, gain: 0.5, drive: 1.6 });
+  for (let i = 0; i < 18; i++) noiseBurst(o, sr, r, { start: 0.6 + r() * 2.2, dur: 0.04, attack: 0.001, decay: 0.01, gain: 0.25, f: 3000 + r() * 2000, q: 3 });
+  sweep(o, sr, { start: 2.75, dur: 0.6, f0: 90, f1: 32, attack: 0.002, decay: 0.2, gain: 1, drive: 2.5 });
+  modes(o, sr, 2.78, [[180, 0.3, 0.12], [420, 0.15, 0.06]]);
+  return finish(o, sr, 0.92);
+};
+
+/** Ramp opening: hydraulic hiss + latch clunks. */
+export const rampOpen: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 1.4);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.5, attack: 0.01, decay: 0.15, gain: 0.6, f: 4500, q: 0.8, sweepTo: 2000 });
+  modes(o, sr, 0.05, [[240, 0.4, 0.05], [620, 0.2, 0.03]]);
+  sweep(o, sr, { start: 0.2, dur: 1.0, f0: 130, f1: 90, attack: 0.1, decay: 0.4, gain: 0.35 });
+  modes(o, sr, 1.15, [[180, 0.5, 0.06], [480, 0.25, 0.03]]);
+  return finish(o, sr, 0.8);
+};
+
+/** Shuttle launch: rising thruster roar into a fading departure. */
+export const shuttleLaunch: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 4.5);
+  noiseBurst(o, sr, r, { start: 0, dur: 4.3, attack: 0.5, decay: 1.6, gain: 0.8, f: 300, q: 0.5, sweepTo: 1400 });
+  sweep(o, sr, { start: 0, dur: 4.2, f0: 60, f1: 170, attack: 0.4, decay: 1.4, gain: 0.6, drive: 2 });
+  sweep(o, sr, { start: 0.1, dur: 4, f0: 400, f1: 1600, attack: 0.8, decay: 1.2, gain: 0.12 });
+  return finish(o, sr, 0.92);
+};
+
+/** Success sting (escape): an original rising figure resolving to a wide major chord with the organism's low pulse underneath. */
+export const stingSuccess: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 5.5);
+  const notes = [293.66, 369.99, 440, 587.33];
+  notes.forEach((f, i) => tone(o, sr, i * 0.22, 1.4, f, 0.16, 0.02, 0.6));
+  for (const f of [293.66, 440, 587.33, 739.99, 880]) tone(o, sr, 0.95, 4.4, f, 0.11, 0.25, 1.6, 0.003);
+  // The pulse continues underneath (organism status: unknown).
+  for (let i = 0; i < 3; i++) sweep(o, sr, { start: 1.2 + i * 1.3, dur: 0.5, f0: 62, f1: 36, attack: 0.01, decay: 0.18, gain: 0.45 - i * 0.1, drive: 2 });
+  noiseBurst(o, sr, r, { start: 0.9, dur: 4.2, attack: 1.2, decay: 1.6, gain: 0.05, f: 5000, q: 2 });
+  return finish(o, sr, 0.9);
+};
+
+/** Failure sting (defeat): suit power-down sweep, a minor descending figure, the network pulse continuing. */
+export const stingFailure: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 4.6);
+  sweep(o, sr, { start: 0, dur: 1.4, f0: 880, f1: 60, attack: 0.01, decay: 0.6, gain: 0.3 });
+  noiseBurst(o, sr, r, { start: 0, dur: 1.2, attack: 0.01, decay: 0.5, gain: 0.2, f: 2000, q: 1, sweepTo: 200 });
+  const notes = [349.23, 311.13, 261.63, 233.08];
+  notes.forEach((f, i) => tone(o, sr, 0.5 + i * 0.42, 1.3, f, 0.17, 0.03, 0.55));
+  for (let i = 0; i < 3; i++) sweep(o, sr, { start: 1.6 + i * 1.0, dur: 0.5, f0: 58, f1: 34, attack: 0.01, decay: 0.18, gain: 0.5, drive: 2 });
+  return finish(o, sr, 0.88);
+};
