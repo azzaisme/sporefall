@@ -15,6 +15,7 @@ import type { ViewmodelPose } from '../player/Viewmodel';
 import type { FramePreset } from '../scene/RunWorld';
 import type { RunResults } from '../app/RunResults';
 import { ContractView } from '../fx/ContractView';
+import { renderPanProbe } from '../audio/Spatial';
 
 export interface SporefallTestApi {
   readonly version: string;
@@ -69,6 +70,12 @@ export interface SporefallTestApi {
   contractHarvest(worldId: string): boolean;
   /** Scenario: set the active world's local alarm (0–100). */
   setAlarm(value: number): number;
+  /**
+   * Audio: render a tone through a real PannerNode placed 6 m to the camera's right / left / front
+   * with the listener on the camera frame (radial up). Returns L/R RMS per placement and the
+   * camera up vector (to show the check ran off the global-Y axis).
+   */
+  audioPanProbe(): Promise<{ right: { l: number; r: number }; left: { l: number; r: number }; front: { l: number; r: number }; up: [number, number, number] } | null>;
   /** Scenario: stand `distance` m from spore pod / vein node `index` of the active world, aiming at it. */
   approachTarget(kind: 'pod' | 'vein', index: number, distance: number): { id: string; targetId: string; distance: number } | null;
   /** Scenario: enable/disable the ambient spawner (default on). */
@@ -307,6 +314,25 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
     forceShuttleFallback: (on) => {
       ContractView.forceShuttleFallback = on;
       return true;
+    },
+    audioPanProbe: async () => {
+      const s = game.session;
+      if (!s || typeof OfflineAudioContext === 'undefined') return null;
+      const cam = s.world.camera.entity;
+      const p = cam.getPosition();
+      const f = cam.forward;
+      const u = cam.up;
+      const r = cam.right;
+      const at = (v: { x: number; y: number; z: number }, k: number) => ({ x: p.x + v.x * k, y: p.y + v.y * k, z: p.z + v.z * k });
+      const pos = { x: p.x, y: p.y, z: p.z };
+      const fw = { x: f.x, y: f.y, z: f.z };
+      const up = { x: u.x, y: u.y, z: u.z };
+      return {
+        right: await renderPanProbe(pos, fw, up, at(r, 6)),
+        left: await renderPanProbe(pos, fw, up, at(r, -6)),
+        front: await renderPanProbe(pos, fw, up, at(f, 6)),
+        up: [u.x, u.y, u.z],
+      };
     },
     lockLaunch: (key, reason) => {
       const t = game.session?.travel;

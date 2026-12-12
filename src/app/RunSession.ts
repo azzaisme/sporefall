@@ -23,7 +23,9 @@ import { RunWorld } from '../scene/RunWorld';
 import { WEAPON_RECOIL } from '../player/Viewmodel';
 import type { WeaponId } from '../config/weapons';
 import type { AudioManager } from '../audio/AudioManager';
-import { GameAudio } from '../audio/GameAudio';
+import { GameAudio, type PlayerAudioInfo } from '../audio/GameAudio';
+import type { MusicInputs } from '../audio/MusicDirector';
+import { ATTACK_STATES } from '../combat/Enemy';
 import { Gameplay, type FeedbackEvent, type GameplayState } from './Gameplay';
 import { v3 } from '../math/vec3';
 import type { EnemyId } from '../config/enemies';
@@ -941,6 +943,33 @@ export class RunSession {
     this.events.emit('simTick', { sessionId: this.id, tick: this.ticks, activeSeconds: this.activeSeconds });
   }
 
+  /**
+   * Adaptive-music inputs (spec §13): alarm band, global tier, heart encounter stage, extraction
+   * status + countdown, flight, creatures engaging the player within 25 m, death.
+   */
+  musicInputs(phase: MusicInputs['phase']): MusicInputs {
+    const g = this.gameplay;
+    const eye = this.player.eye;
+    let engaged = 0;
+    for (const e of g.enemies.enemies) {
+      if (e.state !== 'chase' && e.state !== 'strafe' && !ATTACK_STATES.has(e.state)) continue;
+      if (Math.hypot(e.foot.x - eye.x, e.foot.y - eye.y, e.foot.z - eye.z) < 25) engaged++;
+    }
+    const enc = this.contract.hearts.encounter;
+    const x = this.contract.extraction;
+    return {
+      phase,
+      band: g.alarm.band,
+      tier: g.hostility.tier,
+      encounter: enc ? enc.stage : 'none',
+      extraction: x.status,
+      countdown: x.countdown,
+      flying: this.travel.flying,
+      engaged,
+      dead: this.vitals.dead,
+    };
+  }
+
   /** End-of-run musical sting (victory / defeat). */
   playSting(victory: boolean): void {
     this.sound?.stop();
@@ -1027,6 +1056,18 @@ export class RunSession {
         healthFraction: this.vitals.health / this.vitals.maxHealth,
         dead: this.vitals.dead,
       });
+      if (dt > 0) {
+        const pl = this.player;
+        const info: PlayerAudioInfo = {
+          grounded: pl.grounded, tangentSpeed: pl.tangentSpeed, groundLayer: pl.groundLayer, sprinting: pl.sprinting,
+          jumps: pl.jumps, dashes: pl.dashes, landings: pl.landings, lastLandingSpeed: pl.lastLandingSpeed, mode: pl.mode,
+          biome: this.world.planet.biome.key, eye: pl.eye, up: pl.up, forward: v3(f.x, f.y, f.z),
+        };
+        if (!this.vitals.dead) this.sound.movement(dt, info);
+        const flying = this.travel.flying || pl.mode === 'transfer' || pl.mode === 'capture';
+        const quiet = this.contract.hearts.encounter !== null || this.contract.extraction.status === 'holdout';
+        this.sound.ambience(dt, this.vitals.dead ? null : this.world.planet.biome.key, flying, g.alarm.band, info, quiet);
+      }
     }
     for (const e of tev) this.travelHud.push(e);
     if (this.travelHud.length > 32) this.travelHud.splice(0, this.travelHud.length - 32);

@@ -25,7 +25,8 @@ import { effectivePixelRatio, QUALITY_PROFILES } from '../scene/RenderQuality';
 import { FxBatch } from '../fx/FxBatch';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
-import { AudioManager } from '../audio/AudioManager';
+import { AudioManager, MENU_MUSIC_LEVEL, type AmbienceSpec } from '../audio/AudioManager';
+import type { MusicInputs } from '../audio/MusicDirector';
 import { scoreRecord, type RunResults } from './RunResults';
 import { EXTRACTION } from '../config/hostility';
 
@@ -320,9 +321,14 @@ export class GameApp {
         this.wasSimulating = sim;
         this.session?.setSuspended(!sim);
       }
-      // The upgrade overlay keeps the (silent, loop-free) context running for its purchase cues; the
-      // escape cinematic and the results screens keep it running for their stings.
-      this.audio.setPaused(this.hidden || (this.session !== null && this.phases.isActivePhase && this.phase !== 'escape' && !sim && this.overlay !== 'upgrades'));
+      // Audio (spec §13/§14.4): hidden tab → context suspended; menus over a run → gameplay sound
+      // stopped and music attenuated (UI cues still play); the escape cinematic and the results
+      // keep running for their stings. Music follows the run state every frame.
+      this.audio.setHidden(this.hidden);
+      this.audio.setPaused(this.session !== null && this.phases.isActivePhase && this.phase !== 'escape' && !sim, this.overlay === 'upgrades' ? 0.6 : MENU_MUSIC_LEVEL);
+      this.audio.updateMusic(realDt, this.musicInputs());
+      const amb = this.menuAmbience();
+      if (amb !== undefined) this.audio.setAmbience(amb);
       const result = this.loop.frame(realDt, sim);
       // §10.1: E at a terminal (in reach) → upgrade overlay, pausing the run from this frame on.
       if (this.session) {
@@ -394,6 +400,29 @@ export class GameApp {
         break;
       default:
         break;
+    }
+  }
+
+  /** Adaptive-music inputs for the current phase (no run: title score; boot/error: silence). */
+  musicInputs(): MusicInputs {
+    const p = this.phase;
+    const session = this.session;
+    if (session && (p === 'briefing' || p === 'playing' || p === 'extraction' || p === 'escape' || p === 'victory' || p === 'defeat')) return session.musicInputs(p);
+    const phase: MusicInputs['phase'] = p === 'title' ? 'title' : 'none';
+    return { phase, band: 0, tier: 0, encounter: 'none', extraction: 'dormant', countdown: 0, flying: false, engaged: 0, dead: false };
+  }
+
+  /** Ambience outside active play (title / briefing / escape / results); undefined = the run drives it. */
+  private menuAmbience(): AmbienceSpec | null | undefined {
+    switch (this.phase) {
+      case 'title':
+      case 'briefing': return { bed: null, bedLevel: 0, drone: 0.45, sun: 0.4 };
+      case 'escape': return { bed: null, bedLevel: 0, drone: 0.9, sun: 0.8 };
+      case 'victory':
+      case 'defeat': return { bed: null, bedLevel: 0, drone: 0.35, sun: 0.2 };
+      case 'playing':
+      case 'extraction': return undefined;
+      default: return null;
     }
   }
 
@@ -735,7 +764,19 @@ export class GameApp {
       runtimeErrors: [...this.runtimeErrors],
       storageAvailable: this.storage.available,
       beltGeneration: this.session ? { ready: this.session.beltReady, label: this.session.generationProgress.label } : null,
-      audio: { state: this.audio.state, contextsCreated: this.audio.contextsCreated, voices: this.audio.activeVoices, loops: this.audio.activeLoops, played: this.audio.played, paused: this.audio.isPaused, dropped: this.audio.dropped },
+      audio: this.audioSnapshot(),
+    };
+  }
+
+  /** Audio diagnostics (tests / F3). */
+  audioSnapshot() {
+    const a = this.audio;
+    const g = a.musicGains;
+    return {
+      state: a.state, contextsCreated: a.contextsCreated, voices: a.activeVoices, loops: a.activeLoops, played: a.played, paused: a.isPaused, hidden: a.isHidden, dropped: a.dropped, stolen: a.stolen,
+      ambience: a.ambienceIds, render: { progress: a.renderProgress, jobs: a.jobsTotal, workerMs: Math.round(a.renderMs), maxIngestMs: a.maxIngestMs, readyMs: a.readyAt >= 0 ? Math.round(a.readyAt - a.unlockedAt) : -1 },
+      music: { state: a.musicState, stems: a.stemsReady, gains: { ...g }, transitions: a.director.transitions, menuLevel: a.musicMenuLevel, ornaments: a.ornamentsPlayed, stings: a.stingsPlayed, ducks: a.musicDucks },
+      limiterDb: a.limiterReduction,
     };
   }
 

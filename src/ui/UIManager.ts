@@ -67,6 +67,7 @@ export class UIManager implements GameView {
   private visible = new Set<ScreenId>();
   private pendingConfirm: 'restart' | 'menu' | null = null;
   private hudAccumulator = 0;
+  private lastNavKeyAt = -1e9;
   /** Honest belt-generation stage on the briefing screen ("Generating Glass Reef (3/7)"). */
   private briefingStatus!: HTMLElement;
   private chartingNotice!: HTMLElement;
@@ -133,7 +134,15 @@ export class UIManager implements GameView {
     scope.listen(this.root, 'click', (ev) => this.onClick(ev));
     scope.listen(this.root, 'input', (ev) => this.onInput(ev));
     // UI focus/click cue inside the upgrade menu (spec §13 rewards/UI).
-    scope.listen(this.upgrades.root, 'focusin', () => this.game.audio.play('uiFocus', { volume: 0.5 }));
+    scope.listen(this.upgrades.root, 'focusin', () => this.game.audio.play('uiFocus', { volume: 0.5, ui: true }));
+    // Keyboard focus moves between menu buttons get a soft focus tick (not programmatic autofocus).
+    scope.listen(window, 'keydown', (ev) => {
+      if (ev.key === 'Tab' || ev.key.startsWith('Arrow')) this.lastNavKeyAt = performance.now();
+    }, { capture: true });
+    scope.listen(this.root, 'focusin', (ev) => {
+      if (performance.now() - this.lastNavKeyAt > 400) return;
+      if (ev.target instanceof HTMLElement && ev.target.matches('button, input, select') && !this.upgrades.root.contains(ev.target)) this.game.audio.play('uiFocus', { volume: 0.45, ui: true });
+    });
     scope.listen(this.root, 'change', (ev) => this.onInput(ev));
     scope.listen(window, 'keydown', (ev) => {
       if (this.game.overlay === 'upgrades') {
@@ -393,6 +402,8 @@ export class UIManager implements GameView {
     if (!target) return;
     const action = target.dataset.action;
     const g = this.game;
+    // UI click cue (spec §13 Rewards/UI "focus/click"); purchases and tabs have their own.
+    if (action && !action.startsWith('upg-')) g.audio.play(action === 'back' || action === 'confirm-no' || action === 'map-clear' ? 'uiBack' : 'uiClick', { ui: true });
     switch (action) {
       case 'start-contract': g.openOverlay('newRun'); break;
       case 'open-settings': this.settingsNote.textContent = ''; g.openOverlay('settings'); break;
@@ -442,7 +453,7 @@ export class UIManager implements GameView {
         if (tab) {
           this.upgrades.setTab(tab);
           if (g.session) this.upgrades.sync(g.session);
-          g.audio.play('uiFocus', { volume: 0.7 });
+          g.audio.play('uiFocus', { volume: 0.7, ui: true });
         }
         break;
       }
@@ -460,7 +471,7 @@ export class UIManager implements GameView {
     const session = g.session;
     if (!id || !session || g.overlay !== 'upgrades') return;
     const result = session.gameplay.upgrades.purchase(id);
-    g.audio.play(result.ok ? 'upgradeBuy' : 'upgradeDenied');
+    g.audio.play(result.ok ? 'upgradeBuy' : 'upgradeDenied', { ui: true });
     this.upgrades.feedback(result);
     this.upgrades.sync(session);
   }
