@@ -14,6 +14,38 @@ import { pickupSound, type SoundId } from './SoundBank';
 import type { TravelFeedback } from '../app/TravelSystem';
 import type { WeaponId } from '../config/weapons';
 import type { Contract, ContractEvent } from '../app/Contract';
+import { CollisionLayer } from '../world/CollisionWorld';
+import { mulberry32 } from '../math/seededRandom';
+import type { AmbienceSpec } from './AudioManager';
+
+/** Surface family per biome template (spec §13 "footstep variations by rock type"). */
+const BIOME_STEP: Readonly<Record<string, SoundId>> = { S: 'footRock', G: 'footGlass', C: 'footCinder', A: 'footFungal', B: 'footFungal', D: 'footFungal', X: 'footRock' };
+/** Fungal ambience bed per biome template (calm / glass reef / cinder vents / organic heart worlds / outpost). */
+const BIOME_BED: Readonly<Record<string, SoundId>> = { S: 'bedCalm', G: 'bedGlass', C: 'bedCinder', A: 'bedOrganic', B: 'bedOrganic', D: 'bedOrganic', X: 'bedOutpost' };
+/** Chirp pitch per biome (each world's wildlife sounds a little different). */
+const BIOME_CHIRP_RATE: Readonly<Record<string, number>> = { S: 1, G: 1.18, C: 0.92, A: 0.84, B: 0.9, D: 0.8, X: 1.06 };
+/** Metres walked per footstep (half the camera stride, so steps land on the head-bob dips). */
+export const STEP_DISTANCE = 1.6;
+/** Landing speeds (m/s): below → a footstep, above HEAVY → heavy landing. */
+export const LAND_SOFT = 3;
+export const LAND_HEAVY = 9;
+
+/** Player state the movement cues read each render. */
+export interface PlayerAudioInfo {
+  readonly grounded: boolean;
+  readonly tangentSpeed: number;
+  readonly groundLayer: number;
+  readonly sprinting: boolean;
+  readonly jumps: number;
+  readonly dashes: number;
+  readonly landings: number;
+  readonly lastLandingSpeed: number;
+  readonly mode: string;
+  readonly biome: string;
+  readonly eye: ReadonlyV3;
+  readonly up: ReadonlyV3;
+  readonly forward: ReadonlyV3;
+}
 
 /** Per-species cue set (spec §13 "each distinct spawn, movement, telegraph, attack, damage and death"). */
 const SPECIES_CUES: Readonly<Partial<Record<EnemyId, { spawn: SoundId; move: SoundId; telegraph: SoundId; attack: SoundId; hit: SoundId; death: SoundId; moveEvery: number }>>> = {
@@ -63,6 +95,16 @@ export class GameAudio {
 
   private padSelected = false;
   private rush = false;
+  private stride = 0;
+  private counters: { jumps: number; dashes: number; landings: number } | null = null;
+  private chirpIn = 6;
+  private countdownSecond = -1;
+  /** Separate from gameplay RNG (spec §13): chirp timing/placement. */
+  private readonly rnd = mulberry32(0xc41f);
+  /** Diagnostics / tests. */
+  steps = 0;
+  chirps = 0;
+  lastSurface: SoundId | null = null;
 
   constructor(private readonly audio: AudioManager) {}
 
@@ -75,7 +117,7 @@ export class GameAudio {
     const a = this.audio;
     for (const e of events) {
       switch (e.type) {
-        case 'launch': a.play('launchSwell'); break;
+        case 'launch': a.play('launchSwell'); a.duckMusic(0.25, 0.1, 0.5, 1.4); break;
         case 'captureStart': a.play('captureRumble'); break;
         case 'land': a.play('landingImpact'); break;
         case 'cancel': a.play('launchDenied'); break;
@@ -107,11 +149,12 @@ export class GameAudio {
           case 'tendrilCut': a.play('tendrilCut', { position: ev.position }); break;
           case 'tendrilHit': a.play('impactCrystal', { position: ev.position, volume: 0.5 }); break;
           case 'shieldBreak': a.play('heartReveal', { position: ev.position, volume: 1 }); a.duck(0.4, 0.05, 0.3, 0.9); break;
-          case 'encounterStart': a.play('encounterStart', { music: true }); break;
-          case 'waveTelegraph': a.play('waveStart'); break;
+          case 'encounterStart': a.play('encounterStart', { music: true }); a.duckMusic(0.4, 0.05, 0.6, 1.2); break;
+          case 'waveTelegraph': a.play('waveStart'); a.duckMusic(0.35, 0.08, 0.8, 1.2); break;
+          case 'waveCleared': if (ev.wave + 1 < ev.total) a.play('objectiveComplete', { volume: 0.55 }); break;
           case 'abort': a.play('abortHarvest', { music: true }); break;
-          case 'channelReady': a.play('alarmRise', { volume: 0.6 }); break;
-          case 'harvest': a.play('heartPulse', { stinger: true }); break;
+          case 'channelReady': a.play('objectiveComplete'); a.duckMusic(0.3, 0.05, 0.5, 1); break;
+          case 'harvest': a.play('heartPulse', { stinger: true }); a.duckMusic(0.75, 0.05, 1.6, 2.2); break;
           case 'relocate': a.play('skitterSpawn', { position: ev.position, volume: 0.6 }); break;
           case 'healthPack': a.play('heal', { volume: 0.6 }); break;
           default: break;
@@ -119,11 +162,11 @@ export class GameAudio {
       } else if (e.type === 'extraction') {
         const ev = e.ev;
         switch (ev.type) {
-          case 'beaconActive': a.play('beaconStart', { volume: 0.6, music: true }); break;
-          case 'arming': a.play('beaconStart', { position: ev.position }); break;
-          case 'holdoutStart': a.play('waveStart', { volume: 1 }); break;
-          case 'countdownWarning': a.play('countdownWarn'); break;
-          case 'shuttleInbound': a.play('shuttleArrival'); break;
+          case 'beaconActive': a.play('beaconStart', { volume: 0.6, music: true }); a.play('objectiveComplete', { delay: 1.3, volume: 0.6 }); break;
+          case 'arming': a.play('beaconStart', { position: ev.position }); a.duckMusic(0.35, 0.05, 1.2, 1.2); break;
+          case 'holdoutStart': a.play('waveStart', { volume: 1 }); a.duckMusic(0.35, 0.08, 0.8, 1.2); break;
+          case 'countdownWarning': a.play('countdownWarn'); a.duckMusic(0.25, 0.03, 0.4, 0.6); break;
+          case 'shuttleInbound': a.play('shuttleArrival'); a.duckMusic(0.35, 0.2, 1.5, 1.5); break;
           case 'shuttleLanded': a.play('rampOpen', { position: ev.position, delay: 0.3 }); break;
           case 'boardingStart': a.play('uiFocus'); break;
           case 'boardingInterrupted': a.play('upgradeDenied', { volume: 0.7 }); break;
@@ -132,6 +175,13 @@ export class GameAudio {
         }
       }
     }
+    // Final seconds of the holdout: a short tick each second (paired with the HUD countdown).
+    const x = contract.extraction;
+    const sec = x.status === 'holdout' ? Math.ceil(x.countdown) : -1;
+    if (sec !== this.countdownSecond) {
+      if (sec > 0 && sec <= 4 && this.countdownSecond > sec) a.play('uiClick', { volume: 0.7, rate: 1.25 });
+      this.countdownSecond = sec;
+    }
     const enc = contract.hearts.encounter;
     const ch = !!enc && enc.stage === 'channel' && enc.channel > 0;
     if (ch && !this.channeling) a.startLoop('heart-channel', 'harvestChannel', { attack: 0.05 });
@@ -139,9 +189,81 @@ export class GameAudio {
     this.channeling = ch;
   }
 
-  /** Musical stings at the end of a contract (success / failure). */
+  /** Musical stings at the end of a contract (success / failure), from the score's palette. */
   sting(victory: boolean): void {
-    this.audio.play(victory ? 'stingSuccess' : 'stingFailure', { music: true, stinger: true });
+    this.audio.playSting(victory ? 'success' : 'failure');
+  }
+
+  /**
+   * Movement cues (spec §13): footsteps by surface (biome rock type, crystal deposits) every
+   * `STEP_DISTANCE` m walked, jump push-off, dash thrust, soft / heavy landings by impact speed.
+   */
+  movement(dt: number, p: PlayerAudioInfo): void {
+    const a = this.audio;
+    const c = this.counters;
+    this.counters = { jumps: p.jumps, dashes: p.dashes, landings: p.landings };
+    if (!c) return;
+    if (p.mode === 'transfer' || p.mode === 'capture') {
+      this.stride = 0;
+      return;
+    }
+    if (p.jumps > c.jumps) a.play('jumpPush');
+    if (p.dashes > c.dashes) a.play('dashThrust');
+    const surface = this.surface(p);
+    if (p.landings > c.landings) {
+      const v = p.lastLandingSpeed;
+      if (v >= LAND_HEAVY) a.play('landHeavy', { volume: Math.min(1, 0.7 + (v - LAND_HEAVY) * 0.05) });
+      else if (v >= LAND_SOFT) {
+        a.play('landSoft', { volume: 0.55 + (v - LAND_SOFT) * 0.07 });
+        a.play(surface, { volume: 0.7 });
+      } else a.play(surface, { volume: 0.6 });
+      this.stride = 0;
+    }
+    if (p.grounded && p.tangentSpeed > 0.6 && dt > 0) {
+      this.stride += p.tangentSpeed * dt;
+      if (this.stride >= STEP_DISTANCE) {
+        this.stride -= STEP_DISTANCE;
+        const vol = Math.min(1, 0.55 + p.tangentSpeed * 0.06) * (p.sprinting ? 1.1 : 1);
+        a.play(surface, { volume: vol });
+        this.steps++;
+        this.lastSurface = surface;
+      }
+    } else if (!p.grounded) this.stride = STEP_DISTANCE * 0.6;
+  }
+
+  private surface(p: PlayerAudioInfo): SoundId {
+    if (p.groundLayer === CollisionLayer.DEPOSIT) return 'footGlass';
+    return BIOME_STEP[p.biome] ?? 'footRock';
+  }
+
+  /** Ambience spec for the active world (biome bed + space drone + sun hum), quieter beds in flight. */
+  static ambienceFor(biome: string | null, flying: boolean, band: number): AmbienceSpec {
+    if (flying || !biome) return { bed: null, bedLevel: 0, drone: 0.95, sun: 0.85 };
+    return { bed: BIOME_BED[biome] ?? 'bedCalm', bedLevel: band >= 3 ? 0.65 : band >= 2 ? 0.8 : 1, drone: 0.5, sun: 0.32 };
+  }
+
+  /** Ambience beds + occasional alien chirps around the player (positional, biome-pitched). */
+  ambience(dt: number, biome: string | null, flying: boolean, band: number, p: PlayerAudioInfo | null, quiet: boolean): void {
+    const a = this.audio;
+    a.setAmbience(GameAudio.ambienceFor(biome, flying, band));
+    if (!p || flying || !biome || dt <= 0) return;
+    this.chirpIn -= dt;
+    if (this.chirpIn > 0) return;
+    this.chirpIn = 7 + this.rnd() * 10;
+    if (quiet) return;
+    // Somewhere 12–24 m away on the local tangent plane, a little above the ground.
+    const ang = this.rnd() * Math.PI * 2;
+    const d = 12 + this.rnd() * 12;
+    const f = p.forward;
+    const u = p.up;
+    const rx = f.y * u.z - f.z * u.y;
+    const ry = f.z * u.x - f.x * u.z;
+    const rz = f.x * u.y - f.y * u.x;
+    const cs = Math.cos(ang) * d;
+    const sn = Math.sin(ang) * d;
+    const pos = { x: p.eye.x + f.x * cs + rx * sn + u.x * 1.5, y: p.eye.y + f.y * cs + ry * sn + u.y * 1.5, z: p.eye.z + f.z * cs + rz * sn + u.z * 1.5 };
+    const rate = (BIOME_CHIRP_RATE[biome] ?? 1) * (1 + (this.rnd() * 2 - 1) * 0.06);
+    if (a.play('alienChirp', { position: pos, rate })) this.chirps++;
   }
 
   /** Consume one render's feedback. `reloadProgress` is the weapon's real progress (null = idle). */
@@ -291,7 +413,10 @@ export class GameAudio {
       }
       case 'telegraph': {
         const c = SPECIES_CUES[ev.species];
-        if (ev.species === 'nodekeeper') a.play(NODE_TELL[ev.attack ?? 0] ?? 'nodeWaveTell', { position: ev.position });
+        if (ev.species === 'nodekeeper') {
+          a.play(NODE_TELL[ev.attack ?? 0] ?? 'nodeWaveTell', { position: ev.position });
+          a.duckMusic(0.3, 0.05, 0.6, 0.8);
+        }
         else if (c) a.play(c.telegraph, { position: ev.position });
         break;
       }
@@ -378,7 +503,9 @@ export class GameAudio {
   stop(): void {
     this.channeling = false;
     this.audio.stopLoops();
+    this.audio.setAmbience(null);
     this.reloading = false;
     this.rush = false;
+    this.stride = 0;
   }
 }

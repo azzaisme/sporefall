@@ -9,20 +9,20 @@ import { mulberry32 } from '../math/seededRandom';
 
 export type Recipe = (sr: number, seed: number) => Float32Array;
 
-const TAU = Math.PI * 2;
+export const TAU = Math.PI * 2;
 
-function buf(sr: number, seconds: number): Float32Array {
+export function buf(sr: number, seconds: number): Float32Array {
   return new Float32Array(Math.max(1, Math.ceil(sr * seconds)));
 }
 
-function env(t: number, attack: number, decay: number): number {
+export function env(t: number, attack: number, decay: number): number {
   if (t < 0) return 0;
   if (t < attack) return t / attack;
   return Math.exp(-(t - attack) / decay);
 }
 
 /** Add damped sine partials (modal resonator) starting at `start` seconds. */
-function modes(out: Float32Array, sr: number, start: number, partials: readonly (readonly [freq: number, amp: number, decay: number])[], gain = 1): void {
+export function modes(out: Float32Array, sr: number, start: number, partials: readonly (readonly [freq: number, amp: number, decay: number])[], gain = 1): void {
   const s0 = Math.floor(start * sr);
   for (const [f, a, d] of partials) {
     const len = Math.min(out.length - s0, Math.ceil(d * 7 * sr));
@@ -35,7 +35,7 @@ function modes(out: Float32Array, sr: number, start: number, partials: readonly 
 }
 
 /** Filtered noise burst: band emphasis via a 2-pole resonant bandpass (RBJ-style). */
-function noiseBurst(out: Float32Array, sr: number, rnd: () => number, o: { start: number; dur: number; attack: number; decay: number; gain: number; f: number; q: number; sweepTo?: number }): void {
+export function noiseBurst(out: Float32Array, sr: number, rnd: () => number, o: { start: number; dur: number; attack: number; decay: number; gain: number; f: number; q: number; sweepTo?: number }): void {
   const s0 = Math.floor(o.start * sr);
   const len = Math.min(out.length - s0, Math.ceil(o.dur * sr));
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
@@ -53,7 +53,7 @@ function noiseBurst(out: Float32Array, sr: number, rnd: () => number, o: { start
 }
 
 /** Sine with exponential pitch sweep (kick/thump body). */
-function sweep(out: Float32Array, sr: number, o: { start: number; dur: number; f0: number; f1: number; attack: number; decay: number; gain: number; drive?: number }): void {
+export function sweep(out: Float32Array, sr: number, o: { start: number; dur: number; f0: number; f1: number; attack: number; decay: number; gain: number; drive?: number }): void {
   const s0 = Math.floor(o.start * sr);
   const len = Math.min(out.length - s0, Math.ceil(o.dur * sr));
   let ph = 0;
@@ -68,7 +68,7 @@ function sweep(out: Float32Array, sr: number, o: { start: number; dur: number; f
 }
 
 /** One-pole low-pass in place (cheap smoothing for tails). */
-function lowpass(out: Float32Array, sr: number, cutoff: number): void {
+export function lowpass(out: Float32Array, sr: number, cutoff: number): void {
   const a = 1 - Math.exp((-TAU * cutoff) / sr);
   let y = 0;
   for (let i = 0; i < out.length; i++) {
@@ -77,8 +77,29 @@ function lowpass(out: Float32Array, sr: number, cutoff: number): void {
   }
 }
 
-/** Normalise to `peak`, soft-clip safety, fade the last 4 ms (no clicks). */
-export function finish(out: Float32Array, sr: number, peak = 0.9): Float32Array {
+/**
+ * Remove DC, normalise to `peak`, soft-clip safety, fade the last 4 ms (no clicks).
+ * One-shots get a gentle DC-blocking high-pass (12 Hz, starts from rest so the onset stays at 0);
+ * seamless loops get their mean subtracted instead (a filter would break the loop seam).
+ */
+export function finish(out: Float32Array, sr: number, peak = 0.9, loop = false): Float32Array {
+  if (loop) {
+    let mean = 0;
+    for (let i = 0; i < out.length; i++) mean += out[i]!;
+    mean /= Math.max(1, out.length);
+    for (let i = 0; i < out.length; i++) out[i]! -= mean;
+  } else {
+    const a = Math.exp((-TAU * 12) / sr);
+    let x1 = 0;
+    let y1 = 0;
+    for (let i = 0; i < out.length; i++) {
+      const x = out[i]!;
+      const y = x - x1 + a * y1;
+      x1 = x;
+      y1 = y;
+      out[i] = y;
+    }
+  }
   let m = 0;
   for (let i = 0; i < out.length; i++) m = Math.max(m, Math.abs(out[i]!));
   const k = m > 0 ? peak / m : 0;
@@ -87,7 +108,7 @@ export function finish(out: Float32Array, sr: number, peak = 0.9): Float32Array 
     let v = out[i]! * k;
     v = Math.tanh(v * 1.1) / Math.tanh(1.1);
     const tail = out.length - i;
-    if (tail < fade) v *= tail / fade;
+    if (!loop && tail < fade) v *= tail / fade;
     out[i] = v;
   }
   return out;
@@ -208,7 +229,7 @@ export function miningLoop(sr: number, seed: number, seconds = 2): Float32Array 
     }
     o[i]! += v;
   }
-  return finish(o, sr, 0.6);
+  return finish(o, sr, 0.6, true);
 }
 
 /** Mining surface sparks: a few sharp crackles. */
@@ -261,7 +282,8 @@ export const shatterChime: Recipe = (sr, seed) => {
 export function pickupNote(sr: number, seed: number, f: number): Float32Array {
   const r = mulberry32(seed);
   const o = buf(sr, 0.5);
-  modes(o, sr, 0, [[f, 0.5, 0.16], [f * 2, 0.18, 0.08], [f * 3.01, 0.08, 0.05], [f * 0.5, 0.1, 0.12]]);
+  // Fundamental stays in tune (the motif); the bell's overtone mix and ring vary per variation.
+  modes(o, sr, 0, [[f, 0.5, 0.13 + r() * 0.06], [f * (2 + r() * 0.012), 0.12 + r() * 0.1, 0.06 + r() * 0.04], [f * (3 + r() * 0.03), 0.05 + r() * 0.06, 0.05], [f * 0.5, 0.06 + r() * 0.08, 0.12]]);
   noiseBurst(o, sr, r, { start: 0, dur: 0.015, attack: 0.0003, decay: 0.003, gain: 0.15, f: 8000, q: 1 });
   return finish(o, sr, 0.5);
 }
@@ -289,22 +311,25 @@ export const impactCrystal: Recipe = (sr, seed) => {
 };
 
 /** HUD hit confirmation tick (UI bus priority). */
-export const hitTick: Recipe = (sr) => {
-  const o = buf(sr, 0.06);
-  modes(o, sr, 0, [[2400, 0.4, 0.008], [3600, 0.2, 0.005]]);
-  return finish(o, sr, 0.4);
+export const hitTick: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.07);
+  const k = 0.97 + r() * 0.06;
+  modes(o, sr, 0, [[2400 * k, 0.4, 0.008], [3600 * k, 0.22, 0.005], [5300 * k, 0.16, 0.004]]);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.008, attack: 0.0002, decay: 0.0015, gain: 0.3, f: 6500, q: 1.2 });
+  return finish(o, sr, 0.55);
 };
 
 // ---------------------------------------------------------------- wildlife (chunk 05)
 
 /** Mix `src` into `out` at `start` seconds with `gain` (used for echoes / layering). */
-function mixIn(out: Float32Array, src: Float32Array, sr: number, start: number, gain: number): void {
+export function mixIn(out: Float32Array, src: Float32Array, sr: number, start: number, gain: number): void {
   const s0 = Math.floor(start * sr);
   for (let i = 0; i < src.length && s0 + i < out.length; i++) out[s0 + i]! += src[i]! * gain;
 }
 
 /** Rapid chitin clicks (count, spacing jitter). */
-function clicks(out: Float32Array, sr: number, r: () => number, start: number, count: number, spacing: number, f: number, gain: number): void {
+export function clicks(out: Float32Array, sr: number, r: () => number, start: number, count: number, spacing: number, f: number, gain: number): void {
   for (let k = 0; k < count; k++) {
     const st = start + k * spacing * (0.7 + r() * 0.6);
     modes(out, sr, st, [[f * (0.85 + r() * 0.3), 0.4 * gain, 0.004], [f * 1.7, 0.22 * gain, 0.003]]);
@@ -462,18 +487,22 @@ export const hitCrit: Recipe = (sr, seed) => {
 export const hitArmour: Recipe = (sr, seed) => {
   const r = mulberry32(seed);
   const o = buf(sr, 0.3);
-  modes(o, sr, 0, [[1900, 0.4, 0.05], [4300, 0.25, 0.035], [6100, 0.15, 0.02]]);
-  sweep(o, sr, { start: 0.01, dur: 0.18, f0: 3200, f1: 1400, attack: 0.002, decay: 0.06, gain: 0.25 });
+  const k = 0.95 + r() * 0.1;
+  modes(o, sr, 0, [[1900 * k, 0.4, 0.05], [4300 * k * (0.98 + r() * 0.04), 0.25, 0.035], [6100 * k, 0.15, 0.02]]);
+  sweep(o, sr, { start: 0.01, dur: 0.18, f0: 3200 * k, f1: 1400 * k, attack: 0.002, decay: 0.06, gain: 0.25 });
   noiseBurst(o, sr, r, { start: 0, dur: 0.02, attack: 0.0003, decay: 0.004, gain: 0.4, f: 5000, q: 1 });
   return finish(o, sr, 0.55);
 };
 
 /** Kill confirm: low thunk + two-note rising chime. */
-export const killConfirm: Recipe = (sr) => {
+export const killConfirm: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
   const o = buf(sr, 0.5);
-  sweep(o, sr, { start: 0, dur: 0.12, f0: 150, f1: 55, attack: 0.001, decay: 0.04, gain: 0.7 });
+  // Body thump and a short crunch vary per variation; the two-note chime stays in tune.
+  sweep(o, sr, { start: 0, dur: 0.12, f0: 135 + r() * 35, f1: 50 + r() * 10, attack: 0.001, decay: 0.035 + r() * 0.015, gain: 0.7 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.05, attack: 0.0005, decay: 0.01, gain: 0.25, f: 1800 + r() * 1400, q: 1.2 });
   modes(o, sr, 0.02, [[880, 0.3, 0.12], [1760, 0.08, 0.06]]);
-  modes(o, sr, 0.09, [[1318.5, 0.32, 0.16], [2637, 0.08, 0.07]]);
+  modes(o, sr, 0.085 + r() * 0.012, [[1318.5, 0.32, 0.16], [2637, 0.08, 0.07]]);
   return finish(o, sr, 0.6);
 };
 
@@ -512,8 +541,11 @@ export const shieldRegen: Recipe = (sr) => {
 export const hpDamage: Recipe = (sr, seed) => {
   const r = mulberry32(seed);
   const o = buf(sr, 0.32);
-  sweep(o, sr, { start: 0, dur: 0.18, f0: 95, f1: 38, attack: 0.002, decay: 0.07, gain: 1, drive: 1.5 });
-  noiseBurst(o, sr, r, { start: 0, dur: 0.12, attack: 0.002, decay: 0.03, gain: 0.5, f: 320, q: 0.7 });
+  const v = r();
+  sweep(o, sr, { start: 0, dur: 0.18, f0: 85 + v * 25, f1: 34 + v * 8, attack: 0.002, decay: 0.06 + r() * 0.025, gain: 1, drive: 1.3 + r() * 0.6 });
+  noiseBurst(o, sr, r, { start: 0, dur: 0.12, attack: 0.002, decay: 0.03, gain: 0.5, f: 280 + r() * 120, q: 0.7 });
+  // Suit-plate crack: a short bright crunch so damage reads on small speakers too.
+  noiseBurst(o, sr, r, { start: 0.002, dur: 0.04, attack: 0.0004, decay: 0.008, gain: 0.22, f: 2400 + r() * 900, q: 1.1 });
   return finish(o, sr, 0.75);
 };
 
@@ -599,7 +631,7 @@ export function flightRush(sr: number, seed: number, seconds = 2): Float32Array 
     const m = 0.75 + 0.25 * Math.sin(TAU * buff * t);
     o[i] = lo * m + hi * (0.6 + 0.4 * Math.sin(TAU * flutter * t + 1.3)) * 0.7 + Math.sin(TAU * cyc(48) * t) * 0.08;
   }
-  return finish(o, sr, 0.55);
+  return finish(o, sr, 0.55, true);
 }
 
 /** Capture rumble: sub rumble + gravel-like grain as the destination's gravity takes hold. */
@@ -962,6 +994,11 @@ export const nodekeeperSpawn: Recipe = (sr, seed) => {
   noiseBurst(o, sr, r, { start: 0, dur: 1.8, attack: 0.6, decay: 0.5, gain: 0.7, f: 300, q: 1.2, sweepTo: 900 });
   for (let i = 0; i < 6; i++) modes(o, sr, 0.4 + i * 0.18, [[200 + r() * 60, 0.25, 0.1], [460, 0.12, 0.06]]);
   sweep(o, sr, { start: 1.0, dur: 0.9, f0: 300, f1: 900, attack: 0.4, decay: 0.3, gain: 0.25 });
+  // Elite signature: the luminous crown wakes — a bright, slightly detuned tritone shimmer + crackle.
+  tone(o, sr, 0.9, 1.05, 739.99, 0.16, 0.35, 0.4, 0.008);
+  tone(o, sr, 0.95, 1.0, 1046.5, 0.12, 0.35, 0.4, 0.01);
+  tone(o, sr, 1.0, 0.95, 1479.98, 0.08, 0.3, 0.35, 0.012);
+  noiseBurst(o, sr, r, { start: 1.1, dur: 0.85, attack: 0.25, decay: 0.3, gain: 0.25, f: 5200, q: 2.5 });
   return finish(o, sr, 0.95);
 };
 
@@ -1136,7 +1173,7 @@ export const networkWake: Recipe = (sr, seed) => {
 // ---------------------------------------------------------------- hearts / extraction / stings (chunk 10)
 
 /** Plain sine partial with attack/decay envelope (musical tones for cues and stings). */
-function tone(out: Float32Array, sr: number, start: number, dur: number, f: number, gain: number, attack: number, decay: number, vibrato = 0): void {
+export function tone(out: Float32Array, sr: number, start: number, dur: number, f: number, gain: number, attack: number, decay: number, vibrato = 0): void {
   const s0 = Math.floor(start * sr);
   const len = Math.min(out.length - s0, Math.ceil(dur * sr));
   let ph = 0;
@@ -1280,29 +1317,4 @@ export const shuttleLaunch: Recipe = (sr, seed) => {
   sweep(o, sr, { start: 0, dur: 4.2, f0: 60, f1: 170, attack: 0.4, decay: 1.4, gain: 0.6, drive: 2 });
   sweep(o, sr, { start: 0.1, dur: 4, f0: 400, f1: 1600, attack: 0.8, decay: 1.2, gain: 0.12 });
   return finish(o, sr, 0.92);
-};
-
-/** Success sting (escape): an original rising figure resolving to a wide major chord with the organism's low pulse underneath. */
-export const stingSuccess: Recipe = (sr, seed) => {
-  const r = mulberry32(seed);
-  const o = buf(sr, 5.5);
-  const notes = [293.66, 369.99, 440, 587.33];
-  notes.forEach((f, i) => tone(o, sr, i * 0.22, 1.4, f, 0.16, 0.02, 0.6));
-  for (const f of [293.66, 440, 587.33, 739.99, 880]) tone(o, sr, 0.95, 4.4, f, 0.11, 0.25, 1.6, 0.003);
-  // The pulse continues underneath (organism status: unknown).
-  for (let i = 0; i < 3; i++) sweep(o, sr, { start: 1.2 + i * 1.3, dur: 0.5, f0: 62, f1: 36, attack: 0.01, decay: 0.18, gain: 0.45 - i * 0.1, drive: 2 });
-  noiseBurst(o, sr, r, { start: 0.9, dur: 4.2, attack: 1.2, decay: 1.6, gain: 0.05, f: 5000, q: 2 });
-  return finish(o, sr, 0.9);
-};
-
-/** Failure sting (defeat): suit power-down sweep, a minor descending figure, the network pulse continuing. */
-export const stingFailure: Recipe = (sr, seed) => {
-  const r = mulberry32(seed);
-  const o = buf(sr, 4.6);
-  sweep(o, sr, { start: 0, dur: 1.4, f0: 880, f1: 60, attack: 0.01, decay: 0.6, gain: 0.3 });
-  noiseBurst(o, sr, r, { start: 0, dur: 1.2, attack: 0.01, decay: 0.5, gain: 0.2, f: 2000, q: 1, sweepTo: 200 });
-  const notes = [349.23, 311.13, 261.63, 233.08];
-  notes.forEach((f, i) => tone(o, sr, 0.5 + i * 0.42, 1.3, f, 0.17, 0.03, 0.55));
-  for (let i = 0; i < 3; i++) sweep(o, sr, { start: 1.6 + i * 1.0, dur: 0.5, f0: 58, f1: 34, attack: 0.01, decay: 0.18, gain: 0.5, drive: 2 });
-  return finish(o, sr, 0.88);
 };
