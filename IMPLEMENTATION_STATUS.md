@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-13 — chunk 10 (M5: fungal hearts, extraction, escape, narrative, results/scoring; M5 gate met) on branch `chunk/10-contract`.
+Last updated: 2026-12-13 — chunk 11 (M6 art pass: render quality presets, lighting, sky, heart, shuttle, network, title scene) on branch `chunk/11-art`.
 
 ---
 
@@ -22,7 +22,7 @@ Last updated: 2026-12-13 — chunk 10 (M5: fungal hearts, extraction, escape, na
 | 08 | M4 | Scatter Drill + Arc Driver, upgrade terminals/menu, difficulty | **Done** — see §17 |
 | 09 | M4 | Leaper/Bulwark/Nodekeeper, hazards/pods/veins, local alarm, global tier, spawn director | **Done** — see §19 |
 | 10 | M5 | Hearts, extraction, narrative, victory/defeat/results/scoring | **Done** (this chunk) — see §21 |
-| 11 | M6 | Art pass (models, materials, sky, lighting, FX) | Not started |
+| 11 | M6 | Art pass (models, materials, sky, lighting, FX) | **Done** — see §23 |
 | 12 | M6 | Audio & music | Not started |
 | 13 | M6 | HUD/menus polish, onboarding/tutorial, settings, accessibility | Not started |
 | 14 | M7 | Full test matrix, QA screenshots, balance, perf, packaging, docs | Not started |
@@ -37,7 +37,7 @@ Last updated: 2026-12-13 — chunk 10 (M5: fungal hearts, extraction, escape, na
 | M3 Seamless belt | All worlds reachable; 100+ seeds validated; actual real-space transfers both directions; revisit preserves mined nodes; safe camera/landing | **Done** — belt (§13) + chunk 07 (§15): every edge's route validated on 100 seeds × both directions; real flights over every edge of a generated belt in both directions land on the correct world inside its landing circle (headless, real input); real-browser E05 flight S→neighbour→S with real keys, destination growing, no reload, mined deposit still depleted on return; persistence of deposits/wildlife/pickups; keep-view flight camera + capture levelling; landing-circle fallback; Tab map (E06) |
 | M4 Progression | All upgrades change actual behaviour; all enemies telegraph and die; alarm and tier affect actual spawns/visuals; economy atomic | **Done** — chunk 08 (§17): three weapons, every upgrade real, atomic economy, difficulty. Chunk 09 (§19): all five species telegraph (painted/animated/audible) and die in a real browser; local alarm and global tier drive the real director (budget/cap/unlocks, unit + 10-min-per-tier soak) and visuals (veins by alarm band, network/veins by tier, HUD meter + GLOBAL RESPONSE); pods/veins/hazards; newly spawned enemies scaled by tier in a real browser |
 | M5 Full contract | At least one whole successful run and one defeat; all heart orders supported; no softlocks; restart/new seed works; no debug cheats needed for manual win | **Done** — chunk 10 (§21): headless bot plays whole contracts with real inputs and real flights (all six heart orders on seed 7 + three more seeds on Easy/Hard/Normal) to boarding, plus a mid-encounter defeat; real browser E07/E08 (three hearts through the real encounter logic, holdout, boarding, cinematic, victory results, New Belt) and E09 (lethal → results → same-seed retry resets). Manual (human) win not played yet — owner playtest at the end, per owner decision |
-| M6 Presentation | No placeholder models/buttons/text; title and gameplay screenshot visually coherent; sounds distinct; all settings functional; readable at 720p | Not started |
+| M6 Presentation | No placeholder models/buttons/text; title and gameplay screenshot visually coherent; sounds distinct; all settings functional; readable at 720p | **Partial** — chunk 11 (§23): art pass, title backdrop, quality presets wired. Audio (chunk 12) and HUD/menus/settings UI (chunk 13) remain |
 | M7 Release QA | Mandatory gates in §16 pass or explicit unresolved blockers; static production build verified in iframe-like host; ZIP contains root index and works; deliver actual release artifacts | Not started |
 
 ## 3. Test matrix (spec §16)
@@ -932,6 +932,22 @@ Headless Chromium + SwiftShader (software GL) at 1280×720; frame rates there sa
 - Triangles (model counts, not a GPU counter — the engine's primitive counter reads 0 in this build): heart 7.0k + ~0.8k per tendril (§12.3 asks 4–8k), shuttle hull+ramp 6.3k (was 3.3k), beacon 4.1k (unchanged), title scene ≈ 48k total, sky dome 18k (geodesic f = 30) + stars/dust/sun ≈ 10k (estimated from counts: ~1.3k stars × 6 tris), four draws, strands +~6% (sheath + nodules).
 - Load: the title backdrop builds in ~0.3 s in SwiftShader (`render.titleBuildMs`), once per page; no per-frame texture or geometry generation was added (sky, title, heart, shuttle, device, strands all built once). The belt-ready / time-to-play e2e assertions still pass (see 23.5).
 - Not measured: real-GPU fps/frame time, memory. No device available; chunk 14 must measure on hardware.
+
+### 23.4 Screenshots (real Playwright captures, inspected; `qa/screenshots/`)
+- Before/after sheets (JPEG): `m6-compare-title-sky-belt.jpg`, `m6-compare-biomes.jpg`, `m6-compare-heart.jpg`, `m6-compare-extraction.jpg`, `m6-compare-enemies-weapons.jpg` (before = chunk 10 code, same seeds/framing).
+- After, from `qa-art.spec.ts`: `m6-title`, `m6-safehaven-fp`, `m6-sky`, `m6-launch-pad`, `m6-belt-overview`, `m6-biome-{A,B,C,D,G,X}` (first person on every non-Safehaven world, incl. night sides), `m6-world-{B,D}` (orbit), `m6-enemy-{skitter,sporeling,leaper,bulwark,nodekeeper}` + `m6-enemy-skitter-far`/`-nodekeeper-far` (~14 m silhouettes), `m6-fp-carbine`, `m6-fire-{carbine,scatter,arc}`, `m6-mining`, heart `m6-heart-{shielded,shielded-fp,exposed,exposed-fp,channel,husk}`, `m6-beacon`, `m6-shuttle-{a,b,c,ramp}`, `m6-escape-{1.6,2.4,4.0,4.8}`.
+- Existing filenames (m0–m5) were all regenerated by the final full e2e run with the new art.
+- Iterated on: square stars → round, then too many glints → fewer; title asteroid on its night side with thick neon lines → side-lit warm flank, thinner seams/filaments, thread re-rooted; heart light washed the arena magenta → lower intensity/range; escape shuttle hidden behind the extraction world twice (course, then camera path) → aimed course + chase stage; view fill flattened day-side terrain → scaled by the night factor; strand sheath heavy up close → depth fade; weapon QA framing (targets beyond the tiny-planet horizon) fixed.
+
+### 23.5 Commands run and results (2026-12-13, this branch)
+```
+npm run typecheck   → exit 0
+npm test            → Test Files 37 passed (37), Tests 343 passed (343)
+npm run build       → exit 0 (single-chunk size warning as before)
+npm run test:e2e    → 43 passed, 9 skipped (2 QA-station + 7 qa-art, opt-in), 22.2 min
+QA_ART=1 npx playwright test qa-art (all groups)        → 6 passed (6.7 min); QA_QUALITY=low/high runs of the Safehaven group passed
+```
+- Suite time rose from ~14.5 min (chunk 10) to 22.2 min: SwiftShader renders the HDR CameraFrame (bloom) on the default Medium preset in every spec. Not addressed by lowering test quality (that would stop testing the real default path); chunk 14 may run most specs with `quality: 'low'` in stored settings and keep one Medium/High smoke if suite time matters.
 
 ### 23.6 Deviations / decisions
 - Faceted terrain kept as the stylisation (softened, with cavity AO), not replaced by smooth shading.
