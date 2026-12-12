@@ -29,7 +29,13 @@ export const BELT = {
   minSurfaceClearance: 40,
   terrainAmplitude: [0.6, 1.5] as const,
   ridgeMax: 2.2,
-  reserved: { launchRadius: 3, landingRadius: 3, heartArena: [8, 10] as const, terminalApproach: 2.5, safeArrival: 6 },
+  reserved: { launchRadius: 3, landingRadius: 3, heartArena: [8, 10] as const, terminalApproach: 2.5, safeArrival: 6, startArrival: 3.2 },
+  /**
+   * Start-world onboarding (spec §11.1 "face an easy cyan deposit ~5 m away and the terminal in
+   * peripheral view"): the first deposit's centre distance from the spawn and its bearing off the
+   * view centre; the terminal's bearing off the view (radians) — near the edge of a 16:9 frame.
+   */
+  onboarding: { depositDistance: [4.6, 5.4] as const, depositBearing: [0.06, 0.16] as const, terminalBearing: [0.72, 0.84] as const },
   launchApproachRange: 3,
   launchHoldSeconds: 0.25,
   transferSeconds: [2.5, 4.5] as const,

@@ -129,7 +129,11 @@ export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'pad
   const out: ReservedCircle[] = [];
   const far = (d: V3, min: number): boolean => out.every((c) => angleBetween(c.dir, d) * radius >= min + c.radius);
   let arrival: V3 | null = input.arrivalDir ? normalize(v3(), input.arrivalDir) : null;
-  if (arrival) out.push({ id: 'arrival', kind: 'arrival', dir: arrival, radius: R.safeArrival });
+  // The run's start world (it has a first-view direction) is never a flight destination through
+  // its arrival circle, so it only keeps the spawn core clear: the onboarding deposit can sit
+  // ~5 m in front of the player (§11.1). Other worlds keep the full safe-arrival circle.
+  const arrivalRadius = input.viewDir ? R.startArrival : R.safeArrival;
+  if (arrival) out.push({ id: 'arrival', kind: 'arrival', dir: arrival, radius: arrivalRadius });
   // Pads: prefer supplied directions, nudged away from conflicts; otherwise spread around.
   for (let i = 0; i < input.padCount; i++) {
     let best: V3 | null = null;
@@ -171,7 +175,7 @@ export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'pad
       if (far(d, R.safeArrival + 7)) best = d;
     }
     arrival = best ?? fallbackDir(rng, out, radius);
-    out.unshift({ id: 'arrival', kind: 'arrival', dir: arrival, radius: R.safeArrival });
+    out.unshift({ id: 'arrival', kind: 'arrival', dir: arrival, radius: arrivalRadius });
   }
   const arr = arrival;
   // Tangent basis at the arrival for view-relative placement.
@@ -190,7 +194,9 @@ export function placeReserved(input: Pick<PlacementInput, 'role' | 'seed' | 'pad
     let best: V3 | null = null;
     for (let t = 0; t < MAX_TRIES && !best; t++) {
       let d: V3;
-      if (viewAngle !== null && t < MAX_TRIES / 2) d = around(viewAngle + (rng.chance(0.5) ? 1 : -1) * rng.range(1.05, 1.4), rng.range(R.safeArrival + 4, R.safeArrival + 7));
+      // Start world: near the edge of the first view (peripheral, §11.1), 9–12 m away.
+      const ob = BELT.onboarding.terminalBearing;
+      if (viewAngle !== null && t < MAX_TRIES / 2) d = around(viewAngle + (rng.chance(0.5) ? 1 : -1) * rng.range(ob[0], ob[1] + Math.min(0.5, t * 0.004)), rng.range(R.safeArrival + 3, R.safeArrival + 6));
       else {
         const j = randomDirection(rng, v3());
         d = offsetDirection(arr, j, rng.range(R.safeArrival + 4, R.safeArrival + 8), radius, v3());
@@ -340,7 +346,7 @@ export function* placeContentSteps(input: PlacementInput, sampler: TerrainSample
   const facing = normalize(v3(), set(v3(), t1.x * Math.cos(facingAngle) + t2.x * Math.sin(facingAngle), t1.y * Math.cos(facingAngle) + t2.y * Math.sin(facingAngle), t1.z * Math.cos(facingAngle) + t2.z * Math.sin(facingAngle)));
   let depositIndex = 0;
   const nearIds: string[] = [];
-  const placeDeposit = (tier: DepositTier, pick: () => V3 | null): boolean => {
+  const placeDeposit = (tier: DepositTier, pick: () => V3 | null, reservedMargin = 1.2): boolean => {
     const v = rng.int(0, 2);
     const model = MODEL_KEYS.crystal(tier, v);
     const def = input.catalog.get(model) as ModelDef;
@@ -349,7 +355,7 @@ export function* placeContentSteps(input: PlacementInput, sampler: TerrainSample
       const d = pick();
       if (!d) continue;
       if (!slopeOk(d, 28)) continue;
-      if (!free(d, def.footprint * scale, { reservedMargin: 1.2, gap: 3.2 })) continue;
+      if (!free(d, def.footprint * scale, { reservedMargin, gap: 3.2 })) continue;
       const id = `deposit-${depositIndex++}`;
       makeProp(id, model, 'deposit', d, { scale, align: 0.3, tier });
       if (nearIds.length < 2 && tier === 'standard') nearIds.push(id);
@@ -359,15 +365,24 @@ export function* placeContentSteps(input: PlacementInput, sampler: TerrainSample
   };
   const std = tiers.filter((t) => t === 'standard').length;
   let guaranteed = 0;
+  const ob = BELT.onboarding;
+  const firstSide = input.viewDir ? (rng.chance(0.5) ? 1 : -1) : 1;
   for (let k = 0; k < Math.min(2, std); k++) {
+    // Start world, first deposit: ~5 m straight ahead, slightly off centre (the crosshair lands on
+    // it after a small nudge), inside the reduced start-arrival margin. Retries widen the cone.
+    const onboarding = !!input.viewDir && k === 0;
+    let tries = 0;
     const ok = placeDeposit('standard', () => {
-      const ang = input.viewDir ? (k === 0 ? -1 : 1) * rng.range(0.12, 0.42) : rng.range(-0.7, 0.7);
+      tries++;
+      const ang = onboarding ? firstSide * rng.range(ob.depositBearing[0], ob.depositBearing[1] + Math.min(0.5, tries * 0.004))
+        : input.viewDir ? -firstSide * rng.range(0.12, 0.42) : rng.range(-0.7, 0.7);
       const c = Math.cos(ang), s = Math.sin(ang);
       // rotate facing around arrival normal by ang
       const side = cross(v3(), arrival.dir, facing);
       const dirT = set(v3(), facing.x * c + side.x * s, facing.y * c + side.y * s, facing.z * c + side.z * s);
-      return offsetDirection(arrival.dir, dirT, rng.range(arrival.radius + 1.8, arrival.radius + 5), radius, v3());
-    });
+      const dist = onboarding ? rng.range(ob.depositDistance[0], ob.depositDistance[1] + Math.min(3, tries * 0.02)) : rng.range(arrival.radius + 1.8, arrival.radius + 5);
+      return offsetDirection(arrival.dir, dirT, dist, radius, v3());
+    }, onboarding ? 0.35 : 1.2);
     if (ok) guaranteed++;
   }
   const minDist: Record<DepositTier, number> = { standard: 6.5, rich: radius * 0.75, rare: radius * 1.2 };

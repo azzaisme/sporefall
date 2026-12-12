@@ -2,7 +2,7 @@
 
 export type CapabilityResult =
   | { ok: true }
-  | { ok: false; reason: 'webgl2' | 'touch'; title: string; message: string };
+  | { ok: false; reason: 'webgl2' | 'touch'; title: string; message: string; steps: readonly string[] };
 
 export function hasWebGL2(doc: Document = document): boolean {
   try {
@@ -34,6 +34,7 @@ export function checkCapabilities(): CapabilityResult {
       reason: 'touch',
       title: 'DESKTOP REQUIRED',
       message: 'SPOREFALL is a first-person shooter played with a mouse and keyboard. Please open this page in Chrome, Edge or Firefox on a desktop or laptop computer.',
+      steps: ['Open this page on a desktop or laptop computer.', 'Use a mouse (or trackpad) and keyboard.', 'Chrome, Edge or Firefox recommended.'],
     };
   }
   if (!hasWebGL2()) {
@@ -41,7 +42,12 @@ export function checkCapabilities(): CapabilityResult {
       ok: false,
       reason: 'webgl2',
       title: 'GRAPHICS NOT SUPPORTED',
-      message: 'SPOREFALL needs WebGL 2, which is unavailable in this browser. Update your browser (Chrome, Edge or Firefox recommended), enable hardware acceleration in its settings, update your graphics drivers, then reload this page.',
+      message: 'SPOREFALL needs WebGL 2, which is unavailable in this browser right now.',
+      steps: [
+        'Enable hardware acceleration in your browser settings (Chrome/Edge: Settings → System; Firefox: Settings → Performance).',
+        'Update your browser (Chrome, Edge or Firefox recommended) and your graphics drivers.',
+        'Close other tabs using 3D graphics, then press Retry.',
+      ],
     };
   }
   return { ok: true };

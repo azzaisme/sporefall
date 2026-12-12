@@ -32,6 +32,11 @@ export class GroundDecals {
   private readonly qb = v3();
   private readonly s = v3();
   lastQuadCount = 0;
+  /**
+   * High-contrast colour mode (§11.5): `threat` telegraphs become saturated warning yellow (the
+   * shapes — rings, lanes, chevrons — still carry the meaning), `objective` rings near-white magenta.
+   */
+  contrast: 'none' | 'threat' | 'objective' = 'none';
 
   constructor(app: AppBase, scope: ResourceScope, parent: Entity, private collision: CollisionWorld, readonly capacity = 900) {
     const device = app.graphicsDevice;
@@ -82,6 +87,10 @@ export class GroundDecals {
     this.uvs.set(uv, this.quads * 8);
     const col = this.colors;
     const co = this.quads * 16;
+    if (this.contrast !== 'none') {
+      const k = Math.min(1, Math.max(r, g, bl) * 1.7);
+      if (this.contrast === 'threat') { r = k; g = k * 0.86; bl = k * 0.05; } else { r = k; g = k * 0.72; bl = k; }
+    }
     const R = byte(r), G = byte(g), B = byte(bl);
     for (let k = 0; k < 4; k++) {
       col[co + k * 4] = R; col[co + k * 4 + 1] = G; col[co + k * 4 + 2] = B; col[co + k * 4 + 3] = 255;

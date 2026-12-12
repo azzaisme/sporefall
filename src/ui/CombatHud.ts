@@ -5,7 +5,6 @@
  * deposit's rarity + HP, floating `+12 M` reward numbers near the crosshair, and contextual hints.
  * Reads the authoritative state each frame (text at ~10 Hz); never owns game state.
  */
-import type { Bindings } from '../app/InputState';
 import type { FeedbackEvent } from '../app/Gameplay';
 import type { RunSession } from '../app/RunSession';
 import { Vec3 } from 'playcanvas';
@@ -13,7 +12,7 @@ import { ECONOMY } from '../config/player';
 import { ENEMIES } from '../config/enemies';
 import { createRayHit, SOLID_MASK } from '../world/CollisionWorld';
 import type { ReadonlyV3 } from '../math/vec3';
-import { computeHint } from './hints';
+import type { Hint } from './hints';
 import { el } from './dom';
 import { weaponIcon } from './icons';
 import { WEAPON_HUD, WEAPON_ORDER, type WeaponId } from '../config/weapons';
@@ -54,11 +53,16 @@ export class CombatHud {
   private readonly ammoMax: HTMLElement;
   private readonly reloadBar: HTMLElement;
   private readonly reloadFill: HTMLElement;
-  private readonly target: HTMLElement;
+  /** Target bar (placed by UIManager in the below-crosshair column). */
+  readonly target: HTMLElement;
   private readonly targetLabel: HTMLElement;
+  private readonly targetTag: HTMLElement;
   private readonly targetFill: HTMLElement;
   private readonly targetValue: HTMLElement;
-  private readonly hint: HTMLElement;
+  /** Centre hint line (placed by UIManager in the below-crosshair column). */
+  readonly hintNode: HTMLElement;
+  /** The onboarding director's hint for this frame (null = none). */
+  tutorialHint: Hint | null = null;
   private readonly popups: Popup[] = [];
   private readonly events: FeedbackEvent[] = [];
   private gap = 8;
@@ -70,9 +74,6 @@ export class CombatHud {
   private rewardSum = 0;
   private rewardAge = 99;
   private rewardPopup: Popup | null = null;
-  enabledHints = true;
-  /** Another HUD prompt (launch / flight) owns the centre hint line this frame. */
-  suppressHint = false;
   reducedMotion = false;
   /** Full-screen layers (damage numbers, damage feedback, threat marker) under the HUD text. */
   readonly overlay: HTMLElement;
@@ -123,19 +124,23 @@ export class CombatHud {
     ]);
     this.crosshair = el('div', { className: 'crosshair2', attrs: { 'aria-hidden': 'true' } }, [tick('xh-t'), tick('xh-b'), tick('xh-l'), tick('xh-r'), this.dot, this.marker]);
 
+    // Target bar: name (single line, ellipsis) + optional ELITE tag | HP value; bar; one sub-line
+    // (armour / effect), all in normal flow — long names never wrap into the bar (§11.3).
     this.targetLabel = el('span', { className: 'target-label', text: '' });
+    this.targetTag = el('span', { className: 'target-tag', text: 'ELITE' });
+    this.targetTag.hidden = true;
     this.targetValue = el('span', { className: 'target-value', text: '' });
     this.targetFill = el('div', { className: 'target-fill' });
     this.targetSub = el('div', { className: 'target-sub', text: '' });
     this.targetSub.hidden = true;
     this.target = el('div', { className: 'target-bar', attrs: { 'aria-live': 'off' } }, [
-      el('div', { className: 'target-head' }, [this.targetLabel, this.targetValue]),
+      el('div', { className: 'target-head' }, [el('span', { className: 'target-name' }, [this.targetLabel, this.targetTag]), this.targetValue]),
       el('div', { className: 'target-track' }, [this.targetFill]),
       this.targetSub,
     ]);
     this.target.hidden = true;
-    this.hint = el('div', { className: 'hud-hint', text: '' });
-    this.hint.hidden = true;
+    this.hintNode = el('div', { className: 'hud-hint', text: '' });
+    this.hintNode.hidden = true;
     const popLayer = el('div', { className: 'reward-layer' });
     for (let i = 0; i < 6; i++) {
       const node = el('div', { className: 'reward-pop', text: '' });
@@ -143,7 +148,7 @@ export class CombatHud {
       popLayer.append(node);
       this.popups.push({ node, age: 0, life: 0.9, active: false });
     }
-    this.centre = el('div', { className: 'hud-centre' }, [this.crosshair, popLayer, this.target, this.hint]);
+    this.centre = el('div', { className: 'hud-centre' }, [this.crosshair, popLayer]);
     this.overlay = el('div', { className: 'hud-overlay' }, [this.playerFx.root, this.numbers.layer]);
 
     this.currency = el('span', { className: 'currency-value', text: '0' });
@@ -176,7 +181,7 @@ export class CombatHud {
     ]);
   }
 
-  frame(dt: number, session: RunSession, bindings: Bindings, fovDeg: number, damageNumbers = true): void {
+  frame(dt: number, session: RunSession, fovDeg: number, damageNumbers = true): void {
     const g = session.gameplay;
     const s = g.state;
     if (this.session !== session) {
@@ -260,13 +265,15 @@ export class CombatHud {
     if (a.targetKind === 'deposit' && a.depositTier && a.maxHp > 0) {
       this.target.hidden = false;
       this.target.dataset.tier = a.depositTier;
+      this.targetTag.hidden = true;
       this.targetLabel.textContent = TIER_LABEL[a.depositTier];
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
     } else if (a.targetKind === 'enemy' && a.enemySpecies && a.maxHp > 0) {
       this.target.hidden = false;
       this.target.dataset.tier = 'enemy';
-      this.targetLabel.textContent = ENEMIES[a.enemySpecies].name.toUpperCase() + (ENEMIES[a.enemySpecies].elite ? ' · ELITE' : '');
+      this.targetLabel.textContent = ENEMIES[a.enemySpecies].name.toUpperCase();
+      this.targetTag.hidden = !ENEMIES[a.enemySpecies].elite;
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
       // Armour is shown apart from health: the shell rule, and when the weakspot is open.
@@ -277,6 +284,7 @@ export class CombatHud {
     } else if ((a.targetKind === 'pod' || a.targetKind === 'vein') && a.maxHp > 0) {
       this.target.hidden = false;
       this.target.dataset.tier = a.targetKind;
+      this.targetTag.hidden = true;
       this.targetLabel.textContent = a.targetKind === 'pod' ? 'SPORE POD' : 'VEIN NODE';
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
@@ -284,12 +292,12 @@ export class CombatHud {
       this.targetSub.hidden = false;
     } else this.target.hidden = true;
     if (this.target.hidden || (a.targetKind !== 'enemy' && a.targetKind !== 'pod' && a.targetKind !== 'vein')) this.targetSub.hidden = true;
-    // Hints.
-    const hint = this.enabledHints && !this.suppressHint ? computeHint(s, g.counters, bindings) : null;
-    this.hint.hidden = !hint;
+    // Hint (chosen by the onboarding director; objective prompts already suppressed it).
+    const hint = this.tutorialHint;
+    this.hintNode.hidden = !hint;
     if (hint) {
-      this.hint.textContent = hint.text;
-      this.hint.dataset.hint = hint.id;
+      if (this.hintNode.textContent !== hint.text) this.hintNode.textContent = hint.text;
+      this.hintNode.dataset.hint = hint.id;
     }
   }
 

@@ -12,13 +12,15 @@ import type { RunSession } from '../app/RunSession';
 import { ALARM, GLOBAL_TIERS } from '../config/hostility';
 import { alarmBand, TIER_EXPLANATION } from '../combat/Hostility';
 import { el } from './dom';
+import type { NotificationCenter } from './Notifications';
 
 const REASON: Readonly<Record<string, string>> = { depletion: 'DEPOSIT', combat: 'SUSTAINED FIRE', vein: 'VEIN SEVERED', heart: 'HEART DISTURBED', floor: 'HEART ARENA' };
 
 export class HostilityHud {
   readonly alarmBlock: HTMLElement;
   readonly tierBlock: HTMLElement;
-  readonly banner: HTMLElement;
+  /** Shared HUD notification queue: the tier explanation is a system message (§11.5 setting). */
+  sink: NotificationCenter | null = null;
   private readonly segFills: HTMLElement[] = [];
   private readonly segs: HTMLElement[] = [];
   private readonly bandLabel: HTMLElement;
@@ -26,10 +28,7 @@ export class HostilityHud {
   private readonly reason: HTMLElement;
   private readonly tierText: HTMLElement;
   private readonly pips: HTMLElement[] = [];
-  private readonly bannerTitle: HTMLElement;
-  private readonly bannerText: HTMLElement;
   private reasonAge = 99;
-  private bannerAge = 99;
   private acc = 1;
   private shownTier = -1;
   reducedMotion = false;
@@ -60,10 +59,6 @@ export class HostilityHud {
       this.pips.push(p);
     }
     this.tierBlock = el('div', { className: 'hud-tier' }, [pipBox, this.tierText]);
-    this.bannerTitle = el('div', { className: 'tier-banner-title', text: '' });
-    this.bannerText = el('div', { className: 'tier-banner-text', text: '' });
-    this.banner = el('div', { className: 'tier-banner', attrs: { role: 'status', 'aria-live': 'polite' } }, [this.bannerTitle, this.bannerText]);
-    this.banner.hidden = true;
   }
 
   /** Per frame: feedback events (alarm reasons, tier changes) + state at ~10 Hz. */
@@ -77,21 +72,11 @@ export class HostilityHud {
         this.reasonAge = 0;
       } else if (e.type === 'globalTier') {
         const t = GLOBAL_TIERS[e.change.tier]!;
-        this.bannerTitle.textContent = `GLOBAL RESPONSE: ${t.label}`;
-        this.bannerText.textContent = TIER_EXPLANATION[e.change.tier] ?? '';
-        this.banner.hidden = false;
-        this.banner.dataset.tier = String(e.change.tier);
-        this.bannerAge = 0;
+        this.sink?.push({ key: 'tier', kind: 'tier', title: `GLOBAL RESPONSE: ${t.label}`, text: TIER_EXPLANATION[e.change.tier] ?? '' });
       }
     }
     this.reasonAge += dt;
     if (!this.reason.hidden && this.reasonAge > 2.8) this.reason.hidden = true;
-    this.bannerAge += dt;
-    if (!this.banner.hidden) {
-      const fade = this.bannerAge < 0.4 ? this.bannerAge / 0.4 : this.bannerAge > 6 ? Math.max(0, 1 - (this.bannerAge - 6) / 0.8) : 1;
-      this.banner.style.opacity = (this.reducedMotion ? (this.bannerAge > 6.8 ? 0 : 1) : fade).toFixed(3);
-      if (this.bannerAge > 6.8) this.banner.hidden = true;
-    }
     this.acc += dt;
     if (this.acc < 0.1) return;
     this.acc = 0;
@@ -127,7 +112,10 @@ export class HostilityHud {
       value: Number(this.alarmValue.textContent ?? '0'),
       reason: this.reason.hidden ? null : this.reason.textContent,
       tier: this.tierText.textContent ?? '',
-      banner: this.banner.hidden ? null : `${this.bannerTitle.textContent} — ${this.bannerText.textContent}`,
+      banner: (() => {
+        const n = this.sink?.shown.find((q) => q.kind === 'tier');
+        return n ? `${n.title} — ${n.text}` : null;
+      })(),
     };
   }
 }

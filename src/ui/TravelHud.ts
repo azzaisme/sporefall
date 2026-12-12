@@ -14,14 +14,7 @@ import type { LaunchPad } from '../world/LaunchPads';
 import { el } from './dom';
 import { bindingLabel } from './hints';
 import { MAX_MARKERS, WorldMarkers, type MarkerTarget } from './WorldMarkers';
-
-interface Notice {
-  text: string;
-  kind: 'warn' | 'info' | 'guide';
-  priority: number;
-  age: number;
-  life: number;
-}
+import type { NotificationCenter } from './Notifications';
 
 /** The nearest-interactable marker shows only for things this close (no permanent clutter, §11.1). */
 const NEAR_INTERACT_RANGE = 12;
@@ -34,13 +27,17 @@ export class TravelHud {
   private readonly promptSub: HTMLElement;
   private readonly promptBar: HTMLElement;
   private readonly promptBarFill: HTMLElement;
-  readonly notices: HTMLElement;
-  private readonly noticeNodes: HTMLElement[] = [];
-  private readonly queue: Notice[] = [];
+  /** Shared HUD notification queue (max two visible, by priority). */
+  sink: NotificationCenter | null = null;
   readonly markers = new WorldMarkers();
   private readonly events: TravelFeedback[] = [];
   private session: RunSession | null = null;
-  private flightsHinted = 0;
+  /** Flights whose steering hint has been shown this run (UIManager marks the beat learned at 2). */
+  flightsHinted = 0;
+  /** The steering beat was learned in an earlier contract (tutorial store). */
+  flightHintsLearned = false;
+  /** §11.1 upgrade beat: keep the station marker visible on this world until it is used. */
+  terminalBeckon = false;
   private lastFlightCount = 0;
   /** True while the travel prompt owns the centre hint line (CombatHud hides its hint). */
   active = false;
@@ -57,47 +54,32 @@ export class TravelHud {
     this.promptBar.hidden = true;
     this.prompt = el('div', { className: 'travel-prompt', attrs: { 'aria-live': 'polite' } }, [this.promptMain, this.promptSub, this.promptBar]);
     this.prompt.hidden = true;
-    this.notices = el('div', { className: 'travel-notices', attrs: { 'aria-live': 'polite' } });
-    for (let i = 0; i < 2; i++) {
-      const n = el('div', { className: 'travel-notice', text: '' });
-      n.hidden = true;
-      this.notices.append(n);
-      this.noticeNodes.push(n);
-    }
   }
 
-  private notify(text: string, kind: Notice['kind'], priority: number, life = 4): void {
-    const existing = this.queue.find((q) => q.text === text);
-    if (existing) {
-      existing.age = 0;
-      return;
-    }
-    this.queue.push({ text, kind, priority, age: 0, life });
-    this.queue.sort((a, b) => b.priority - a.priority);
-    if (this.queue.length > 6) this.queue.length = 6;
+  private notify(text: string, kind: 'warn' | 'info' | 'guide', life = 4): void {
+    this.sink?.push({ key: kind === 'guide' ? 'travel-guide' : undefined, kind, text, life });
   }
 
   frame(dt: number, session: RunSession, bindings: Bindings): void {
     if (this.session !== session) {
       this.session = session;
-      this.queue.length = 0;
       this.flightsHinted = 0;
       this.lastFlightCount = 0;
     }
     const t = session.travel;
     const names = (id: WorldId) => session.belt.worlds.find((w) => w.id === id)?.name.toUpperCase() ?? id;
     for (const e of session.drainTravelHud(this.events)) {
-      if (e.type === 'cancel') this.notify(`ROUTE UNSTABLE — LAUNCH CANCELLED (${e.reason.toUpperCase()})`, 'warn', 3, 4);
+      if (e.type === 'cancel') this.notify(`ROUTE UNSTABLE — LAUNCH CANCELLED (${e.reason.toUpperCase()})`, 'warn', 4);
       else if (e.type === 'land') {
-        this.notify(`ARRIVED · ${names(e.to)}${e.fallback ? ' (SAFE LANDING PAD)' : ''}`, 'info', 1, 3);
+        this.notify(`ARRIVED · ${names(e.to)}${e.fallback ? ' (SAFE LANDING PAD)' : ''}`, 'info', 3);
         if (this.enabledHints && !t.waypoint && t.guidance) {
           const h = t.nearestHeart();
-          if (h) this.notify(`NEAREST HEART: ${names(h.id)} — ${h.jumps} JUMP${h.jumps === 1 ? '' : 'S'} · ${bindingLabel(bindings, 'map')} — MAP`, 'guide', 2, 8);
+          if (h) this.notify(`NEAREST HEART: ${names(h.id)} — ${h.jumps} JUMP${h.jumps === 1 ? '' : 'S'} · ${bindingLabel(bindings, 'map')} — MAP`, 'guide', 8);
         }
       }
     }
     this.events.length = 0;
-    this.updateNotices(dt);
+    this.noticeTexts = (this.sink?.shown ?? []).filter((q) => q.kind === 'warn' || q.kind === 'info' || q.kind === 'guide').map((q) => q.text);
 
     // --- prompt
     let main = '';
@@ -113,7 +95,7 @@ export class TravelHud {
         this.lastFlightCount = t.flights;
         this.flightsHinted++;
       }
-      if (this.enabledHints && this.flightsHinted <= 2 && tc.phase !== 'capture' && tc.phase !== 'landed') {
+      if (this.enabledHints && !this.flightHintsLearned && this.flightsHinted <= 2 && tc.phase !== 'capture' && tc.phase !== 'landed') {
         const mv = `${bindingLabel(bindings, 'moveForward')}${bindingLabel(bindings, 'moveLeft')}${bindingLabel(bindings, 'moveBack')}${bindingLabel(bindings, 'moveRight')}`;
         main = `${mv} — STEER`;
         sub = `LANDING ON ${names(tc.route.to)}`;
@@ -208,6 +190,14 @@ export class TravelHud {
         out.push({ id, kind: 'pad', label, x: pad.foot.x + pad.up.x * 1.6, y: pad.foot.y + pad.up.y * 1.6, z: pad.foot.z + pad.up.z * 1.6, occlusion: true });
         used.add(id);
       }
+      // Upgrade beat: the station marker stays up (any distance) until the terminal is used.
+      if (this.terminalBeckon && !session.terminals.nearby && out.length < MAX_MARKERS) {
+        const term = session.interactables.forWorld(t.worldId).find((i) => i.kind === 'terminal' && (i.enabled?.() ?? true));
+        if (term) {
+          out.push({ id: term.id, kind: 'interact', label: 'UPGRADE AVAILABLE', x: term.position.x + term.up.x * 2.85, y: term.position.y + term.up.y * 2.85, z: term.position.z + term.up.z * 2.85, occlusion: true });
+          used.add(term.id);
+        }
+      }
       const near = session.interactables.nearest(t.worldId, session.player.position, NEAR_INTERACT_RANGE, used);
       const prompted = near && ((near.item.kind === 'pad' && t.pads.selected && near.item.id === `pad-${t.pads.selected.worldId}-${t.pads.selected.index}`) || (near.item.kind === 'terminal' && session.terminals.nearby?.id === near.item.id));
       if (near && out.length < MAX_MARKERS && !prompted) {
@@ -220,23 +210,4 @@ export class TravelHud {
     return out.slice(0, MAX_MARKERS);
   }
 
-  private updateNotices(dt: number): void {
-    for (const q of this.queue) q.age += dt;
-    for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i]!.age >= this.queue[i]!.life) this.queue.splice(i, 1);
-    this.noticeTexts = [];
-    for (let i = 0; i < this.noticeNodes.length; i++) {
-      const n = this.noticeNodes[i]!;
-      const q = this.queue[i];
-      if (!q) {
-        n.hidden = true;
-        continue;
-      }
-      n.hidden = false;
-      if (n.textContent !== q.text) n.textContent = q.text;
-      n.className = `travel-notice ${q.kind}`;
-      const fade = q.age > q.life - 0.5 ? Math.max(0, (q.life - q.age) / 0.5) : 1;
-      n.style.opacity = fade.toFixed(2);
-      this.noticeTexts.push(q.text);
-    }
-  }
 }

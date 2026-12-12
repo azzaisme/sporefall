@@ -259,9 +259,12 @@ test.describe('E11 settings', () => {
     await waitForHooks(page);
     await page.evaluate(() => localStorage.clear());
     await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
     await page.locator('#set-fov').fill('80');
+    await page.getByRole('tab', { name: 'CONTROLS' }).click();
     await page.locator('#set-sensitivity').fill('2');
     await page.locator('#set-invertY').check();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
     await expect(page.locator('#set-fov + .setting-value')).toHaveText('80°');
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sporefall.settings.v1') ?? '{}') as { version: number; values: { fov: number; sensitivity: number; invertY: boolean } });
     expect(stored.version).toBe(1);
@@ -272,6 +275,7 @@ test.describe('E11 settings', () => {
     await waitForHooks(page);
     await page.getByRole('button', { name: 'SETTINGS' }).click();
     await expect(page.locator('#set-fov')).toHaveValue('80');
+    await page.getByRole('tab', { name: 'CONTROLS' }).click();
     await expect(page.locator('#set-invertY')).toBeChecked();
     await page.getByRole('button', { name: 'BACK' }).click();
 
@@ -289,6 +293,7 @@ test.describe('E11 settings', () => {
     await waitForOverlay(page, 'pause');
     await page.getByRole('button', { name: 'SETTINGS' }).click();
     await page.getByRole('button', { name: 'RESET DEFAULTS' }).click();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
     await expect(page.locator('#set-fov')).toHaveValue('65');
     expect((await snap(page)).view?.fov).toBe(65);
   });
@@ -301,7 +306,9 @@ test.describe('E11 settings', () => {
     });
     await gotoTitle(page);
     await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
     await expect(page.locator('#set-fov')).toHaveValue('65');
+    await page.getByRole('tab', { name: 'CONTROLS' }).click();
     await expect(page.locator('#set-sensitivity')).toHaveValue('1');
     expect(watch.problems).toEqual([]);
   });

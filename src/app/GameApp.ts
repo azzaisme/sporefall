@@ -16,6 +16,7 @@ import { EventBus } from './EventBus';
 import type { GameEvents } from './events';
 import { GameLoop } from './GameLoop';
 import { InputManager } from './InputManager';
+import { buildBindings } from './InputState';
 import { PhaseMachine, type GamePhase, type Overlay } from './PhaseMachine';
 import { ResourceScope, scopeStats } from './ResourceScope';
 import { RunSession, runSessionStats, type RunConfig } from './RunSession';
@@ -683,7 +684,9 @@ export class GameApp {
       this.backdrop?.applyQuality(profile);
     }
     if (this.backdrop) this.backdrop.reducedMotion = s.reducedMotion;
-    this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
+    // Remapped keys (§4.1): the live InputState uses them at once; hints read them every frame.
+    if (changed.includes('bindings')) this.input?.state.setBindings(buildBindings(s.bindings));
+    this.audio.setVolumes(s.muted ? 0 : s.masterVolume, s.musicVolume, s.sfxVolume);
     this.session?.applySettings(s);
     this.view?.sync();
   }
@@ -704,7 +707,7 @@ export class GameApp {
   // ---------------------------------------------------------------- introspection
 
   /** Render settings in effect (diagnostics / tests / chunk 13 settings UI). */
-  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number } {
+  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number; telegraphContrast: string } {
     const w = this.session?.world;
     const sun = w?.lighting.sun.light;
     const st = this.app?.stats;
@@ -721,6 +724,7 @@ export class GameApp {
       night: w?.lighting.night ?? 0,
       shadowResolution: sun?.shadowResolution ?? 0,
       cascades: sun?.numCascades ?? 0,
+      telegraphContrast: w?.telegraphContrast ?? 'none',
     };
   }
 
@@ -777,6 +781,7 @@ export class GameApp {
       ambience: a.ambienceIds, render: { progress: a.renderProgress, jobs: a.jobsTotal, workerMs: Math.round(a.renderMs), maxIngestMs: a.maxIngestMs, readyMs: a.readyAt >= 0 ? Math.round(a.readyAt - a.unlockedAt) : -1 },
       music: { state: a.musicState, stems: a.stemsReady, gains: { ...g }, transitions: a.director.transitions, menuLevel: a.musicMenuLevel, ornaments: a.ornamentsPlayed, stings: a.stingsPlayed, ducks: a.musicDucks },
       limiterDb: a.limiterReduction,
+      bus: a.busGains,
     };
   }
 

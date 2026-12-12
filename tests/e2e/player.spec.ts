@@ -96,13 +96,13 @@ test.describe('M1 player controller (real input)', () => {
     await page.keyboard.press('KeyQ');
     const dash = await waitFor(page, (s) => s.player!.dashes === 1);
     expect(dash.player!.dashReady).toBe(false);
-    await expect(page.locator('.hud-dash')).toContainText('DASH ○');
+    await expect(page.locator('.hud-dash')).toContainText(/DASH \d\.\ds/);
     // A second press during the cooldown does nothing.
     await page.keyboard.press('KeyQ');
     await page.waitForTimeout(150);
     expect((await snap(page)).player!.dashes).toBe(1);
     await waitFor(page, (s) => s.player!.dashReady);
-    await expect(page.locator('.hud-dash')).toHaveText('DASH ◉ READY');
+    await expect(page.locator('.hud-dash')).toHaveText('DASH READY');
 
     const end = await snap(page);
     expect(end.player!.recoveries).toBe(0);
@@ -193,6 +193,7 @@ test.describe('M1 player controller (real input)', () => {
     await releaseCapture(page);
     await waitForOverlay(page, 'pause');
     await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await page.getByRole('tab', { name: 'ACCESSIBILITY' }).click();
     await page.locator('#set-reducedMotion').check();
     await page.keyboard.press('Escape');
     await waitForOverlay(page, 'pause');

@@ -3,17 +3,23 @@
  * GameApp phase/overlay state. Pointer events are disabled on the overlay root except on menus.
  * The UI never owns authoritative game state; it reads GameApp/stores and calls GameApp actions.
  *
- * M0 styling is intentionally clean and simple; chunk 13 polishes HUD/menus.
+ * HUD layout (§11.3, chunk 13): fixed-width corner columns (top-left world/clock/alarm, top-right
+ * objective/global response/seed, bottom-left vitals/dash, bottom-right currency/weapon), a
+ * top-centre column constrained BETWEEN the corner columns (encounter/extraction status + the
+ * two-slot notification queue) and a below-crosshair column (target bar → action prompt → hint).
+ * Every text block lives in a flow container, so blocks stack instead of overlapping; the e2e
+ * overlap check (tests/e2e/ui.spec.ts) verifies it across states and viewports.
  */
 import { DIFFICULTIES, DIFFICULTY_ORDER, type DifficultyId } from '../config/difficulty';
-import { ACTIONS, DEFAULT_BINDINGS, codeLabel, type Action } from '../app/InputState';
-import type { GameApp, GameView, LoadingProgress } from '../app/GameApp';
+import { ACTIONS, DEFAULT_BINDINGS, codeLabel, type Action, type Bindings } from '../app/InputState';
+import { LOADING_STAGES, type GameApp, type GameView, type LoadingProgress } from '../app/GameApp';
 import type { ResourceScope } from '../app/ResourceScope';
-import {
-  QUALITY_LEVELS, SETTING_RANGES, SPRINT_MODES,
-  type BooleanSettingKey, type NumericSettingKey, type Settings,
-} from '../app/SettingsStore';
-import { MAX_SEED_INPUT_LENGTH } from '../math/seededRandom';
+import type { Settings } from '../app/SettingsStore';
+import { MAX_SEED_INPUT_LENGTH, randomSeed } from '../math/seededRandom';
+import { FIRST_RUN_SEED_LABEL } from '../config/world';
+import { ASSET_STATEMENT, BUILD_TOOLS, CREDITED_SOFTWARE, NOTICES_FILE, STUDIO_LINES } from '../config/credits';
+import { UPGRADES, type UpgradeId, type UpgradeTab } from '../config/upgrades';
+import type { WorldId } from '../config/world';
 import { button, el } from './dom';
 import { CombatHud } from './CombatHud';
 import { MapOverlay } from './MapOverlay';
@@ -21,37 +27,38 @@ import { TravelHud } from './TravelHud';
 import { UpgradeOverlay } from './UpgradeOverlay';
 import { ContractHud } from './ContractHud';
 import { ResultsScreen } from './ResultsScreen';
-import type { UpgradeId, UpgradeTab } from '../config/upgrades';
-import type { WorldId } from '../config/world';
+import { NotificationCenter } from './Notifications';
+import { SettingsScreen } from './SettingsScreen';
+import { TutorialDirector } from './Tutorial';
+import { bindingLabel } from './hints';
+import { hudIcon, sporeGlyph, type HudIconName } from './icons';
 
 type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'results' | 'escape' | 'map' | 'upgrades';
 
-const ACTION_LABELS: Readonly<Record<Action, string>> = {
-  moveForward: 'Move forward', moveBack: 'Move back', moveLeft: 'Strafe left', moveRight: 'Strafe right',
-  jump: 'Jump / hold on launch pad to transfer', sprint: 'Sprint', dash: 'Dash', reload: 'Reload',
-  interact: 'Interact / launch', fire: 'Fire weapon', mine: 'Mine (hold)',
-  weapon1: 'Weapon 1', weapon2: 'Weapon 2', weapon3: 'Weapon 3', weaponNext: 'Next weapon', weaponPrev: 'Previous weapon',
-  map: 'Belt map',
-};
-
-const NUMERIC_SETTINGS: readonly { key: NumericSettingKey; label: string; format: (v: number) => string }[] = [
-  { key: 'masterVolume', label: 'Master volume', format: (v) => `${Math.round(v)}` },
-  { key: 'musicVolume', label: 'Music volume', format: (v) => `${Math.round(v)}` },
-  { key: 'sfxVolume', label: 'SFX volume', format: (v) => `${Math.round(v)}` },
-  { key: 'sensitivity', label: 'Mouse sensitivity', format: (v) => `${v.toFixed(2)}×` },
-  { key: 'fov', label: 'Field of view', format: (v) => `${Math.round(v)}°` },
-  { key: 'renderScale', label: 'Render scale', format: (v) => `${Math.round(v * 100)}%` },
+/** How to Play rows: label + actions whose live bindings are shown. */
+const CONTROL_ROWS: readonly { label: string; actions: readonly Action[] | null; fixed?: string }[] = [
+  { label: 'Move', actions: ['moveForward', 'moveLeft', 'moveBack', 'moveRight'] },
+  { label: 'Look / aim', actions: null, fixed: 'Mouse' },
+  { label: 'Fire weapon', actions: ['fire'] },
+  { label: 'Mine (hold)', actions: ['mine'] },
+  { label: 'Jump · hold on a launch pad to transfer', actions: ['jump'] },
+  { label: 'Sprint', actions: ['sprint'] },
+  { label: 'Dash', actions: ['dash'] },
+  { label: 'Reload', actions: ['reload'] },
+  { label: 'Interact · upgrade terminal · jump to world', actions: ['interact'] },
+  { label: 'Switch weapon', actions: ['weapon1', 'weapon2', 'weapon3'], fixed: '· wheel' },
+  { label: 'Belt map (pauses)', actions: ['map'] },
+  { label: 'Pause / release mouse', actions: null, fixed: 'Esc' },
 ];
 
-const BOOLEAN_SETTINGS: readonly { key: BooleanSettingKey; label: string }[] = [
-  { key: 'invertY', label: 'Invert Y' },
-  { key: 'reducedMotion', label: 'Reduced motion' },
-  { key: 'cameraShake', label: 'Camera shake' },
-  { key: 'headBob', label: 'Head bob' },
-  { key: 'damageNumbers', label: 'Damage numbers' },
-  { key: 'hints', label: 'Hints' },
-  { key: 'systemMessages', label: 'System messages' },
-  { key: 'highContrast', label: 'High-contrast colours' },
+/** The contract in six steps (How to Play + pause guide). */
+const GUIDE_STEPS: readonly { icon: HudIconName; title: string; text: string }[] = [
+  { icon: 'mycelite', title: 'MINE', text: 'Hold the beam on cyan Mycelite crystals. Orbs fly to you as currency.' },
+  { icon: 'alarm', title: 'FIGHT', text: 'Mining and gunfire wake the wildlife. Watch the ground for painted warnings.' },
+  { icon: 'terminal', title: 'UPGRADE', text: 'Spend Mycelite at VANTA terminals. The run pauses while you shop.' },
+  { icon: 'map', title: 'TRAVEL', text: 'Stand on a glowing springcap pad and interact to fly to a neighbouring world.' },
+  { icon: 'heart', title: 'HARVEST', text: 'Cut a heart’s two tendrils, survive its waves, then hold interact to take the core.' },
+  { icon: 'beacon', title: 'EXTRACT', text: 'With three cores, activate the beacon on Last Light, survive, and board the shuttle.' },
 ];
 
 const BRIEFING_LINES = [
@@ -61,6 +68,10 @@ const BRIEFING_LINES = [
   'Local biological activity: negligible.',
 ];
 
+function joinKeys(b: Bindings, actions: readonly Action[]): string {
+  return actions.map((a) => (b[a][0] ? codeLabel(b[a][0]!) : '—')).join(' ');
+}
+
 export class UIManager implements GameView {
   readonly root: HTMLElement;
   private readonly screens = new Map<ScreenId, HTMLElement>();
@@ -68,7 +79,6 @@ export class UIManager implements GameView {
   private pendingConfirm: 'restart' | 'menu' | null = null;
   private hudAccumulator = 0;
   private lastNavKeyAt = -1e9;
-  /** Honest belt-generation stage on the briefing screen ("Generating Glass Reef (3/7)"). */
   private briefingStatus!: HTMLElement;
   private chartingNotice!: HTMLElement;
 
@@ -76,25 +86,38 @@ export class UIManager implements GameView {
   private loadingLabel!: HTMLElement;
   private loadingBar!: HTMLElement;
   private loadingCount!: HTMLElement;
+  private loadingStages: HTMLElement[] = [];
   private errorText!: HTMLElement;
   private bestLine!: HTMLElement;
   private storageWarning!: HTMLElement;
   private seedInput!: HTMLInputElement;
+  private seedNote!: HTMLElement;
   private difficultyInputs = new Map<DifficultyId, HTMLInputElement>();
   private pauseHeading!: HTMLElement;
   private pauseNote!: HTMLElement;
+  private pauseObjective!: HTMLElement;
+  private pauseControls!: HTMLElement;
   private resumeButton!: HTMLButtonElement;
   private confirmBox!: HTMLElement;
   private confirmText!: HTMLElement;
+  private howToControls!: HTMLElement;
   private hudTimer!: HTMLElement;
   private hudSeed!: HTMLElement;
   private hudWorld!: HTMLElement;
   private hudVitals!: HTMLElement;
-  private hudShield!: { value: HTMLElement; fill: HTMLElement };
-  private hudHealth!: { value: HTMLElement; fill: HTMLElement };
+  private hudShield!: { value: HTMLElement; fill: HTMLElement; row: HTMLElement; tag: HTMLElement };
+  private hudHealth!: { value: HTMLElement; fill: HTMLElement; row: HTMLElement; tag: HTMLElement };
   private hudDash!: HTMLElement;
+  private hudDashText!: HTMLElement;
+  private hudDashFill!: HTMLElement;
+  private dashMax = 0;
+  private heartPips: SVGSVGElement[][] = [];
+  private shownHearts = -1;
+  private reminder!: HTMLElement;
   private readonly combat = new CombatHud();
   readonly travelHud = new TravelHud();
+  readonly notices = new NotificationCenter();
+  readonly tutorial: TutorialDirector;
   /** Hostility HUD (alarm meter, global response) — exposed for the test probe. */
   get hostility(): CombatHud['hostility'] {
     return this.combat.hostility;
@@ -103,18 +126,39 @@ export class UIManager implements GameView {
   readonly upgrades = new UpgradeOverlay();
   readonly contractHud = new ContractHud();
   readonly results = new ResultsScreen();
+  readonly settingsScreen: SettingsScreen;
   private shownResults: object | null = null;
   private mapAcc = 0;
-  private settingsNote!: HTMLElement;
-  private numericInputs = new Map<NumericSettingKey, { input: HTMLInputElement; value: HTMLElement }>();
-  private booleanInputs = new Map<BooleanSettingKey, HTMLInputElement>();
-  private qualitySelect!: HTMLSelectElement;
-  private sprintSelect!: HTMLSelectElement;
+  private lastBindings: Bindings | null = null;
+  /** Per-run tutorial tracking (session id → progress). */
+  private tutSession = -1;
+  private tutMoved = 0;
+  private tutLooked = 0;
+  private tutLastPos: { x: number; y: number; z: number } | null = null;
+  private tutLastYaw = 0;
+  private tutLastPitch = 0;
+  private terminalVisited = false;
+  private canAffordUpgrade = false;
+  /** Last tutorial output (tests / diagnostics). */
+  tutorialShown: { hint: string; reminder: string } = { hint: '', reminder: '' };
 
   constructor(private readonly game: GameApp, mount: HTMLElement, scope: ResourceScope) {
-    this.root = el('div', { id: 'ui-root', attrs: { 'aria-live': 'polite' } });
+    this.root = el('div', { id: 'ui-root' });
     mount.append(this.root);
     scope.add(() => this.root.remove());
+    this.tutorial = new TutorialDirector(game.tutorial);
+    this.settingsScreen = new SettingsScreen({
+      settings: game.settings,
+      resetTutorial: () => game.tutorial.reset(),
+      renderInfo: () => {
+        const r = game.renderState();
+        return { pixelRatio: r.pixelRatio, post: r.post || r.titlePost, postFailure: r.postFailure };
+      },
+      uiCue: (kind) => game.audio.play(kind === 'back' ? 'uiBack' : kind === 'focus' ? 'uiFocus' : 'uiClick', { volume: kind === 'focus' ? 0.45 : 1, ui: true }),
+    }, scope);
+    this.travelHud.sink = this.notices;
+    this.contractHud.sink = this.notices;
+    this.combat.hostility.sink = this.notices;
 
     this.buildLoading();
     this.buildError();
@@ -123,7 +167,7 @@ export class UIManager implements GameView {
     this.buildBriefing();
     this.buildHud();
     this.buildPause();
-    this.buildSettings();
+    this.addScreen('settings', this.settingsScreen.root);
     this.buildHowTo();
     this.buildCredits();
     this.addScreen('results', this.results.root);
@@ -132,7 +176,7 @@ export class UIManager implements GameView {
     this.addScreen('upgrades', this.upgrades.root);
 
     scope.listen(this.root, 'click', (ev) => this.onClick(ev));
-    scope.listen(this.root, 'input', (ev) => this.onInput(ev));
+    scope.listen(this.root, 'input', (ev) => this.onNewRunInput(ev));
     // UI focus/click cue inside the upgrade menu (spec §13 rewards/UI).
     scope.listen(this.upgrades.root, 'focusin', () => this.game.audio.play('uiFocus', { volume: 0.5, ui: true }));
     // Keyboard focus moves between menu buttons get a soft focus tick (not programmatic autofocus).
@@ -143,7 +187,6 @@ export class UIManager implements GameView {
       if (performance.now() - this.lastNavKeyAt > 400) return;
       if (ev.target instanceof HTMLElement && ev.target.matches('button, input, select') && !this.upgrades.root.contains(ev.target)) this.game.audio.play('uiFocus', { volume: 0.45, ui: true });
     });
-    scope.listen(this.root, 'change', (ev) => this.onInput(ev));
     scope.listen(window, 'keydown', (ev) => {
       if (this.game.overlay === 'upgrades') {
         this.onUpgradeKey(ev);
@@ -153,6 +196,8 @@ export class UIManager implements GameView {
       if (ev.code === 'ArrowDown' || ev.code === 'ArrowRight') { ev.preventDefault(); this.map.moveFocus(1); }
       else if (ev.code === 'ArrowUp' || ev.code === 'ArrowLeft') { ev.preventDefault(); this.map.moveFocus(-1); }
     });
+    scope.listen(window, 'resize', () => this.onResize());
+    this.onResize();
     this.sync();
   }
 
@@ -167,14 +212,17 @@ export class UIManager implements GameView {
   }
 
   private buildLoading(): void {
-    this.loadingLabel = el('div', { className: 'loading-label', text: 'Starting…' });
+    this.loadingLabel = el('div', { className: 'loading-label', attrs: { 'aria-live': 'polite' }, text: 'Starting…' });
     this.loadingCount = el('div', { className: 'loading-count', text: '' });
     this.loadingBar = el('div', { className: 'loading-bar-fill' });
+    this.loadingStages = LOADING_STAGES.map((s) => el('li', { className: 'loading-stage', text: s.label }));
     this.addScreen('loading', el('section', { className: 'screen screen-center loading' }, [
+      sporeGlyph('spore-glyph loading-glyph'),
       el('div', { className: 'wordmark', text: 'SPOREFALL' }),
-      el('div', { className: 'loading-bar', attrs: { role: 'progressbar', 'aria-label': 'Loading' } }, [this.loadingBar]),
+      el('div', { className: 'loading-bar', attrs: { role: 'progressbar', 'aria-label': 'Loading', 'aria-valuemin': '0', 'aria-valuemax': '100' } }, [this.loadingBar]),
       this.loadingLabel,
       this.loadingCount,
+      el('ol', { className: 'loading-stages', attrs: { 'aria-label': 'Loading stages' } }, this.loadingStages),
     ]));
   }
 
@@ -183,18 +231,21 @@ export class UIManager implements GameView {
     this.addScreen('error', el('section', { className: 'screen screen-center menu panel error', attrs: { role: 'alertdialog', 'aria-labelledby': 'error-title' } }, [
       el('h2', { id: 'error-title', text: 'SOMETHING WENT WRONG' }),
       this.errorText,
-      el('p', { className: 'muted', text: 'Retry usually fixes temporary problems. If it keeps failing, reload the page or update your browser and graphics drivers.' }),
+      el('p', { className: 'muted', text: 'Retry usually fixes temporary problems. If it keeps failing: reload the page, enable hardware acceleration in your browser settings, and update your browser and graphics drivers (Chrome, Edge or Firefox recommended).' }),
       button('RETRY', 'retry', { className: 'btn btn-primary', autofocus: true }),
     ]));
   }
 
   private buildTitle(): void {
     this.bestLine = el('p', { className: 'best-line', text: '' });
-    this.storageWarning = el('p', { className: 'storage-warning', text: 'Local storage is unavailable: settings and scores will not be saved this session.' });
+    this.storageWarning = el('p', { className: 'storage-warning', attrs: { role: 'note' }, text: 'Local storage is unavailable: settings and scores will not be saved this session.' });
     this.addScreen('title', el('section', { className: 'screen title-screen menu' }, [
       el('div', { className: 'title-panel' }, [
-        el('h1', { className: 'wordmark', text: 'SPOREFALL' }),
-        el('p', { className: 'subtitle', text: 'THE BELT IS ALIVE' }),
+        el('div', { className: 'title-brand' }, [
+          el('p', { className: 'title-kicker', text: 'VANTA EXTRACTION // CONTRACT 07' }),
+          el('h1', { className: 'wordmark title-wordmark' }, [sporeGlyph('spore-glyph title-glyph'), el('span', { text: 'SPOREFALL' })]),
+          el('p', { className: 'subtitle', text: 'THE BELT IS ALIVE' }),
+        ]),
         el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Main menu' } }, [
           button('START CONTRACT', 'start-contract', { className: 'btn btn-primary btn-large', autofocus: true }),
           button('SETTINGS', 'open-settings'),
@@ -203,7 +254,10 @@ export class UIManager implements GameView {
         ]),
         this.bestLine,
         this.storageWarning,
-        el('p', { className: 'version', text: `VANTA EXTRACTION // build ${__SPOREFALL_VERSION__}` }),
+        el('div', { className: 'title-foot' }, [
+          el('p', { className: 'title-requirements', text: 'Mouse + keyboard · desktop browser · click to capture the mouse, Esc to release' }),
+          el('p', { className: 'version', text: `VANTA EXTRACTION // build ${__SPOREFALL_VERSION__}` }),
+        ]),
       ]),
     ]));
   }
@@ -213,21 +267,25 @@ export class UIManager implements GameView {
       const d = DIFFICULTIES[id];
       const input = el('input', { attrs: { type: 'radio', name: 'difficulty', value: id } });
       this.difficultyInputs.set(id, input);
-      return el('label', { className: 'difficulty-option' }, [
+      return el('label', { className: `difficulty-option diff-${id}` }, [
         input,
-        el('span', { className: 'difficulty-name', text: `${d.name.toUpperCase()} (${d.label})` }),
+        el('span', { className: 'difficulty-name' }, [el('b', { text: d.name.toUpperCase() }), el('span', { className: 'difficulty-label', text: d.label.toUpperCase() })]),
         el('span', { className: 'difficulty-desc', text: d.description }),
       ]);
     });
     this.seedInput = el('input', {
       id: 'seed-input',
-      attrs: { type: 'text', maxlength: String(MAX_SEED_INPUT_LENGTH), placeholder: 'Random', autocomplete: 'off', spellcheck: 'false' },
+      attrs: { type: 'text', maxlength: String(MAX_SEED_INPUT_LENGTH), placeholder: 'Random', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'seed-note' },
     });
-    this.addScreen('newRun', el('section', { className: 'screen screen-center menu panel', attrs: { role: 'dialog', 'aria-labelledby': 'newrun-title' } }, [
-      el('h2', { id: 'newrun-title', text: 'NEW CONTRACT' }),
-      el('fieldset', { className: 'difficulty' }, [el('legend', { text: 'Difficulty (fixed for the whole run)' }), ...options]),
-      el('label', { className: 'seed-label', attrs: { for: 'seed-input' }, text: 'Belt seed (optional — a number or short text; blank for random)' }),
-      this.seedInput,
+    this.seedNote = el('p', { className: 'seed-note', id: 'seed-note', text: '' });
+    this.addScreen('newRun', el('section', { className: 'screen screen-center menu panel newrun', attrs: { role: 'dialog', 'aria-labelledby': 'newrun-title' } }, [
+      el('div', { className: 'panel-head' }, [el('h2', { id: 'newrun-title', text: 'NEW CONTRACT' }), el('p', { className: 'panel-kicker', text: 'Difficulty is fixed for the whole contract.' })]),
+      el('fieldset', { className: 'difficulty' }, [el('legend', { text: 'DIFFICULTY' }), ...options]),
+      el('div', { className: 'seed-block' }, [
+        el('label', { className: 'seed-label', attrs: { for: 'seed-input' }, text: 'BELT SEED (OPTIONAL)' }),
+        el('div', { className: 'seed-row' }, [this.seedInput, button('RANDOM', 'randomise-seed', { className: 'btn btn-small' })]),
+        this.seedNote,
+      ]),
       el('div', { className: 'row' }, [
         button('START', 'begin-run', { className: 'btn btn-primary', autofocus: true }),
         button('BACK', 'back'),
@@ -243,8 +301,6 @@ export class UIManager implements GameView {
       el('p', { className: 'briefing-hint', text: 'Click, Space or Enter to deploy' }),
       (this.briefingStatus = el('p', { className: 'briefing-status', attrs: { 'aria-live': 'off' }, text: '' })),
     ]));
-    // Deployed before the belt finished charting (briefing skipped early): simulation is held
-    // for the remaining fraction of a second; say so instead of looking frozen.
     this.chartingNotice = el('div', { className: 'belt-charting', attrs: { role: 'status' }, text: '' });
     this.chartingNotice.hidden = true;
     this.root.append(this.chartingNotice);
@@ -254,37 +310,52 @@ export class UIManager implements GameView {
     this.hudTimer = el('span', { className: 'hud-timer', text: '00:00' });
     this.hudSeed = el('div', { className: 'hud-seed hud-seed-line', text: '' });
     this.hudWorld = el('div', { className: 'hud-world', text: 'SPOREFALL' });
-    const meter = (kind: 'shield' | 'health', label: string): { value: HTMLElement; fill: HTMLElement } => {
+    this.hudVitals = el('div', { className: 'hud-vitals' });
+    const meter = (kind: 'shield' | 'health', label: string) => {
       const value = el('span', { className: 'hud-meter-value', text: '' });
       const fill = el('div', { className: 'hud-meter-fill' });
-      this.hudVitals.append(el('div', { className: `hud-meter hud-${kind}` }, [
+      const tag = el('span', { className: 'hud-meter-tag', text: '' });
+      const row = el('div', { className: `hud-meter hud-${kind}` }, [
+        hudIcon(kind, 'hud-icon hud-meter-icon'),
         el('span', { className: 'hud-meter-label', text: label }),
         value,
         el('div', { className: 'hud-meter-bar', attrs: { 'aria-hidden': 'true' } }, [fill]),
-      ]));
-      return { value, fill };
+        tag,
+      ]);
+      this.hudVitals.append(row);
+      return { value, fill, row, tag };
     };
-    this.hudVitals = el('div', { className: 'hud-vitals' });
     this.hudShield = meter('shield', 'SHIELD');
     this.hudHealth = meter('health', 'HEALTH');
-    this.hudDash = el('div', { className: 'hud-dash', text: 'DASH ◉ READY' });
+    this.hudDashText = el('span', { className: 'hud-dash-text', text: 'DASH READY' });
+    this.hudDashFill = el('div', { className: 'hud-dash-fill' });
+    this.hudDash = el('div', { className: 'hud-dash' }, [hudIcon('dash', 'hud-icon hud-dash-icon'), this.hudDashText, el('div', { className: 'hud-dash-bar', attrs: { 'aria-hidden': 'true' } }, [this.hudDashFill])]);
+    // Objective block: heart pips (shape + count, not colour alone) above the objective text.
+    const pips = el('div', { className: 'hud-heart-pips', attrs: { 'aria-hidden': 'true' } });
+    for (let i = 0; i < 3; i++) {
+      const pair = [hudIcon('heart', 'hud-icon heart-pip'), hudIcon('heartHarvested', 'hud-icon heart-pip harvested')];
+      pair[1]!.style.display = 'none';
+      pips.append(...pair);
+      this.heartPips.push(pair);
+    }
+    this.contractHud.objective.prepend(pips);
+    this.reminder = el('div', { className: 'tutorial-reminder', attrs: { role: 'note' }, text: '' });
+    this.reminder.hidden = true;
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
       this.combat.overlay,
       this.travelHud.markers.root,
-      this.travelHud.notices,
-      el('div', { className: 'hud-top-left' }, [
+      el('div', { className: 'hud-top-left hud-col' }, [
         this.hudWorld,
         el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
         this.combat.hostility.alarmBlock,
       ]),
-      el('div', { className: 'hud-top-right' }, [this.contractHud.objective, this.combat.hostility.tierBlock, this.hudSeed]),
-      this.combat.hostility.banner,
-      this.contractHud.status,
-      this.contractHud.story,
+      el('div', { className: 'hud-top-right hud-col' }, [this.contractHud.objective, this.combat.hostility.tierBlock, this.hudSeed]),
+      el('div', { className: 'hud-top-centre' }, [this.contractHud.status, this.notices.root]),
       this.contractHud.powerFail,
       this.combat.centre,
-      this.travelHud.prompt,
-      el('div', { className: 'hud-bottom-left' }, [this.hudVitals, this.hudDash]),
+      el('div', { className: 'hud-below-centre' }, [this.combat.target, this.travelHud.prompt, this.combat.hintNode]),
+      this.reminder,
+      el('div', { className: 'hud-bottom-left hud-col' }, [this.hudVitals, this.hudDash]),
       el('div', { className: 'hud-bottom-right hud-bottom-right-combat' }, [this.combat.bottomRight]),
     ]));
   }
@@ -294,103 +365,64 @@ export class UIManager implements GameView {
     this.pauseNote = el('p', { className: 'pause-note', text: '' });
     this.resumeButton = button('RESUME', 'resume', { className: 'btn btn-primary btn-large', autofocus: true });
     this.confirmText = el('p', { text: '' });
-    this.confirmBox = el('div', { className: 'confirm', attrs: { role: 'alertdialog' } }, [
+    this.confirmBox = el('div', { className: 'confirm', attrs: { role: 'alertdialog', 'aria-label': 'Confirm' } }, [
       this.confirmText,
       el('div', { className: 'row' }, [button('CONFIRM', 'confirm-yes', { className: 'btn btn-danger' }), button('CANCEL', 'confirm-no')]),
     ]);
     this.confirmBox.hidden = true;
-    const b = (a: Action) => DEFAULT_BINDINGS[a].map(codeLabel).join('/');
+    this.pauseObjective = el('p', { className: 'pause-objective', text: '' });
+    this.pauseControls = el('dl', { className: 'pause-controls' });
     this.addScreen('pause', el('section', { className: 'screen screen-center menu panel pause', attrs: { role: 'dialog', 'aria-labelledby': 'pause-title' } }, [
-      this.pauseHeading,
-      this.pauseNote,
-      this.resumeButton,
-      el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Pause menu' } }, [
-        button('SETTINGS', 'open-settings'),
-        button('HOW TO PLAY', 'open-howto'),
-        button('RESTART CONTRACT', 'restart'),
-        button('MAIN MENU', 'main-menu'),
-      ]),
-      this.confirmBox,
-      el('div', { className: 'pause-guide' }, [
-        el('p', { text: 'OBJECTIVE: Recover 3 Mycelite cores, then reach the extraction beacon.' }),
-        el('p', { className: 'muted', text: `Move WASD · Look mouse · Fire LMB · Mine RMB · Jump ${b('jump')} · Sprint ${b('sprint')} · Dash ${b('dash')} · Interact / launch ${b('interact')} · Map ${b('map')} · Esc pause` }),
-      ]),
-    ]));
-  }
-
-  private buildSettings(): void {
-    const sliders = NUMERIC_SETTINGS.map(({ key, label }) => {
-      const r = SETTING_RANGES[key];
-      const id = `set-${key}`;
-      const input = el('input', { id, attrs: { type: 'range', min: String(r.min), max: String(r.max), step: String(r.step) }, dataset: { setting: key } });
-      const value = el('span', { className: 'setting-value', text: '' });
-      this.numericInputs.set(key, { input, value });
-      return el('div', { className: 'setting' }, [el('label', { attrs: { for: id }, text: label }), input, value]);
-    });
-    const toggles = BOOLEAN_SETTINGS.map(({ key, label }) => {
-      const id = `set-${key}`;
-      const input = el('input', { id, attrs: { type: 'checkbox' }, dataset: { setting: key } });
-      this.booleanInputs.set(key, input);
-      return el('div', { className: 'setting setting-toggle' }, [input, el('label', { attrs: { for: id }, text: label })]);
-    });
-    this.qualitySelect = el('select', { id: 'set-quality', dataset: { setting: 'quality' } },
-      QUALITY_LEVELS.map((q) => el('option', { attrs: { value: q }, text: q[0]?.toUpperCase() + q.slice(1) })));
-    this.sprintSelect = el('select', { id: 'set-sprintMode', dataset: { setting: 'sprintMode' } },
-      SPRINT_MODES.map((m) => el('option', { attrs: { value: m }, text: m === 'hold' ? 'Hold' : 'Toggle' })));
-    this.settingsNote = el('p', { className: 'muted settings-note', text: '' });
-    this.addScreen('settings', el('section', { className: 'screen screen-center menu panel settings', attrs: { role: 'dialog', 'aria-labelledby': 'settings-title' } }, [
-      el('h2', { id: 'settings-title', text: 'SETTINGS' }),
-      el('div', { className: 'settings-grid' }, [
-        el('div', { className: 'settings-col' }, [
-          el('h3', { text: 'Audio & controls' }),
-          ...sliders.slice(0, 4),
-          el('div', { className: 'setting' }, [el('label', { attrs: { for: 'set-sprintMode' }, text: 'Sprint' }), this.sprintSelect]),
+      el('div', { className: 'pause-main' }, [
+        this.pauseHeading,
+        this.pauseNote,
+        this.resumeButton,
+        el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Pause menu' } }, [
+          button('SETTINGS', 'open-settings'),
+          button('HOW TO PLAY', 'open-howto'),
+          button('RESTART CONTRACT', 'restart'),
+          button('MAIN MENU', 'main-menu'),
         ]),
-        el('div', { className: 'settings-col' }, [
-          el('h3', { text: 'Display' }),
-          ...sliders.slice(4),
-          el('div', { className: 'setting' }, [el('label', { attrs: { for: 'set-quality' }, text: 'Quality' }), this.qualitySelect]),
-          el('h3', { text: 'Comfort & accessibility' }),
-          ...toggles,
-        ]),
+        this.confirmBox,
       ]),
-      this.settingsNote,
-      el('div', { className: 'row' }, [
-        button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
-        button('RESET DEFAULTS', 'reset-settings'),
-        button('RESET TUTORIAL HINTS', 'reset-tutorial'),
+      el('aside', { className: 'pause-guide', attrs: { 'aria-label': 'Objective and controls' } }, [
+        el('h3', { text: 'OBJECTIVE' }),
+        this.pauseObjective,
+        el('h3', { text: 'CONTROLS' }),
+        this.pauseControls,
       ]),
     ]));
   }
 
   private buildHowTo(): void {
-    const bindings = DEFAULT_BINDINGS;
-    const rows = ACTIONS.map((a) => el('tr', {}, [
-      el('th', { attrs: { scope: 'row' }, text: ACTION_LABELS[a] }),
-      el('td', { text: bindings[a].map(codeLabel).join(' / ') }),
+    this.howToControls = el('tbody');
+    const steps = GUIDE_STEPS.map((s, i) => el('li', { className: 'guide-step' }, [
+      hudIcon(s.icon, 'hud-icon guide-icon'),
+      el('div', {}, [el('b', { text: `${i + 1}. ${s.title}` }), el('p', { text: s.text })]),
     ]));
-    rows.push(el('tr', {}, [el('th', { attrs: { scope: 'row' }, text: 'Pause / release mouse' }), el('td', { text: 'Esc' })]));
-    rows.push(el('tr', {}, [el('th', { attrs: { scope: 'row' }, text: 'Diagnostics overlay' }), el('td', { text: 'F3' })]));
     this.addScreen('howTo', el('section', { className: 'screen screen-center menu panel howto', attrs: { role: 'dialog', 'aria-labelledby': 'howto-title' } }, [
-      el('h2', { id: 'howto-title', text: 'HOW TO PLAY' }),
-      el('p', { text: 'Mine glowing Mycelite crystals for currency, fight the wildlife that responds, buy upgrades at VANTA terminals and launch between tiny planets from springcap pads. Harvest three fungal hearts, then reach the extraction beacon on Last Light and survive until the shuttle opens.' }),
-      el('p', { className: 'muted', text: 'Click the game to capture the mouse. Esc releases it and pauses; click Resume to continue.' }),
-      el('table', { className: 'controls' }, [el('tbody', {}, rows)]),
+      el('div', { className: 'panel-head' }, [el('h2', { id: 'howto-title', text: 'HOW TO PLAY' }), el('p', { className: 'panel-kicker', text: 'Recover three fungal-heart cores from a belt of tiny planets, then get out alive.' })]),
+      el('div', { className: 'howto-grid' }, [
+        el('div', {}, [el('h3', { text: 'THE CONTRACT' }), el('ol', { className: 'guide-steps' }, steps)]),
+        el('div', {}, [
+          el('h3', { text: 'CONTROLS' }),
+          el('table', { className: 'controls' }, [el('caption', { className: 'visually-hidden', text: 'Current key bindings' }), this.howToControls]),
+          el('p', { className: 'muted howto-note', text: 'Click the game to capture the mouse; Esc releases it and pauses. Keys can be changed in Settings → Controls.' }),
+        ]),
+      ]),
       button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
     ]));
   }
 
   private buildCredits(): void {
     this.addScreen('credits', el('section', { className: 'screen screen-center menu panel credits', attrs: { role: 'dialog', 'aria-labelledby': 'credits-title' } }, [
-      el('h2', { id: 'credits-title', text: 'CREDITS' }),
-      el('p', { text: 'SPOREFALL — an original game. VANTA Extraction is a fictional company.' }),
-      el('p', { text: 'All models, materials, sound and music are original and generated procedurally in code. No third-party art or audio assets are used.' }),
-      el('h3', { text: 'Software' }),
-      el('ul', {}, [
-        el('li', { text: 'PlayCanvas Engine 2.24.4 — MIT License, © 2011–2026 PlayCanvas Ltd.' }),
-        el('li', { text: 'Built with Vite and TypeScript (build tools, not shipped at runtime).' }),
-      ]),
-      el('p', { className: 'muted', text: 'Full licence texts: THIRD_PARTY_NOTICES.txt in the game folder.' }),
+      el('div', { className: 'panel-head' }, [el('h2', { id: 'credits-title', text: 'CREDITS' }), el('p', { className: 'panel-kicker', text: STUDIO_LINES.join(' ') })]),
+      el('h3', { text: 'ASSETS' }),
+      el('p', { text: ASSET_STATEMENT }),
+      el('h3', { text: 'SOFTWARE' }),
+      el('ul', { className: 'credits-list' }, CREDITED_SOFTWARE.map((c) => el('li', {}, [el('b', { text: `${c.name} ${c.version}` }), ` — ${c.licence}, ${c.copyright}`]))),
+      el('p', { className: 'muted', text: `Built with ${BUILD_TOOLS.join(', ')} (build tools, not shipped in the game).` }),
+      el('p', { className: 'muted', text: `Full licence texts: ${NOTICES_FILE} in the game folder.` }),
       button('BACK', 'back', { className: 'btn btn-primary', autofocus: true }),
     ]));
   }
@@ -406,10 +438,14 @@ export class UIManager implements GameView {
     if (action && !action.startsWith('upg-')) g.audio.play(action === 'back' || action === 'confirm-no' || action === 'map-clear' ? 'uiBack' : 'uiClick', { ui: true });
     switch (action) {
       case 'start-contract': g.openOverlay('newRun'); break;
-      case 'open-settings': this.settingsNote.textContent = ''; g.openOverlay('settings'); break;
+      case 'open-settings': g.openOverlay('settings'); break;
       case 'open-howto': g.openOverlay('howTo'); break;
       case 'open-credits': g.openOverlay('credits'); break;
       case 'back': g.closeOverlay(); break;
+      case 'randomise-seed':
+        this.seedInput.value = String(randomSeed());
+        this.syncSeedNote();
+        break;
       case 'begin-run': {
         const difficulty = DIFFICULTY_ORDER.find((d) => this.difficultyInputs.get(d)?.checked) ?? g.settings.values.lastDifficulty;
         g.startRun(difficulty, this.seedInput.value);
@@ -459,10 +495,12 @@ export class UIManager implements GameView {
       }
       case 'upg-buy': this.buyUpgrade(target.dataset.upgrade as UpgradeId | undefined); break;
       case 'upg-resume': g.closeUpgrades(true); break;
-      case 'reset-settings': g.settings.resetDefaults(); this.settingsNote.textContent = 'Settings reset to defaults.'; break;
-      case 'reset-tutorial': g.tutorial.reset(); this.settingsNote.textContent = 'Tutorial hints will show again on your next contract.'; break;
       default: break;
     }
+  }
+
+  private onNewRunInput(ev: Event): void {
+    if (ev.target === this.seedInput) this.syncSeedNote();
   }
 
   /** Atomic purchase through the run's UpgradeService (rapid clicks are each validated). */
@@ -491,26 +529,10 @@ export class UIManager implements GameView {
         u.focusFirst();
         break;
       }
-      case 'KeyE':
-        // E (the interact key that opened it) also closes the terminal and recaptures the mouse.
-        if (!ev.repeat) g.closeUpgrades(true);
+      default:
+        // The interact key that opened it also closes the terminal and recaptures the mouse.
+        if (!ev.repeat && (g.input?.state.getBindings().interact ?? ['KeyE']).includes(ev.code)) g.closeUpgrades(true);
         break;
-      default: break;
-    }
-  }
-
-  private onInput(ev: Event): void {
-    const t = ev.target;
-    if (!(t instanceof HTMLInputElement || t instanceof HTMLSelectElement)) return;
-    const key = t.dataset.setting as keyof Settings | undefined;
-    if (!key) return;
-    const s = this.game.settings;
-    if (t instanceof HTMLSelectElement) {
-      s.update({ [key]: t.value } as Partial<Settings>);
-    } else if (t.type === 'checkbox') {
-      s.update({ [key]: t.checked } as Partial<Settings>);
-    } else if (t.type === 'range') {
-      s.update({ [key]: Number(t.value) } as Partial<Settings>);
     }
   }
 
@@ -528,6 +550,16 @@ export class UIManager implements GameView {
     this.confirmBox.hidden = true;
   }
 
+  /** Small-desktop / short-viewport classes for the CSS (layout density). */
+  private onResize(): void {
+    if (typeof window === 'undefined') return;
+    const h = window.innerHeight;
+    const w = window.innerWidth;
+    const html = document.documentElement;
+    html.classList.toggle('vp-short', h < 700);
+    html.classList.toggle('vp-narrow', w < 1180);
+  }
+
   // ---------------------------------------------------------------- GameView
 
   setLoading(p: LoadingProgress): void {
@@ -536,6 +568,10 @@ export class UIManager implements GameView {
     this.loadingBar.parentElement?.setAttribute('aria-valuenow', String(pct));
     this.loadingLabel.textContent = p.label;
     this.loadingCount.textContent = p.index < p.total ? `Stage ${p.index + 1} of ${p.total}` : 'Complete';
+    this.loadingStages.forEach((n, i) => {
+      n.classList.toggle('done', i < p.index);
+      n.classList.toggle('active', i === p.index);
+    });
   }
 
   setError(message: string): void {
@@ -568,16 +604,22 @@ export class UIManager implements GameView {
       if (show && node.hidden) newlyShown.push(id);
       node.hidden = !show;
     }
+    const wasSettings = this.visible.has('settings');
     this.visible = next;
     if (overlay !== 'pause') this.hideConfirm();
 
     const s = g.settings.values;
-    document.documentElement.classList.toggle('high-contrast', s.highContrast);
-    document.documentElement.classList.toggle('reduced-motion', s.reducedMotion);
-    document.documentElement.dataset.phase = phase;
-    document.documentElement.dataset.overlay = overlay;
+    const html = document.documentElement;
+    html.classList.toggle('high-contrast', s.highContrast);
+    html.classList.toggle('reduced-motion', s.reducedMotion);
+    html.dataset.phase = phase;
+    html.dataset.overlay = overlay;
     this.syncTitle();
     this.syncPause();
+    if (newlyShown.includes('settings')) this.settingsScreen.opened();
+    else if (wasSettings && !next.has('settings')) this.settingsScreen.closed();
+    this.settingsScreen.sync(s);
+    this.syncBindingsText(g.input?.state.getBindings() ?? DEFAULT_BINDINGS);
     // Render the results once per finished run (sync may run before the results exist, e.g. from
     // the capture release that accompanies the phase change).
     if (next.has('results') && g.results && this.shownResults !== g.results) {
@@ -585,24 +627,48 @@ export class UIManager implements GameView {
       this.results.show(g.results, g.scoreOutcome, g.scores.best(g.results.difficulty), g.scores.history(), g.scores.persistent);
       this.results.root.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
     }
-    this.syncSettings(s);
     if (newlyShown.includes('newRun')) {
       const d = s.lastDifficulty;
       for (const [id, input] of this.difficultyInputs) input.checked = id === d;
+      this.syncSeedNote();
     }
-    // Move keyboard focus into the top-most newly shown menu.
     if (newlyShown.includes('map') && g.session) this.map.sync(g.session);
     if (newlyShown.includes('upgrades') && g.session) {
+      this.terminalVisited = true;
       this.upgrades.opened();
       this.upgrades.sync(g.session);
       this.upgrades.focusFirst();
     }
+    // Move keyboard focus into the top-most newly shown menu.
     const focusOrder: ScreenId[] = ['error', 'settings', 'howTo', 'credits', 'newRun', 'map', 'pause', 'results', 'briefing', 'title'];
     const target = focusOrder.find((id) => newlyShown.includes(id));
-    if (target) {
-      const node = this.screens.get(target);
-      node?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
-    }
+    if (target) this.screens.get(target)?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+  }
+
+  private syncSeedNote(): void {
+    const typed = this.seedInput.value.trim();
+    const curated = !this.game.tutorial.firstRunComplete;
+    this.seedNote.textContent = typed
+      ? 'Same seed = same belt. Share it to fly the same contract.'
+      : curated ? `Blank: the curated first-contract belt (${FIRST_RUN_SEED_LABEL}). A number or short text picks a belt.` : 'Blank: a random belt. A number or short text picks a belt you can share.';
+  }
+
+  /** How to Play table and the pause guide always show the live bindings. */
+  private syncBindingsText(b: Bindings): void {
+    if (b === this.lastBindings) return;
+    this.lastBindings = b;
+    this.howToControls.replaceChildren(...CONTROL_ROWS.map((r) => el('tr', {}, [
+      el('th', { attrs: { scope: 'row' }, text: r.label }),
+      el('td', {}, [...(r.actions ? [el('kbd', { text: joinKeys(b, r.actions) })] : []), r.fixed ? (r.actions ? ` ${r.fixed}` : el('kbd', { text: r.fixed })) : null]),
+    ])));
+    const rows: [string, string][] = [
+      ['Move', joinKeys(b, ['moveForward', 'moveLeft', 'moveBack', 'moveRight'])],
+      ['Fire / mine', `${bindingLabel(b, 'fire')} / ${bindingLabel(b, 'mine')}`],
+      ['Jump / dash', `${bindingLabel(b, 'jump')} / ${bindingLabel(b, 'dash')}`],
+      ['Sprint / reload', `${bindingLabel(b, 'sprint')} / ${bindingLabel(b, 'reload')}`],
+      ['Interact / map', `${bindingLabel(b, 'interact')} / ${bindingLabel(b, 'map')}`],
+    ];
+    this.pauseControls.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', {}, [el('kbd', { text: v })])]));
   }
 
   private syncTitle(): void {
@@ -625,19 +691,11 @@ export class UIManager implements GameView {
       this.pauseNote.textContent = deploy ? 'Click to capture the mouse and begin.' : 'Simulation frozen. Click Resume to recapture the mouse.';
       this.resumeButton.textContent = deploy ? 'CLICK TO DEPLOY' : 'RESUME';
     }
-  }
-
-  private syncSettings(s: Readonly<Settings>): void {
-    const active = document.activeElement;
-    for (const { key, format } of NUMERIC_SETTINGS) {
-      const entry = this.numericInputs.get(key);
-      if (!entry) continue;
-      if (entry.input !== active) entry.input.value = String(s[key]);
-      entry.value.textContent = format(s[key]);
-    }
-    for (const [key, input] of this.booleanInputs) input.checked = s[key];
-    if (this.qualitySelect !== active) this.qualitySelect.value = s.quality;
-    if (this.sprintSelect !== active) this.sprintSelect.value = s.sprintMode;
+    const session = g.session;
+    if (session) {
+      const o = session.contract.objective(session.travel.worldId, session.travel.flying);
+      this.pauseObjective.textContent = o.detail ? `${o.title} — ${o.detail}` : o.title;
+    } else this.pauseObjective.textContent = 'Recover 3 Mycelite cores, then reach the extraction beacon.';
   }
 
   frame(realDt: number): void {
@@ -662,16 +720,28 @@ export class UIManager implements GameView {
     }
     if (!this.visible.has('hud')) return;
     const live = this.game.session;
+    const settings = this.game.settings.values;
+    const bindings = this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS;
     if (live) {
       // Paused: freeze HUD animation (simulation time is frozen too).
       const sdt = this.game.simulating ? realDt : 0;
-      this.travelHud.enabledHints = this.game.settings.values.hints;
-      this.travelHud.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS);
-      this.combat.suppressHint = this.travelHud.active;
-      this.combat.enabledHints = this.game.settings.values.hints;
-      this.combat.reducedMotion = this.game.settings.values.reducedMotion;
-      this.combat.frame(sdt, live, this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, live.world.camera.fov || this.game.settings.values.fov, this.game.settings.values.damageNumbers);
+      if (this.tutSession !== live.id) this.resetTutorialRun(live.id);
+      this.notices.queue.systemMessages = settings.systemMessages;
+      this.notices.queue.hints = settings.hints;
+      this.notices.reducedMotion = settings.reducedMotion;
+      this.travelHud.enabledHints = settings.hints;
+      this.travelHud.flightHintsLearned = this.tutorial.learned('flight');
+      this.travelHud.terminalBeckon = settings.hints && this.canAffordUpgrade && !this.terminalVisited;
+      this.travelHud.frame(sdt, live, bindings);
+      if (this.travelHud.flightsHinted >= 2) this.game.tutorial.markSeen('flight');
       this.contractHud.frame(this.game.defeatIn >= 0 ? realDt : sdt, live, this.game.defeatIn);
+      // Objective / extraction prompts and status override tutorial hints (§11.3).
+      const objectiveActive = this.travelHud.active || this.contractHud.statusActive;
+      if (objectiveActive) this.notices.queue.clearKind('tutorial');
+      this.frameTutorial(sdt, live, bindings, objectiveActive);
+      this.combat.reducedMotion = settings.reducedMotion;
+      this.combat.frame(sdt, live, live.world.camera.fov || settings.fov, settings.damageNumbers);
+      this.notices.frame(sdt);
     }
     this.hudAccumulator += realDt;
     if (this.hudAccumulator < 0.1) return; // HUD text at ~10 Hz (§14.4 step 7)
@@ -681,7 +751,7 @@ export class UIManager implements GameView {
     this.hudTimer.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
     this.hudSeed.textContent = session ? `SEED ${session.config.seedLabel} · ${DIFFICULTIES[session.config.difficulty].name.toUpperCase()}` : '';
     if (!session) return;
-    // Real values read from the authoritative vitals / controller (§11.3; chunk 13 polishes).
+    this.canAffordUpgrade = this.anyUpgradeAffordable();
     const v = session.vitals;
     const p = session.player;
     // World name switches on arrival (landing); in flight it shows the destination.
@@ -689,22 +759,119 @@ export class UIManager implements GameView {
     const dest = tc ? session.belt.worlds.find((w) => w.id === tc.route.to)?.name.toUpperCase() : null;
     const worldText = dest ? `SPOREFALL / IN FLIGHT → ${dest}` : `SPOREFALL / ${session.world.planet.spec.name.toUpperCase()}`;
     if (this.hudWorld.textContent !== worldText) this.hudWorld.textContent = worldText;
-    this.setMeter(this.hudShield, v.shield, v.maxShield, v.shieldRegenerating);
-    this.setMeter(this.hudHealth, v.health, v.maxHealth, false);
-    this.hudHealth.fill.parentElement?.parentElement?.classList.toggle('low', v.health / v.maxHealth < 0.3);
+    this.setMeter(this.hudShield, v.shield, v.maxShield);
+    this.hudShield.fill.classList.toggle('regen', v.shieldRegenerating);
+    const shieldTag = v.shieldRegenerating ? 'REGEN' : v.shield <= 0 ? 'DOWN' : '';
+    if (this.hudShield.tag.textContent !== shieldTag) this.hudShield.tag.textContent = shieldTag;
+    this.hudShield.row.classList.toggle('broken', v.shield <= 0);
+    this.setMeter(this.hudHealth, v.health, v.maxHealth);
+    const low = v.health / v.maxHealth < 0.3;
+    this.hudHealth.row.classList.toggle('low', low);
+    const healthTag = low ? 'LOW' : '';
+    if (this.hudHealth.tag.textContent !== healthTag) this.hudHealth.tag.textContent = healthTag;
     const ready = p.dashReady;
-    this.hudDash.textContent = ready ? 'DASH ◉ READY' : `DASH ○ ${p.dashCooldownLeft.toFixed(1)}s`;
+    if (!ready && p.dashCooldownLeft > this.dashMax) this.dashMax = p.dashCooldownLeft;
+    this.hudDashText.textContent = ready ? 'DASH READY' : `DASH ${p.dashCooldownLeft.toFixed(1)}s`;
+    this.hudDashFill.style.width = `${ready ? 100 : Math.round((1 - p.dashCooldownLeft / Math.max(0.1, this.dashMax)) * 100)}%`;
     this.hudDash.classList.toggle('cooling', !ready);
+    if (ready) this.dashMax = 0;
+    const hearts = session.contract.hearts.harvestedCount;
+    if (hearts !== this.shownHearts) {
+      this.shownHearts = hearts;
+      this.heartPips.forEach(([empty, full], i) => {
+        empty!.style.display = i < hearts ? 'none' : '';
+        full!.style.display = i < hearts ? '' : 'none';
+      });
+    }
   }
 
-  private setMeter(m: { value: HTMLElement; fill: HTMLElement }, value: number, max: number, regen: boolean): void {
+  private resetTutorialRun(id: number): void {
+    this.tutSession = id;
+    this.tutMoved = 0;
+    this.tutLooked = 0;
+    this.tutLastPos = null;
+    this.terminalVisited = false;
+    this.canAffordUpgrade = false;
+    this.notices.queue.clear();
+    this.tutorial.reset();
+  }
+
+  /** Feed the onboarding director with what the player actually did (real movement and look). */
+  private frameTutorial(dt: number, session: NonNullable<GameApp['session']>, bindings: Bindings, objectiveActive: boolean): void {
+    const p = session.player;
+    const pos = p.position;
+    if (dt > 0) {
+      if (this.tutLastPos && p.grounded) {
+        const d = Math.hypot(pos.x - this.tutLastPos.x, pos.y - this.tutLastPos.y, pos.z - this.tutLastPos.z);
+        if (d < 2) this.tutMoved += d; // ignore teleports / landings
+      }
+      const yaw = p.yawTotal;
+      const pitch = p.frame.pitch;
+      if (this.tutLastPos) this.tutLooked += Math.abs(yaw - this.tutLastYaw) + Math.abs(pitch - this.tutLastPitch);
+      this.tutLastYaw = yaw;
+      this.tutLastPitch = pitch;
+      this.tutLastPos = { x: pos.x, y: pos.y, z: pos.z };
+    }
+    this.tutorial.enabled = this.game.settings.values.hints;
+    const out = this.tutorial.update(dt, {
+      state: session.gameplay.state,
+      counters: session.gameplay.counters,
+      bindings,
+      moved: this.tutMoved,
+      looked: this.tutLooked,
+      canAffordUpgrade: this.canAffordUpgrade,
+      terminalVisited: this.terminalVisited,
+      objectiveActive,
+      inControl: !session.vitals.dead && !session.travel.flying,
+    });
+    for (const n of out.notices) this.notices.push(n);
+    this.combat.tutorialHint = out.hint;
+    this.tutorialShown = { hint: out.hint?.text ?? '', reminder: out.reminder ?? '' };
+    this.reminder.hidden = !out.reminder;
+    if (out.reminder && this.reminder.textContent !== out.reminder) this.reminder.textContent = out.reminder;
+  }
+
+  private anyUpgradeAffordable(): boolean {
+    const u = this.game.session?.gameplay.upgrades;
+    if (!u) return false;
+    for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
+      if (id === 'emergencyRepair') continue;
+      if (u.status(id).available) return true;
+    }
+    return false;
+  }
+
+  private setMeter(m: { value: HTMLElement; fill: HTMLElement }, value: number, max: number): void {
     const v = Math.max(0, Math.ceil(value - 1e-6));
     m.value.textContent = `${v}/${Math.round(max)}`;
     m.fill.style.width = `${max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0}%`;
-    m.fill.classList.toggle('regen', regen);
   }
 
   isVisible(id: ScreenId): boolean {
     return this.visible.has(id);
+  }
+
+  /** Settings values in effect (tests). */
+  get settingsValues(): Readonly<Settings> {
+    return this.game.settings.values;
+  }
+
+  /** HUD state flags for tests (settings reaching the HUD). */
+  hudFlags(): Record<string, boolean | number | string> {
+    return {
+      damageNumbers: this.combat.numbers.enabled,
+      highContrast: document.documentElement.classList.contains('high-contrast'),
+      reducedMotion: document.documentElement.classList.contains('reduced-motion'),
+      hintsEnabled: this.tutorial.enabled,
+      systemMessages: this.notices.queue.systemMessages,
+      noticesFiltered: this.notices.queue.filtered,
+      queued: this.notices.queue.size,
+    };
+  }
+
+  /** Every action's current binding label (tests / How to Play). */
+  bindingLabels(): Record<string, string> {
+    const b = this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS;
+    return Object.fromEntries(ACTIONS.map((a) => [a, bindingLabel(b, a)]));
   }
 }

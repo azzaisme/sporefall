@@ -153,7 +153,9 @@ export class WorldMarkers {
       }
       const muted = this.occluded.get(t.id) ?? false;
       slot.node.hidden = false;
-      slot.node.className = `world-marker wm-${t.kind}${L.offscreen ? ' offscreen' : ''}${muted ? ' muted' : ''}`;
+      // Near the right edge the label flips to the icon's left so it is never clipped.
+      const flip = L.x > w - 230;
+      slot.node.className = `world-marker wm-${t.kind}${L.offscreen ? ' offscreen' : ''}${muted ? ' muted' : ''}${flip ? ' flip' : ''}`;
       slot.node.style.transform = `translate(${L.x.toFixed(1)}px, ${L.y.toFixed(1)}px)`;
       if (L.offscreen) slot.arrow.style.transform = `rotate(${L.arrowDeg.toFixed(1)}deg)`;
       if (slot.label.textContent !== t.label) slot.label.textContent = t.label;

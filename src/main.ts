@@ -8,15 +8,17 @@ import { UIManager } from './ui/UIManager';
 import { Diagnostics } from './debug/Diagnostics';
 import { el, button } from './ui/dom';
 
-function showUnsupported(mount: HTMLElement, title: string, message: string): void {
+function showUnsupported(mount: HTMLElement, title: string, message: string, steps: readonly string[]): void {
   const retry = button('RETRY', 'reload', { className: 'btn btn-primary' });
   retry.addEventListener('click', () => window.location.reload());
   mount.append(el('section', { className: 'screen screen-center panel menu unsupported', attrs: { role: 'alert' } }, [
     el('div', { className: 'wordmark', text: 'SPOREFALL' }),
     el('h2', { text: title }),
     el('p', { text: message }),
+    el('ol', { className: 'unsupported-steps' }, steps.map((t) => el('li', { text: t }))),
     retry,
   ]));
+  retry.focus();
   document.documentElement.dataset.phase = 'unsupported';
 }
 
@@ -28,7 +30,7 @@ function boot(): void {
   const cap = checkCapabilities();
   if (!cap.ok) {
     canvas.remove();
-    showUnsupported(mount, cap.title, cap.message);
+    showUnsupported(mount, cap.title, cap.message, cap.steps);
     return;
   }
 

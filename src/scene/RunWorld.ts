@@ -97,6 +97,7 @@ export class RunWorld {
   /** Escape sequence state (spec §9.2), null outside the ESCAPE phase. */
   escape: { t: number; readonly duration: number; readonly from: V3; readonly up: V3; readonly dir: V3; readonly axis: V3; readonly camNear: V3; readonly camFar: V3; readonly lookFar: V3 } | null = null;
   private reducedMotion = false;
+  private highContrast = false;
   /** Non-active world whose full view was built ahead of a transfer. */
   preparedId: WorldId | null = null;
   /** Previous active world whose full view is kept until the camera leaves its LOD range. */
@@ -306,6 +307,7 @@ export class RunWorld {
     this.enemyView = new EnemyView(this.app, this.scope, this.root, this.planet.collision);
     this.enemyView.reducedMotion = this.reducedMotion;
     this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera, this.planet.collision);
+    this.combatFx.decals.contrast = this.highContrast ? 'threat' : 'none';
     this.transferFx = new TransferFx(this.app, this.scope, this.root, this.camera);
     this.transferFx.reducedMotion = this.reducedMotion;
     this.deposits.reducedMotion = this.reducedMotion;
@@ -317,6 +319,7 @@ export class RunWorld {
     if (this.contractView) return;
     this.contractView = new ContractView(this.app, this.scope, this.root, this.camera, this.planet.collision);
     this.contractView.reducedMotion = this.reducedMotion;
+    this.contractView.decals.contrast = this.highContrast ? 'objective' : 'none';
     this.contractView.worlds = this.belt.worlds.map((w) => ({ id: w.id, centre: v3(w.center.x, w.center.y, w.center.z), radius: w.radius }));
     this.contractView.hops = (from) => hopCounts(this.belt, from);
     for (const b of this.bodies.values()) if (b.planet) this.contractView.addWorld(b.planet);
@@ -498,6 +501,11 @@ export class RunWorld {
     this.lighting.setActive(active);
   }
 
+  /** Ground telegraph colour mode in effect (tests: high-contrast setting reaches the 3D decals). */
+  get telegraphContrast(): string {
+    return this.combatFx?.decals.contrast ?? 'none';
+  }
+
   setFov(fov: number): void {
     this.camera.setFov(fov);
   }
@@ -513,6 +521,9 @@ export class RunWorld {
     if (this.combatFx) this.combatFx.reducedMotion = fx.reducedMotion;
     if (this.transferFx) this.transferFx.reducedMotion = fx.reducedMotion;
     if (this.contractView) this.contractView.reducedMotion = fx.reducedMotion;
+    this.highContrast = !!fx.highContrast;
+    if (this.combatFx) this.combatFx.decals.contrast = this.highContrast ? 'threat' : 'none';
+    if (this.contractView) this.contractView.decals.contrast = this.highContrast ? 'objective' : 'none';
   }
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */

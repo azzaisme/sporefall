@@ -12,22 +12,18 @@ import type { ContractEvent } from '../app/Contract';
 import type { RunSession } from '../app/RunSession';
 import { STORY } from '../config/hostility';
 import { button, el } from './dom';
+import type { NotificationCenter } from './Notifications';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const RING_R = 22;
 const RING_C = 2 * Math.PI * RING_R;
 
-interface StoryLine {
-  text: string;
-  age: number;
-}
-
 export class ContractHud {
   readonly objective: HTMLElement;
   private readonly objTitle: HTMLElement;
   private readonly objDetail: HTMLElement;
-  readonly story: HTMLElement;
-  private readonly storyText: HTMLElement;
+  /** Shared HUD notification queue: narrative lines are system messages (§11.5 setting). */
+  sink: NotificationCenter | null = null;
   readonly status: HTMLElement;
   private readonly statusMain: HTMLElement;
   private readonly statusSub: HTMLElement;
@@ -37,7 +33,6 @@ export class ContractHud {
   private readonly escapeText: HTMLElement;
   readonly escapeSkip: HTMLButtonElement;
   readonly powerFail: HTMLElement;
-  private readonly queue: StoryLine[] = [];
   private readonly events: ContractEvent[] = [];
   private session: RunSession | null = null;
   private acc = 1;
@@ -49,9 +44,6 @@ export class ContractHud {
     this.objTitle = el('div', { className: 'hud-objective', text: `${STORY.objectiveCores} • 0/3` });
     this.objDetail = el('div', { className: 'hud-objective-detail', text: '' });
     this.objective = el('div', { className: 'hud-objective-block', attrs: { role: 'status', 'aria-live': 'polite' } }, [this.objTitle, this.objDetail]);
-    this.storyText = el('div', { className: 'story-text', text: '' });
-    this.story = el('div', { className: 'story-banner', attrs: { role: 'status', 'aria-live': 'assertive' } }, [el('div', { className: 'story-tag', text: 'VANTA // SYSTEM MESSAGE' }), this.storyText]);
-    this.story.hidden = true;
     this.statusMain = el('div', { className: 'contract-status-main', text: '' });
     this.statusSub = el('div', { className: 'contract-status-sub', text: '' });
     this.ring = document.createElementNS(SVG_NS, 'svg');
@@ -81,20 +73,23 @@ export class ContractHud {
     this.powerFail.hidden = true;
   }
 
+  /** An encounter / extraction status is on screen (it overrides tutorial hints, §11.3). */
+  get statusActive(): boolean {
+    return !this.status.hidden;
+  }
+
   /** Per frame while the HUD shows. `dt` = simulated real time (0 when paused). */
   frame(dt: number, session: RunSession, defeatIn: number): void {
     if (this.session !== session) {
       this.session = session;
-      this.queue.length = 0;
-      this.story.hidden = true;
       this.waveFlash = 0;
     }
     for (const e of session.drainContractHud(this.events)) {
-      if (e.type === 'story') this.queue.push({ text: e.text, age: 0 });
+      if (e.type === 'story') this.sink?.push({ kind: 'story', title: 'VANTA // SYSTEM MESSAGE', text: e.text });
       else if (e.type === 'heart' && (e.ev.type === 'waveTelegraph' || e.ev.type === 'waveStart')) this.waveFlash = 1;
     }
     this.events.length = 0;
-    this.updateStory(dt);
+    this.shown.story = this.sink?.text('story') ?? '';
     this.waveFlash = Math.max(0, this.waveFlash - dt * 1.5);
     // Death beat: suit power fades (pulse continues in the world behind).
     const fading = defeatIn >= 0;
@@ -163,26 +158,6 @@ export class ContractHud {
     if (ring !== null) this.ringArc.setAttribute('stroke-dashoffset', (RING_C * (1 - Math.max(0, Math.min(1, ring)))).toFixed(2));
     this.shown.status = main;
     this.shown.statusSub = sub;
-  }
-
-  private updateStory(dt: number): void {
-    const cur = this.queue[0];
-    if (!cur) {
-      this.story.hidden = true;
-      this.shown.story = '';
-      return;
-    }
-    cur.age += dt;
-    const life = 6.5;
-    if (cur.age >= life) {
-      this.queue.shift();
-      return;
-    }
-    this.story.hidden = false;
-    if (this.storyText.textContent !== cur.text) this.storyText.textContent = cur.text;
-    const a = cur.age < 0.35 ? cur.age / 0.35 : cur.age > life - 0.8 ? Math.max(0, (life - cur.age) / 0.8) : 1;
-    this.story.style.opacity = a.toFixed(2);
-    this.shown.story = cur.text;
   }
 
   /** Escape overlay: the final message, SKIP after 1 s. */

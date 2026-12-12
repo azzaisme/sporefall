@@ -4,6 +4,7 @@
 import { PLAYER } from '../config/player';
 import { DEFAULT_DIFFICULTY, isDifficultyId, type DifficultyId } from '../config/difficulty';
 import { clampNumber, isRecord, readBool, readEnum, safeParse, type SafeStorage } from './storage';
+import { DEFAULT_BINDING_MAP, REMAPPABLE_ACTIONS, sanitizeBindingMap, type BindingMap } from './InputState';
 
 export const SETTINGS_KEY = 'sporefall.settings.v1';
 export const SETTINGS_VERSION = 1;
@@ -27,13 +28,17 @@ export interface Settings {
   hints: boolean;
   systemMessages: boolean;
   highContrast: boolean;
+  /** Mute everything without losing the slider positions. */
+  muted: boolean;
   sprintMode: SprintMode;
+  /** Remapped primary key per action (§4.1); validated, conflict-free. */
+  bindings: BindingMap;
   /** Last difficulty chosen on the New Run screen (§10.2: default Normal). */
   lastDifficulty: DifficultyId;
 }
 
 export type NumericSettingKey = 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'sensitivity' | 'fov' | 'renderScale';
-export type BooleanSettingKey = 'invertY' | 'reducedMotion' | 'cameraShake' | 'headBob' | 'damageNumbers' | 'hints' | 'systemMessages' | 'highContrast';
+export type BooleanSettingKey = 'invertY' | 'reducedMotion' | 'cameraShake' | 'headBob' | 'damageNumbers' | 'hints' | 'systemMessages' | 'highContrast' | 'muted';
 
 export interface NumericRange {
   readonly min: number;
@@ -72,7 +77,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   hints: true,
   systemMessages: true,
   highContrast: false,
+  muted: false,
   sprintMode: 'hold',
+  bindings: DEFAULT_BINDING_MAP,
   lastDifficulty: DEFAULT_DIFFICULTY,
 });
 
@@ -100,7 +107,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     hints: readBool(src.hints, d.hints),
     systemMessages: readBool(src.systemMessages, d.systemMessages),
     highContrast: readBool(src.highContrast, d.highContrast),
+    muted: readBool(src.muted, d.muted),
     sprintMode: readEnum(src.sprintMode, SPRINT_MODES, d.sprintMode),
+    bindings: sanitizeBindingMap(src.bindings),
     lastDifficulty: isDifficultyId(src.lastDifficulty) ? src.lastDifficulty : d.lastDifficulty,
   };
 }
@@ -124,12 +133,19 @@ export class SettingsStore {
   /** Apply a partial update, validate, persist and notify. Returns the changed keys. */
   update(patch: Partial<Settings>): (keyof Settings)[] {
     const next = sanitizeSettings({ ...this.current, ...patch });
+    // Value equality for the binding map (a new object every sanitise): keep the old reference.
+    if (REMAPPABLE_ACTIONS.every((a) => next.bindings[a] === this.current.bindings[a])) next.bindings = this.current.bindings;
     const changed = (Object.keys(next) as (keyof Settings)[]).filter((k) => next[k] !== this.current[k]);
     if (changed.length === 0) return changed;
     this.current = next;
     this.save();
     for (const l of [...this.listeners]) l(this.current, changed);
     return changed;
+  }
+
+  /** Restore the default key bindings only (Controls tab). */
+  resetBindings(): void {
+    this.update({ bindings: DEFAULT_BINDING_MAP });
   }
 
   resetDefaults(): void {

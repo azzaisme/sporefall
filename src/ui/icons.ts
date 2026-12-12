@@ -100,3 +100,97 @@ export function terminalIcon(className = 'terminal-icon'): SVGSVGElement {
     { role: 'line', d: 'M9 9 L11 7 L13 9 L15 7' },
   ], '0 0 24 24', '#d3a45f', className, 'VANTA terminal');
 }
+
+// ---------------------------------------------------------------- HUD glyphs (chunk 13)
+
+export type HudIconName = 'heart' | 'heartHarvested' | 'shield' | 'health' | 'map' | 'dash' | 'alarm' | 'beacon' | 'terminal' | 'mycelite' | 'reload' | 'mouse' | 'keyboard';
+
+/**
+ * Cohesive 24×24 line glyphs for the HUD and menus (§12.3 UI row): 2 px strokes in `currentColor`,
+ * filled accents where state matters (a harvested heart is filled, an intact one is an outline) —
+ * shape carries the meaning, colour only reinforces it.
+ */
+const HUD_ICONS: Readonly<Record<HudIconName, readonly Shape[]>> = {
+  // Fungal heart: a lobed core inside a root cage (outline = intact).
+  heart: [
+    { role: 'line', d: 'M12 20 C6 16 4 12.5 4 9.5 A4 4 0 0 1 12 7.5 A4 4 0 0 1 20 9.5 C20 12.5 18 16 12 20 Z' },
+    { role: 'line', d: 'M12 7.5 L12 3 M8 5 L9.5 7.2 M16 5 L14.5 7.2' },
+  ],
+  heartHarvested: [
+    { role: 'accent', d: 'M12 20 C6 16 4 12.5 4 9.5 A4 4 0 0 1 12 7.5 A4 4 0 0 1 20 9.5 C20 12.5 18 16 12 20 Z' },
+    { role: 'line', d: 'M12 7.5 L12 3 M8 5 L9.5 7.2 M16 5 L14.5 7.2' },
+  ],
+  // Shield: a faceted plate with an energy chevron.
+  shield: [
+    { role: 'line', d: 'M12 2.5 L19.5 5.5 L19.5 11.5 C19.5 16 16.5 19.2 12 21.5 C7.5 19.2 4.5 16 4.5 11.5 L4.5 5.5 Z' },
+    { role: 'accent', d: 'M8.5 10.5 L12 8 L15.5 10.5 L15.5 12.5 L12 10 L8.5 12.5 Z' },
+  ],
+  // Health: a suit-integrity cross in a rounded square.
+  health: [
+    { role: 'line', d: 'M6 3.5 L18 3.5 A2.5 2.5 0 0 1 20.5 6 L20.5 18 A2.5 2.5 0 0 1 18 20.5 L6 20.5 A2.5 2.5 0 0 1 3.5 18 L3.5 6 A2.5 2.5 0 0 1 6 3.5 Z' },
+    { role: 'accent', d: 'M10.4 7 L13.6 7 L13.6 10.4 L17 10.4 L17 13.6 L13.6 13.6 L13.6 17 L10.4 17 L10.4 13.6 L7 13.6 L7 10.4 L10.4 10.4 Z' },
+  ],
+  // Belt map: three linked worlds.
+  map: [
+    { role: 'line', d: 'M7 8 L16.5 6 M7.5 9.5 L11 16 M17 8.5 L13 16' },
+    { role: 'accent', d: 'M5 8 A2.5 2.5 0 1 1 10 8 A2.5 2.5 0 1 1 5 8 Z M14.5 6.5 A2.5 2.5 0 1 1 19.5 6.5 A2.5 2.5 0 1 1 14.5 6.5 Z M9.5 17.5 A2.5 2.5 0 1 1 14.5 17.5 A2.5 2.5 0 1 1 9.5 17.5 Z' },
+  ],
+  // Dash: forward chevrons with speed lines.
+  dash: [
+    { role: 'accent', d: 'M9 5 L16 12 L9 19 L11.5 12 Z' },
+    { role: 'line', d: 'M14.5 6.5 L20 12 L14.5 17.5 M2.5 9 L7 9 M1.5 12 L7.5 12 M2.5 15 L7 15' },
+  ],
+  // Local alarm: a spore with radiating pulses.
+  alarm: [
+    { role: 'accent', d: 'M9 12 A3 3 0 1 1 15 12 A3 3 0 1 1 9 12 Z' },
+    { role: 'line', d: 'M6 7 A7.5 7.5 0 0 0 6 17 M18 7 A7.5 7.5 0 0 1 18 17 M3 4.5 A11 11 0 0 0 3 19.5 M21 4.5 A11 11 0 0 1 21 19.5' },
+  ],
+  // Extraction beacon: a mast with a signal arc.
+  beacon: [
+    { role: 'line', d: 'M12 9 L12 21 M8 21 L16 21 M7.5 6.5 A6 6 0 0 1 16.5 6.5 M5 4 A9.5 9.5 0 0 1 19 4' },
+    { role: 'accent', d: 'M10.2 9 A1.8 1.8 0 1 1 13.8 9 A1.8 1.8 0 1 1 10.2 9 Z' },
+  ],
+  terminal: [
+    { role: 'line', d: 'M5 3 L19 3 L19 21 L5 21 Z M5 13 L19 13' },
+    { role: 'accent', d: 'M8 5.5 L16 5.5 L16 10.5 L8 10.5 Z M8 16 L11 16 L11 18 L8 18 Z M13 16 L16 16 L16 18 L13 18 Z' },
+  ],
+  // Mycelite: a faceted crystal.
+  mycelite: [
+    { role: 'accent', d: 'M12 2 L17.5 8 L12 22 L6.5 8 Z' },
+    { role: 'line', d: 'M6.5 8 L17.5 8 M12 2 L10 8 L12 22 L14 8 Z' },
+  ],
+  reload: [
+    { role: 'line', d: 'M19 12 A7 7 0 1 1 16.5 6.6' },
+    { role: 'accent', d: 'M14.5 3 L20.5 4.5 L17.5 9.5 Z' },
+  ],
+  mouse: [
+    { role: 'line', d: 'M12 3 C8 3 6.5 5.5 6.5 9 L6.5 15 C6.5 18.5 8.5 21 12 21 C15.5 21 17.5 18.5 17.5 15 L17.5 9 C17.5 5.5 16 3 12 3 Z M12 3 L12 9.5 M6.5 9.5 L17.5 9.5' },
+  ],
+  keyboard: [
+    { role: 'line', d: 'M3 6.5 L21 6.5 L21 17.5 L3 17.5 Z M7 14.5 L17 14.5' },
+    { role: 'accent', d: 'M5.5 9 L7.5 9 L7.5 11 L5.5 11 Z M9 9 L11 9 L11 11 L9 11 Z M12.5 9 L14.5 9 L14.5 11 L12.5 11 Z M16 9 L18 9 L18 11 L16 11 Z' },
+  ],
+};
+
+/** HUD / menu glyph; the accent defaults to `currentColor` so CSS (and high contrast) can recolour it. */
+export function hudIcon(name: HudIconName, className = 'hud-icon', accent = 'currentColor', label = ''): SVGSVGElement {
+  const svg = build(HUD_ICONS[name], '0 0 24 24', accent, className, label || name);
+  if (!label) {
+    svg.setAttribute('aria-hidden', 'true');
+    svg.removeAttribute('role');
+    svg.removeAttribute('aria-label');
+  }
+  return svg;
+}
+
+/** The SPOREFALL wordmark glyph: a crystal shard bursting from a spore cap (title / loading). */
+export function sporeGlyph(className = 'spore-glyph'): SVGSVGElement {
+  const svg = build([
+    { role: 'accent', d: 'M24 4 L30 16 L24 30 L18 16 Z' },
+    { role: 'dark', d: 'M24 9 L27 16 L24 24 L21 16 Z' },
+    { role: 'line', d: 'M8 34 C12 24 36 24 40 34 Z M14 34 L14 40 M24 30 L24 44 M34 34 L34 40' },
+  ], '0 0 48 48', '#2ad9e7', className, 'SPOREFALL');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.removeAttribute('role');
+  return svg;
+}

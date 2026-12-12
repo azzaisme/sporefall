@@ -49,21 +49,120 @@ export const DEFAULT_BINDINGS: Bindings = {
   map: ['Tab'],
 };
 
-/** Human-readable label for an input code (for hints / How to Play). */
+const PUNCTUATION: Readonly<Record<string, string>> = {
+  Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+  Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlBackslash: '\\',
+};
+
+/** Human-readable label for an input code (for hints / How to Play / Settings). */
 export function codeLabel(code: InputCode): string {
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+  if (code.startsWith('Arrow')) return code.slice(5);
+  const p = PUNCTUATION[code];
+  if (p) return p;
   switch (code) {
     case 'Mouse0': return 'LMB';
     case 'Mouse1': return 'MMB';
     case 'Mouse2': return 'RMB';
+    case 'Mouse3': return 'Mouse 4';
+    case 'Mouse4': return 'Mouse 5';
     case 'WheelUp': return 'Wheel Up';
     case 'WheelDown': return 'Wheel Down';
     case 'ShiftLeft': case 'ShiftRight': return 'Shift';
+    case 'ControlLeft': case 'ControlRight': return 'Ctrl';
+    case 'AltLeft': case 'AltRight': return 'Alt';
+    case 'CapsLock': return 'Caps Lock';
     case 'Space': return 'Space';
     case 'Tab': return 'Tab';
+    case 'Enter': return 'Enter';
+    case 'Backspace': return 'Backspace';
     default: return code;
   }
+}
+
+// ---------------------------------------------------------------- remappable bindings (§4.1, §11.5)
+
+/** Actions the player may rebind (spec §4.1: movement, jump, dash, reload, interact, sprint, mining, fire). */
+export const REMAPPABLE_ACTIONS = ['moveForward', 'moveBack', 'moveLeft', 'moveRight', 'jump', 'sprint', 'dash', 'reload', 'interact', 'fire', 'mine'] as const;
+export type RemappableAction = (typeof REMAPPABLE_ACTIONS)[number];
+/** One primary input code per remappable action (persisted in settings). */
+export type BindingMap = Readonly<Record<RemappableAction, InputCode>>;
+
+export const DEFAULT_BINDING_MAP: BindingMap = Object.freeze(Object.fromEntries(REMAPPABLE_ACTIONS.map((a) => [a, DEFAULT_BINDINGS[a][0] as string])) as Record<RemappableAction, InputCode>);
+
+/**
+ * Codes that can never be assigned: Esc (pause / pointer lock — never trapped), Tab (map), F-keys
+ * (browser + diagnostics), weapon slots 1–3 and the wheel (weapon switching), Enter (menus).
+ */
+const RESERVED_CODES = new Set(['Escape', 'Tab', 'Enter', 'NumpadEnter', 'Digit1', 'Digit2', 'Digit3', 'WheelUp', 'WheelDown', 'MetaLeft', 'MetaRight', 'ContextMenu']);
+const BINDABLE = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9A-Za-z]+|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Space|CapsLock|Backspace|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|IntlBackslash|Semicolon|Quote|Comma|Period|Slash|Mouse[0-4])$/;
+
+export function isBindableCode(code: unknown): code is InputCode {
+  return typeof code === 'string' && BINDABLE.test(code) && !RESERVED_CODES.has(code);
+}
+
+/** Left/right variants of a modifier count as the same physical binding. */
+function sameKey(a: InputCode, b: InputCode): boolean {
+  if (a === b) return true;
+  const base = (c: string) => c.replace(/(Left|Right)$/, '');
+  return /^(Shift|Control|Alt)(Left|Right)$/.test(a) && /^(Shift|Control|Alt)(Left|Right)$/.test(b) && base(a) === base(b);
+}
+
+/** Validate a stored binding map: unknown/reserved codes and duplicates fall back to defaults. */
+export function sanitizeBindingMap(raw: unknown): BindingMap {
+  const src = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out = {} as Record<RemappableAction, InputCode>;
+  for (const a of REMAPPABLE_ACTIONS) out[a] = isBindableCode(src[a]) ? src[a] : DEFAULT_BINDING_MAP[a];
+  if (bindingConflicts(out).length > 0) return DEFAULT_BINDING_MAP;
+  return out;
+}
+
+/** Pairs of actions sharing one key (always empty for a sanitised map). */
+export function bindingConflicts(map: Readonly<Record<RemappableAction, InputCode>>): [RemappableAction, RemappableAction][] {
+  const out: [RemappableAction, RemappableAction][] = [];
+  for (let i = 0; i < REMAPPABLE_ACTIONS.length; i++) {
+    for (let j = i + 1; j < REMAPPABLE_ACTIONS.length; j++) {
+      const a = REMAPPABLE_ACTIONS[i]!, b = REMAPPABLE_ACTIONS[j]!;
+      if (sameKey(map[a], map[b])) out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+export interface AssignResult {
+  readonly map: BindingMap;
+  /** The action that previously used the new key; it receives `action`'s old key (swap). */
+  readonly swapped: RemappableAction | null;
+  readonly rejected: 'reserved' | null;
+}
+
+/** Assign `code` to `action`; a conflicting action swaps to the old key so nothing is left unbound. */
+export function assignBinding(map: BindingMap, action: RemappableAction, code: InputCode): AssignResult {
+  if (!isBindableCode(code)) return { map, swapped: null, rejected: 'reserved' };
+  const next = { ...map } as Record<RemappableAction, InputCode>;
+  const old = next[action];
+  let swapped: RemappableAction | null = null;
+  for (const other of REMAPPABLE_ACTIONS) {
+    if (other !== action && sameKey(next[other], code)) {
+      next[other] = old;
+      swapped = other;
+    }
+  }
+  next[action] = code;
+  return { map: next, swapped, rejected: null };
+}
+
+/** Full runtime bindings: defaults with the remappable actions replaced (Shift keeps both sides). */
+export function buildBindings(map: BindingMap): Bindings {
+  const out = { ...DEFAULT_BINDINGS } as Record<Action, readonly InputCode[]>;
+  for (const a of REMAPPABLE_ACTIONS) {
+    const code = map[a];
+    const pair = /^(Shift|Control|Alt)(Left|Right)$/.exec(code);
+    out[a] = pair ? [`${pair[1]}Left`, `${pair[1]}Right`] : [code];
+  }
+  return out;
 }
 
 export interface InputSnapshot {

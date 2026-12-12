@@ -24,6 +24,8 @@ export interface CameraFxSettings {
   reducedMotion: boolean;
   headBob: boolean;
   cameraShake: boolean;
+  /** High-contrast colour mode (telegraph decals; the camera ignores it). */
+  highContrast?: boolean;
 }
 
 export interface CameraState {

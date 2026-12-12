@@ -875,7 +875,7 @@ export class RunSession {
     this.reducedMotion = s.reducedMotion;
     this.look = { sensitivity: s.sensitivity, invertY: s.invertY };
     this.world.setFov(s.fov);
-    this.world.setFx({ reducedMotion: s.reducedMotion, headBob: s.headBob, cameraShake: s.cameraShake });
+    this.world.setFx({ reducedMotion: s.reducedMotion, headBob: s.headBob, cameraShake: s.cameraShake, highContrast: s.highContrast });
     this.player.sprintMode = s.sprintMode;
     this.world.applyQuality(QUALITY_PROFILES[s.quality]);
   }

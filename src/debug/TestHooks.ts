@@ -125,6 +125,11 @@ export interface UiSnapshot {
   contract: { objective: string; detail: string; story: string; status: string; statusSub: string };
   /** HUD weapon block: name, ammo text, owned chips shown. */
   weapon: { name: string; ammo: string; chips: string[]; equippedChip: string };
+  /** Chunk 13: visible notifications (kind/title/text, ≤ 2), onboarding hint + reminder, live binding labels, HUD flags. */
+  hudNotices: { kind: string; title: string; text: string }[];
+  tutorial: { hint: string; reminder: string };
+  bindings: Record<string, string>;
+  flags: Record<string, boolean | number | string>;
 }
 
 export interface UiProbe {
@@ -133,6 +138,10 @@ export interface UiProbe {
   readonly map: { drawn: UiSnapshot['map'] };
   readonly contractHud?: { readonly shown: UiSnapshot['contract'] };
   readonly results?: { readonly shown: Record<string, string> };
+  readonly notices?: { readonly shown: { kind: string; title: string; text: string }[] };
+  readonly tutorialShown?: { hint: string; reminder: string };
+  bindingLabels?(): Record<string, string>;
+  hudFlags?(): Record<string, boolean | number | string>;
 }
 
 declare global {
@@ -200,6 +209,10 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
           chips: [...document.querySelectorAll<HTMLElement>('.loadout-chip')].filter((c) => !c.hidden).map((c) => c.dataset.weapon ?? ''),
           equippedChip: document.querySelector<HTMLElement>('.loadout-chip.equipped')?.dataset.weapon ?? '',
         },
+        hudNotices: ui.notices ? ui.notices.shown.map((n) => ({ ...n })) : [],
+        tutorial: ui.tutorialShown ? { ...ui.tutorialShown } : { hint: '', reminder: '' },
+        bindings: ui.bindingLabels?.() ?? {},
+        flags: ui.hudFlags?.() ?? {},
       } : null,
       terminal: game.session?.terminalState ?? null,
       render: game.renderState(),
