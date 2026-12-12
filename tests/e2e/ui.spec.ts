@@ -515,6 +515,43 @@ test.describe('E11 settings: every setting applies, persists across reload and r
     const def = await page.evaluate(() => JSON.parse(localStorage.getItem('sporefall.settings.v1') ?? '{}').values);
     expect(def).toMatchObject({ fov: 65, quality: 'medium', hints: true, systemMessages: true, highContrast: false, muted: false });
     expect(def.bindings.jump).toBe('Space');
+
+    // Camera shake and head bob, each on its own (reduced motion off): defaults move the camera,
+    // the single toggle stops it.
+    const resume = async () => {
+      await page.keyboard.press('Escape');
+      await waitForOverlay(page, 'pause');
+      await page.getByRole('button', { name: 'RESUME' }).click();
+      await ensureCaptured(page);
+      await waitForOverlay(page, 'none');
+    };
+    const maxOver = async (key: 'shake' | 'bob', act: () => Promise<void>): Promise<number> => {
+      await act();
+      let m = 0;
+      for (let i = 0; i < 8; i++) {
+        await page.waitForTimeout(50);
+        m = Math.max(m, Math.abs((await x(page)).player!.camera[key]));
+      }
+      return m;
+    };
+    const walk = async () => {
+      await page.keyboard.down('KeyW');
+      await page.waitForTimeout(500);
+    };
+    await resume();
+    expect(await maxOver('shake', () => api(page, 'damagePlayer', 3))).toBeGreaterThan(0);
+    expect(await maxOver('bob', walk)).toBeGreaterThan(0.002);
+    await page.keyboard.up('KeyW');
+    await releaseCapture(page);
+    await waitForOverlay(page, 'pause');
+    await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
+    await page.locator('#set-cameraShake').uncheck();
+    await page.locator('#set-headBob').uncheck();
+    await resume();
+    expect(await maxOver('shake', () => api(page, 'damagePlayer', 3))).toBe(0);
+    expect(await maxOver('bob', walk)).toBe(0);
+    await page.keyboard.up('KeyW');
     expect((await x(page)).runtimeErrors).toEqual([]);
     expect(watch.problems).toEqual([]);
   });

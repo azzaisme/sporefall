@@ -496,8 +496,10 @@ html.reduced-motion .reward-pop.bump { animation: none; }
 .ammo-value { font-size: 1.5em; color: var(--text); }
 .ammo-value.low { color: #ffb238; }
 .ammo-max { color: var(--muted); }
-.reload-bar { height: 3px; margin-top: 0.3rem; margin-left: auto; width: 9em; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
-.reload-bar[hidden] { display: none; }
+.reload-box { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; margin-top: 0.25rem; }
+.reload-label { font-size: 0.68em; letter-spacing: 0.14em; color: var(--warn); }
+.reload-bar { height: 3px; width: 7em; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+.reload-box[hidden] { display: none; }
 .reload-fill { height: 100%; width: 0; background: #ffb238; }
 .hud-seed-line { margin-top: 0.3rem; color: var(--muted); font-size: 0.75em; }
 /* Bottom-right block sits over the viewmodel: soft dark backing keeps numbers readable. */

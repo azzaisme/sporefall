@@ -157,7 +157,8 @@ export class CombatHud {
     this.ammo = el('span', { className: 'ammo-value', text: '24' });
     this.ammoMax = el('span', { className: 'ammo-max', text: ' / 24' });
     this.reloadFill = el('div', { className: 'reload-fill' });
-    this.reloadBar = el('div', { className: 'reload-bar' }, [this.reloadFill]);
+    // Reload readout: label + progress bar (the crosshair also dims while reloading).
+    this.reloadBar = el('div', { className: 'reload-box' }, [el('span', { className: 'reload-label', text: 'RELOADING' }), el('div', { className: 'reload-bar' }, [this.reloadFill])]);
     this.reloadBar.hidden = true;
     // Weapon icon (the equipped weapon's silhouette) + owned-weapon strip with selection keys.
     const iconBox = el('span', { className: 'hud-weapon-icon', attrs: { 'aria-hidden': 'true' } });
