@@ -1189,3 +1189,158 @@ npx playwright test run.spec ui.spec   → re-run after the fixes: all passed (u
 - **Notifications**: push through `UIManager.notices` (`NotificationCenter`) — kinds and priorities in `NOTICE_PRIORITY`; never add another free-floating top-centre banner.
 - **Suite time**: `ui.spec` adds ≈ 4.5 min (Low quality). If the suite must shrink, the E13 state walk is the longest; it can drop the reminder/bulwark states without losing coverage of the defects.
 - **Manual QA to do** (§16.3): real-GPU look at high contrast and the telegraph palette, fullscreen enter/exit + Esc, a keyboard-only pass through every menu, a remap-then-play pass, and the first minute on a fresh profile with a human.
+
+## 29. M7 part 1 evidence (chunk 14a: performance, balance, adversarial sweep, suite runtime)
+
+All measurements below come from this container: 4 vCPU, headless Chromium with **SwiftShader** (software GL). GPU frame rates there say nothing about real hardware, so render numbers are counts (draw calls) and CPU-side timings (ms of JavaScript work per frame), which do transfer to real machines roughly 1:1 for the same CPU class. **No real-GPU measurement was possible.** Bot balance runs are headless simulations, **not human playtests**.
+
+### 29.1 What changed
+- **Belt generation slices (root cause found and fixed).** `BeltBuilder` now runs *units* of work: planet-generator steps, each world-ready listener call, every step of a listener that returns an iterator, belt validation, and final tasks (`onComplete`, now used for the network strands). The old loop stacked a listener (the distant-view build, `RunWorld.addPlanet`, 59–98 ms in one call) onto whatever generator step had just finished a world, and built the network outside the measured slice. Now `RunWorld.addPlanetSteps` / `DistantPlanetView.buildSteps` build the distant view in ~10 steps (each terrain LOD chunked, each landmark class separately, GPU upload last). A unit only starts if its **moving-average** cost fits the remaining budget (first unit always runs); `worstUnit` / `unitMaxMs` are reported in `belt` snapshots and the F3 line.
+- **Terrain geometry**: `buildPlanetGeometrySteps` (resumable, identical output — unit-tested byte-for-byte) and a **per-frequency cache of the geodesic topology** with numeric vertex keys (the string-keyed build was over half of each mesh's cost). `Sky` copies the shared indices.
+- **Launch-pad hitch**: `PlanetView.buildSteps` (CPU parts in ~50–100 steps, GPU objects in the last step). `RunWorld.prepareWorldSoon` starts a background job when the player comes within **16 m** of a pad (was a synchronous build at 6 m); `pumpPrepare` advances it ≤ 6 ms per frame; `prepareWorld` (launch) finishes any remainder synchronously; jobs are abandoned cleanly (scope disposed) if the player turns to another pad. Diagnostics: `travel.prepareSliceMaxMs`, `lastPrepareSyncMs`, `preparing`.
+- **Balance** (config, §29.3): ambient director budget `0.12/0.42/0.13 → 0.10/0.32/0.11`; kill rewards Skitter/Sporeling/Leaper/Bulwark `5/8/10/12 → 3/5/7/9 M` (Nodekeeper 25 unchanged); melee windup token gap `0.18 → 0.4 s` (`AI.meleeTokenGapSeconds`).
+- **Tests**: `slicing.test.ts` (5), `adversarial.test.ts` (6), e2e `quality.spec.ts` (3), `adversarial.spec.ts` (2); E12 restart test now 10 restarts + 3 menu cycles with audio-voice and post-GC heap checks; balance bot `tests/unit/balanceBot.ts` + runners in `tests/balance/` (`npm run balance`, not part of `npm test`). Harness fidelity fix: `travelHarness` zeroes movement intent when dead (as `RunSession.tick` does).
+- **Suite speed**: test-build specs start on quality Low (seeded `storageState`, `tests/e2e/low-quality.state.json`; `E2E_QUALITY=default` to disable); `startRun` finishes the belt through the real synchronous `RunSession.finishGeneration` path via the test-only `finishBelt` hook (belt.spec keeps the sliced path).
+
+### 29.2 Performance (§14.6) — before / after
+| Metric | Before (chunk 13 code) | After (this chunk) | How measured |
+|---|---|---|---|
+| Worst belt-generation slice (deploy, 45 ms budget) | 119–159 ms (my probe, 2 runs); chunk 13 e2e: 147–245 ms | **58 ms** (45 ms deploy budget + one unit; e2e belt.spec, Low). Briefing slices (12 ms budget) ≈ 12 ms + at most one unit | `belt.longestSliceMs`, belt.spec / probe, Low |
+| Worst single indivisible unit | 59–98 ms (`ready:0` = distant-view build) | **21 ms** (`gen:G`, a planet-generator step); distant-view steps ≤ 16 ms, heart models 20 ms, network 15 ms | `belt.worstUnit` |
+| Briefing-time slices (12 ms budget) | — | ≈ budget + one unit; throughput test: frames < busy/12 × 1.8 + 30 | `slicing.test.ts` |
+| Pad-approach full-view build | 139–201 ms in ONE frame (sync) | same total work (~120–150 ms) spread over frames: worst frame slice 9–13 ms, remainder at launch 0 ms | `travel.prepareSliceMaxMs` / `lastPrepareSyncMs`, transfer.spec |
+| Planet-view build steps (node) | one 27 ms topology step per new LOD frequency | max step 4–9 ms (geodesic topology split per face + cached) | `slicing.test.ts` |
+| Draw calls, Safehaven first view | Low 179 / Medium 234 / High 335 (chunk 11) | Low 178 / **Medium 228** / High 331 | `quality.spec.ts` (new, in the default suite) |
+| Production bundle | — | 3.0 MB raw (`index-*.js` 2.95 MB), **0.84 MB zipped** (target ≤ 25, ideal ≤ 15) | `du`, `zip -9` of `dist/` |
+| Runtime external requests | — | none (watchPage on every spec; only URLs in the bundle are the SVG namespace and a credits link, never fetched) | e2e `watchPage`, grep of `dist` |
+| Time to title (test build, headless) | — | ≈ 0.8–0.9 s from navigation to `title` phase | profile of `startRun` |
+| Retained JS heap across restarts | — | 40.6 MB after the first run; 41.8 → 43.9 MB over 10 restarts (+0.2 MB per restart, bounded by the test at +12 MB; candidates: V8 code/IC growth, per-frequency topology cache — not yet attributed) | run.spec E12 (CDP GC + `Runtime.getHeapUsage`) |
+| JS allocation rate (test build, Low, after the audio ingest) | — | idle ≈ 84 KB per simulation tick, combat (4 Skitters + Sporeling, firing) ≈ 150–175 KB per tick, minor GCs only (largest drop ≈ 30 MB, no major-GC pause measured); enemy leg IK allocated ~20 vectors per leg per frame → now scratch objects (≈ −45 % in combat samples); what remains is mostly engine draw bookkeeping and number boxing in terrain sampling | CDP `Runtime.getHeapUsage` + sampling heap profiler (`scripts/perf/gc.mjs`, `heapprof.mjs`) |
+| Entities / listeners / scopes / timers across 10 restarts | constant (5 restarts) | constant over 10 restarts + 3 menu cycles; one audio context; no loop voices carried over | run.spec E12 |
+
+- **High preset is over the 250 draw-call aim (331)**: the engine's SSAO needs a depth prepass that re-draws every depth-writing opaque mesh (`render-pass-prepass.js`, no public per-layer opt-out). The §14.6 aim is defined for Medium (228, under). High is an opt-in "good GPU" preset; justified rather than reduced. If real hardware struggles, drop SSAO from High first (`QUALITY_PROFILES.high.ssao`).
+- **Triangles / caps / pools** (unchanged this chunk; re-checked): enemy hard cap 24 (`DIRECTOR.hardCap`, soak tests), projectiles 64, FX sprite budget 0.4/1/1 per preset, pickups 120 with merge, floating numbers 64 pooled; the six distant worlds + network < 300k triangles (unit-tested, `belt.test`). Bot runs never exceeded 20 alive enemies (Hard, before tuning) / 16 (after).
+- **First-frame shader compilation** dominates headless start-up (SKIP → `playing` takes 4–9 s in SwiftShader while the run scene's shaders compile behind the briefing); on a real GPU this is far shorter but **not measured** — 14b/owner should check the first seconds after deploy on hardware.
+- **Not measured**: real-GPU fps / frame time, GPU memory, real-laptop 30 fps at Low.
+
+### 29.3 Balance (§16.4, §3.4, §2.3) — bot method, numbers, changes, uncertainty
+**Method.** `tests/unit/balanceBot.ts` plays whole contracts on the real systems with real inputs: walks the navigation graph with W/Shift, mines with held RMB, fights anything within reach (held LMB, A/D strafing, backs off at < 3 m), buys at terminals by a build priority list (balanced / economy / combat; Emergency Repair below 50 % HP), routes to the nearest unharvested heart, shops en route (detours ≤ 2 hops when it can afford something), cuts tendrils, fights waves, channels, extracts. A **human model** limits it (assumptions, not measurements): aim turn rate 260°/s (average) / 420°/s (skilled), aim error ±3.2° / ±1.6° re-drawn every 0.4 s, reaction 0.4 / 0.25 s, 80° / 100° awareness cone (threats outside it are noticed within 5–7 m or after taking damage), plus overhead dwell: 12 s per arrival, 4 s at each pad (simulated, enemies keep acting) and 20 s per terminal visit (menu time, paused, not simulated). Without the human model the bot won Normal in 6.3 min taking 52 damage — useless for tuning. Five seeds (7, 11, 23, 97, 1234) per row; medians with ranges.
+
+Commands: `BOT_MATRIX=1 npm run balance` (`BOT_SEEDS`, `BOT_DIFFS`, `BOT_BUILDS`, `BOT_SKILL`, `BOT_MINE`, `BOT_TUNE` for experimental overrides, `BOT_OUT`); `BOT_FIRSTHEART=1 npm run balance`. Raw JSON in `qa/balance/`, table: `python3 qa/balance/table.py`.
+
+| run set | diff | build/skill | wins | bot min (range) | 1st upgrade | 1st transfer | earned M (range) | crystal / kill M | spent | upgrades | kills | dmg taken | ambient dmg | dmg H1/H2/H3/holdout | deaths | alive max/mean | hearts/min |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| BEFORE | easy | balanced/average | 5/5 | 9.4 (9–10) | 37 s | 44 s | 1351 (1278–1563) | 594 / 748 | 910 | 14 | 101 | 171 | 60 | 0 / 24 / 33 / 73 | 0 | 12 / 4.1 | 0.32 |
+| BEFORE | normal | balanced/average | 5/5 | 10.3 (10–11) | 37 s | 45 s | 1609 (1441–1693) | 618 / 886 | 910 | 14 | 134 | 389 | 158 | 12 / 26 / 86 / 98 | 0 | 12 / 4.8 | 0.29 |
+| BEFORE | hard | balanced/average | 1/5 | 11.2 (11–12) | 39 s | 45 s | 1830 (1593–1971) | 582 / 1206 | 910 | 14 | 184 | 808 | 670 | 15 / 81 / 62 / 209 | 4 | 18 / 5.8 | 0.27 |
+| AFTER | easy | balanced/average | 5/5 | 9.4 (9–10) | 37 s | 44 s | 1169 (1088–1281) | 618 / 434 | 910 | 14 | 93 | 151 | 26 | 7 / 8 / 24 / 62 | 0 | 10 / 3.5 | 0.32 |
+| AFTER | normal | balanced/average | 5/5 | 10.3 (10–11) | 37 s | 44 s | 1241 (1173–1438) | 576 / 516 | 910 | 14 | 126 | 351 | 124 | 0 / 39 / 50 / 131 | 0 | 13 / 4.6 | 0.29 |
+| AFTER | hard | balanced/average | 5/5 | 11.0 (11–12) | 38 s | 45 s | 1442 (1253–1481) | 630 / 685 | 910 | 14 | 153 | 606 | 246 | 30 / 68 / 70 / 248 | 0 | 14 / 5.0 | 0.27 |
+| AFTER | easy | balanced/skilled | 5/5 | 7.8 (8–8) | 31 s | 37 s | 1120 (1100–1205) | 618 / 385 | 910 | 14 | 82 | 98 | 17 | 0 / 0 / 9 / 51 | 0 | 10 / 3.5 | 0.38 |
+| AFTER | normal | balanced/skilled | 5/5 | 8.3 (8–9) | 32 s | 36 s | 1182 (1144–1254) | 618 / 503 | 910 | 14 | 108 | 255 | 69 | 12 / 0 / 52 / 116 | 0 | 12 / 4.0 | 0.36 |
+| AFTER | hard | balanced/skilled | 5/5 | 8.8 (9–10) | 31 s | 36 s | 1278 (1185–1380) | 606 / 568 | 910 | 14 | 126 | 441 | 103 | 15 / 65 / 96 / 155 | 0 | 13 / 4.5 | 0.34 |
+| AFTER | normal | economy/average | 5/5 | 11.2 (11–12) | 51 s | 58 s | 1845 (1763–1955) | 997 / 597 | 740 | 12 | 131 | 509 | 104 | 12 / 71 / 70 / 176 | 0 | 13 / 4.5 | 0.27 |
+| AFTER | normal | combat/average | 5/5 | 10.5 (10–12) | 37 s | 44 s | 1380 (1206–1408) | 618 / 626 | 670 | 10 | 140 | 389 | 172 | 10 / 35 / 56 / 159 | 0 | 14 / 4.7 | 0.29 |
+| AFTER (mine 3/world) | normal | balanced/average | 5/5 | 9.7 (9–10) | 29 s | 34 s | 1072 (1065–1219) | 468 / 505 | 910 | 14 | 115 | 261 | 81 | 0 / 45 / 14 / 124 | 0 | 12 / 4.1 | 0.31 |
+
+**First heart with the starting weapon + exactly one upgrade** (mine 2 per world, Normal and Hard, 5 seeds each): 5/5 harvested in both, 1.9–2.2 bot-min, encounter damage 0–12 (Normal) / 0–15 (Hard). Feasible.
+
+**What the numbers said, and what changed.**
+- *Hard was decided by ambient pressure, not encounters*: 4/5 deaths, ambient damage 290–960 per run, up to 20 enemies alive. *Normal* took ~40 % of its damage outside encounters. Following §16.4 ("reduce spawn cadence before nerfing mobility"), the ambient budget went `0.12 + alarm·0.42 + tier·0.13` → `0.10 + alarm·0.32 + tier·0.11` (×difficulty). Hard: 1/5 → 5/5 (average bot), ambient damage 670 → 246; Normal ambient 158 → 124; encounters unchanged (scripted).
+- *Income was ~2× the §3.4 band and came mostly from kills* (Normal 1,609 M: crystals 618, kills 886). Kill rewards → 3/5/7/9 M (the bottom of §3.4's "kills yield 3–12 M"; elite 25 kept). Normal: 1,609 → 1,241 M; light route (3 deposits per world) 1,072 M.
+- *Stationary-player burst* (earlier review: 3 Skitters + 1 Sporeling ~200 damage in ~11 s): measured headless (no difficulty scaling) 166–176 damage in 11 s, 42 in the first second (three bites + a spore together). With the token gap 0.4 s: 136–156 in 11 s and 32 in the first second — bites land as a readable sequence (§8.1 "group attacks staggered"), the per-bite numbers and the §8.2 cap ("no more than three") are untouched.
+- Run length: bot 9.7–11 min on Normal including the dwell model (skilled 8–9). It never hesitates, never gets lost and has perfect map knowledge, so this is a **lower bound**; the 12–20 min target for humans looks plausible but is unverified. First upgrade at ~0.6 min and first transfer at ~0.75 min (spec: first upgrade / travel teaching within the 0:45–2:00 window). Hearts per minute ≈ 0.27–0.36 in bot time.
+- Economy build is viable, not mandatory: 1,845 M, 12 upgrades, 5/5 wins; combat build 5/5 too.
+
+**Remaining uncertainty / known gaps (owner playtest needed).**
+- The §3.4 band (500–850 M for a normal route) is **not reached** by the bot: by the spec's own fixed values the three hearts (240) + tendrils (60) + scripted wave/holdout kills (~270 M after the change) alone pay ~570 M, so any route mining more than ~20 deposits passes 850. The bot then buys its whole 14-item list (910 M) — more than the "strong run 5–8 upgrades". Next levers if the owner finds the economy too generous: fewer deposits per world (`CONTENT_BUDGETS`, keeps "first planet affords the first upgrade" — Safehaven has 120 M), lower wave-creature pay, or higher later-rank costs. I chose not to change the spec's crystal values, heart reward or upgrade prices without human evidence.
+- **Hard may now be too forgiving for a strong player** (5/5 average and skilled bots; holdout minimum HP 74–78 %). The bot is steadier than a human under pressure, so this needs a human run before further tuning (Hard keeps its spec multipliers ×1.2 HP / ×1.25 damage / ×1.25 spawn).
+- Easy is very forgiving (≤ 151 damage per run).
+- The bot aims at body centres (no weak-spot play), so weapon-skill effects, Bulwark armour play and dodging are approximated.
+- Walking is approximate: when nav-graph walking makes no progress for ~6 s (or a pad / heart / tendril approach fails) the bot teleports next to the target and counts it — 12–57 times per 15-run set (≈ 1–4 per run). Those spots may be terrain/prop snags a human would also notice; not investigated individually (14b/owner: watch for places where walking stalls).
+
+### 29.4 Adversarial checklist (§16.3)
+| Input | Result | Evidence |
+|---|---|---|
+| Shoot / mine / reload simultaneously | OK — the beam owns the hands (no shot on a beam tick), ammo stays in [0, magazine], one depletion, exact 12 M | `adversarial.test` |
+| Spam purchase | OK — atomic (20 clicks buy exactly ranks 1+2), never negative, caps hold | `upgrades.test` (chunk 08), E04 atomic clicks |
+| Spam interact (pad / heart / harvested heart) | OK — exactly one launch from 30 E/Space presses; E spam at a heart never runs two encounters, launch lock follows the encounter exactly, unpaid retry slots; a harvested heart ignores E (no reward) | `adversarial.test` |
+| Dash while launching / during flight | OK — Q/Space/E/Shift/W/fire spam through the flight: one flight, correct world, no fallback, grounded | `adversarial.test` |
+| Move against steep props | OK — 10 s of sprint/jump/dash into the largest solid cluster: never inside a solid, never below the surface, no recoveries | `adversarial.test`; chunk 03 dash-into-every-prop |
+| Toggle menus mid-flight | OK — map (Tab) and pause freeze the flight (progress constant), resume, land on the right world | `adversarial.spec` |
+| Hold keys across death | OK — no movement / shots / interaction after death (headless); held W+Shift+LMB through a same-seed retry do nothing in the new run, a fresh press works | `adversarial.test`, `adversarial.spec` |
+| Change viewport while paused | OK — 1024×640 / 1920×1080 / 1280×720 while paused: canvas follows, aspect kept, flight still frozen, resume works | `adversarial.spec`; chunk 13 E13 resizes |
+| Refresh during results | OK — reload on the defeat screen → clean title (no session, no overlay, no errors); a run starts normally | `adversarial.spec` |
+| Abort heart and retry | OK — waves/channel reset, tendrils stay cut, slots pay at most once | `contract.test` (chunk 10), E08 |
+| Mine everything then revisit | OK — all deposits stay depleted after a round trip, shooting them does nothing, no new currency | `adversarial.test`; `transfer.test` revisit |
+| Arrive at extraction before 3 hearts | OK — beacon offline prompt, E ignored, status dormant | `contract.test` (chunk 10) |
+| Launch during encounter / holdout | OK — pads locked with a reason, unlock on end/abort | `contract.test`, `adversarial.test` |
+| Die during boarding channel | OK — defeat wins over a same-tick boarding, no escape | `contract.test` (chunk 10) |
+| Restart 10× | OK — entities, DOM/bus listeners, scopes, timers, update handlers constant; one audio context; loops/voices not carried over; retained heap flat | run.spec E12 |
+
+Bugs found by the sweep: none in the game. Found and fixed in this chunk: the belt scheduler throttling bug introduced mid-chunk (max-based estimate → one unit per frame at 12 ms budgets; caught by the e2e run, fixed with a moving average and guarded by a throughput unit test), and two harness-fidelity gaps (dead intent, pad re-arm timing).
+
+### 29.5 §16.5 hard release blockers — status
+| Blocker | Status |
+|---|---|
+| Game fails to start | Not present — E01 (test + production builds), quality.spec on Low/Medium/High |
+| Controls unusable in a supported browser | Not present — real pointer lock + keyboard/mouse e2e; denial path (E15). Real browsers other than headless Chromium not tested here (14b/owner) |
+| Radial movement / transfer breaks normal route | Not present — U04/U05/U06 sweeps, E05, bot runs (≈ 120 contracts this chunk; the 75 recorded in `qa/balance/` made 512 real flights, none failed to launch or land) |
+| Unreachable heart / extraction | Not present — 120-seed validation, six heart orders, bot victories on 5 seeds × 3 difficulties |
+| Rewards duplicated / progress lost on revisit | Not present — U09, revisit tests, adversarial revisit |
+| No victory / defeat / restart | Not present — E08, E09, E12 |
+| Missing mandatory enemy / weapon / upgrade / encounter | Not present — chunks 05–10 |
+| UI button without action | Not present (chunk 13 audit) |
+| Absent core SFX / visual feedback | Not present (chunks 11–12); **no human has listened or looked** |
+| Runtime asset errors affecting gameplay | Not present — no 404/console errors in any spec; shuttle fallback path |
+| Unbounded enemy / particle / resource growth | Not present — caps unit-tested, soak tests, 10-restart heap/entity check |
+| Incomplete production ZIP | **Open — chunk 14b** (packaging) |
+| Unlicensed required assets | Not present — all procedural; credits/notices (chunk 13) |
+| Known reproducible crash / softlock | None known |
+
+### 29.6 E2E suite runtime
+**Result: not materially faster — target missed, with measurements.** Final full run 25.1 min wall (53 passed, 9 opt-in QA skipped) vs 23.9–24.5 min before, while the suite gained 6 tests (~3.5 min: `adversarial.spec` 2, `quality.spec` 3, E12 now 10 restarts). Per-spec test time like-for-like (same specs, excluding the new/extended ones) is roughly unchanged; the baseline run was itself noisy (it overlapped bot runs on the same CPUs).
+
+Why (profiled, `startRun` timeline in headless Chromium): navigation → title 0.8 s; START → briefing 1–1.5 s; **SKIP → `playing` 4–9 s** (the run scene's shaders compile in SwiftShader during the first frames — independent of the quality preset); deploy → belt ready 6–7 s of sliced generation (now replaced by the synchronous `finishBelt` path, which mostly moves the same CPU work earlier); the rest of each test is real-time gameplay waiting (encounter waves, holdout, timers, polling). The single-worker suite averages < 1 CPU core, so bloom was never the bottleneck. The single largest lever, **2 Playwright workers, was tried and fails here**: two SwiftShader pages (each also rendering ~11 s of procedural audio in a worker after the first gesture) starve 4 vCPUs and most tests time out waiting for the belt. Kept anyway: Low by default (less CPU, fewer timing flakes; Medium/High in `quality.spec` + production-URL specs) and `finishBelt` (green, real code path).
+
+For 14b / CI: on a machine with ≥ 8 cores, `--workers=2` (or sharded runs) is the realistic 2× win; otherwise share one page across tests inside the heavy specs (player, enemies, mining each start 3–5 fresh runs).
+
+### 29.7 Audio sanity after balance changes
+No audio tunables changed. The balance changes only lower **event density**: ~25 % fewer ambient spawns (spawn/emerge cues), Sporeling/Leaper kills drop 2 orbs instead of 3 (fewer pickup chimes), bites arrive ≥ 0.4 s apart (bite cues no longer stack in one frame). Per-cue levels, masking and limiter headroom are properties of the cues and the mix, which the chunk 12 harness checks — `audio.test`, `audioMixer.test`, `music.test` all green on this branch (see 29.8). Still: nobody has listened (owner decision).
+
+### 29.8 Commands run and results (2026-12-12, this branch)
+```
+npm run typecheck   → exit 0
+npm test            → Test Files 43 passed | 1 skipped (44), Tests 404 passed | 1 skipped (405)  (+11: slicing 5, adversarial 6; audio/music/mixer harness green)
+npm run build       → exit 0 (single-chunk size warning as before); dist 3.0 MB, zipped 0.84 MB
+npm run test:e2e    → (final, commit before the status commit) 53 passed, 9 skipped (opt-in QA), 0 failed, 25.1 min, 1 worker
+                      belt.spec: longestSliceMs 55, worst unit 23 ms (network); transfer.spec: flight frames median 114 / max 920 ms,
+                      full-view build 149 ms, worst frame slice 11 ms, at launch 0 ms; run.spec E12: heap 40.6 → 44.0 MB over 10 restarts
+BOT_MATRIX=1 npm run balance                       → 15 runs (5 seeds × Easy/Normal/Hard), table in 29.3, JSON in qa/balance/
+BOT_MATRIX=1 BOT_SKILL=skilled npm run balance     → 15 runs
+BOT_MATRIX=1 BOT_DIFFS=normal BOT_BUILDS=economy,combat npm run balance; BOT_MINE=3 (light route); BOT_FIRSTHEART=1 (Normal, Hard)
+```
+Earlier runs this chunk (kept honest): one full e2e run had 4 failures while bot runs loaded the CPU (belt waits timed out; passes alone); the 2-worker experiment failed broadly (above); `transfer.spec` E05 failed twice on its old 1.5 s max-frame bound — the pre-chunk build shows the same 1.0–1.7 s SwiftShader frames mid-flight (measured on a worktree of `f6a6f80`), so the bound became median < 400 ms + max < 3 s with the CPU-side prepare slices asserted; `world.spec` orbit check compared max luminance (a single star saturates the corner) → mean luminance.
+
+### 29.9 Deviations / decisions
+- Ambient director coefficients (§8.5 formula shape kept, values 0.10/0.32/0.11 instead of 0.12/0.42/0.13) and kill rewards (§8.1 table 5/8/10/12 → 3/5/7/9, inside §3.4's 3–12 range) changed from the spec's starting values on bot evidence (§16.4 allows tuning; §0 "deliberate starting defaults").
+- Melee windup tokens start ≥ 0.4 s apart (was 0.18 s): the "no more than three concurrent" cap is unchanged but with ~1 s windups the observed maximum is now 2–3.
+- High preset exceeds 250 draw calls (SSAO prepass) — justified, not reduced (29.2).
+- Suite: test-build specs run on quality Low; Medium/High covered by `quality.spec` and the production-URL specs. `startRun` finishes generation synchronously (real path) to save ~6 s per test.
+- Two Playwright workers were tried and **rejected**: on this 4-vCPU container two SwiftShader pages (each also rendering ~11 s of procedural audio in a worker at start) starve each other and most tests time out.
+
+### 29.10 Known issues / limitations
+- No real-GPU or real-device measurements; no human playtest (owner decision). Balance numbers are bot numbers.
+- Economy above the §3.4 band (29.3) — documented, levers listed.
+- Headless first-deploy shader compilation 4–9 s (SwiftShader); unmeasured on hardware.
+- E2E suite runtime not reduced (29.6).
+- Retained heap creeps ~0.2 MB per restart (bounded, unattributed).
+
+## 30. Hand-off notes for chunk 14b (test-matrix gaps, packaging, docs, release ZIP)
+- **Run the suite on an idle machine** (single worker). Background CPU load (e.g. bot runs) starves SwiftShader and makes belt/start waits time out — that is environmental, not a game bug (the specs pass alone).
+- **Packaging**: `npm run package:itch` exists (chunk 01); E14 is still Partial (nested path + iframe smoke was manual in chunk 01). The bundle is 3.0 MB raw / 0.84 MB zipped and contains `assets/audioRender.worker-*.js` + `assets/AudioRender-*.js` (zip the whole `dist/`). `vitest.balance.config.ts`, `tests/balance/` and `qa/balance/` are dev-only (not shipped).
+- **QA_REPORT inputs**: §29.2 perf table, §29.3 balance table (+ `python3 qa/balance/table.py`), §29.4 adversarial checklist, §29.5 blockers. Say plainly in README/QA_REPORT that balance comes from bots and perf from SwiftShader.
+- **Owner playtest checklist** to put in QA_REPORT: Normal run length and economy (is ~1,000–1,250 M / 10+ upgrades too generous?), Hard tension (bots win it reliably now), first 2 minutes on a fresh profile, real-GPU fps at Medium/High (F3), first seconds after deploy (shader compile), audio levels.
+- **Balance knobs**: `DIRECTOR.budget*` (`config/hostility.ts`), `ENEMIES.*.reward`, `AI.meleeTokenGapSeconds` (`config/enemies.ts`), `CONTENT_BUDGETS` (`config/world.ts`), upgrade costs (`config/upgrades.ts`). Re-run `BOT_MATRIX=1 npm run balance` after changes (~3 min for 15 runs) and compare with `qa/balance/*.json`.
+- **Test hooks added**: `finishBelt()`; snapshots: `belt.worstUnit`, `belt.unitMaxMs`, `travel.prepareSliceMaxMs`, `travel.lastPrepareSyncMs`, `travel.preparing`.
+- **Remaining matrix gaps for 14b** (per §3): E14 automated nested-path/iframe check, E12 now Done; any U-row marked Partial.
