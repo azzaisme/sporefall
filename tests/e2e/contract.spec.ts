@@ -307,7 +307,7 @@ test.describe.serial('M5 contract: hearts, extraction, escape, results', () => {
     expect(hold.travel!.locked).toBe(true);
     expect(hold.travel!.lockReason).toContain('CONTRACT LOCKED');
     expect(hold.contract.terminalsLocked).toBe(true);
-    expect(hold.ui.contract.status).toMatch(/EXTRACTION IN \d+s/);
+    await waitFor(page, (x) => /EXTRACTION IN \d+s/.test(x.ui.contract.status), 5_000, 'countdown HUD');
     // Keep the holdout lean: wildlife removed through the real DamageSystem as it arrives.
     let shot = false;
     for (;;) {
