@@ -36,6 +36,7 @@ export interface CameraState {
   bob: number;
   dip: number;
   shake: number;
+  shakes: number;
   overridden: boolean;
 }
 
@@ -121,6 +122,9 @@ export class RadialCamera {
     return this.entity.camera?.fov ?? 0;
   }
 
+  /** Shake requests accepted (tests: the camera-shake setting gates real shake sources). */
+  shakesApplied = 0;
+
   setFx(fx: CameraFxSettings): void {
     this.fx = { ...fx };
     if (fx.reducedMotion || !fx.cameraShake) this.trauma = 0;
@@ -130,6 +134,7 @@ export class RadialCamera {
   addShake(intensity: number): void {
     if (this.fx.reducedMotion || !this.fx.cameraShake || !(intensity > 0)) return;
     this.trauma = Math.min(1, this.trauma + intensity);
+    this.shakesApplied++;
   }
 
   /** Landing dip from impact speed (m/s). Ignored under reduced motion / head bob disabled. */
@@ -222,7 +227,7 @@ export class RadialCamera {
 
   get state(): CameraState {
     const p = this.entity.getPosition();
-    return { x: p.x, y: p.y, z: p.z, fov: this.fov, bob: this.bobOffset, dip: this.dipOffset, shake: this.shakeAngle, overridden: this.override !== null };
+    return { x: p.x, y: p.y, z: p.z, fov: this.fov, bob: this.bobOffset, dip: this.dipOffset, shake: this.shakeAngle, shakes: this.shakesApplied, overridden: this.override !== null };
   }
 }
 

@@ -125,7 +125,7 @@ export interface PlayerState extends PlayerSnapshot {
   shieldRegenerating: boolean;
   mining: boolean;
   sprintMode: 'hold' | 'toggle';
-  camera: { bob: number; dip: number; shake: number; overridden: boolean };
+  camera: { bob: number; dip: number; shake: number; shakes: number; overridden: boolean };
   viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number; reload: number | null; swap: number; mining: number; weapon: WeaponId; rigTriangles: Record<WeaponId, number> };
 }
 
@@ -391,7 +391,7 @@ export class RunSession {
       shieldRegenerating: v.shieldRegenerating,
       mining: this.player.mining,
       sprintMode: this.player.sprintMode,
-      camera: { bob: cam.bob, dip: cam.dip, shake: cam.shake, overridden: cam.overridden },
+      camera: { bob: cam.bob, dip: cam.dip, shake: cam.shake, shakes: cam.shakes, overridden: cam.overridden },
       viewmodel: { visible: vm.visible, triangles: vm.triangleCount, recoil: vs.recoil, landing: vs.landing, sway: vs.sway, stride: vs.stride, reload: vs.reload, swap: vs.swap, mining: vs.mining, weapon: vs.weapon, rigTriangles: vm.rigTriangles },
     };
   }

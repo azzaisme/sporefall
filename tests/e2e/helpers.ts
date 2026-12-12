@@ -183,7 +183,7 @@ export interface PlayerSnap {
   shieldRegenerating: boolean;
   mining: boolean;
   sprintMode: string;
-  camera: { bob: number; dip: number; shake: number; overridden: boolean };
+  camera: { bob: number; dip: number; shake: number; shakes: number; overridden: boolean };
   viewmodel: { visible: boolean; triangles: number; recoil: number; landing: number; sway: number; stride: number };
 }
 

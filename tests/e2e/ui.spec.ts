@@ -159,10 +159,21 @@ test.describe('E13 HUD layout: no overlapping text across states and viewports',
 
     // Elite combat: long name + ELITE tag + armour sub-line, never wrapping into the bar.
     await api(page, 'freezeEnemies', true);
-    const nk = await api<string>(page, 'spawnEnemy', 'nodekeeper', 8, { emerge: false, aggro: false, lateral: 7 });
-    await page.waitForTimeout(200);
-    await api(page, 'aimAtEnemy', nk, false);
-    await until(page, (s) => s.ui.hostility.target === 'NODEKEEPER', 5_000, 'nodekeeper target');
+    // Off the deposit axis; if a prop or the horizon blocks the aim, try another spot.
+    let nk = '';
+    for (const lateral of [7, -7, 4, -4, 0]) {
+      nk = await api<string>(page, 'spawnEnemy', 'nodekeeper', 8, { emerge: false, aggro: false, lateral });
+      await page.waitForTimeout(200);
+      await api(page, 'aimAtEnemy', nk, false);
+      try {
+        await until(page, (s) => s.ui.hostility.target === 'NODEKEEPER', 2_500, 'nodekeeper target');
+        break;
+      } catch {
+        await api(page, 'damageEnemy', nk, 9999);
+        await page.waitForTimeout(300);
+      }
+    }
+    await until(page, (s) => s.ui.hostility.target === 'NODEKEEPER', 3_000, 'nodekeeper target');
     await expect(page.locator('.target-bar .target-tag')).toBeVisible();
     const tb = await page.locator('.target-bar').evaluate((el) => {
       const head = el.querySelector('.target-head')!.getBoundingClientRect();
@@ -485,10 +496,12 @@ test.describe('E11 settings: every setting applies, persists across reload and r
     expect((await x(page)).player!.jumps).toBe(j0);
     await page.keyboard.press('KeyF');
     await until(page, (s) => s.player!.jumps === j0 + 1, 3_000, 'jump on F');
-    // Reduced motion: camera shake is never applied (blast-free check: damage feedback).
-    await api(page, 'damagePlayer', 5);
-    await page.waitForTimeout(200);
-    expect((await x(page)).player!.camera.shake).toBe(0);
+    // Reduced motion + shake off: firing never shakes the camera.
+    await api(page, 'holdAction', 'fire', true);
+    await page.waitForTimeout(250);
+    await api(page, 'holdAction', 'fire', false);
+    expect((await x(page)).player!.camera.shake).toBe(0); // and no requests were accepted:
+    expect((await x(page)).player!.camera.shakes).toBe(0);
     // System messages off: the harvest story line and tier banner never show; the objective does.
     const hearts = (await x(page)).contract.hearts.map((h) => h.worldId);
     await api(page, 'contractHarvest', hearts[0]);
@@ -525,7 +538,7 @@ test.describe('E11 settings: every setting applies, persists across reload and r
       await ensureCaptured(page);
       await waitForOverlay(page, 'none');
     };
-    const maxOver = async (key: 'shake' | 'bob', act: () => Promise<void>): Promise<number> => {
+    const maxOver = async (key: 'bob', act: () => Promise<void>): Promise<number> => {
       await act();
       let m = 0;
       for (let i = 0; i < 8; i++) {
@@ -539,7 +552,15 @@ test.describe('E11 settings: every setting applies, persists across reload and r
       await page.waitForTimeout(500);
     };
     await resume();
-    expect(await maxOver('shake', () => api(page, 'damagePlayer', 3))).toBeGreaterThan(0);
+    // Recoil shake from real weapon fire (the test damage hook bypasses the gameplay feedback).
+    const fire = async () => {
+      await api(page, 'holdAction', 'fire', true);
+      await page.waitForTimeout(250);
+      await api(page, 'holdAction', 'fire', false);
+    };
+    const sh0 = (await x(page)).player!.camera.shakes;
+    await fire();
+    expect((await x(page)).player!.camera.shakes).toBeGreaterThan(sh0);
     expect(await maxOver('bob', walk)).toBeGreaterThan(0.002);
     await page.keyboard.up('KeyW');
     await releaseCapture(page);
@@ -549,7 +570,10 @@ test.describe('E11 settings: every setting applies, persists across reload and r
     await page.locator('#set-cameraShake').uncheck();
     await page.locator('#set-headBob').uncheck();
     await resume();
-    expect(await maxOver('shake', () => api(page, 'damagePlayer', 3))).toBe(0);
+    const sh1 = (await x(page)).player!.camera.shakes;
+    await fire();
+    await page.waitForTimeout(200);
+    expect((await x(page)).player!.camera.shakes).toBe(sh1);
     expect(await maxOver('bob', walk)).toBe(0);
     await page.keyboard.up('KeyW');
     expect((await x(page)).runtimeErrors).toEqual([]);
