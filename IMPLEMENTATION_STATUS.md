@@ -814,12 +814,14 @@ npm run typecheck    → exit 0
 npm test             → Test Files 37 passed (37), Tests 343 passed (343), ~45 s
 npm run build        → exit 0 (single-chunk size warning as before)
 npx playwright test contract → 2 passed (~2.7 min), run 3× while iterating on visuals
-npm run test:e2e     → (see 21.3)
+npm run test:e2e     → 42 passed / 1 failed / 2 skipped twice (each failure fixed, see 21.3); contract spec re-run → 2 passed
 ```
 New unit files: `contract.test.ts` (11: U12 + U13), `results.test.ts` (5: U14), `contractSim.test.ts` (3: M5 gate), `contractHarness.ts`; `stores.test.ts` +3 (U15). `travelHarness.ts` gained `afterGameplay` + difficulty. New e2e: `contract.spec.ts` (E07 + E08, one shared run); `enemies.spec.ts` defeat test extended to E09; `run.spec.ts` checks the nearest-heart guidance line.
 
 ### 21.3 Full e2e suite
-E2E_RESULT_PLACEHOLDER
+- Run 1 (`npm run test:e2e`): 42 passed, 1 failed, 2 skipped (QA-only helpers), 14.5 m — E09: the results screen showed an empty panel because the capture release synced the UI before the results existed. Fix: results are built before the mouse is released, and the UI renders the results whenever a new result object is visible.
+- Run 2: 42 passed, 1 failed, 2 skipped, 14.4 m — E09 now passes; E08 raced the 10 Hz HUD text at the arming → holdout switch (`TRANSMITTING`). Fix: the test waits for the countdown text.
+- `npx playwright test contract` after that fix: 2 passed (~2.7 min). Every other spec passed in both full runs. Suite length ≈ 14.5 min (contract spec ≈ 2.7 min of it; the chunk 09 suite was 13.9 min).
 
 ### 21.4 M5 gate evidence
 - **Whole successful runs, all heart orders, no softlocks** (`contractSim.test.ts`): a bot drives the real systems with real inputs only — walks onto pads and launches real transfer flights along the shortest route, shoots tendrils and wave creatures with the real weapon (line-of-sight targeting, walks closer to far targets), presses E to begin, clears creatures that would interrupt and holds E to channel, activates the beacon, shoots through the holdout, boards — on seed 7 in all six heart orders (Normal) and seeds 11 (Easy), 23 (Hard), 97 (Normal) in two orders each: every contract reaches `escape`, ordinals 0/1/2 and tiers 1/2/3 in order, enemies ≤ 24 at the end. ~8 s wall time for all 12 contracts.
