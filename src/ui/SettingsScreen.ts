@@ -85,6 +85,7 @@ export class SettingsScreen {
   private readonly sprint: HTMLSelectElement;
   private readonly renderReadout: HTMLElement;
   private readonly fullscreenButton: HTMLButtonElement;
+  private readonly fullscreenHelp: HTMLParagraphElement;
   readonly note: HTMLElement;
   /** Action waiting for a key (rebinding), or null. */
   listening: RemappableAction | null = null;
@@ -146,13 +147,15 @@ export class SettingsScreen {
     this.qualityHelp = el('p', { className: 'setting-help', id: 'set-quality-help', text: '' });
     this.renderReadout = el('p', { className: 'setting-help render-readout', text: '' });
     this.fullscreenButton = button('ENTER FULLSCREEN', 'toggle-fullscreen', { className: 'btn btn-small' });
+    this.fullscreenHelp = el('p', { className: 'setting-help', id: 'set-fullscreen-help', text: '' });
+    this.fullscreenButton.setAttribute('aria-describedby', 'set-fullscreen-help');
     const display = this.panels.get('display')!;
     display.prepend(
       el('div', { className: 'setting setting-select' }, [el('label', { attrs: { for: 'set-quality' }, text: 'Quality' }), this.quality, this.qualityHelp]),
       this.renderReadout,
     );
     display.append(el('div', { className: 'setting setting-select' }, [el('span', { className: 'setting-label', text: 'Fullscreen' }), this.fullscreenButton,
-      el('p', { className: 'setting-help', text: 'Optional. Esc (or this button) leaves fullscreen.' })]));
+      this.fullscreenHelp]));
 
     this.panels.get('access')!.append(el('div', { className: 'row row-left' }, [button('RESET TUTORIAL', 'reset-tutorial', { className: 'btn btn-small' })]));
 
@@ -334,6 +337,11 @@ export class SettingsScreen {
     this.fullscreenButton.textContent = on ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN';
     this.fullscreenButton.setAttribute('aria-pressed', String(on));
     this.fullscreenButton.disabled = !document.fullscreenEnabled;
+    // Embedded without fullscreen permission (an iframe lacking `allowfullscreen`): say where the
+    // control is instead of showing a dead button.
+    this.fullscreenHelp.textContent = document.fullscreenEnabled
+      ? 'Optional. Esc (or this button) leaves fullscreen.'
+      : 'Not available in this embedded page. Use the host page\'s fullscreen button (on itch.io: the button below the game).';
   }
 
   /** Reflect the stored settings in the controls (skips the control being dragged). */

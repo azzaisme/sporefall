@@ -283,4 +283,17 @@ describe('credits stay in sync with THIRD_PARTY_NOTICES and package.json (§14.7
     for (const dep of Object.keys(pkg.dependencies)) expect(CREDITED_SOFTWARE.map((c) => c.pkg)).toContain(dep);
     expect(notices).toMatch(/procedurally/i);
   });
+
+  it('the repository notices file and the shipped one agree with the installed licence', () => {
+    const shipped = readFileSync('public/THIRD_PARTY_NOTICES.txt', 'utf8');
+    const repo = readFileSync('THIRD_PARTY_NOTICES.md', 'utf8');
+    const licence = readFileSync('node_modules/playcanvas/LICENSE', 'utf8');
+    const copyright = licence.split('\n').find((l) => l.startsWith('Copyright'))!;
+    expect(copyright).toBeTruthy();
+    for (const text of [shipped, repo]) {
+      expect(text).toContain(copyright);
+      expect(text).toContain('Permission is hereby granted, free of charge');
+      for (const c of CREDITED_SOFTWARE.filter((x) => x.runtime)) expect(text).toContain(c.version);
+    }
+  });
 });

@@ -4,7 +4,10 @@
  *
  * Deterministic: files sorted by path, fixed timestamps, no source maps. The archive is read
  * back and verified (index.html at root, every file present and byte-identical) before exit.
- * Run `npm run build` first.
+ * Release checks before zipping: relative URLs only, no source maps or `sourceMappingURL`
+ * comments, and no test hooks (`__SPOREFALL_TEST__` must not appear in any shipped file).
+ * `npm run package` builds first; `npm run package:itch` zips an existing dist/.
+ * Smoke test of the archive: `npm run package:smoke` (scripts/smoke-package.mjs).
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -43,6 +46,14 @@ const files = walk(dist)
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
 if (/(?:src|href)="\/(?!\/)/.test(html)) fail('dist/index.html contains root-absolute asset URLs; Vite base must be "./".');
 
+for (const { full, path } of files) {
+  if (!/\.(html|js|mjs|css|txt|json)$/i.test(path)) continue;
+  const text = readFileSync(full, 'utf8');
+  if (text.includes('__SPOREFALL_TEST__')) fail(`${path} contains test hooks (__SPOREFALL_TEST__) — build without --mode test.`);
+  if (text.includes('sourceMappingURL')) fail(`${path} references a source map.`);
+  if (/["'(]\/assets\//.test(text)) fail(`${path} contains a root-absolute /assets/ URL.`);
+}
+
 const entries = {};
 for (const { full, path } of files) entries[path] = [new Uint8Array(readFileSync(full)), { mtime: FIXED_MTIME, level: 9 }];
 const zipped = zipSync(entries);
@@ -61,5 +72,5 @@ for (const { full, path } of files) {
 }
 
 const total = files.reduce((n, f) => n + statSync(f.full).size, 0);
-console.log(`package:itch: wrote ${relative(root, outFile)} (${(zipped.length / 1024).toFixed(1)} KiB zipped, ${(total / 1024).toFixed(1)} KiB raw)`);
+console.log(`package: wrote ${relative(root, outFile)} (${(zipped.length / 1024).toFixed(1)} KiB zipped, ${(total / 1024).toFixed(1)} KiB raw)`);
 for (const n of names) console.log(`  ${n}`);
