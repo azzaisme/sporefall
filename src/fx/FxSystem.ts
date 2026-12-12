@@ -404,10 +404,17 @@ export class FxSystem {
       pts.push(v3(a.x + dx * t + px * o1 + qx * o2, a.y + dy * t + py * o1 + qy * o2, a.z + dz * t + pz * o1 + qz * o2));
     }
     pts.push(b);
+    // Widths grow with distance from the camera (≈ constant on-screen thickness past ~9 m), so a
+    // bolt at range still reads as a bolt without relying on bloom (Low quality has none).
+    const wAt = (p: V3): number => {
+      const ddx = p.x - this.camPos.x, ddy = p.y - this.camPos.y, ddz = p.z - this.camPos.z;
+      return Math.min(3.2, Math.max(1, Math.hypot(ddx, ddy, ddz) / 9));
+    };
     for (let i = 0; i < pts.length - 1; i++) {
       const p0 = pts[i]!, p1 = pts[i + 1]!;
-      this.world.ribbon(p0, p1, 0.16 * width, 0.16 * width, ARC_GLOW[0] * 0.55, ARC_GLOW[1] * 0.55, ARC_GLOW[2] * 0.55, life);
-      this.world.ribbon(p0, p1, 0.035 * width, 0.035 * width, ARC_CORE[0], ARC_CORE[1], ARC_CORE[2], life);
+      const w0 = wAt(p0) * width, w1 = wAt(p1) * width;
+      this.world.ribbon(p0, p1, 0.2 * w0, 0.2 * w1, ARC_GLOW[0] * 0.6, ARC_GLOW[1] * 0.6, ARC_GLOW[2] * 0.6, life);
+      this.world.ribbon(p0, p1, 0.05 * w0, 0.05 * w1, ARC_CORE[0], ARC_CORE[1], ARC_CORE[2], life);
     }
     // A short fork off a middle joint.
     const j = pts[Math.max(1, Math.floor(pts.length / 2))]!;

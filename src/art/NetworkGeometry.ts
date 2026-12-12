@@ -22,6 +22,8 @@ export interface StrandGeometry {
   readonly b: WorldId;
   /** Null when the edge has no strand (no clean route). */
   readonly mesh: MeshData | null;
+  /** Soft outer sheath (additive glow) that keeps the strand readable from the belt overview. */
+  readonly glow?: MeshData | null;
   /** Curve samples (world space) for tests/diagnostics. */
   readonly samples: readonly V3[];
   /** Closest approach of the curve to any other world's real surface (m). */
@@ -129,7 +131,7 @@ export function buildNetworkGeometry(belt: BeltLayout, planets: ReadonlyMap<Worl
           }
         }
         if (!ok) continue;
-        result = { edgeId: e.id, a: e.a, b: e.b, mesh: strandMesh(A, B, da, db, samples, seed), samples, clearance };
+        result = { edgeId: e.id, a: e.a, b: e.b, mesh: strandMesh(A, B, da, db, samples, seed), glow: glowMesh(samples), samples, clearance };
         break;
       }
       if (result) break;
@@ -137,6 +139,26 @@ export function buildNetworkGeometry(belt: BeltLayout, planets: ReadonlyMap<Worl
     out.push(result ?? { edgeId: e.id, a: e.a, b: e.b, mesh: null, samples: [], clearance: 0, skipped: 'no clean route' });
   }
   return out;
+}
+
+/** Additive sheath around the braid: wide over the void, pinched into the roots. Alpha = t. */
+function glowMesh(samples: readonly V3[]): MeshData {
+  const g = new GeoBuilder();
+  const n = samples.length;
+  const pts: P3[] = [];
+  const radii: number[] = [];
+  const cols: RGBA[] = [];
+  for (let i = 1; i < n - 1; i++) {
+    const t = i / (n - 1);
+    const q = samples[i] as V3;
+    const env = Math.sin(Math.PI * t);
+    pts.push([q.x, q.y, q.z]);
+    radii.push(0.25 + 0.75 * Math.min(1, env * 1.6));
+    const c = mixColor(STRAND_GLOW, STRAND_BODY, 0.25);
+    cols.push([c[0], c[1], c[2], Math.round(t * 255)]);
+  }
+  tube(g, { pts, radii, colors: cols, seg: 6 });
+  return g.build();
 }
 
 function strandMesh(A: PlanetSurvey, B: PlanetSurvey, da: ReadonlyV3, db: ReadonlyV3, samples: readonly V3[], seed: number): MeshData {
@@ -178,6 +200,20 @@ function strandMesh(A: PlanetSurvey, B: PlanetSurvey, da: ReadonlyV3, db: Readon
       cols.push([c[0], c[1], c[2], alpha(t)]);
     }
     tube(g, { pts, radii, colors: cols, seg: 6 });
+  }
+  // Spore nodules along the bundle (organic beads that catch the pulse), denser mid-span.
+  for (let i = 4; i < n - 4; i += 3 + (seed + i) % 3) {
+    const t = i / (n - 1);
+    const q = samples[i] as V3;
+    const f = frames[i] as { u: V3; w: V3 };
+    const a = (seed % 13) * 0.7 + i * 1.9;
+    const o = 0.32 * Math.sin(Math.PI * t);
+    const c: P3 = [q.x + (f.u.x * Math.cos(a) + f.w.x * Math.sin(a)) * o, q.y + (f.u.y * Math.cos(a) + f.w.y * Math.sin(a)) * o, q.z + (f.u.z * Math.cos(a) + f.w.z * Math.sin(a)) * o];
+    const r = 0.16 + 0.12 * (((seed >>> (i % 16)) & 3) / 3);
+    const col = mixColor(STRAND_BODY, STRAND_GLOW, 0.85);
+    const tan = tangents[i] as V3;
+    const pts: P3[] = [[c[0] - tan.x * r * 1.4, c[1] - tan.y * r * 1.4, c[2] - tan.z * r * 1.4], c, [c[0] + tan.x * r * 1.4, c[1] + tan.y * r * 1.4, c[2] + tan.z * r * 1.4]];
+    tube(g, { pts, radii: [0.02, r, 0.02], colors: pts.map(() => [col[0], col[1], col[2], alpha(t)] as RGBA), seg: 6 });
   }
   // Splayed surface roots anchoring each end.
   const roots = (planet: PlanetSurvey, dir: ReadonlyV3, tEdge: number, rs: number): void => {

@@ -20,7 +20,9 @@ import { PhaseMachine, type GamePhase, type Overlay } from './PhaseMachine';
 import { ResourceScope, scopeStats } from './ResourceScope';
 import { RunSession, runSessionStats, type RunConfig } from './RunSession';
 import { ScoreStore } from './ScoreStore';
-import { QUALITY_PIXEL_RATIO_CAP, SettingsStore, type Settings } from './SettingsStore';
+import { SettingsStore, type Settings } from './SettingsStore';
+import { effectivePixelRatio, QUALITY_PROFILES } from '../scene/RenderQuality';
+import { FxBatch } from '../fx/FxBatch';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
 import { AudioManager } from '../audio/AudioManager';
@@ -246,6 +248,7 @@ export class GameApp {
         if (!this.backdrop && this.app) {
           this.backdrop = new TitleBackdrop(this.app, this.scope);
           this.backdrop.reducedMotion = this.settings.values.reducedMotion;
+          this.backdrop.applyQuality(QUALITY_PROFILES[this.settings.values.quality]);
         }
         this.backdrop?.setActive(true);
         break;
@@ -642,8 +645,13 @@ export class GameApp {
     const app = this.app;
     if (app && (changed.includes('quality') || changed.includes('renderScale'))) {
       const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      app.graphicsDevice.maxPixelRatio = Math.min(dpr, QUALITY_PIXEL_RATIO_CAP[s.quality]) * s.renderScale;
+      app.graphicsDevice.maxPixelRatio = effectivePixelRatio(s.quality, s.renderScale, dpr);
       app.resizeCanvas();
+    }
+    if (changed.includes('quality')) {
+      const profile = QUALITY_PROFILES[s.quality];
+      FxBatch.budgetScale = profile.fxBudget;
+      this.backdrop?.applyQuality(profile);
     }
     if (this.backdrop) this.backdrop.reducedMotion = s.reducedMotion;
     this.audio.setVolumes(s.masterVolume, s.musicVolume, s.sfxVolume);
@@ -665,6 +673,23 @@ export class GameApp {
   }
 
   // ---------------------------------------------------------------- introspection
+
+  /** Render settings in effect (diagnostics / tests / chunk 13 settings UI). */
+  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number } {
+    const w = this.session?.world;
+    const sun = w?.lighting.sun.light;
+    return {
+      quality: this.settings.values.quality,
+      pixelRatio: this.app?.graphicsDevice.maxPixelRatio ?? 0,
+      post: w?.postFx.enabled ?? false,
+      postFailure: w?.postFx.failure ?? this.backdrop?.postFx?.failure ?? null,
+      titlePost: this.backdrop?.postFx?.enabled ?? false,
+      fxBudget: FxBatch.budgetScale,
+      night: w?.lighting.night ?? 0,
+      shadowResolution: sun?.shadowResolution ?? 0,
+      cascades: sun?.numCascades ?? 0,
+    };
+  }
 
   /** Count of entities under the engine root (including the root). */
   entityCount(): number {

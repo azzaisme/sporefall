@@ -263,6 +263,32 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
     vNrm[i * 3 + 1] = nrm.y;
     vNrm[i * 3 + 2] = nrm.z;
   }
+  // Cavity occlusion (contact AO approximation, spec §12.2): compare each vertex's height with
+  // the mean of four neighbours ~1.6 m away along the surface. Hollows and the feet of slopes
+  // darken, crests catch a touch more light. Baked once into the vertex colours.
+  const cav = new Float32Array(count);
+  const R0 = sampler.radius;
+  const step = 1.6 / Math.max(4, R0);
+  const tA = v3(), tB = v3(), q = v3();
+  for (let i = 0; i < count; i++) {
+    set(dir, vPos[i * 3] as number, vPos[i * 3 + 1] as number, vPos[i * 3 + 2] as number);
+    normalize(dir, dir);
+    const h0 = sampler.height(dir);
+    set(tA, -dir.z, 0, dir.x);
+    if (tA.x * tA.x + tA.z * tA.z < 1e-4) set(tA, 1, 0, 0);
+    normalize(tA, tA);
+    set(tB, dir.y * tA.z - dir.z * tA.y, dir.z * tA.x - dir.x * tA.z, dir.x * tA.y - dir.y * tA.x);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      const a = k < 2 ? tA : tB;
+      const sg = k % 2 === 0 ? step : -step;
+      set(q, dir.x + a.x * sg, dir.y + a.y * sg, dir.z + a.z * sg);
+      normalize(q, q);
+      sum += sampler.height(q);
+    }
+    const d = h0 - sum / 4;
+    cav[i] = Math.max(0.7, Math.min(1.08, 1 + d * 0.55));
+  }
   orientOutward(vPos, indices);
   const triCount = indices.length / 3;
   const outCount = triCount * 3;
@@ -291,7 +317,8 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
     colorizer.color(dir, sampler.height(dir), nrm, fc, 0);
     // Subtle per-facet value jitter (deterministic hash) for a chiselled look.
     const hsh = Math.sin(t * 12.9898 + sampler.seed * 0.000013) * 43758.5453;
-    const jit = 0.965 + (hsh - Math.floor(hsh)) * 0.07;
+    const ao = ((cav[ia] as number) + (cav[ib] as number) + (cav[ic] as number)) / 3;
+    const jit = (0.965 + (hsh - Math.floor(hsh)) * 0.07) * ao;
     const corners = [ia, ib, ic];
     for (let k = 0; k < 3; k++) {
       const src = corners[k] as number;

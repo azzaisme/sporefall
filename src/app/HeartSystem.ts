@@ -502,6 +502,22 @@ export class HeartSystem {
     return true;
   }
 
+  /**
+   * Test/QA scenario only: harvest a heart without fighting its encounter (same rules and events
+   * as a real harvest: ledger, tier, pulse, husk). Aborts a running encounter first.
+   */
+  scenarioHarvest(worldId: WorldId): boolean {
+    const rec = this.hearts.get(worldId);
+    if (!rec || rec.state.harvested) return false;
+    if (this.encounter) this.abort(true);
+    const ordinal = Math.min(HEART_WAVES.length - 1, this.harvestedCount);
+    this.harvest({
+      heart: rec, ordinal, attempt: 0, key: `heart-${worldId}-scenario`, waves: [], wave: 0, stage: 'channel', timer: 0,
+      expected: 0, spawned: 0, members: new Map(), channel: 0, healthPackGiven: false,
+    });
+    return true;
+  }
+
   private harvest(enc: Encounter): void {
     const rec = enc.heart;
     const s = rec.state;

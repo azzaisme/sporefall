@@ -6,6 +6,7 @@
  * Chunk 03: the run owns the generated Safehaven (`RunWorld`), the radial `PlayerController`
  * (authoritative movement), `PlayerVitals` (health/shield) and the first-person camera/viewmodel.
  */
+import { QUALITY_PROFILES } from '../scene/RenderQuality';
 import type { AppBase } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId, type DifficultyTuning, type RunRules } from '../config/difficulty';
 import { TerminalSystem } from './TerminalSystem';
@@ -874,6 +875,7 @@ export class RunSession {
     this.world.setFov(s.fov);
     this.world.setFx({ reducedMotion: s.reducedMotion, headBob: s.headBob, cameraShake: s.cameraShake });
     this.player.sprintMode = s.sprintMode;
+    this.world.applyQuality(QUALITY_PROFILES[s.quality]);
   }
 
   setCameraActive(active: boolean): void {

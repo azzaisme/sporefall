@@ -50,6 +50,7 @@ import type { Contract, ContractEvent } from '../app/Contract';
 import { EXTRACTION } from '../config/hostility';
 import { qFromBasis, quat } from '../math/quat';
 import { Quat } from 'playcanvas';
+import { PostFx, type QualityProfile } from './RenderQuality';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -139,6 +140,19 @@ export class RunWorld {
     fog.end = BELT_HAZE.end;
     if (this.camera.entity.camera) this.camera.entity.camera.fog = fog;
     this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
+    this.postFx = new PostFx(app, this.camera.entity.camera!);
+    scope.add(() => this.postFx.destroy());
+  }
+
+  /** HDR post (bloom / SSAO) on the run camera; created lazily by `applyQuality`. */
+  readonly postFx: PostFx;
+  private readonly lightUp = v3();
+  private readonly lightView = v3();
+
+  /** Quality preset → shadows + post (spec §14.6). Safe mid-run; never rebuilds the world. */
+  applyQuality(p: QualityProfile): void {
+    this.lighting.applyQuality(p);
+    this.postFx.apply(p);
   }
 
   /** The active world's generated data. */
@@ -327,12 +341,21 @@ export class RunWorld {
     if (!b) return false;
     const up = v3(b.landingUp.x, b.landingUp.y, b.landingUp.z);
     const axis = v3(b.hullAxis.x, b.hullAxis.y, b.hullAxis.z);
-    const dir = v3(axis.x * 0.72 + up.x * 0.7, axis.y * 0.72 + up.y * 0.7, axis.z * 0.72 + up.z * 0.7);
+    // Course: climb off the extraction world toward a point between the final belt vantage and
+    // the belt centre — in front of every world from the pull-back camera — so the departing
+    // shuttle is never hidden behind a world and stays in frame on every seed.
+    const v = this.beltVantage();
+    const aim = v3(v.pos.x * 0.45 + v.target.x * 0.55, v.pos.y * 0.45 + v.target.y * 0.55, v.pos.z * 0.45 + v.target.z * 0.55);
+    const toCen = v3(aim.x - b.landing.x, aim.y - b.landing.y, aim.z - b.landing.z);
+    const tl = Math.hypot(toCen.x, toCen.y, toCen.z) || 1;
+    toCen.x /= tl; toCen.y /= tl; toCen.z /= tl;
+    const dir = v3(toCen.x, toCen.y, toCen.z);
+    const ku = dir.x * up.x + dir.y * up.y + dir.z * up.z;
+    if (ku < 0.4) { dir.x += up.x * (0.4 - ku); dir.y += up.y * (0.4 - ku); dir.z += up.z * (0.4 - ku); }
     const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
     dir.x /= l; dir.y /= l; dir.z /= l;
     const from = v3(b.landing.x, b.landing.y, b.landing.z);
     const camNear = v3(from.x + up.x * 3.2 + b.rampDir.x * 13 - axis.x * 5, from.y + up.y * 3.2 + b.rampDir.y * 13 - axis.y * 5, from.z + up.z * 3.2 + b.rampDir.z * 13 - axis.z * 5);
-    const v = this.beltVantage();
     this.escape = { t: 0, duration: EXTRACTION.escapeSeconds, from, up, dir, axis, camNear, camFar: v.pos, lookFar: v.target };
     this.viewmodel.setVisible(false);
     return true;
@@ -347,7 +370,7 @@ export class RunWorld {
     const t = e.t;
     // Shuttle: lift off (0–0.9 s), then accelerate away along a climbing course.
     const lift = 3.2 * smooth01(t / 0.9);
-    const s = t > 0.9 ? 0.5 * 34 * (t - 0.9) * (t - 0.9) : 0;
+    const s = t > 0.9 ? 0.5 * 22 * (t - 0.9) * (t - 0.9) : 0;
     const pos = v3(e.from.x + e.up.x * lift + e.dir.x * s, e.from.y + e.up.y * lift + e.dir.y * s, e.from.z + e.up.z * lift + e.dir.z * s);
     const k = smooth01((t - 0.7) / 1.4);
     const fwd = v3(e.axis.x * (1 - k) + e.dir.x * k, e.axis.y * (1 - k) + e.dir.y * k, e.axis.z * (1 - k) + e.dir.z * k);
@@ -360,14 +383,29 @@ export class RunWorld {
     // Model basis: +X = nose (fwd), +Y = up, +Z = side.
     const q = qFromBasis(quat(), fwd, upS, v3(-side.x, -side.y, -side.z));
     cv?.setShuttlePose(pos, new Quat(q.x, q.y, q.z, q.w));
+    this.escapeShuttle.x = pos.x; this.escapeShuttle.y = pos.y; this.escapeShuttle.z = pos.z;
     if (cv && dt > 0) {
       const back = v3(-fwd.x, -fwd.y, -fwd.z);
+      const cp = this.camera.worldPosition;
+      const cd = Math.hypot(pos.x - cp.x, pos.y - cp.y, pos.z - cp.z);
+      cv.glint(v3(pos.x - fwd.x * 2.4 + upS.x * 1.2, pos.y - fwd.y * 2.4 + upS.y * 1.2, pos.z - fwd.z * 2.4 + upS.z * 1.2), Math.max(1.4, cd * 0.05), Math.min(1, t / 0.9) * 1.2);
       for (let i = 0; i < 2; i++) cv.thrust(v3(pos.x + back.x * 2.6 + upS.x * 1.2, pos.y + back.y * 2.6 + upS.y * 1.2, pos.z + back.z * 2.6 + upS.z * 1.2), back, 1 + Math.min(2, s / 40));
     }
-    // Camera: close external shot → pull back and up to frame the whole belt.
-    const c = smooth01((t - 1.0) / 3.4);
-    const camPos = v3(e.camNear.x + (e.camFar.x - e.camNear.x) * c, e.camNear.y + (e.camFar.y - e.camNear.y) * c, e.camNear.z + (e.camFar.z - e.camNear.z) * c);
-    const lk = smooth01((t - 1.6) / 3);
+    // Camera: close external shot → chase behind the climbing shuttle (the extraction world falls
+    // away below, so it can never hide the craft) → pull back and up to frame the whole belt, the
+    // look target keeping the shuttle weighted in frame until the end.
+    const side0 = v3(e.up.y * e.dir.z - e.up.z * e.dir.y, e.up.z * e.dir.x - e.up.x * e.dir.z, e.up.x * e.dir.y - e.up.y * e.dir.x);
+    const s0 = Math.hypot(side0.x, side0.y, side0.z) || 1;
+    const chase = v3(
+      pos.x - e.dir.x * 16 + e.up.x * 6 + (side0.x / s0) * 7,
+      pos.y - e.dir.y * 16 + e.up.y * 6 + (side0.y / s0) * 7,
+      pos.z - e.dir.z * 16 + e.up.z * 6 + (side0.z / s0) * 7,
+    );
+    const ch = smooth01((t - 0.8) / 1.2);
+    const near = v3(e.camNear.x + (chase.x - e.camNear.x) * ch, e.camNear.y + (chase.y - e.camNear.y) * ch, e.camNear.z + (chase.z - e.camNear.z) * ch);
+    const c = smooth01((t - 1.9) / 3.0);
+    const camPos = v3(near.x + (e.camFar.x - near.x) * c, near.y + (e.camFar.y - near.y) * c, near.z + (e.camFar.z - near.z) * c);
+    const lk = smooth01((t - 2.1) / 2.8) * 0.65;
     const look = v3(pos.x + (e.lookFar.x - pos.x) * lk, pos.y + (e.lookFar.y - pos.y) * lk, pos.z + (e.lookFar.z - pos.z) * lk);
     const camUp = c < 0.5 ? e.up : v3(0, 1, 0);
     this.camera.setOverride(new Vec3(camPos.x, camPos.y, camPos.z), new Vec3(look.x, look.y, look.z), new Vec3(camUp.x, camUp.y, camUp.z));
@@ -377,6 +415,18 @@ export class RunWorld {
     if (this.network) this.network.sync = 0.35 * pulse * Math.min(1, t / 1.2);
     void contract;
     return t >= e.duration;
+  }
+
+  /** Last escape shuttle position (tests: framing check). */
+  readonly escapeShuttle = v3();
+
+  /** Escape framing check (tests): the shuttle's position in screen pixels and whether it is in front. */
+  escapeShuttleScreen(): { x: number; y: number; z: number } | null {
+    const cam = this.camera.entity.camera;
+    if (!this.escape || !cam) return null;
+    const out = new Vec3();
+    cam.worldToScreen(new Vec3(this.escapeShuttle.x, this.escapeShuttle.y, this.escapeShuttle.z), out);
+    return { x: out.x, y: out.y, z: out.z };
   }
 
   /** Viewpoint above the band where the seven worlds overlap least, looking at the centroid. */
@@ -478,6 +528,14 @@ export class RunWorld {
     }, PLAYER.walkSpeed);
     const p = this.camera.worldPosition;
     this.sky.follow(p);
+    const c = (this.bodies.get(this.activeId) as WorldBody).def.center;
+    const lu = this.lightUp;
+    lu.x = p.x - c.x; lu.y = p.y - c.y; lu.z = p.z - c.z;
+    const ll = Math.hypot(lu.x, lu.y, lu.z) || 1;
+    lu.x /= ll; lu.y /= ll; lu.z /= ll;
+    const fw = this.camera.entity.forward;
+    this.lightView.x = fw.x; this.lightView.y = fw.y; this.lightView.z = fw.z;
+    this.lighting.update(lu, this.lightView);
     this.updateLod(p);
     // Results / escape: the fungal pulse keeps moving on real time while the run is frozen.
     this.network?.update(dt > 0 ? dt : ambientDt);

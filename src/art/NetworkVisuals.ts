@@ -5,7 +5,7 @@
  * pulse (`triggerGlobalPulse(worldId)`, called by chunks 09/10 after each heart harvest) runs
  * outward from a world along the graph, hop by hop. Non-colliding: never part of CollisionWorld.
  */
-import { Color, Entity, MeshInstance, SHADERLANGUAGE_GLSL, StandardMaterial, type AppBase } from 'playcanvas';
+import { BLEND_ADDITIVE, Color, CULLFACE_NONE, Entity, MeshInstance, SHADERLANGUAGE_GLSL, StandardMaterial, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import type { WorldId } from '../config/world';
 import type { BeltLayout } from '../world/BeltGenerator';
@@ -49,12 +49,15 @@ interface EdgeRender {
   readonly a: WorldId;
   readonly b: WorldId;
   readonly mi: MeshInstance;
+  readonly glow: MeshInstance | null;
 }
 
 export class NetworkVisuals {
   readonly root: Entity;
   readonly geometry: readonly StrandGeometry[];
   private readonly material: StandardMaterial;
+  /** Additive sheath (same pulse chunk, unlit, soft): the strands read from the belt overview. */
+  private readonly glowMaterial: StandardMaterial;
   private readonly edges: EdgeRender[] = [];
   private time = 0;
   private globalTime = -1000;
@@ -90,6 +93,24 @@ export class NetworkVisuals {
     m.update();
     scope.own(m);
     this.material = m;
+    const gm = new StandardMaterial();
+    gm.name = 'fungal-network-glow';
+    gm.useLighting = false;
+    gm.useFog = false;
+    gm.useSkybox = false;
+    gm.diffuse = new Color(0, 0, 0);
+    gm.emissive = new Color(1, 1, 1);
+    gm.emissiveVertexColor = true;
+    gm.vertexColorGamma = true;
+    gm.emissiveIntensity = 0.16;
+    gm.blendType = BLEND_ADDITIVE;
+    gm.depthWrite = false;
+    gm.cull = CULLFACE_NONE;
+    gm.shaderChunksVersion = '2.24';
+    gm.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', PULSE_CHUNK);
+    gm.update();
+    scope.own(gm);
+    this.glowMaterial = gm;
     this.geometry = buildNetworkGeometry(belt, planets);
     let tris = 0;
     for (const s of this.geometry) {
@@ -99,10 +120,19 @@ export class NetworkVisuals {
       mi.setParameter('uEdgeDir', 1);
       mi.setParameter('uDimA', 0);
       mi.setParameter('uDimB', 0);
+      let glow: MeshInstance | null = null;
+      if (s.glow) {
+        glow = new MeshInstance(createMesh(device, s.glow, scope), gm);
+        glow.setParameter('uEdgeDelay', 0);
+        glow.setParameter('uEdgeDir', 1);
+        glow.setParameter('uDimA', 0);
+        glow.setParameter('uDimB', 0);
+        tris += s.glow.indices.length / 3;
+      }
       const e = new Entity(`strand-${s.edgeId}`);
-      e.addComponent('render', { meshInstances: [mi], castShadows: false, receiveShadows: false });
+      e.addComponent('render', { meshInstances: glow ? [mi, glow] : [mi], castShadows: false, receiveShadows: false });
       this.root.addChild(e);
-      this.edges.push({ a: s.a, b: s.b, mi });
+      this.edges.push({ a: s.a, b: s.b, mi, glow });
       tris += s.mesh.indices.length / 3;
     }
     this.triangles = tris;
@@ -137,8 +167,10 @@ export class NetworkVisuals {
     for (const e of this.edges) {
       const ha = hops.get(e.a) ?? 99;
       const hb = hops.get(e.b) ?? 99;
-      e.mi.setParameter('uEdgeDelay', Math.min(ha, hb) * 1.1);
-      e.mi.setParameter('uEdgeDir', ha <= hb ? 1 : -1);
+      for (const mi of e.glow ? [e.mi, e.glow] : [e.mi]) {
+        mi.setParameter('uEdgeDelay', Math.min(ha, hb) * 1.1);
+        mi.setParameter('uEdgeDir', ha <= hb ? 1 : -1);
+      }
     }
     this.globalTime = 0;
   }
@@ -156,8 +188,10 @@ export class NetworkVisuals {
     this.harvestedKey = key;
     const set = new Set(ids);
     for (const e of this.edges) {
-      e.mi.setParameter('uDimA', set.has(e.a) ? 1 : 0);
-      e.mi.setParameter('uDimB', set.has(e.b) ? 1 : 0);
+      for (const mi of e.glow ? [e.mi, e.glow] : [e.mi]) {
+        mi.setParameter('uDimA', set.has(e.a) ? 1 : 0);
+        mi.setParameter('uDimB', set.has(e.b) ? 1 : 0);
+      }
     }
   }
 
@@ -168,15 +202,22 @@ export class NetworkVisuals {
       this.globalTime += dt;
       if (this.globalTime > 30) this.globalTime = -1000;
     }
-    this.material.setParameter('uNetTime', this.time);
-    // The tier change eases in behind the hop-by-hop global pulse (≈ 4 s), not as a flash.
-    this.tier += (this.targetTier - this.tier) * Math.min(1, dt * 0.35);
-    this.intensity = 1 + this.tier * 0.3;
-    this.material.setParameter('uNetIntensity', this.intensity);
-    this.material.setParameter('uNetTier', this.tier);
-    this.material.setParameter('uNetGlobalTime', this.globalTime);
-    this.dim += (this.dimTarget - this.dim) * Math.min(1, dt * 0.8);
-    this.material.setParameter('uNetDim', this.dim);
-    this.material.setParameter('uNetSync', this.sync);
+    for (const m of [this.material, this.glowMaterial]) this.applyUniforms(m, dt);
   }
+
+  private applyUniforms(m: StandardMaterial, dt: number): void {
+    if (m === this.material) {
+      // The tier change eases in behind the hop-by-hop global pulse (≈ 4 s), not as a flash.
+      this.tier += (this.targetTier - this.tier) * Math.min(1, dt * 0.35);
+      this.intensity = 1 + this.tier * 0.3;
+      this.dim += (this.dimTarget - this.dim) * Math.min(1, dt * 0.8);
+    }
+    m.setParameter('uNetTime', this.time);
+    m.setParameter('uNetIntensity', this.intensity);
+    m.setParameter('uNetTier', this.tier);
+    m.setParameter('uNetGlobalTime', this.globalTime);
+    m.setParameter('uNetDim', this.dim);
+    m.setParameter('uNetSync', this.sync);
+  }
+
 }

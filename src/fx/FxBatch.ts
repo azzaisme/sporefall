@@ -107,6 +107,8 @@ export function additiveMaterial(name: string, tex: Texture, intensity: number, 
 }
 
 export class FxBatch {
+  /** Fraction of every batch's sprite pool in use (render quality preset; 1 = full pool). */
+  static budgetScale = 1;
   readonly entity: Entity;
   private readonly mesh: Mesh;
   private readonly positions: Float32Array;
@@ -350,16 +352,20 @@ export class FxBatch {
   }
 
   private nextSprite(): Sprite {
-    for (let i = 0; i < this.sprites.length; i++) {
-      const k = (this.spriteCursor + i) % this.sprites.length;
+    // Quality preset budget (§14.6): Low uses a smaller slice of the pool; sprites outside the slice
+    // simply age out after a preset change.
+    const n = Math.max(8, Math.min(this.sprites.length, Math.ceil(this.sprites.length * FxBatch.budgetScale)));
+    if (this.spriteCursor >= n) this.spriteCursor = 0;
+    for (let i = 0; i < n; i++) {
+      const k = (this.spriteCursor + i) % n;
       if (!this.sprites[k]!.alive) {
-        this.spriteCursor = (k + 1) % this.sprites.length;
+        this.spriteCursor = (k + 1) % n;
         return this.sprites[k]!;
       }
     }
     // Full: recycle the next one in rotation (oldest-ish).
     const s = this.sprites[this.spriteCursor]!;
-    this.spriteCursor = (this.spriteCursor + 1) % this.sprites.length;
+    this.spriteCursor = (this.spriteCursor + 1) % n;
     return s;
   }
 

@@ -3,11 +3,11 @@
  * cage, membrane, layered luminous inner core, unmistakable landmark"; palette #D64A89 / #FFB6D7).
  * Pure geometry (GeoBuilder), model space: origin at the heart's base on the ground, +Y up.
  *
- *  - cage: eight dark plum roots arching from a wide footing into a crown above the core, eight
- *    lower ribs that grip the membrane, ten surface roots spreading over the arena floor;
- *  - glow: luminous seams along the roots + the faceted core shell (deep magenta facets with bright
- *    meridian seams) + its pale hot inner bulb;
- *  - membrane: a smooth ellipsoid shell around the core (rendered additive / translucent);
+ *  - cage: six slender plum roots bowing out around the membrane into a crown (they frame the
+ *    core rather than hide it), six low claws cupping it, a root mound and ten surface roots;
+ *  - glow: luminous seams along roots and claws + five magenta petals with bright edges, open
+ *    between them onto a layered core (pink bulb around a white-hot nucleus);
+ *  - membrane: an ellipsoid shell with a faint cellular lattice (rendered additive / translucent);
  *  - husk: the same cage dried grey-brown and a shrivelled grey core (harvested state).
  * Proportions match `HEART_DIMENSIONS` (cage radius 1.5 m, core at 2.05 m, membrane 1.35 m).
  */
@@ -17,16 +17,18 @@ import { tube } from './BiomeModels';
 import { ellipsoid } from './EnemyModels';
 import { GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
 
-const ROOT_DARK = rgb('#3a1d36');
-const ROOT_MID = rgb('#5e2b55');
-const ROOT_RIM = rgb('#8a4278');
+const ROOT_DARK = rgb('#43233f');
+const ROOT_MID = rgb('#6d3462');
+const ROOT_RIM = rgb('#9a5288');
 const SEAM = rgb('#ff7fbf', 1);
 const SEAM_HOT = rgb('#ffd1e8', 1);
-const SHELL = rgb('#7a1c4a', 0.6);
-const SHELL_DEEP = rgb('#3c0b26', 0.45);
-const SHELL_SEAM = rgb('#ff8cc6', 1);
-const CORE_HOT = rgb('#ffe4f1', 1);
-const MEMBRANE = rgb('#9c3366', 1);
+const SHELL = rgb('#d64a89', 0.9);
+const SHELL_DEEP = rgb('#7a1f52', 0.7);
+const SHELL_SEAM = rgb('#ffb6d7', 1);
+const CORE_HOT = rgb('#fff0f7', 1);
+const CORE_PINK = rgb('#ff8cc2', 1);
+const MEMBRANE = rgb('#b23f7a', 1);
+const MEMBRANE_CELL = rgb('#ff9fd0', 1);
 const HUSK = rgb('#4d4746');
 const HUSK_LIGHT = rgb('#8c8580');
 const HUSK_DUST = rgb('#a59d95');
@@ -51,20 +53,22 @@ function rootCurves(seed: number): RootCurve[] {
   const r = mulberry32(seed);
   const D = HEART_DIMENSIONS;
   const out: RootCurve[] = [];
-  // Main arching roots: wide footing → bulge around the membrane → crown above the core.
-  for (let i = 0; i < 8; i++) {
-    const a0 = (i / 8) * Math.PI * 2 + (r() - 0.5) * 0.25;
-    const twist = 0.3 + r() * 0.25;
+  // Main arching roots: six slender roots from a wide footing, bowing OUT around the membrane
+  // (so they frame the core instead of hiding it) and meeting in a crown above it.
+  for (let i = 0; i < 6; i++) {
+    const a0 = (i / 6) * Math.PI * 2 + (r() - 0.5) * 0.2;
+    const twist = 0.35 + r() * 0.2;
     const pts: P3[] = [];
     const radii: number[] = [];
-    const N = 12;
+    const N = 16;
     for (let k = 0; k <= N; k++) {
       const t = k / N;
-      const rad = t < 0.22 ? 2.15 - (2.15 - D.cageRadius - 0.08) * (t / 0.22) : t < 0.62 ? D.cageRadius + 0.1 + Math.sin(((t - 0.22) / 0.4) * Math.PI) * 0.12 : (D.cageRadius + 0.1) * (1 - (t - 0.62) / 0.38) + 0.18 * ((t - 0.62) / 0.38);
-      const y = t < 0.22 ? -0.08 + 0.55 * (t / 0.22) ** 1.6 : 0.47 + (D.cageHeight - 0.47) * Math.sin(((t - 0.22) / 0.78) * Math.PI * 0.5);
+      // Footing 2.3 m → 1.62 m at the membrane's equator → crown.
+      const rad = t < 0.2 ? 2.3 - (2.3 - D.cageRadius - 0.05) * (t / 0.2) ** 0.8 : t < 0.6 ? D.cageRadius + 0.05 + Math.sin(((t - 0.2) / 0.4) * Math.PI) * 0.2 : (D.cageRadius + 0.05) * Math.cos(((t - 0.6) / 0.4) * Math.PI * 0.5) ** 1.3 + 0.1;
+      const y = t < 0.2 ? -0.08 + 0.5 * (t / 0.2) ** 1.6 : 0.42 + (D.cageHeight - 0.42) * Math.sin(((t - 0.2) / 0.8) * Math.PI * 0.5);
       const a = a0 + twist * t + Math.sin(t * 9 + i) * 0.03;
       pts.push([Math.cos(a) * rad, y, Math.sin(a) * rad]);
-      radii.push(0.25 * (1 - t) + 0.06 + (k === N ? -0.03 : 0));
+      radii.push(0.2 * (1 - t) ** 1.3 + 0.045);
     }
     out.push({ pts, radii });
   }
@@ -75,17 +79,18 @@ function lowerRibs(seed: number): RootCurve[] {
   const r = mulberry32(seed ^ 0x51);
   const D = HEART_DIMENSIONS;
   const out: RootCurve[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a0 = ((i + 0.5) / 8) * Math.PI * 2 + (r() - 0.5) * 0.2;
+  // Six short claws cupping the underside of the membrane (they hold the core up, below eye line).
+  for (let i = 0; i < 6; i++) {
+    const a0 = ((i + 0.5) / 6) * Math.PI * 2 + (r() - 0.5) * 0.2;
     const pts: P3[] = [];
     const radii: number[] = [];
     for (let k = 0; k <= 8; k++) {
       const t = k / 8;
-      const rad = 1.75 - 0.42 * Math.sin(t * Math.PI * 0.5) + 0.06 * Math.sin(t * 7 + i);
-      const y = -0.05 + (D.coreHeight + 0.2) * Math.sin(t * Math.PI * 0.5) ** 1.3;
-      const a = a0 - 0.22 * t;
+      const rad = 1.7 - 0.35 * Math.sin(t * Math.PI * 0.5) + 0.05 * Math.sin(t * 7 + i);
+      const y = -0.05 + (D.coreHeight - 0.85) * Math.sin(t * Math.PI * 0.5) ** 1.2;
+      const a = a0 - 0.2 * t;
       pts.push([Math.cos(a) * rad, y, Math.sin(a) * rad]);
-      radii.push(0.15 * (1 - t * 0.75) + 0.02);
+      radii.push(0.13 * (1 - t * 0.8) + 0.02);
     }
     out.push({ pts, radii });
   }
@@ -141,12 +146,12 @@ function addSeams(g: GeoBuilder, curves: readonly RootCurve[]): void {
 /** Six curved petals around the core (flat facets), with luminous seams along their edges. */
 function petals(shell: GeoBuilder, glow: GeoBuilder, cy: number, r: number, seed: number): void {
   const rnd = mulberry32(seed);
-  const N = 6;
+  const N = 5;
   const rings = 7;
   const cols = 3;
   for (let p = 0; p < N; p++) {
     const a0 = (p / N) * Math.PI * 2 + (rnd() - 0.5) * 0.15;
-    const span = ((Math.PI * 2) / N) * 0.74;
+    const span = ((Math.PI * 2) / N) * 0.6;
     const tilt = 0.08 + rnd() * 0.1;
     const pt = (u: number, v: number): P3 => {
       // u across the petal (0..1), v from bottom (0) to top (1).
@@ -188,21 +193,35 @@ export function buildHeartModel(seed = 7): HeartModelParts {
   const ribs = lowerRibs(seed);
   const floor = surfaceRoots(seed);
 
-  addRoots(cage, mains, ROOT_DARK, ROOT_RIM, 8);
+  addRoots(cage, mains, ROOT_DARK, ROOT_RIM, 7);
   addRoots(cage, ribs, ROOT_DARK, ROOT_MID, 6);
   addRoots(cage, floor, ROOT_MID, ROOT_DARK, 6);
-  // Crown knot where the main roots meet above the core.
-  ellipsoid(cage, { c: [0, D.cageHeight - 0.05, 0], r: [0.32, 0.26, 0.32], seg: 10, rings: 6, flat: true, jitter: 0.12, seed, color: (n) => mixColor(ROOT_MID, ROOT_RIM, Math.max(0, n[1])) });
+  // Crown knot where the main roots meet above the core, and a root mound on the ground.
+  ellipsoid(cage, { c: [0, D.cageHeight - 0.05, 0], r: [0.26, 0.22, 0.26], seg: 10, rings: 6, flat: true, jitter: 0.12, seed, color: (n) => mixColor(ROOT_MID, ROOT_RIM, Math.max(0, n[1])) });
+  ellipsoid(cage, { c: [0, -0.05, 0], r: [1.55, 0.42, 1.55], seg: 18, rings: 6, latMin: 0.5, flat: true, jitter: 0.1, seed: seed + 5, color: (n) => mixColor(ROOT_DARK, ROOT_MID, Math.max(0, n[1]) * 0.8) });
   addSeams(seams, mains);
+  addSeams(seams, ribs);
 
   // Layered core: six dark faceted petals (luminous edges) cupping a hot inner bulb that shows
   // through the gaps between them.
   petals(shell, seams, D.coreHeight, D.coreRadius, seed + 3);
-  ellipsoid(inner, { c: [0, D.coreHeight, 0], r: [0.5, 0.58, 0.5], seg: 14, rings: 10, color: (n) => mixColor(CORE_HOT, SEAM_HOT, Math.abs(n[1]) * 0.6) });
-  ellipsoid(membrane, { c: [0, D.coreHeight, 0], r: [D.membraneRadius, D.membraneRadius * 1.08, D.membraneRadius], seg: 24, rings: 16, color: (_n, lat) => mixColor(MEMBRANE, shade(MEMBRANE, 0.6), Math.abs(lat - 0.5) * 2) });
+  // Layered luminous core: a white-hot nucleus inside a pink glowing bulb.
+  ellipsoid(inner, { c: [0, D.coreHeight, 0], r: [0.6, 0.7, 0.6], seg: 16, rings: 12, color: (n) => mixColor(CORE_HOT, CORE_PINK, Math.min(1, Math.abs(n[1]) * 0.9 + 0.15)) });
+  ellipsoid(inner, { c: [0, D.coreHeight + 0.05, 0], r: [0.3, 0.36, 0.3], seg: 10, rings: 8, color: () => CORE_HOT });
+  // Membrane: a translucent shell with a faint cellular lattice (brighter cell walls).
+  ellipsoid(membrane, {
+    c: [0, D.coreHeight, 0], r: [D.membraneRadius, D.membraneRadius * 1.08, D.membraneRadius], seg: 36, rings: 22,
+    color: (n, lat) => {
+      const ph = Math.atan2(n[0], n[2]);
+      const cell = Math.max(Math.abs(Math.sin(ph * 6 + lat * 3)), Math.abs(Math.sin(lat * Math.PI * 7)));
+      const wall = Math.pow(cell, 8);
+      return mixColor(mixColor(MEMBRANE, shade(MEMBRANE, 0.55), Math.abs(lat - 0.5) * 1.6), MEMBRANE_CELL, wall * 0.8);
+    },
+  });
 
   // Harvested husk: same cage dried out, crown collapsed a little, shrivelled grey core.
-  addRoots(cageHusk, mains, HUSK, HUSK_LIGHT, 8);
+  addRoots(cageHusk, mains, HUSK, HUSK_LIGHT, 7);
+  ellipsoid(cageHusk, { c: [0, -0.05, 0], r: [1.5, 0.36, 1.5], seg: 18, rings: 6, latMin: 0.5, flat: true, jitter: 0.16, seed: seed + 5, color: () => HUSK });
   addRoots(cageHusk, ribs, HUSK, HUSK_DUST, 6);
   addRoots(cageHusk, floor, HUSK_LIGHT, HUSK, 6);
   ellipsoid(cageHusk, { c: [0, D.cageHeight - 0.08, 0], r: [0.3, 0.22, 0.3], seg: 10, rings: 6, flat: true, jitter: 0.18, seed, color: () => HUSK_LIGHT });

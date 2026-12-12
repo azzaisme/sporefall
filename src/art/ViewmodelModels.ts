@@ -73,8 +73,11 @@ const CYAN = rgb('#2ad9e7');
 const CYAN_HI = rgb('#97ffff');
 const GLOVE = rgb('#3a3f47');
 const GLOVE_PAD = rgb('#5b616c');
-const SUIT = rgb('#6c5a48');
-const SUIT_DARK = rgb('#54473a');
+// Suit sleeves: slate canvas with quilted padding ribs (lighter), not flat brown.
+const SUIT = rgb('#4f5a68');
+const SUIT_DARK = rgb('#3d4652');
+const SUIT_RIB = rgb('#66727f');
+const SUIT_ACCENT = rgb('#c9692b');
 
 // ---------------------------------------------------------------- convex primitive helpers
 
@@ -244,11 +247,31 @@ function buildHand(part: VmPart, wrist: P3, elbow: P3, side: number, gripAxisTil
   limb(metal, [wrist[0] + side * 0.01, wrist[1] - 0.005, wrist[2] + 0.02], [wrist[0] + side * 0.016, wrist[1] - 0.012, wrist[2] + 0.07], 0.03, 0.034, 8, ALLOY_DARK, ALLOY);
   limb(metal, [wrist[0] + side * 0.012, wrist[1] - 0.007, wrist[2] + 0.035], [wrist[0] + side * 0.013, wrist[1] - 0.008, wrist[2] + 0.047], 0.0325, 0.0335, 8, HAZARD, HAZARD);
   put(glow, bevelBox(0.004, 0.009, 0.012, 0.002, CYAN), [wrist[0] + side * 0.041, wrist[1] + 0.004, wrist[2] + 0.055]);
-  // Sleeve (two tapered segments with a seam).
+  // Sleeve: padded slate canvas in quilted ribs, an orange accent stripe along the top, and an
+  // armoured forearm plate with a hazard edge on the outer side.
+  const w0: P3 = [wrist[0] + side * 0.016, wrist[1] - 0.012, wrist[2] + 0.065];
   const mid: P3 = [(wrist[0] + elbow[0]) / 2 + side * 0.01, (wrist[1] + elbow[1]) / 2 - 0.01, (wrist[2] + elbow[2]) / 2];
-  limb(matte, [wrist[0] + side * 0.016, wrist[1] - 0.012, wrist[2] + 0.065], mid, 0.036, 0.043, 10, SUIT, SUIT_DARK);
+  const lerpP = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const ribs = 7;
+  for (let i = 0; i < ribs; i++) {
+    const a = lerpP(w0, mid, i / ribs), b = lerpP(w0, mid, (i + 1) / ribs);
+    const r0 = 0.036 + 0.007 * (i / ribs), r1 = 0.036 + 0.007 * ((i + 1) / ribs);
+    limb(matte, a, b, r0 + (i % 2) * 0.002, r1 + (i % 2) * 0.002, 10, i % 2 === 0 ? SUIT : SUIT_RIB, SUIT_DARK);
+  }
   limb(matte, mid, elbow, 0.044, 0.052, 10, SUIT_DARK, SUIT_DARK);
   limb(metal, [mid[0], mid[1], mid[2] - 0.01], [mid[0], mid[1], mid[2] + 0.012], 0.0455, 0.0455, 10, HAZARD, HAZARD);
+  // Accent stripe on top of the forearm and upper sleeve.
+  limb(matte, [w0[0], w0[1] + 0.037, w0[2]], [mid[0], mid[1] + 0.044, mid[2]], 0.006, 0.006, 4, SUIT_ACCENT);
+  limb(matte, [mid[0], mid[1] + 0.046, mid[2] + 0.012], [elbow[0], elbow[1] + 0.052, elbow[2]], 0.006, 0.006, 4, SUIT_ACCENT);
+  // Forearm armour plate (outer side) following the forearm segment.
+  {
+    const { m, length } = segmentAffine(lerpP(w0, mid, 0.15), lerpP(w0, mid, 0.85));
+    const plate = new GeoBuilder();
+    put(plate, bevelBox(0.012, 0.026, length * 0.5, 0.006, ALLOY), [side * 0.038, 0.006, length * 0.5]);
+    put(plate, bevelBox(0.013, 0.004, length * 0.46, 0.002, HAZARD), [side * 0.039, 0.033, length * 0.5]);
+    put(plate, bevelBox(0.004, 0.006, 0.008, 0.002, CYAN), [side * 0.051, 0.0, length * 0.25]);
+    metal.append(plate, m);
+  }
 }
 
 // ---------------------------------------------------------------- the carbine

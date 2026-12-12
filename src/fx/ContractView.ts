@@ -16,7 +16,7 @@
  * descending on its thrusters, landing dust and the ramp lowering. A plain fallback hull is used if
  * the detailed shuttle build fails (boarding never depends on art).
  */
-import { BLEND_ADDITIVE, Color, CULLFACE_NONE, Entity, MeshInstance, Quat, StandardMaterial, Vec3, type AppBase } from 'playcanvas';
+import { BLEND_ADDITIVE, Color, CULLFACE_NONE, Entity, LIGHTFALLOFF_LINEAR, MeshInstance, Quat, StandardMaterial, Vec3, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import type { Contract, ContractEvent } from '../app/Contract';
 import type { Gameplay } from '../app/Gameplay';
@@ -156,7 +156,16 @@ export class ContractView {
     this.fx = new FxBatch(app, scope, this.root, 'contract', 1400, 1.6);
     this.decals = new GroundDecals(app, scope, this.root, collision, 400);
     this.matte = vcMaterial('contract-matte', 0.3, scope);
+    // One local light for the heart the player is at (spec §12.2: "local point light for heart …
+    // only if affordable" — a single unshadowed omni, moved to the active heart).
+    this.heartLight = new Entity('heart-light');
+    this.heartLight.addComponent('light', { type: 'omni', color: new Color(1, 0.42, 0.68), intensity: 1, range: 6.5, castShadows: false, falloffMode: LIGHTFALLOFF_LINEAR });
+    this.heartLight.enabled = false;
+    this.root.addChild(this.heartLight);
   }
+
+  private readonly heartLight: Entity;
+  private heartLightUsed = false;
 
   setCollision(c: CollisionWorld): void {
     this.decals.setCollision(c);
@@ -175,7 +184,7 @@ export class ContractView {
     const parts = buildHeartModel(id.charCodeAt(0) * 31 + 7);
     const glow = vcMaterial(`heart-glow-${id}`, 0.6, scope, true);
     const shell = vcMaterial(`heart-shell-${id}`, 0.75, scope, true);
-    shell.emissiveIntensity = 0.22;
+    shell.emissiveIntensity = 0.55;
     shell.update();
     const membraneMat = new StandardMaterial();
     membraneMat.name = `heart-membrane-${id}`;
@@ -286,12 +295,14 @@ export class ContractView {
   update(dt: number, contract: Contract, events: readonly ContractEvent[], eye: ReadonlyV3, gameplay: Gameplay): void {
     this.time += dt;
     for (const e of events) this.onEvent(e, eye);
+    this.heartLightUsed = false;
     const hs = contract.hearts;
     for (const [id, h] of this.hearts) {
       const rec = hs.hearts.get(id);
       if (!rec) continue;
       this.updateHeart(dt, h, rec.state.encounterStatus, rec.state.tendrilsDestroyed, hs.encounter?.heart === rec ? hs.encounter : null, eye, gameplay.planet.spec.id === id && !gameplay.detached);
     }
+    if (this.heartLight.enabled !== this.heartLightUsed) this.heartLight.enabled = this.heartLightUsed;
     if (this.beacon) this.updateBeacon(dt, this.beacon, contract, gameplay);
     const cam = this.camera.entity;
     this.camPos.copy(cam.getPosition());
@@ -424,9 +435,17 @@ export class ContractView {
     const beat = enc ? Math.pow(0.5 + 0.5 * Math.sin(h.time * Math.PI * 2 * (enc.stage === 'channel' ? 1.6 : 1.05)), 4) : 0;
     const channel = enc && enc.stage === 'channel' ? enc.channel / 2.2 : 0;
     const shielded = status === 'shielded';
-    const base = shielded ? 0.85 : 1.35;
-    h.glow.emissiveIntensity = base + 0.45 * breath + 1.1 * beat + 1.2 * channel + 1.5 * h.flash;
+    const base = shielded ? 1.0 : 1.6;
+    h.glow.emissiveIntensity = base + 0.5 * breath + 1.1 * beat + 1.2 * channel + 1.5 * h.flash;
     h.glow.update();
+    if (active) {
+      // Local pink light: the cage, ground roots and nearby wildlife pick up the core's glow.
+      this.heartLightUsed = true;
+      const c = f.core;
+      this.heartLight.setPosition(c.x + f.up.x * 0.2, c.y + f.up.y * 0.2, c.z + f.up.z * 0.2);
+      const L = this.heartLight.light;
+      if (L) L.intensity = (shielded ? 0.9 : 1.4) + 0.35 * breath + 1.0 * beat + 1.0 * channel + 1.5 * h.flash;
+    }
     const s = 1 + (rm ? 0.015 : 0.045) * breath + 0.05 * beat;
     h.core.setLocalScale(s, s, s);
     // Membrane: translucent while shielded; bulges and shatters on the shield break.
@@ -446,7 +465,7 @@ export class ContractView {
       if (shielded) {
         const ms = 1 + 0.025 * breath;
         h.membrane.setLocalScale(ms, ms, ms);
-        h.membraneMat.emissiveIntensity = 0.14 + 0.08 * breath;
+        h.membraneMat.emissiveIntensity = 0.2 + 0.08 * breath;
         h.membraneMat.update();
       }
     }
@@ -562,5 +581,10 @@ export class ContractView {
     const d = Math.hypot(dx, dy, dz) || 1;
     const off = Math.min(d * 0.5, size * 0.42);
     this.fx.point(v3(p.x + (dx / d) * off, p.y + (dy / d) * off, p.z + (dz / d) * off), size, PINK[0] * k, PINK[1] * k, PINK[2] * k);
+  }
+
+  /** A steady warm engine glint (escape: keeps the departing shuttle readable at any distance). */
+  glint(p: ReadonlyV3, size: number, k: number): void {
+    this.fx.point(p, size, WARM_HOT[0] * k, WARM_HOT[1] * k, WARM_HOT[2] * k);
   }
 }

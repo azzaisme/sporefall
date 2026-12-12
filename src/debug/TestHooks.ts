@@ -18,7 +18,7 @@ import { ContractView } from '../fx/ContractView';
 
 export interface SporefallTestApi {
   readonly version: string;
-  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number; network: { tier: number; targetTier: number; intensity: number; pulseAge: number; veins: { alarm: number; tier: number; deadNodes: number } | null; podsVisible: number; dim: number; sync: number } | null; audioDucks: number; contract: RunSession['contractState'] | null; results: { results: RunResults | null; outcome: GameApp['scoreOutcome']; escapeTime: number; shown: Record<string, string>; scoresStored: number; contractView: Record<string, number | boolean> | null } };
+  snapshot(): GameStats & { view: ViewState | null; world: WorldState | null; belt: BeltState | null; player: PlayerState | null; gameplay: RunSession['gameplayState'] | null; travel: RunSession['travelState'] | null; terminal: RunSession['terminalState'] | null; ui: UiSnapshot | null; diagnosticsVisible: boolean; drawCalls: number; network: { tier: number; targetTier: number; intensity: number; pulseAge: number; veins: { alarm: number; tier: number; deadNodes: number } | null; podsVisible: number; dim: number; sync: number } | null; audioDucks: number; contract: RunSession['contractState'] | null; render: ReturnType<GameApp['renderState']>; results: { results: RunResults | null; outcome: GameApp['scoreOutcome']; escapeTime: number; escapeShuttle: { x: number; y: number; z: number } | null; shown: Record<string, string>; scoresStored: number; contractView: Record<string, number | boolean> | null } };
   /**
    * Scenario: put the player on the surface `distance` m from a live deposit (nearest, or `id`)
    * and aim at it. Mining/firing then go through real input. Returns the deposit id and range.
@@ -65,6 +65,8 @@ export interface SporefallTestApi {
   setGlobalTier(tier: number): number;
   /** Chunk 10 hook under test: a heart harvested on `worldId` (tier +1, monotonic). */
   harvestHeart(worldId: string): number;
+  /** Scenario (QA): complete a heart's contract harvest without its encounter (real harvest path). */
+  contractHarvest(worldId: string): boolean;
   /** Scenario: set the active world's local alarm (0–100). */
   setAlarm(value: number): number;
   /** Scenario: stand `distance` m from spore pod / vein node `index` of the active world, aiming at it. */
@@ -193,6 +195,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         },
       } : null,
       terminal: game.session?.terminalState ?? null,
+      render: game.renderState(),
       network: (() => {
         const n = game.session?.world.network;
         const env = game.session?.world.environment;
@@ -203,6 +206,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         results: game.results,
         outcome: game.scoreOutcome,
         escapeTime: game.escapeTime,
+        escapeShuttle: game.session?.world.escapeShuttleScreen() ?? null,
         shown: ui?.results?.shown ?? {},
         scoresStored: game.scores.history().length,
         contractView: game.session?.world.contractView ? { ...game.session.world.contractView.stats } : null,
@@ -260,6 +264,12 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       const g = game.session?.gameplay;
       g?.heartHarvested(worldId);
       return g?.globalTier ?? -1;
+    },
+    contractHarvest: (worldId) => {
+      const sess = game.session;
+      if (!sess) return false;
+      sess.debugUsed = true;
+      return sess.contract.hearts.scenarioHarvest(worldId as never);
     },
     setAlarm: (value) => {
       const g = game.session?.gameplay;
