@@ -207,7 +207,7 @@ test.describe('E13 HUD layout: no overlapping text across states and viewports',
     const st = await x(page);
     const hearts = st.contract.hearts.map((h) => h.worldId);
     await api(page, 'contractHarvest', hearts[0]);
-    const both = await until(page, (s) => s.ui.hudNotices.some((n) => n.kind === 'story') && s.ui.hudNotices.some((n) => n.kind === 'tier'), 6_000, 'story + tier');
+    const both = await until(page, (s) => s.ui.hudNotices.some((n) => n.kind === 'story') && s.ui.hudNotices.some((n) => n.kind === 'tier') && s.ui.contract.objective === 'FUNGAL HEARTS • 1/3', 6_000, 'story + tier + objective');
     expect(both.ui.hudNotices.length).toBeLessThanOrEqual(2);
     expect(both.ui.contract.objective).toBe('FUNGAL HEARTS • 1/3');
     await checkAllViewports(page, 'harvest notices', { '720': 'm6-fix-notices-720.png', '1080': 'm6-fix-notices-1080.png', small: 'm6-fix-notices-small.png' }, ['.notice', '.hud-objective-block', '.hud-tier']);
