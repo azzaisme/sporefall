@@ -734,7 +734,7 @@ npm run typecheck    → exit 0
 npm test             → Test Files 34 passed (34), Tests 321 passed (321), ~41 s
 npm run build        → exit 0 (single-chunk size warning as before)
 npx playwright test hostility → 1 passed (~1.5 min), run 4× while iterating on visuals
-npm run test:e2e     → E2E_RESULT
+npm run test:e2e     → builds dist + dist-test, 41 passed, 2 skipped (QA-only framing helpers), 13.9 m, exit 0 (first full run, no failures)
 ```
 New unit files: `species.test.ts` (11), `hostility.test.ts` (19), `directorSoak.test.ts` + `directorSoakHigh.test.ts` (2 × 2 tiers, `soakHarness.ts`). Updated: `enemies.test.ts` (director beat), `enemySimulation.test.ts` (5-min soak vs the director cap; pod/vein targets), `fissures.test.ts` (state shape). New e2e: `hostility.spec.ts`.
 
