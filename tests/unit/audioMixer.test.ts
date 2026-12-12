@@ -203,6 +203,25 @@ describe('GameAudio movement and ambience cues', () => {
     expect(ga.steps).toBe(s);
   });
 
+  it('a dodged spore whooshes past once at its closest approach; one that hits does not', () => {
+    const { am } = mixer();
+    am.unlock();
+    const ga = new GameAudio(am);
+    const listener = { x: 0, y: 31.6, z: 0 };
+    const fly = (serial: number, xs: number[], hit: boolean) => {
+      for (let i = 0; i < xs.length; i++) {
+        const active = !(hit && i === xs.length - 1);
+        ga.update(1 / 60, [], null, { enemies: [], listener, healthFraction: 1, dead: false, projectiles: [{ active, serial, pos: { x: xs[i]!, y: 31.6 + 1.5, z: -2 } }] });
+      }
+    };
+    fly(1, [12, 8, 5, 3, 1, 0, -1, -3, -6], false);
+    expect(ga.passBys).toBe(1);
+    fly(2, [12, 8, 5, 3, 1, 0.2, 0.1], true);
+    expect(ga.passBys).toBe(1);
+    fly(3, [20, 15, 12, 10, 12, 15], false); // never within 4.5 m
+    expect(ga.passBys).toBe(1);
+  });
+
   it('ambience: biome bed + drone + sun on the surface, space only in flight, chirps now and then; stop() clears', () => {
     const { am } = mixer();
     am.unlock();

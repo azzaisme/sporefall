@@ -29,6 +29,8 @@ export const STEP_DISTANCE = 1.6;
 /** Landing speeds (m/s): below → a footstep, above HEAVY → heavy landing. */
 export const LAND_SOFT = 3;
 export const LAND_HEAVY = 9;
+/** Projectile pass-by radius (m). */
+export const PASS_BY = 4.5;
 
 /** Player state the movement cues read each render. */
 export interface PlayerAudioInfo {
@@ -62,6 +64,8 @@ const NODE_TELL: readonly SoundId[] = ['nodeWaveTell', 'nodeFanTell', 'nodeRootT
 /** World context for continuous cues (enemy movement, low-health heartbeat). */
 export interface AudioContextInfo {
   readonly enemies: readonly Enemy[];
+  /** Live projectiles (positional pass-by cue for dodged spores). */
+  readonly projectiles?: readonly { readonly active: boolean; readonly serial: number; readonly pos: ReadonlyV3 }[];
   readonly listener: ReadonlyV3;
   readonly healthFraction: number;
   readonly dead: boolean;
@@ -91,6 +95,9 @@ export class GameAudio {
   /** Gait distance at the last movement cue per enemy. */
   private readonly lastStep = new Map<string, number>();
   private heartbeatIn = 0;
+  /** Closest distance so far per projectile serial (−1 once its pass-by played). */
+  private readonly projSeen = new Map<number, number>();
+  passBys = 0;
   private readonly near: Enemy[] = [];
 
   private padSelected = false;
@@ -495,6 +502,21 @@ export class GameAudio {
       }
     }
     if (this.lastStep.size > 64) this.lastStep.clear();
+    // Spore pass-by: a projectile's closest approach within 4.5 m (it missed) whooshes past.
+    if (w.projectiles) {
+      const seen = this.projSeen;
+      for (const p of w.projectiles) {
+        if (!p.active) continue;
+        const d = Math.hypot(p.pos.x - w.listener.x, p.pos.y - w.listener.y, p.pos.z - w.listener.z);
+        const prev = seen.get(p.serial);
+        if (prev !== undefined && prev >= 0 && prev < PASS_BY && d > prev + 0.02) {
+          a.play('sporeWhiz', { position: p.pos });
+          seen.set(p.serial, -1);
+          this.passBys++;
+        } else if (prev === undefined || prev >= 0) seen.set(p.serial, Math.min(d, prev ?? d));
+      }
+      if (seen.size > 64) seen.clear();
+    }
     // Heartbeat below 30 % health, faster when lower.
     if (!w.dead && w.healthFraction < 0.3) {
       this.heartbeatIn -= dt;

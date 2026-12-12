@@ -24,7 +24,7 @@ export type SoundId =
   | 'beaconStart' | 'countdownWarn' | 'shuttleArrival' | 'rampOpen' | 'shuttleLaunch'
   | 'footRock' | 'footGlass' | 'footCinder' | 'footFungal' | 'jumpPush' | 'dashThrust' | 'landSoft' | 'landHeavy'
   | 'uiClick' | 'uiBack' | 'objectiveComplete'
-  | 'ambDrone' | 'ambSun' | 'bedCalm' | 'bedGlass' | 'bedCinder' | 'bedOrganic' | 'bedOutpost' | 'alienChirp';
+  | 'ambDrone' | 'ambSun' | 'bedCalm' | 'bedGlass' | 'bedCinder' | 'bedOrganic' | 'bedOutpost' | 'alienChirp' | 'sporeWhiz';
 
 /**
  * Spatial reach (PannerNode distance model per class): `near` = impacts/steps (fall off fast),
@@ -170,6 +170,7 @@ export const SOUND_DEFS: Readonly<Record<SoundId, SoundDef>> = {
   bedOrganic: { variants: 1, priority: 0, volume: 0.34, pitchVariation: 0, rate: 24000, loop: true },
   bedOutpost: { variants: 1, priority: 0, volume: 0.3, pitchVariation: 0, rate: 24000, loop: true },
   alienChirp: { variants: 5, priority: 0, volume: 0.32, pitchVariation: 0.06, reach: 'ambient' },
+  sporeWhiz: { variants: 3, priority: 2, volume: 0.6, pitchVariation: 0.06 },
 };
 
 export const SOUND_IDS = Object.keys(SOUND_DEFS) as SoundId[];

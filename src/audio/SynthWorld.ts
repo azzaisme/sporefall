@@ -301,6 +301,16 @@ export function ambBed(family: BedFamily, sr: number, seed: number): Float32Arra
   return loopify(tonal, noisy, sr, 1.5, family === 'cinder' ? 0.5 : 0.55);
 }
 
+/** Spore pass-by: a wet, bubbling whoosh falling in pitch (Doppler) as a dodged projectile flies past. */
+export const sporeWhiz: Recipe = (sr, seed) => {
+  const r = mulberry32(seed);
+  const o = buf(sr, 0.45);
+  noiseBurst(o, sr, r, { start: 0, dur: 0.4, attack: 0.12, decay: 0.08, gain: 0.8, f: 2400 + r() * 500, q: 2.2, sweepTo: 700 });
+  sweep(o, sr, { start: 0.02, dur: 0.36, f0: 900 + r() * 150, f1: 380, attack: 0.1, decay: 0.08, gain: 0.25 });
+  for (let k = 0; k < 6; k++) modes(o, sr, 0.05 + r() * 0.25, [[600 + r() * 900, 0.08, 0.012]]);
+  return finish(o, sr, 0.6);
+};
+
 /** Occasional alien chirp: formant-like FM trills, upward or downward, with a quiet echo. */
 export const alienChirp: Recipe = (sr, seed) => {
   const r = mulberry32(seed);

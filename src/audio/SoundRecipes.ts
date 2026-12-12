@@ -132,6 +132,7 @@ export const RECIPES: Readonly<Record<SoundId, S.Recipe>> = {
   bedOrganic: (sr, seed) => W.ambBed('organic', sr, seed),
   bedOutpost: (sr, seed) => W.ambBed('outpost', sr, seed),
   alienChirp: W.alienChirp,
+  sporeWhiz: W.sporeWhiz,
 };
 
 /** Pure render of every variation as Float32Arrays (tests / previews; the game renders in a worker). */

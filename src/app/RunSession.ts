@@ -1052,6 +1052,7 @@ export class RunSession {
       this.sound.travel(tev, this.travel.transfer ? { speed: this.travel.transfer.speed, phase: this.travel.transfer.phase } : null, this.travel.pads.selected !== null);
       this.sound.update(dt, events, g.weapons.reloadProgress, {
         enemies: g.enemies.enemies,
+        projectiles: g.enemies.projectiles.projectiles,
         listener: v3(p.x, p.y, p.z),
         healthFraction: this.vitals.health / this.vitals.maxHealth,
         dead: this.vitals.dead,
