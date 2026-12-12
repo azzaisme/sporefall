@@ -25,6 +25,9 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 - `npm run package` builds the ZIP and verifies it (relative paths, no source maps, no test hooks). `npm run package:smoke` boots the extracted ZIP from a nested path and inside a cross-origin iframe, with pointer lock, focus/blur pause and fullscreen.
 - Third-party code: PlayCanvas Engine 2.24.4 (MIT) only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+### Deployment
+- `.github/workflows/deploy-itch.yml` tests, packages, smoke-tests and pushes the ZIP to itch.io with butler on every push to `main` (or manually). It uses the `ITCH_KEY` and `ITCH_URL` repository secrets; the channel is `html5` by default. See [README → Automatic deployment](README.md#automatic-deployment-to-itchio-github-actions).
+
 ### Known limitations
 - **No human playtest yet** (owner decision). Run length, difficulty feel, "first 90 seconds enjoyable" and the audio mix are unverified by people. Nobody has listened to the audio; previews are in `qa/audio/`.
 - **No real-GPU measurement.** All frame and draw-call numbers come from headless Chromium with SwiftShader (software GL).

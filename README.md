@@ -73,12 +73,34 @@ Settings, best scores and tutorial progress are saved in `localStorage` on this 
 Optional QA captures: `E2E_QUALITY=default npx playwright test` runs the suite at the shipping Medium quality (the default suite uses Low to save time). `QA_ART=1` adds the art screenshot set, written to `qa/screenshots/`.
 
 ## Uploading to itch.io
+The GitHub Actions workflow below does this automatically on every push to `main`. To upload by hand:
+
 1. Run `npm ci && npm run package && npm run package:smoke`, or use the committed `release/sporefall-itch.zip`.
 2. On itch.io, choose **Create new project**, then set **Kind of project: HTML**.
 3. Under **Uploads**, upload `sporefall-itch.zip` and tick **"This file will be played in the browser"**.
 4. **Embed options:** set the viewport to **1280 × 720** (16:9) and tick **Fullscreen button**. You can leave "Mobile friendly" off (the game is desktop-only). Leave "Automatically start on page load" off so that the first click goes to the game, which is what pointer lock needs. **SharedArrayBuffer support: leave it off**, because the game does not use it.
 5. Save, then open the page and test it **embedded**: click into the game, start a contract, check that the mouse locks, press Esc, and try itch's fullscreen button and the in-game Settings → Display → Fullscreen.
 6. Copy the store text from [`docs/ITCH_LISTING.md`](docs/ITCH_LISTING.md) and the screenshots it names (from `qa/screenshots/`). Check any jam rules and AI-disclosure requirements yourself before publishing.
+
+## Automatic deployment to itch.io (GitHub Actions)
+`.github/workflows/deploy-itch.yml` deploys the game to itch.io on every **push to `main`**, and on demand.
+
+- **Job `test`:** `npm ci`, typecheck, `npm test`, `npm run package`, then installs Playwright Chromium and runs `npm run package:smoke` against the ZIP. The ZIP is uploaded as the `sporefall-itch` workflow artifact (kept 14 days). The full e2e suite is **not** run in CI (about 25 min, and it needs an idle machine), so run `npm run test:e2e` locally before merging gameplay changes.
+- **Job `deploy`** (only if `test` passes): downloads the ZIP, installs butler from itch.io's official endpoint (`broth.itch.zone`) and runs `butler push release/sporefall-itch.zip <user>/<game>:<channel> --userversion <package.json version>`.
+- Only one deploy runs at a time; a newer push cancels an older run that is still in progress. The workflow has read-only repository permissions.
+
+**Repository secrets** (GitHub → Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `ITCH_KEY` | A butler API key from https://itch.io/user/settings/api-keys. |
+| `ITCH_URL` | The game: `user/game`, `user/game:channel`, `user.itch.io/game` or `https://user.itch.io/game`. |
+
+The workflow fails with a clear error if either secret is missing or `ITCH_URL` is not in one of these forms. **Channel:** `html5` unless `ITCH_URL` ends in `:channel`. The normalisation lives in `scripts/itch-target.sh` and is tested by `bash scripts/test-itch-target.sh`.
+
+**Run it manually:** GitHub → **Actions** → **Deploy to itch.io** → **Run workflow** (branch `main`).
+
+**After the first push:** butler creates the upload, but itch.io does not mark it as playable. Once, on the game's **Edit game** page: set **Kind of project: HTML**, find the `html5` upload under **Uploads** and tick **"This file will be played in the browser"**, then set the embed options from step 4 above and **Save**. Later pushes to the same channel replace that upload and keep the setting. The project page must exist before the first push (butler does not create projects); it can stay a draft or restricted until you publish it.
 
 ## Architecture
 - `src/main.ts`: capability check (WebGL 2, touch-only devices), then creates `GameApp`, the UI and diagnostics.

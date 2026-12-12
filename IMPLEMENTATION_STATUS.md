@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-12 — chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs) on branch `chunk/14b-release`. **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
+Last updated: 2026-12-12 — chunk 15 (itch.io deployment workflow) on branch `chunk/15-itch-deploy`; before that chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs). **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
 
 ---
 
@@ -27,6 +27,7 @@ Last updated: 2026-12-12 — chunk 14b (M7 part 2: test-matrix gaps, E14 packagi
 | 13 | M6 | HUD/menus polish, onboarding/tutorial, settings, accessibility | **Done** — see §27 |
 | 14a | M7 | Performance & hitches, balance (bot runs), adversarial sweep, §16.5 review, e2e runtime | **Done** — see §29 |
 | 14b | M7 | Remaining test-matrix gaps, packaging, README / QA_REPORT / RELEASE_NOTES, release ZIP | **Done** — see §31 |
+| 15 | — | GitHub Actions deploy to itch.io (butler) | **Done** (untested against itch until the first real run) — see §32 |
 
 ## 2. Milestones and acceptance gates (spec §15)
 
@@ -1460,3 +1461,25 @@ E2E_QUALITY=default QA_ART=1 npx playwright test → 64 passed, 2 skipped, 1 fai
 
 ### 31.7 Known issues / open items (owner)
 See `QA_REPORT.md` → Known issues and the owner playtest checklist: no human playtest or real-GPU numbers; e2e suite ≈ 23–25 min on 4 vCPUs and needs an idle machine; High preset > 250 draw calls (SSAO prepass); economy above the 500–850 M band; Hard may be too forgiving; retained heap +0.2 MB per restart; first-deploy shader compile hitch unmeasured on hardware; only Chromium tested.
+
+## 32. Chunk 15: itch.io deployment (GitHub Actions)
+
+### 32.1 What changed
+- `.github/workflows/deploy-itch.yml`: on push to `main` and `workflow_dispatch`; `permissions: contents: read`; concurrency group `deploy-itch` with cancel-in-progress. Job `test` runs `npm ci` (npm cache, Node from `.nvmrc`), typecheck, `npm test`, `npm run package`, `npx playwright install --with-deps chromium` and `npm run package:smoke`, then uploads the ZIP as artifact `sporefall-itch`. Job `deploy` (needs `test`) fails clearly if `ITCH_KEY` or `ITCH_URL` is missing, normalises `ITCH_URL`, installs butler from `broth.itch.zone` and runs `butler push release/sporefall-itch.zip <user/game>:<channel> --userversion <package.json version>` with `BUTLER_API_KEY` from `ITCH_KEY`. No third-party actions receive secrets (only `actions/*`), and no secret is echoed.
+- `scripts/itch-target.sh` (normalisation: `user/game`, `user/game:channel`, `user.itch.io/game`, `https://user.itch.io/game[:channel]` → target + channel, default `html5`; errors never print the value) and `scripts/test-itch-target.sh` (its tests).
+- README: "Automatic deployment to itch.io" section (secrets, channel, manual run, the one-time "This file will be played in the browser" step). RELEASE_NOTES: Deployment note.
+- The full e2e suite is deliberately not in CI (about 25 min, needs an idle machine).
+
+### 32.2 Validation (2026-12-12, this branch)
+| Command | Result |
+|---|---|
+| `actionlint .github/workflows/deploy-itch.yml` (v1.7.12; shellcheck not installed, so `run:` scripts were not shellchecked) | clean |
+| `bash scripts/test-itch-target.sh` | 21 passed, 0 failed |
+| `npm ci && npm run typecheck && npm test && npm run package && npm run package:smoke` (the `test` job's commands) | all pass: 407 tests passed / 1 skipped; ZIP 850.1 KiB, byte-identical to the committed one; smoke 5 passed (1.4 min) |
+
+Not validated here: a real run on GitHub's runners and the actual `butler push` (secrets are only available in Actions).
+
+### 32.3 Owner actions
+1. The itch.io project must exist before the first push (butler does not create projects).
+2. After the first successful run: on itch.io → Edit game, set Kind of project: HTML, tick **"This file will be played in the browser"** on the `html5` upload (or the channel in `ITCH_URL`), set the embed options (README → Uploading to itch.io, step 4) and Save. Later pushes keep the setting.
+
