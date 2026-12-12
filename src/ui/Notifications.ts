@@ -111,11 +111,13 @@ export class NoticeQueue {
       if (visible.includes(q)) {
         q.shown = true;
         q.age += dt;
-      } else if (q.shown) {
-        // Pre-empted by something more important: it resumes later, its time paused.
-      } else q.waited += dt;
+      } else {
+        // Queued, or pre-empted by something more important: it may resume later (its shown time
+        // paused) but only within its wait window — stale arrivals/guidance are dropped.
+        q.waited += dt;
+      }
     }
-    this.items = this.items.filter((q) => q.age < q.life && (q.shown || q.waited < q.maxWait));
+    this.items = this.items.filter((q) => q.age < q.life && q.waited < q.maxWait);
     return this.visible();
   }
 

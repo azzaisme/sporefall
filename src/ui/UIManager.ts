@@ -255,8 +255,8 @@ export class UIManager implements GameView {
         this.bestLine,
         this.storageWarning,
         el('div', { className: 'title-foot' }, [
-          el('p', { className: 'title-requirements', text: 'Mouse + keyboard · desktop browser · click to capture the mouse, Esc to release' }),
-          el('p', { className: 'version', text: `VANTA EXTRACTION // build ${__SPOREFALL_VERSION__}` }),
+          el('p', { className: 'title-requirements', text: 'Mouse + keyboard · desktop browser' }),
+          el('p', { className: 'version', text: `build ${__SPOREFALL_VERSION__}` }),
         ]),
       ]),
     ]));
@@ -731,7 +731,7 @@ export class UIManager implements GameView {
       this.notices.reducedMotion = settings.reducedMotion;
       this.travelHud.enabledHints = settings.hints;
       this.travelHud.flightHintsLearned = this.tutorial.learned('flight');
-      this.travelHud.terminalBeckon = settings.hints && this.canAffordUpgrade && !this.terminalVisited;
+      this.travelHud.terminalBeckon = settings.hints && this.canAffordUpgrade && !this.terminalVisited && !live.terminals.locked && !this.contractHud.statusActive;
       this.travelHud.frame(sdt, live, bindings);
       if (this.travelHud.flightsHinted >= 2) this.game.tutorial.markSeen('flight');
       this.contractHud.frame(this.game.defeatIn >= 0 ? realDt : sdt, live, this.game.defeatIn);

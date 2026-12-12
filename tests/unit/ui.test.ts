@@ -71,6 +71,16 @@ describe('NoticeQueue (§11.3: by priority, max two visible)', () => {
     expect(q.push({ kind: 'story', text: 'STORY' })).toBe(true);
   });
 
+  it('a pre-empted arrival note does not resurface long after (stale)', () => {
+    const q = new NoticeQueue();
+    q.push({ kind: 'info', text: 'ARRIVED · GLASS REEF', life: 3 });
+    q.update(0.5);
+    q.push({ kind: 'story', text: 'A', life: 6 });
+    q.push({ kind: 'tier', text: 'B', life: 6 });
+    q.update(6.5);
+    expect(q.visible().map((n) => n.text)).not.toContain('ARRIVED · GLASS REEF');
+  });
+
   it('stale guidance is dropped after its wait window instead of appearing late', () => {
     const q = new NoticeQueue();
     q.push({ kind: 'story', text: 'A', life: 10 });
