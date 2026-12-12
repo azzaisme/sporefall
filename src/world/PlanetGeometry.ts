@@ -173,12 +173,56 @@ export function buildCubeSphereGeometry(sampler: TerrainSampler, palette: Strata
  * shared icosahedron edges are de-duplicated, so the mesh is watertight with no seams.
  */
 export function buildPlanetGeometry(sampler: TerrainSampler, palette: StrataPalette, f: number): MeshData {
-  const { dirs, indices } = geodesicSphere(f);
-  return displace(sampler, palette, dirs, indices);
+  return drainGeometry(buildPlanetGeometrySteps(sampler, palette, f));
 }
 
-/** Unit-sphere geodesic directions + triangle indices (outward winding not yet enforced). */
-export function geodesicSphere(f: number): { dirs: Float32Array; indices: Uint16Array | Uint32Array } {
+/**
+ * `buildPlanetGeometry` as a resumable job (spec §14.6: no long frame hitches): yields after about
+ * `chunk` vertices / facets of work, so callers can spread a large terrain mesh over several
+ * frames. The output is identical to the one-shot build.
+ */
+export function* buildPlanetGeometrySteps(sampler: TerrainSampler, palette: StrataPalette, f: number, chunk = GEOMETRY_CHUNK): Generator<void, MeshData> {
+  const { dirs, indices } = yield* geodesicSphereSteps(f);
+  yield;
+  return yield* displaceSteps(sampler, palette, dirs, indices.slice(), chunk);
+}
+
+/** Vertices / facets per `buildPlanetGeometrySteps` step (≈ 4–8 ms of work in a browser). */
+export const GEOMETRY_CHUNK = 1500;
+
+function drainGeometry(gen: Generator<void, MeshData>): MeshData {
+  for (;;) {
+    const r = gen.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Topology is the same for every world of a frequency: built once per `f` and shared (read-only). */
+const geodesicCache = new Map<number, { dirs: Float32Array; indices: Uint16Array | Uint32Array }>();
+
+/**
+ * Unit-sphere geodesic directions + triangle indices (outward wound). Cached per frequency: the
+ * returned arrays are shared — callers must copy `indices` before mutating them.
+ */
+export function geodesicSphere(f: number): { readonly dirs: Float32Array; readonly indices: Uint16Array | Uint32Array } {
+  const gen = geodesicSphereSteps(f);
+  for (;;) {
+    const r = gen.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `geodesicSphere` as a resumable job (one step per icosahedron face when not cached yet). */
+export function* geodesicSphereSteps(f: number): Generator<void, { readonly dirs: Float32Array; readonly indices: Uint16Array | Uint32Array }> {
+  let g = geodesicCache.get(f);
+  if (!g) {
+    g = yield* buildGeodesicSphere(f);
+    geodesicCache.set(f, g);
+  }
+  return g;
+}
+
+function* buildGeodesicSphere(f: number): Generator<void, { dirs: Float32Array; indices: Uint16Array | Uint32Array }> {
   const t = (1 + Math.sqrt(5)) / 2;
   const ico: [number, number, number][] = [
     [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
@@ -191,7 +235,7 @@ export function geodesicSphere(f: number): { dirs: Float32Array; indices: Uint16
     [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
     [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
   ];
-  const keyToIndex = new Map<string, number>();
+  const keyToIndex = new Map<number, number>();
   const dirList: number[] = [];
   const idx: number[] = [];
   const tmp = v3();
@@ -201,7 +245,10 @@ export function geodesicSphere(f: number): { dirs: Float32Array; indices: Uint16
     // edge/corner maps to the same key from every face.
     const w: [number, number][] = [[fa, f - i - j], [fb, i], [fc, j]];
     const nz = w.filter(([, c]) => c > 0).sort((p, q) => p[0] - q[0]);
-    const key = nz.map(([id, c]) => `${id}:${c}`).join('|');
+    // Numeric form of the sorted (corner, weight) list: each pair is a digit in base 12·(f+1)+1.
+    const base = 12 * (f + 1) + 1;
+    let key = 0;
+    for (const [id, c] of nz) key = key * base + id * (f + 1) + c + 1;
     const found = keyToIndex.get(key);
     if (found !== undefined) return found;
     let x = 0, y = 0, z = 0;
@@ -218,6 +265,7 @@ export function geodesicSphere(f: number): { dirs: Float32Array; indices: Uint16
     return index;
   };
   for (const [a, b, c] of faces) {
+    if (idx.length > 0) yield;
     for (let j = 0; j < f; j++) {
       for (let i = 0; i < f - j; i++) {
         const v0 = vertex(a, b, c, i, j);
@@ -245,6 +293,10 @@ export function geodesicSphere(f: number): { dirs: Float32Array; indices: Uint16
  * stylised low-poly basalt look while vertex POSITIONS stay exactly on the height function.
  */
 function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32Array, indices: Uint16Array | Uint32Array): MeshData {
+  return drainGeometry(displaceSteps(sampler, palette, dirs, indices, Infinity));
+}
+
+function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32Array, indices: Uint16Array | Uint32Array, chunk: number): Generator<void, MeshData> {
   const count = dirs.length / 3;
   const vPos = new Float32Array(count * 3);
   const vNrm = new Float32Array(count * 3);
@@ -252,6 +304,7 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
   const dir = v3();
   const nrm = v3();
   for (let i = 0; i < count; i++) {
+    if (i > 0 && i % chunk === 0) yield;
     set(dir, dirs[i * 3] as number, dirs[i * 3 + 1] as number, dirs[i * 3 + 2] as number);
     normalize(dir, dir);
     const r = sampler.surfaceRadius(dir);
@@ -270,7 +323,9 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
   const R0 = sampler.radius;
   const step = 1.6 / Math.max(4, R0);
   const tA = v3(), tB = v3(), q = v3();
+  yield;
   for (let i = 0; i < count; i++) {
+    if (i > 0 && i % chunk === 0) yield;
     set(dir, vPos[i * 3] as number, vPos[i * 3 + 1] as number, vPos[i * 3 + 2] as number);
     normalize(dir, dir);
     const h0 = sampler.height(dir);
@@ -299,6 +354,7 @@ function displace(sampler: TerrainSampler, palette: StrataPalette, dirs: Float32
   const fc = new Uint8Array(4);
   const FACET = 0.32;
   for (let t = 0; t < triCount; t++) {
+    if (t > 0 && t % chunk === 0) yield;
     const ia = indices[t * 3] as number;
     const ib = indices[t * 3 + 1] as number;
     const ic = indices[t * 3 + 2] as number;

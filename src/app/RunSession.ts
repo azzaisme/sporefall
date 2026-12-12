@@ -110,6 +110,9 @@ export interface BeltState {
   issues: string[];
   generationMs: number;
   longestSliceMs: number;
+  /** The most expensive single generation unit (what bounds a slice) and per-kind maxima. */
+  worstUnit: { label: string; ms: number };
+  unitMaxMs: Record<string, number>;
   worlds: BeltWorldState[];
   edges: { id: string; a: string; b: string; length: number; corridorMargin: number }[];
   firstView: { id: string; elevationDeg: number; azimuthDeg: number; distance: number }[];
@@ -215,7 +218,7 @@ export class RunSession {
     const start = generatePlanet(worldSpec(startDef));
     this.builder = new BeltBuilder(this.belt, [start]);
     this.world = new RunWorld(app, this.scope, config.seed, this.belt, start);
-    this.builder.onWorldReady((p) => this.world.addPlanet(p));
+    this.builder.onWorldReady((p) => this.world.addPlanetSteps(p));
     this.terminals = new TerminalSystem(this.interactables);
     this.terminals.addWorld(start);
     this.builder.onWorldReady((p) => this.terminals.addWorld(p));
@@ -248,6 +251,7 @@ export class RunSession {
     this.world.attachGameplay(this.gameplay);
     this.travel = new TravelSystem(this.belt, this.builder.planets, this.player, this.gameplay, {
       prepareWorld: (id) => this.world.prepareWorld(id),
+      prepareWorldSoon: (id) => this.world.prepareWorldSoon(id),
       activateWorld: (id) => {
         this.world.setActiveWorld(id);
         this.world.rebindGameplay(this.gameplay);
@@ -268,6 +272,8 @@ export class RunSession {
     this.builder.onWorldReady((p) => this.contract.addWorld(p));
     this.world.attachContract(this.contract);
     this.builder.onWorldReady((p) => this.world.contractView?.addWorld(p));
+    // The network strands are built inside a generation slice of their own (spec §14.6).
+    this.builder.onComplete('network', () => this.world.buildNetwork());
     this.scope.add(() => this.contract.dispose());
     this.sound = audio ? new GameAudio(audio) : null;
     this.scope.add(() => {
@@ -279,6 +285,8 @@ export class RunSession {
     this.world.render(this.player, 1, 0, { yawRate: 0, pitchRate: 0 });
     this.setCameraActive(false);
   }
+
+  private beltLogged = false;
 
   get isDisposed(): boolean {
     return this.disposed;
@@ -308,8 +316,9 @@ export class RunSession {
   }
 
   private onBeltComplete(): void {
-    if (this.world.network) return;
-    this.world.buildNetwork();
+    if (this.beltLogged) return;
+    this.beltLogged = true;
+    this.world.buildNetwork(); // no-op: built by the builder's final unit
     if (this.builder.issues.length > 0) console.warn(`[belt] seed ${this.belt.seed}: ${this.builder.issues.length} validation issue(s)\n  ${this.builder.issues.join('\n  ')}`);
   }
 
@@ -328,6 +337,8 @@ export class RunSession {
       issues: this.builder.issues.slice(),
       generationMs: Math.round(this.builder.busyMs),
       longestSliceMs: Math.round(this.builder.longestSliceMs),
+      worstUnit: { label: this.builder.worstUnit.label, ms: Math.round(this.builder.worstUnit.ms) },
+      unitMaxMs: Object.fromEntries([...this.builder.unitMaxMs].map(([k, v]) => [k, Math.round(v)])),
       worlds: b.worlds.map((w) => {
         const body = this.world.bodies.get(w.id);
         const p = body?.planet ?? null;
@@ -655,6 +666,9 @@ export class RunSession {
       fullViews: this.world.fullViews,
       worldSwitches: this.world.worldSwitches,
       lastPrepareMs: Math.round(this.world.lastPrepareMs),
+      lastPrepareSyncMs: Math.round(this.world.lastPrepareSyncMs),
+      prepareSliceMaxMs: Math.round(this.world.prepareSliceMaxMs),
+      preparing: this.world.preparingId,
       lastRebindMs: Math.round(this.world.lastRebindMs),
       visited: this.belt.worlds.filter((w) => this.gameplay.worldStates.get(w.id).visited).map((w) => w.id),
       frames: this.travelFrames.slice(-400),

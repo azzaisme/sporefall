@@ -27,6 +27,8 @@ import type { Gameplay } from './Gameplay';
 export interface TravelHooks {
   /** Build a world's full-detail view ahead of arrival (hidden until near). */
   prepareWorld(id: WorldId): void;
+  /** Start building it in the background (finished by `prepareWorld` if a launch comes first). */
+  prepareWorldSoon?(id: WorldId): void;
   /** The destination became the active gameplay world: switch views / rebind gameplay visuals. */
   activateWorld(id: WorldId): void;
 }
@@ -49,8 +51,11 @@ export interface FlightRecord {
   readonly landing: [number, number, number];
 }
 
-/** Distance at which a pad's destination view is built ahead of a launch (m). */
-const PREPARE_RANGE = 6;
+/**
+ * Distance at which a pad's destination view starts building in the background (m): far enough
+ * that a few milliseconds per frame finish it before a walking player reaches the pad.
+ */
+const PREPARE_RANGE = 16;
 /** Nearest-heart guidance shows this long after a landing when no waypoint is set (s). */
 const GUIDANCE_SECONDS = 10;
 /** "Some currency" for the first-travel beat (one standard deposit's payout). */
@@ -225,7 +230,7 @@ export class TravelSystem {
       return false;
     }
     const target = this.planets.get(pad.to) as PlanetData;
-    this.prepare(pad.to);
+    this.prepare(pad.to, true);
     const tc = new TransferController(plan.route, this.player, { id: target.spec.id, collision: target.collision }, { reducedMotion: this.reducedMotion() });
     this.transfer = tc;
     this.flightFrom = pad.worldId;
@@ -295,10 +300,18 @@ export class TravelSystem {
     }
   }
 
-  private prepare(id: WorldId): void {
-    if (this.prepared === id || id === this.worldId) return;
+  /** Approach: build the destination view in the background (`now` = launch: finish it). */
+  private prepare(id: WorldId, now = false): void {
+    if (id === this.worldId) return;
+    if (now) {
+      this.prepared = id;
+      this.hooks.prepareWorld(id);
+      return;
+    }
+    if (this.prepared === id) return;
     this.prepared = id;
-    this.hooks.prepareWorld(id);
+    if (this.hooks.prepareWorldSoon) this.hooks.prepareWorldSoon(id);
+    else this.hooks.prepareWorld(id);
   }
 
   dispose(): void {

@@ -114,7 +114,7 @@ function beltLines(game: GameApp): string[] {
   const b = session.beltState;
   const r = b.render;
   return [
-    `belt       v${b.version} seed ${b.seed}  attempts ${b.attempts}${b.usedFallback ? ' FALLBACK' : ''}  ${b.ready ? 'ready' : b.progress.label}  gen ${b.generationMs} ms (worst slice ${b.longestSliceMs} ms)  issues ${b.issues.length}`,
+    `belt       v${b.version} seed ${b.seed}  attempts ${b.attempts}${b.usedFallback ? ' FALLBACK' : ''}  ${b.ready ? 'ready' : b.progress.label}  gen ${b.generationMs} ms (worst slice ${b.longestSliceMs} ms, unit ${b.worstUnit.label} ${b.worstUnit.ms} ms)  issues ${b.issues.length}`,
     `belt view  active ${b.activeWorldId}  distant ${r.distant} (${r.distantTriangles} tris, ${r.distantDrawCalls} draws)  strands ${r.strands} (${r.strandTriangles} tris)`,
     `worlds     ${b.worlds.map((w) => `${w.id}${w.generated ? '' : '…'}:${w.view[0]}${w.valid ? '' : '!'}`).join(' ')}  edges ${b.edges.map((e) => e.id).join(' ')}`,
     ...travelLines(session),

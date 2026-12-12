@@ -7,11 +7,12 @@
  * The merge itself is pure (`LandmarkMerge.ts`) so its triangle budget is unit-testable.
  */
 import { Entity, MeshInstance, type AppBase } from 'playcanvas';
+import type { MeshData } from './PlanetGeometry';
 import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh } from '../art/MeshFactory';
 import type { WorldMaterials } from '../art/MaterialLibrary';
 import type { MaterialClass } from '../art/ProceduralModels';
-import { buildPlanetGeometry, geodesicTriangleCount } from './PlanetGeometry';
+import { buildPlanetGeometrySteps, geodesicTriangleCount } from './PlanetGeometry';
 import type { PlanetData } from './Planet';
 import { distantLodFrequency, mergeLandmarks, midLodFrequency, MID_LOD_DISTANCE } from './LandmarkMerge';
 
@@ -25,29 +26,40 @@ export class DistantPlanetView {
   private readonly midTris: number;
   private mid = false;
 
-  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, materials: WorldMaterials) {
+  /** Build in one go (start world, tests). */
+  constructor(app: AppBase, scope: ResourceScope, planet: PlanetData, materials: WorldMaterials);
+  /** Internal: assemble from pieces built by `buildSteps`. */
+  constructor(app: AppBase, scope: ResourceScope, planet: PlanetData, materials: WorldMaterials, parts: DistantParts);
+  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, materials: WorldMaterials, parts?: DistantParts) {
+    const built = parts ?? drain(buildDistantParts(planet));
     const device = app.graphicsDevice;
-    const { spec, sampler, biome } = planet;
+    const { spec } = planet;
     this.root = scope.own(new Entity(`planet-far-${spec.id}`));
     this.root.setPosition(spec.center.x, spec.center.y, spec.center.z);
-    const f = distantLodFrequency(spec.radius);
-    const fm = midLodFrequency(spec.radius);
-    this.lowTerrain = new MeshInstance(createMesh(device, buildPlanetGeometry(sampler, biome.strata, f), scope), materials.terrain);
-    this.midTerrain = new MeshInstance(createMesh(device, buildPlanetGeometry(sampler, biome.strata, fm), scope), materials.terrain);
+    this.lowTerrain = new MeshInstance(createMesh(device, built.low, scope), materials.terrain);
+    this.midTerrain = new MeshInstance(createMesh(device, built.mid, scope), materials.terrain);
     this.midTerrain.visible = false;
-    this.lowTris = geodesicTriangleCount(f);
-    this.midTris = geodesicTriangleCount(fm);
+    this.lowTris = geodesicTriangleCount(built.f);
+    this.midTris = geodesicTriangleCount(built.fm);
     const meshInstances: MeshInstance[] = [this.lowTerrain, this.midTerrain];
     let tris = 0;
-    for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
-      const data = mergeLandmarks(planet, cls);
-      if (!data) continue;
+    for (const [cls, data] of built.landmarks) {
       meshInstances.push(new MeshInstance(createMesh(device, data, scope), materials.byClass[cls]));
       tris += data.indices.length / 3;
     }
     this.root.addComponent('render', { meshInstances, castShadows: false, receiveShadows: false });
     this.landmarkTriangles = tris;
     this.drawCalls = meshInstances.length - 1;
+  }
+
+  /**
+   * The same view built across several time-sliced steps (spec §14.6: belt generation must not
+   * hitch): each terrain LOD and each landmark class is one step; the GPU upload happens in the
+   * final step. Pure CPU work until then, so abandoning the generator leaks nothing.
+   */
+  static *buildSteps(app: AppBase, scope: ResourceScope, planet: PlanetData, materials: WorldMaterials): Generator<void, DistantPlanetView> {
+    const parts = yield* buildDistantParts(planet);
+    return new DistantPlanetView(app, scope, planet, materials, parts);
   }
 
   /** Visible triangles (terrain LOD in use + landmarks). */
@@ -75,5 +87,38 @@ export class DistantPlanetView {
 
   get visible(): boolean {
     return this.root.enabled;
+  }
+}
+
+/** CPU-side pieces of a distant view (terrain LODs + merged landmarks per material class). */
+interface DistantParts {
+  readonly f: number;
+  readonly fm: number;
+  readonly low: MeshData;
+  readonly mid: MeshData;
+  readonly landmarks: readonly (readonly [MaterialClass, MeshData])[];
+}
+
+function* buildDistantParts(planet: PlanetData): Generator<void, DistantParts> {
+  const { spec, sampler, biome } = planet;
+  const f = distantLodFrequency(spec.radius);
+  const fm = midLodFrequency(spec.radius);
+  const low = yield* buildPlanetGeometrySteps(sampler, biome.strata, f);
+  yield;
+  const mid = yield* buildPlanetGeometrySteps(sampler, biome.strata, fm);
+  const landmarks: [MaterialClass, MeshData][] = [];
+  for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
+    yield;
+    const data = mergeLandmarks(planet, cls);
+    if (data) landmarks.push([cls, data]);
+  }
+  yield;
+  return { f, fm, low, mid, landmarks };
+}
+
+function drain<T>(gen: Generator<void, T>): T {
+  for (;;) {
+    const r = gen.next();
+    if (r.done) return r.value;
   }
 }

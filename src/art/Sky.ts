@@ -65,7 +65,7 @@ export class Sky {
     // Dome: geodesic sphere (no lat/long pole pinch) coloured per vertex.
     const geo = geodesicSphere(30);
     const count = geo.dirs.length / 3;
-    const g: MeshData = { positions: new Float32Array(count * 3), normals: new Float32Array(count * 3), colors: new Uint8Array(count * 4), indices: geo.indices };
+    const g: MeshData = { positions: new Float32Array(count * 3), normals: new Float32Array(count * 3), colors: new Uint8Array(count * 4), indices: geo.indices.slice() };
     for (let i = 0; i < count * 3; i++) {
       g.positions[i] = geo.dirs[i] as number;
       g.normals[i] = -(geo.dirs[i] as number);

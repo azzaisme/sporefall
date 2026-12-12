@@ -325,7 +325,8 @@ describe('Belt worlds — full generation', () => {
     expect(sliced.done).toBe(true);
     expect(sliced.issues).toEqual([]);
     // The worst single frame of generation work: budget + one indivisible step (generous for CI load).
-    expect(sliced.longestSliceMs).toBeLessThan(150);
+    expect(sliced.longestSliceMs).toBeLessThan(80);
+    expect(sliced.worstUnit.ms).toBeLessThan(80);
     expect(frames).toBeGreaterThan(10);
   }, 60_000);
 });

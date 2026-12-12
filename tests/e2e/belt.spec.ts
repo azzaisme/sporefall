@@ -108,8 +108,11 @@ test.describe.serial('M3 belt (chunk 06)', () => {
     // Time to play from START incl. the briefing skip (headless SwiftShader; real GPUs are faster).
     expect(timeToPlay).toBeLessThan(25_000);
     // Belt generation never blocks a frame for long (time-sliced during the briefing).
-    console.log(`[belt] longestSliceMs ${b.longestSliceMs} gen ${b.generationMs}`);
-    expect(b.longestSliceMs).toBeLessThan(150);
+    console.log(`[belt] longestSliceMs ${b.longestSliceMs} gen ${b.generationMs} worst unit ${b.worstUnit.label} ${b.worstUnit.ms} ms ${JSON.stringify(b.unitMaxMs)}`);
+    // Deploy slices use a 45 ms budget (simulation held); units are scheduled against it, so a
+    // slice overshoots by at most one unit. Units (generator steps, view-build steps) stay short.
+    expect(b.longestSliceMs).toBeLessThan(100);
+    expect(b.worstUnit.ms).toBeLessThan(60);
     expect(watch.problems).toEqual([]);
   });
 

@@ -72,6 +72,9 @@ export interface WorldBody {
 
 export type FramePreset = 'spawn-wide' | 'orbit' | 'ridge' | 'belt';
 
+/** Per-frame budget for the background destination-view build (ms, spec §14.6). */
+export const PREPARE_FRAME_BUDGET_MS = 6;
+
 export class RunWorld {
   readonly root: Entity;
   readonly sky: Sky;
@@ -105,6 +108,12 @@ export class RunWorld {
   worldSwitches = 0;
   /** Cost of the last full-view build / gameplay-view rebind (ms, diagnostics). */
   lastPrepareMs = 0;
+  /** Synchronous part of the last prepare (whole build, or the remainder of a background job). */
+  lastPrepareSyncMs = 0;
+  /** Longest single frame slice of a background full-view build (ms). */
+  prepareSliceMaxMs = 0;
+  prepareJobsStarted = 0;
+  private prepareJob: { id: WorldId; scope: ResourceScope; gen: Generator<void, PlanetView>; busyMs: number } | null = null;
   lastRebindMs = 0;
 
   constructor(private readonly app: AppBase, private readonly scope: ResourceScope, runSeed: number, readonly belt: BeltLayout, start: PlanetData) {
@@ -168,12 +177,23 @@ export class RunWorld {
 
   /** A newly generated world: build its distant view (GPU) at its true position. */
   addPlanet(planet: PlanetData): void {
+    const steps = this.addPlanetSteps(planet);
+    while (!steps.next().done) { /* synchronous */ }
+  }
+
+  /**
+   * `addPlanet` as time-sliced steps (the BeltBuilder runs each as its own unit, spec §14.6).
+   * The world's data is registered at once; its distant view appears when the last step ran.
+   */
+  *addPlanetSteps(planet: PlanetData): Generator<void, void> {
     const body = this.bodies.get(planet.spec.id as WorldId);
     if (!body || body.planet) return;
     body.planet = planet;
-    body.far = new DistantPlanetView(this.app, this.scope, planet, this.farMaterials);
-    body.far.visible = body.def.id !== this.activeId && !this.beltHidden;
-    this.root.addChild(body.far.root);
+    const far = yield* DistantPlanetView.buildSteps(this.app, this.scope, planet, this.farMaterials);
+    if (this.scope.isDisposed) return;
+    body.far = far;
+    far.visible = body.def.id !== this.activeId && !this.beltHidden;
+    this.root.addChild(far.root);
   }
 
   /** All seven worlds exist: grow the fungal network strands between them. */
@@ -195,8 +215,17 @@ export class RunWorld {
   prepareWorld(id: WorldId): boolean {
     const body = this.bodies.get(id);
     if (!body?.planet) return false;
+    // A job already building this world in the background: finish it now (the rest of its work).
+    if (this.prepareJob?.id === id) {
+      const t0 = now();
+      while (this.prepareJob && !this.stepPrepareJob()) { /* drain */ }
+      this.lastPrepareSyncMs = now() - t0;
+      return true;
+    }
+    this.abandonPrepareJob();
     if (body.near) {
       if (id !== this.activeId) this.preparedId = id;
+      this.lastPrepareSyncMs = 0;
       return true;
     }
     if (this.preparedId && this.preparedId !== id && this.preparedId !== this.activeId) this.releaseWorld(this.preparedId);
@@ -206,8 +235,66 @@ export class RunWorld {
     body.near.root.enabled = false;
     this.root.addChild(body.near.root);
     this.lastPrepareMs = now() - t0;
+    this.lastPrepareSyncMs = this.lastPrepareMs;
     if (id !== this.activeId) this.preparedId = id;
     return true;
+  }
+
+  /**
+   * Start building a world's full view in the background (spec §14.6: no hitch on the way to a
+   * pad). `pumpPrepare` advances it a few milliseconds per frame; `prepareWorld(id)` finishes the
+   * remainder at once if a launch comes first. Returns false if the world is not generated.
+   */
+  prepareWorldSoon(id: WorldId): boolean {
+    const body = this.bodies.get(id);
+    if (!body?.planet) return false;
+    if (this.prepareJob?.id === id) return true;
+    if (body.near) return this.prepareWorld(id);
+    this.abandonPrepareJob();
+    if (this.preparedId && this.preparedId !== id && this.preparedId !== this.activeId) this.releaseWorld(this.preparedId);
+    const scope = this.scope.child(`world-${id}`);
+    this.prepareJob = { id, scope, gen: PlanetView.buildSteps(this.app, scope, body.planet, true, false), busyMs: 0 };
+    this.prepareJobsStarted++;
+    return true;
+  }
+
+  /** Advance the background full-view build for about `budgetMs` (called once per frame). */
+  pumpPrepare(budgetMs: number): void {
+    if (!this.prepareJob) return;
+    const t0 = now();
+    const deadline = t0 + budgetMs;
+    while (this.prepareJob && !this.stepPrepareJob() && now() < deadline) { /* keep going */ }
+    this.prepareSliceMaxMs = Math.max(this.prepareSliceMaxMs, now() - t0);
+  }
+
+  /** One step of the background job; true when the job finished (view installed). */
+  private stepPrepareJob(): boolean {
+    const job = this.prepareJob;
+    if (!job) return true;
+    const t0 = now();
+    const r = job.gen.next();
+    job.busyMs += now() - t0;
+    if (!r.done) return false;
+    this.prepareJob = null;
+    const body = this.bodies.get(job.id) as WorldBody;
+    body.nearScope = job.scope;
+    body.near = r.value;
+    body.near.root.enabled = false;
+    this.root.addChild(body.near.root);
+    this.lastPrepareMs = job.busyMs;
+    if (job.id !== this.activeId) this.preparedId = job.id;
+    return true;
+  }
+
+  private abandonPrepareJob(): void {
+    if (!this.prepareJob) return;
+    this.prepareJob.scope.dispose();
+    this.prepareJob = null;
+  }
+
+  /** Background full-view build in progress (world id), for diagnostics/tests. */
+  get preparingId(): WorldId | null {
+    return this.prepareJob?.id ?? null;
   }
 
   /** Release a non-active world's full view (back to its distant view). */
@@ -528,6 +615,7 @@ export class RunWorld {
 
   /** Per-frame: camera from interpolated player state, viewmodel animation, sky + LOD follow. */
   render(player: PlayerController, alpha: number, dt: number, look: { yawRate: number; pitchRate: number }, ambientDt = 0): void {
+    this.pumpPrepare(PREPARE_FRAME_BUDGET_MS);
     this.camera.render(player, alpha, dt);
     this.viewmodel.update({
       dt,

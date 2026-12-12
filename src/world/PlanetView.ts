@@ -12,7 +12,7 @@ import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh, createInstanced } from '../art/MeshFactory';
 import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
 import type { MaterialClass } from '../art/ProceduralModels';
-import { buildPlanetGeometry, geodesicTriangleCount, highLodFrequency, PLANET_LOD_LOW } from './PlanetGeometry';
+import { buildPlanetGeometrySteps, geodesicTriangleCount, highLodFrequency, PLANET_LOD_LOW, type MeshData } from './PlanetGeometry';
 import type { PlanetData } from './Planet';
 
 export interface PlanetViewStats {
@@ -43,34 +43,26 @@ export class PlanetView {
    * @param lowLod when false, no low-LOD terrain is built: the owner shows a `DistantPlanetView`
    *   instead beyond the LOD distance (belt worlds), and `updateLod` hides this whole view.
    */
-  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, separateDeposits = false, lowLod = true) {
+  constructor(app: AppBase, scope: ResourceScope, readonly planet: PlanetData, separateDeposits = false, lowLod = true, prebuilt?: PlanetViewParts) {
     const device = app.graphicsDevice;
-    const { spec, sampler, biome, layout, catalog } = planet;
+    const { spec, sampler, layout, catalog } = planet;
+    const parts = prebuilt ?? drainParts(buildPlanetViewParts(planet, separateDeposits, lowLod));
     this.root = scope.own(new Entity(`planet-${spec.id}`));
     this.root.setPosition(spec.center.x, spec.center.y, spec.center.z);
-    this.materials = createWorldMaterials(biome, scope);
+    this.materials = createWorldMaterials(planet.biome, scope);
 
-    const fHigh = highLodFrequency(spec.radius);
-    const highMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, fHigh), scope);
+    const highMesh = createMesh(device, parts.high, scope);
     this.high = new Entity('terrain-high');
     this.high.addComponent('render', { meshInstances: [new MeshInstance(highMesh, this.materials.terrain)], castShadows: true, receiveShadows: true });
     this.root.addChild(this.high);
-    if (lowLod) {
-      const lowMesh = createMesh(device, buildPlanetGeometry(sampler, biome.strata, PLANET_LOD_LOW), scope);
+    if (parts.low) {
+      const lowMesh = createMesh(device, parts.low, scope);
       this.low = new Entity('terrain-low');
       this.low.addComponent('render', { meshInstances: [new MeshInstance(lowMesh, this.materials.terrain)], castShadows: false, receiveShadows: true });
       this.low.enabled = false;
       this.root.addChild(this.low);
     } else this.low = null;
 
-    // Group prop instances by model and build per-material-class instanced draws.
-    const groups = new Map<string, number[]>();
-    layout.props.forEach((p, i) => {
-      if (separateDeposits && p.category === 'deposit') return;
-      let g = groups.get(p.model);
-      if (!g) groups.set(p.model, (g = []));
-      g.push(i);
-    });
     /** Exposed so DepositView can parent its entities (shares the LOD toggle). */
     this.props = new Entity('props');
     this.root.addChild(this.props);
@@ -80,25 +72,14 @@ export class PlanetView {
     let propTris = 0;
     const meshInstances: MeshInstance[] = [];
     const casters: MeshInstance[] = [];
-    for (const [model, indices] of groups) {
-      const def = catalog.get(model);
+    for (const g of parts.groups) {
+      const def = catalog.get(g.model);
       if (!def) continue;
-      const matrices = new Float32Array(indices.length * 16);
-      indices.forEach((pi, k) => {
-        const p = layout.props[pi]!;
-        const f = p.frame;
-        const s = p.scale;
-        // Column-major: columns are right, up, forward (scaled) and translation (planet-local).
-        matrices.set([f.right.x * s, f.right.y * s, f.right.z * s, 0, f.up.x * s, f.up.y * s, f.up.z * s, 0, f.forward.x * s, f.forward.y * s, f.forward.z * s, 0, p.position.x, p.position.y, p.position.z, 1], k * 16);
-      });
-      const castsShadow = def.shapes.length > 0 || def.height > 0.5;
-      for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
-        const b = def.parts[cls];
-        if (!b || b.triangleCount === 0) continue;
-        const mi = createInstanced(device, createMesh(device, b.build(), scope), this.materials.byClass[cls], matrices, scope);
+      for (const [cls, data] of g.meshes) {
+        const mi = createInstanced(device, createMesh(device, data, scope), this.materials.byClass[cls], g.matrices, scope);
         meshInstances.push(mi);
-        if (castsShadow) casters.push(mi);
-        propTris += b.triangleCount * indices.length;
+        if (g.castsShadow) casters.push(mi);
+        propTris += (def.parts[cls]?.triangleCount ?? 0) * g.count;
         groupCount++;
       }
     }
@@ -108,11 +89,11 @@ export class PlanetView {
     if (this.props.render) this.props.render.customAabb = bounds;
     // VANTA supply station on the terminal site (spec §10.1) — matches TerminalSite collision.
     const tf = planet.terminal;
-    if (tf) {
-      const parts = buildTerminalModel();
+    if (tf && parts.terminal) {
+      const tp = parts.terminal;
       const mis = [
-        new MeshInstance(createMesh(device, parts.matte.build(), scope), this.materials.byClass.matte),
-        new MeshInstance(createMesh(device, parts.glow.build(), scope), this.materials.byClass.glow),
+        new MeshInstance(createMesh(device, tp.matte, scope), this.materials.byClass.matte),
+        new MeshInstance(createMesh(device, tp.glow, scope), this.materials.byClass.glow),
       ];
       const station = new Entity('vanta-terminal');
       station.addComponent('render', { meshInstances: mis, castShadows: true, receiveShadows: true });
@@ -122,15 +103,25 @@ export class PlanetView {
       station.setLocalRotation(new Quat(q.x, q.y, q.z, q.w));
       this.root.addChild(station);
       this.terminalEntity = station;
-      propTris += parts.triangleCount;
+      propTris += tp.triangleCount;
     }
     this.stats = {
-      terrainTrianglesHigh: geodesicTriangleCount(fHigh),
+      terrainTrianglesHigh: geodesicTriangleCount(parts.fHigh),
       terrainTrianglesLow: geodesicTriangleCount(PLANET_LOD_LOW),
       propInstances: layout.props.length,
       instanceGroups: groupCount,
       propTriangles: propTris,
     };
+  }
+
+  /**
+   * The same view built as a resumable job (spec §14.6: a destination's full view is prepared
+   * while the player walks to the pad, without a frame hitch). Every step is CPU-only geometry;
+   * the GPU objects are created in the final step, so abandoning the job leaks nothing.
+   */
+  static *buildSteps(app: AppBase, scope: ResourceScope, planet: PlanetData, separateDeposits = false, lowLod = true): Generator<void, PlanetView> {
+    const parts = yield* buildPlanetViewParts(planet, separateDeposits, lowLod);
+    return new PlanetView(app, scope, planet, separateDeposits, lowLod, parts);
   }
 
   get usingHighLod(): boolean {
@@ -154,5 +145,66 @@ export class PlanetView {
 
   setActive(active: boolean): void {
     this.root.enabled = active;
+  }
+}
+
+/** CPU-side pieces of a full planet view (`PlanetView.buildSteps`). */
+export interface PlanetViewParts {
+  readonly fHigh: number;
+  readonly high: MeshData;
+  readonly low: MeshData | null;
+  readonly groups: readonly { model: string; count: number; matrices: Float32Array; castsShadow: boolean; meshes: (readonly [MaterialClass, MeshData])[] }[];
+  readonly terminal: { matte: MeshData; glow: MeshData; triangleCount: number } | null;
+}
+
+export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: boolean, lowLod: boolean): Generator<void, PlanetViewParts> {
+  const { spec, sampler, biome, layout, catalog } = planet;
+  const fHigh = highLodFrequency(spec.radius);
+  const high = yield* buildPlanetGeometrySteps(sampler, biome.strata, fHigh);
+  yield;
+  const low = lowLod ? yield* buildPlanetGeometrySteps(sampler, biome.strata, PLANET_LOD_LOW) : null;
+  // Group prop instances by model and build per-material-class instanced draws.
+  const byModel = new Map<string, number[]>();
+  layout.props.forEach((p, i) => {
+    if (separateDeposits && p.category === 'deposit') return;
+    let g = byModel.get(p.model);
+    if (!g) byModel.set(p.model, (g = []));
+    g.push(i);
+  });
+  const groups: PlanetViewParts['groups'][number][] = [];
+  for (const [model, indices] of byModel) {
+    const def = catalog.get(model);
+    if (!def) continue;
+    yield;
+    const matrices = new Float32Array(indices.length * 16);
+    indices.forEach((pi, k) => {
+      const p = layout.props[pi]!;
+      const f = p.frame;
+      const s = p.scale;
+      // Column-major: columns are right, up, forward (scaled) and translation (planet-local).
+      matrices.set([f.right.x * s, f.right.y * s, f.right.z * s, 0, f.up.x * s, f.up.y * s, f.up.z * s, 0, f.forward.x * s, f.forward.y * s, f.forward.z * s, 0, p.position.x, p.position.y, p.position.z, 1], k * 16);
+    });
+    const meshes: [MaterialClass, MeshData][] = [];
+    for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
+      const b = def.parts[cls];
+      if (!b || b.triangleCount === 0) continue;
+      meshes.push([cls, b.build()]);
+    }
+    groups.push({ model, count: indices.length, matrices, castsShadow: def.shapes.length > 0 || def.height > 0.5, meshes });
+  }
+  let terminal: PlanetViewParts['terminal'] = null;
+  if (planet.terminal) {
+    yield;
+    const t = buildTerminalModel();
+    terminal = { matte: t.matte.build(), glow: t.glow.build(), triangleCount: t.triangleCount };
+  }
+  yield;
+  return { fHigh, high, low, groups, terminal };
+}
+
+function drainParts(gen: Generator<void, PlanetViewParts>): PlanetViewParts {
+  for (;;) {
+    const r = gen.next();
+    if (r.done) return r.value;
   }
 }

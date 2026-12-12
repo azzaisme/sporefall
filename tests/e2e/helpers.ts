@@ -84,6 +84,8 @@ export interface BeltSnap {
   issues: string[];
   generationMs: number;
   longestSliceMs: number;
+  worstUnit: { label: string; ms: number };
+  unitMaxMs: Record<string, number>;
   worlds: { id: string; name: string; role: string; radius: number; center: [number, number, number]; neighbors: string[]; generated: boolean; valid: boolean; generationMs: number; view: 'full' | 'distant' | 'hidden'; pads: number; landings: number }[];
   edges: { id: string; a: string; b: string; length: number; corridorMargin: number }[];
   firstView: { id: string; elevationDeg: number; azimuthDeg: number; distance: number }[];
@@ -122,6 +124,9 @@ export interface TravelSnap {
   fullViews: string[];
   worldSwitches: number;
   lastPrepareMs: number;
+  lastPrepareSyncMs: number;
+  prepareSliceMaxMs: number;
+  preparing: string | null;
   lastRebindMs: number;
   visited: string[];
   frames: { t: number; ms: number; mode: string }[];

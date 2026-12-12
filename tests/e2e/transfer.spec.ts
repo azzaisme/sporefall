@@ -175,9 +175,13 @@ test.describe.serial('M3 transfer + map (chunk 07)', () => {
     // Frame intervals around the switch stay bounded (no multi-second hitch, SwiftShader).
     const frames = s.travel!.frames.map((f) => f.ms);
     const sorted = frames.slice().sort((a, b) => a - b);
-    console.log(`[e2e] flight frames n=${frames.length} median=${sorted[Math.floor(sorted.length / 2)]!.toFixed(0)} p95=${sorted[Math.floor(sorted.length * 0.95)]!.toFixed(0)} max=${sorted[sorted.length - 1]!.toFixed(0)} ms; full-view build ${s.travel!.lastPrepareMs} ms, gameplay rebind ${s.travel!.lastRebindMs} ms, full views ${s.travel!.fullViews.join(',')}`);
+    console.log(`[e2e] flight frames n=${frames.length} median=${sorted[Math.floor(sorted.length / 2)]!.toFixed(0)} p95=${sorted[Math.floor(sorted.length * 0.95)]!.toFixed(0)} max=${sorted[sorted.length - 1]!.toFixed(0)} ms; full-view build ${s.travel!.lastPrepareMs} ms (worst frame slice ${s.travel!.prepareSliceMaxMs} ms, at launch ${s.travel!.lastPrepareSyncMs} ms), gameplay rebind ${s.travel!.lastRebindMs} ms, full views ${s.travel!.fullViews.join(',')}`);
     expect(frames.length).toBeGreaterThan(10);
     expect(Math.max(...frames)).toBeLessThan(1500);
+    // §14.6: the destination's full view was built in the background while walking to the pad
+    // (a few ms per frame), not in one synchronous block at the launch.
+    expect(s.travel!.prepareSliceMaxMs).toBeLessThan(60);
+    expect(s.travel!.lastPrepareSyncMs).toBeLessThan(60);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOTS}/m3-transfer-landing.png` });
 
