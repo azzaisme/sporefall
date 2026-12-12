@@ -321,14 +321,14 @@ test.describe('E13 HUD layout: no overlapping text across states and viewports',
       await waitForOverlay(page, 'newRun');
       await fits(`new contract @${v.tag}`);
       await page.screenshot({ path: `${SHOTS}/m6-ui-newrun-${v.tag}.png` });
-      await page.getByRole('button', { name: 'BACK' }).click();
+      await page.getByRole('button', { name: 'BACK', exact: true }).click();
       await page.getByRole('button', { name: 'SETTINGS' }).click();
       for (const tab of ['AUDIO', 'CONTROLS', 'DISPLAY', 'ACCESSIBILITY']) {
         await page.getByRole('tab', { name: tab }).click();
         await fits(`settings ${tab} @${v.tag}`);
         await page.screenshot({ path: `${SHOTS}/m6-ui-settings-${tab.toLowerCase()}-${v.tag}.png` });
       }
-      await page.getByRole('button', { name: 'BACK' }).click();
+      await page.getByRole('button', { name: 'BACK', exact: true }).click();
       await page.getByRole('button', { name: 'HOW TO PLAY' }).click();
       await fits(`how to play @${v.tag}`);
       await page.screenshot({ path: `${SHOTS}/m6-ui-howto-${v.tag}.png` });
@@ -338,7 +338,7 @@ test.describe('E13 HUD layout: no overlapping text across states and viewports',
       await expect(page.getByRole('dialog', { name: 'CREDITS' })).toContainText('generated procedurally');
       await fits(`credits @${v.tag}`);
       await page.screenshot({ path: `${SHOTS}/m6-ui-credits-${v.tag}.png` });
-      await page.getByRole('button', { name: 'BACK' }).click();
+      await page.getByRole('button', { name: 'BACK', exact: true }).click();
     }
 
     // Pause menu during a run, at every viewport (resized while paused).
@@ -453,7 +453,7 @@ test.describe('E11 settings: every setting applies, persists across reload and r
     await expect(page.locator('#set-sprintMode')).toHaveValue('toggle');
     await page.getByRole('tab', { name: 'ACCESSIBILITY' }).click();
     await expect(page.locator('#set-systemMessages')).not.toBeChecked();
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
     // How to Play shows the remapped keys.
     await page.getByRole('button', { name: 'HOW TO PLAY' }).click();
     await expect(page.locator('.controls')).toContainText('F');
@@ -618,7 +618,7 @@ test.describe('E15 storage unavailable', () => {
     await page.getByRole('tab', { name: 'DISPLAY' }).click();
     await page.locator('#set-quality').selectOption('low');
     await page.locator('#set-fov').fill('70');
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
     await startRun(page);
     const s = await x(page);
     expect(s.storageAvailable).toBe(false);

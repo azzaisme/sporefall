@@ -61,10 +61,10 @@ test.describe('E01 boot and title', () => {
     await expect(page.getByRole('button', { name: 'START CONTRACT' })).toBeVisible();
     await page.getByRole('button', { name: 'CREDITS' }).click();
     await expect(page.getByRole('dialog', { name: 'CREDITS' })).toContainText('PlayCanvas Engine');
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
     await page.getByRole('button', { name: 'SETTINGS' }).click();
     await expect(page.getByRole('dialog', { name: 'SETTINGS' })).toBeVisible();
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
     await expect(page.getByRole('button', { name: 'START CONTRACT' })).toBeVisible();
     expect(watch.problems).toEqual([]);
   });

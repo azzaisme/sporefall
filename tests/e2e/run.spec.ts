@@ -175,7 +175,7 @@ test.describe('E10 pause semantics', () => {
     await waitForOverlay(page, 'pause');
     await page.getByRole('button', { name: 'HOW TO PLAY' }).click();
     await waitForOverlay(page, 'howTo');
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
     await waitForOverlay(page, 'pause');
 
     const first = (await snap(page)).sessionId;
@@ -277,7 +277,7 @@ test.describe('E11 settings', () => {
     await expect(page.locator('#set-fov')).toHaveValue('80');
     await page.getByRole('tab', { name: 'CONTROLS' }).click();
     await expect(page.locator('#set-invertY')).toBeChecked();
-    await page.getByRole('button', { name: 'BACK' }).click();
+    await page.getByRole('button', { name: 'BACK', exact: true }).click();
 
     await startRun(page);
     const s0 = await snap(page);
