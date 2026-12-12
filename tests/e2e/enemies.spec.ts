@@ -198,14 +198,30 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
     await api(page, 'damagePlayer', Math.max(0, (await s(page)).player!.health - 4));
     await waitForPhase(page, 'defeat', 20_000);
     await expect(page.getByRole('heading', { name: 'CONTRACT FAILED' })).toBeVisible();
-    await expect(page.locator('.defeat-cause')).toContainText('SKITTER');
+    await expect(page.locator('.results-sub')).toContainText('SKITTER');
     const dead = await s(page);
     expect(dead.player!.dead).toBe(true);
     expect(dead.simulating).toBe(false);
     const ticks = dead.sessionTicks;
     await page.waitForTimeout(400);
     expect((await s(page)).sessionTicks).toBe(ticks);
-    await page.screenshot({ path: 'qa/screenshots/m2-defeat.png' });
+    // E09 results (spec §10.3): outcome, seed, difficulty, hearts, time, accuracy (dash without
+    // shots), score = formula, Retry / New Belt / Main Menu / Copy Seed all present and usable.
+    await expect(page.locator('.results-seed')).toHaveValue('12345');
+    await expect(page.getByRole('button', { name: 'NEW BELT' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'MAIN MENU' })).toBeVisible();
+    await page.getByRole('button', { name: 'COPY SEED' }).click();
+    await expect(page.locator('.results-copy-status')).not.toHaveText('');
+    const res = (await snap(page) as unknown as { results: { results: { victory: boolean; hearts: number; score: number; kills: number; currencyEarned: number; accuracy: { ratio: number | null }; difficulty: string; seed: number } | null; outcome: { saved: boolean; debug: boolean } | null; shown: Record<string, string> } }).results;
+    expect(res.results!.victory).toBe(false);
+    expect(res.results!.hearts).toBe(0);
+    expect(res.results!.score).toBe(res.results!.kills * 10 + res.results!.currencyEarned * 2);
+    expect(res.shown.ACCURACY).toBe(res.results!.accuracy.ratio === null ? '—' : res.shown.ACCURACY);
+    expect(res.shown.OUTCOME).toBe('DEFEAT');
+    // Test builds never save scores.
+    expect(res.outcome!.debug).toBe(true);
+    expect(res.outcome!.saved).toBe(false);
+    await page.screenshot({ path: 'qa/screenshots/m5-defeat-results.png' });
     // Retry: new session, same seed, full vitals, no wildlife carried over.
     const oldSession = dead.sessionId;
     await page.getByRole('button', { name: 'RETRY SAME SEED' }).click();
@@ -217,6 +233,11 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
     expect(retry.player!.dead).toBe(false);
     expect(retry.gameplay.combat.alive).toBe(0);
     expect(retry.world!.seed).toBe(dead.world!.seed);
+    // Same-seed retry resets the run (clock, currency, deposits, results) but keeps preferences.
+    expect(retry.activeSeconds).toBeLessThan(2);
+    expect(retry.gameplay.currency).toBe(0);
+    expect(retry.gameplay.deposits.every((d) => !d.depleted)).toBe(true);
+    expect((await snap(page) as unknown as { results: { results: unknown } }).results.results).toBeNull();
     expect(retry.liveSessions).toBe(1);
     expect(retry.runtimeErrors).toEqual([]);
     expect(watch.problems).toEqual([]);

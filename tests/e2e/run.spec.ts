@@ -10,6 +10,7 @@ test.describe('E02 start contract', () => {
     test.info().annotations.push({ type: 'capture', description: mode });
     console.log(`[e2e] pointer capture mode: ${mode}`);
     await expect(page.locator('.hud-objective')).toHaveText('RECOVER 3 CORES • 0/3');
+    await expect(page.locator('.hud-objective-detail')).toContainText('NEAREST HEART');
     await expect(page.locator('.hud-seed')).toContainText('SEED GLASS REEF · EXTINCTION');
 
     const before = await snap(page);
