@@ -18,6 +18,16 @@ export const PROD_URL = 'http://127.0.0.1:4173/';
  */
 const QUALITY_STATE = process.env.E2E_QUALITY === 'default' ? undefined : 'tests/e2e/low-quality.state.json';
 
+/**
+ * `E2E_GPU=1` (GPU QA pass, qa/GPU_QA.md): hardware WebGL through ANGLE/D3D11 instead of SwiftShader
+ * (Windows; `--force_high_performance_gpu` picks the discrete GPU on hybrid laptops). `E2E_HEADED=1`
+ * runs headed. Unset = Playwright defaults, as in the cloud runs.
+ */
+const GPU_LAUNCH = process.env.E2E_GPU === '1'
+  ? { launchOptions: { args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--force_high_performance_gpu'] } }
+  : {};
+const HEADED = process.env.E2E_HEADED === '1' ? { headless: false } : {};
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -35,6 +45,8 @@ export default defineConfig({
     screenshot: 'off',
     video: 'off',
     ...(QUALITY_STATE ? { storageState: QUALITY_STATE } : {}),
+    ...GPU_LAUNCH,
+    ...HEADED,
   },
   webServer: [
     {

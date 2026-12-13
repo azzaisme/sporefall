@@ -1,0 +1,665 @@
+{
+ "high-base": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 2340,
+     "worstFrameMs": 741,
+     "framesOver100ms": 2
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 9399,
+      "seconds": 30,
+      "avgFps": 313,
+      "low1Fps": 42.2,
+      "p50Ms": 2.2,
+      "p95Ms": 9.2,
+      "p99Ms": 22.6,
+      "maxMs": 26.4,
+      "drawCalls": {
+       "min": 329,
+       "max": 329
+      }
+     },
+     "combat": {
+      "frames": 9155,
+      "seconds": 30,
+      "avgFps": 305.1,
+      "low1Fps": 39,
+      "p50Ms": 2.6,
+      "p95Ms": 6.6,
+      "p99Ms": 20.1,
+      "maxMs": 284.5,
+      "drawCalls": {
+       "min": 313,
+       "max": 315
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-dress2": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3551,
+     "worstFrameMs": 915,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8479,
+      "seconds": 30,
+      "avgFps": 282.6,
+      "low1Fps": 44.9,
+      "p50Ms": 2.7,
+      "p95Ms": 8.7,
+      "p99Ms": 17.5,
+      "maxMs": 26.1,
+      "drawCalls": {
+       "min": 329,
+       "max": 329
+      }
+     },
+     "combat": {
+      "frames": 8776,
+      "seconds": 30.3,
+      "avgFps": 290.1,
+      "low1Fps": 41.1,
+      "p50Ms": 2.9,
+      "p95Ms": 7,
+      "p99Ms": 16.2,
+      "maxMs": 308.6,
+      "drawCalls": {
+       "min": 315,
+       "max": 316
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-dress3": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3643,
+     "worstFrameMs": 952,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8338,
+      "seconds": 30,
+      "avgFps": 277.7,
+      "low1Fps": 44.8,
+      "p50Ms": 2.8,
+      "p95Ms": 8.4,
+      "p99Ms": 17.4,
+      "maxMs": 26.8,
+      "drawCalls": {
+       "min": 329,
+       "max": 329
+      }
+     },
+     "combat": {
+      "frames": 8575,
+      "seconds": 30.2,
+      "avgFps": 283.7,
+      "low1Fps": 40.3,
+      "p50Ms": 2.9,
+      "p95Ms": 7,
+      "p99Ms": 16.1,
+      "maxMs": 373.5,
+      "drawCalls": {
+       "min": 315,
+       "max": 315
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-fx2": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3595,
+     "worstFrameMs": 939,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8698,
+      "seconds": 30,
+      "avgFps": 289.9,
+      "low1Fps": 45.2,
+      "p50Ms": 2.7,
+      "p95Ms": 8.9,
+      "p99Ms": 17.1,
+      "maxMs": 27.5,
+      "drawCalls": {
+       "min": 329,
+       "max": 329
+      }
+     },
+     "combat": {
+      "frames": 8747,
+      "seconds": 30.2,
+      "avgFps": 289.7,
+      "low1Fps": 40.2,
+      "p50Ms": 2.8,
+      "p95Ms": 7,
+      "p99Ms": 16.6,
+      "maxMs": 302.4,
+      "drawCalls": {
+       "min": 315,
+       "max": 315
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-nopost": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": false,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3522,
+     "worstFrameMs": 955,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 12135,
+      "seconds": 30,
+      "avgFps": 404.2,
+      "low1Fps": 46.8,
+      "p50Ms": 1.8,
+      "p95Ms": 4.2,
+      "p99Ms": 20.3,
+      "maxMs": 26.9,
+      "drawCalls": {
+       "min": 204,
+       "max": 204
+      }
+     },
+     "combat": {
+      "frames": 11716,
+      "seconds": 30.2,
+      "avgFps": 388.5,
+      "low1Fps": 42,
+      "p50Ms": 2,
+      "p95Ms": 5.1,
+      "p99Ms": 16.6,
+      "maxMs": 340.3,
+      "drawCalls": {
+       "min": 202,
+       "max": 204
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-noshadow": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 1,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3541,
+     "worstFrameMs": 923,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8834,
+      "seconds": 30,
+      "avgFps": 294.3,
+      "low1Fps": 45.1,
+      "p50Ms": 2.6,
+      "p95Ms": 6.7,
+      "p99Ms": 21.4,
+      "maxMs": 24.9,
+      "drawCalls": {
+       "min": 299,
+       "max": 299
+      }
+     },
+     "combat": {
+      "frames": 9244,
+      "seconds": 30.2,
+      "avgFps": 306.3,
+      "low1Fps": 38.4,
+      "p50Ms": 2.6,
+      "p95Ms": 6.6,
+      "p99Ms": 17.8,
+      "maxMs": 355,
+      "drawCalls": {
+       "min": 277,
+       "max": 278
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-nossao": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3331,
+     "worstFrameMs": 899,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 11741,
+      "seconds": 30,
+      "avgFps": 391.3,
+      "low1Fps": 45.8,
+      "p50Ms": 1.9,
+      "p95Ms": 5,
+      "p99Ms": 20,
+      "maxMs": 26.5,
+      "drawCalls": {
+       "min": 224,
+       "max": 224
+      }
+     },
+     "combat": {
+      "frames": 11395,
+      "seconds": 30.1,
+      "avgFps": 378.7,
+      "low1Fps": 40.8,
+      "p50Ms": 2.1,
+      "p95Ms": 5.1,
+      "p99Ms": 17.2,
+      "maxMs": 323.7,
+      "drawCalls": {
+       "min": 223,
+       "max": 223
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-shadow4k-3c": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 3,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3542,
+     "worstFrameMs": 940,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8482,
+      "seconds": 30,
+      "avgFps": 282.8,
+      "low1Fps": 42,
+      "p50Ms": 2.6,
+      "p95Ms": 8.6,
+      "p99Ms": 22.3,
+      "maxMs": 32.2,
+      "drawCalls": {
+       "min": 364,
+       "max": 364
+      }
+     },
+     "combat": {
+      "frames": 8236,
+      "seconds": 30.1,
+      "avgFps": 273.5,
+      "low1Fps": 38.4,
+      "p50Ms": 3,
+      "p95Ms": 7.2,
+      "p99Ms": 18.1,
+      "maxMs": 283.9,
+      "drawCalls": {
+       "min": 353,
+       "max": 353
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "high-shadow4k": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "high",
+    "size": "1920x1080",
+    "renderQuality": "high",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3577,
+     "worstFrameMs": 916,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 8682,
+      "seconds": 30,
+      "avgFps": 289.3,
+      "low1Fps": 44.4,
+      "p50Ms": 2.7,
+      "p95Ms": 9,
+      "p99Ms": 17.6,
+      "maxMs": 26.4,
+      "drawCalls": {
+       "min": 329,
+       "max": 329
+      }
+     },
+     "combat": {
+      "frames": 8649,
+      "seconds": 30.2,
+      "avgFps": 286.2,
+      "low1Fps": 40.3,
+      "p50Ms": 2.9,
+      "p95Ms": 7.1,
+      "p99Ms": 15.9,
+      "maxMs": 335.1,
+      "drawCalls": {
+       "min": 315,
+       "max": 315
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "med-base": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "medium",
+    "size": "1920x1080",
+    "renderQuality": "medium",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 0.9,
+    "deploy": {
+     "skipToBeltReadyMs": 3458,
+     "worstFrameMs": 845,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 12831,
+      "seconds": 30,
+      "avgFps": 427.5,
+      "low1Fps": 54,
+      "p50Ms": 1.9,
+      "p95Ms": 4.1,
+      "p99Ms": 15.2,
+      "maxMs": 25.3,
+      "drawCalls": {
+       "min": 220,
+       "max": 220
+      }
+     },
+     "combat": {
+      "frames": 11336,
+      "seconds": 30,
+      "avgFps": 377.2,
+      "low1Fps": 50.1,
+      "p50Ms": 2.1,
+      "p95Ms": 5.4,
+      "p99Ms": 13,
+      "maxMs": 305.5,
+      "drawCalls": {
+       "min": 217,
+       "max": 217
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "med-dress2": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "medium",
+    "size": "1920x1080",
+    "renderQuality": "medium",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 0.9,
+    "deploy": {
+     "skipToBeltReadyMs": 3469,
+     "worstFrameMs": 852,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 12397,
+      "seconds": 30,
+      "avgFps": 413.1,
+      "low1Fps": 55.9,
+      "p50Ms": 2,
+      "p95Ms": 4.4,
+      "p99Ms": 14.7,
+      "maxMs": 23.9,
+      "drawCalls": {
+       "min": 220,
+       "max": 220
+      }
+     },
+     "combat": {
+      "frames": 10973,
+      "seconds": 30.1,
+      "avgFps": 364.5,
+      "low1Fps": 49,
+      "p50Ms": 2.2,
+      "p95Ms": 5.2,
+      "p99Ms": 13.5,
+      "maxMs": 303.4,
+      "drawCalls": {
+       "min": 217,
+       "max": 217
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "med-hibloom": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "medium",
+    "size": "1920x1080",
+    "renderQuality": "medium",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 1,
+    "deploy": {
+     "skipToBeltReadyMs": 3471,
+     "worstFrameMs": 846,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 11209,
+      "seconds": 30,
+      "avgFps": 373.5,
+      "low1Fps": 46.4,
+      "p50Ms": 2.1,
+      "p95Ms": 6.5,
+      "p99Ms": 17,
+      "maxMs": 29.2,
+      "drawCalls": {
+       "min": 223,
+       "max": 223
+      }
+     },
+     "combat": {
+      "frames": 10311,
+      "seconds": 30.1,
+      "avgFps": 342.6,
+      "low1Fps": 42,
+      "p50Ms": 2.3,
+      "p95Ms": 5.8,
+      "p99Ms": 16.6,
+      "maxMs": 315.7,
+      "drawCalls": {
+       "min": 220,
+       "max": 220
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ },
+ "med-shadow4k": {
+  "browser": "153.0.8010.12",
+  "seconds": 30,
+  "results": [
+   {
+    "quality": "medium",
+    "size": "1920x1080",
+    "renderQuality": "medium",
+    "post": true,
+    "cascades": 2,
+    "pixelRatio": 0.9,
+    "deploy": {
+     "skipToBeltReadyMs": 3474,
+     "worstFrameMs": 819,
+     "framesOver100ms": 3
+    },
+    "scenes": {
+     "safehaven": {
+      "frames": 12581,
+      "seconds": 30,
+      "avgFps": 419.5,
+      "low1Fps": 54.9,
+      "p50Ms": 2,
+      "p95Ms": 4.2,
+      "p99Ms": 14.9,
+      "maxMs": 31.9,
+      "drawCalls": {
+       "min": 220,
+       "max": 220
+      }
+     },
+     "combat": {
+      "frames": 11007,
+      "seconds": 30.2,
+      "avgFps": 365,
+      "low1Fps": 48.2,
+      "p50Ms": 2.2,
+      "p95Ms": 5.5,
+      "p99Ms": 14.2,
+      "maxMs": 323.9,
+      "drawCalls": {
+       "min": 216,
+       "max": 218
+      },
+      "alive": 5
+     }
+    },
+    "errors": []
+   }
+  ]
+ }
+}

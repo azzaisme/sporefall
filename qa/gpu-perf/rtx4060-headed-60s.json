@@ -1,0 +1,450 @@
+{
+  "browser": "153.0.8010.12",
+  "seconds": 60,
+  "results": [
+    {
+      "quality": "low",
+      "size": "1920x1080",
+      "renderQuality": "low",
+      "post": false,
+      "cascades": 1,
+      "pixelRatio": 0.72,
+      "deploy": {
+        "skipToBeltReadyMs": 3009,
+        "worstFrameMs": 791,
+        "framesOver100ms": 3
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 29803,
+          "seconds": 60,
+          "avgFps": 496.7,
+          "low1Fps": 67.4,
+          "p50Ms": 1.6,
+          "p95Ms": 3.8,
+          "p99Ms": 12.1,
+          "maxMs": 25.6,
+          "drawCalls": {
+            "min": 171,
+            "max": 172
+          }
+        },
+        "combat": {
+          "frames": 25277,
+          "seconds": 60.7,
+          "avgFps": 416.5,
+          "low1Fps": 74.5,
+          "p50Ms": 2.2,
+          "p95Ms": 4,
+          "p99Ms": 7.2,
+          "maxMs": 304,
+          "drawCalls": {
+            "min": 165,
+            "max": 166
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 32469,
+          "seconds": 60,
+          "avgFps": 541.1,
+          "low1Fps": 59.6,
+          "p50Ms": 1.5,
+          "p95Ms": 3.3,
+          "p99Ms": 14.4,
+          "maxMs": 21.9,
+          "drawCalls": {
+            "min": 132,
+            "max": 132
+          }
+        },
+        "flight": {
+          "frames": 29700,
+          "seconds": 62.2,
+          "avgFps": 477.8,
+          "low1Fps": 66.4,
+          "p50Ms": 1.7,
+          "p95Ms": 4.1,
+          "p99Ms": 10.9,
+          "maxMs": 324.3,
+          "flights": 15,
+          "drawCalls": {
+            "min": 168,
+            "max": 194
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "quality": "low",
+      "size": "1280x720",
+      "renderQuality": "low",
+      "post": false,
+      "cascades": 1,
+      "pixelRatio": 0.72,
+      "deploy": {
+        "skipToBeltReadyMs": 2354,
+        "worstFrameMs": 298,
+        "framesOver100ms": 1
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 33377,
+          "seconds": 60,
+          "avgFps": 556.1,
+          "low1Fps": 145.2,
+          "p50Ms": 1.6,
+          "p95Ms": 3.3,
+          "p99Ms": 5.4,
+          "maxMs": 12.2,
+          "drawCalls": {
+            "min": 171,
+            "max": 172
+          }
+        },
+        "combat": {
+          "frames": 25165,
+          "seconds": 60.6,
+          "avgFps": 415.4,
+          "low1Fps": 141.6,
+          "p50Ms": 2.3,
+          "p95Ms": 3.8,
+          "p99Ms": 5.3,
+          "maxMs": 72.3,
+          "drawCalls": {
+            "min": 165,
+            "max": 165
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 36218,
+          "seconds": 60,
+          "avgFps": 603.6,
+          "low1Fps": 160.2,
+          "p50Ms": 1.6,
+          "p95Ms": 2.8,
+          "p99Ms": 4.8,
+          "maxMs": 12.4,
+          "drawCalls": {
+            "min": 110,
+            "max": 110
+          }
+        },
+        "flight": {
+          "frames": 31693,
+          "seconds": 61.9,
+          "avgFps": 511.9,
+          "low1Fps": 125.5,
+          "p50Ms": 1.8,
+          "p95Ms": 3.5,
+          "p99Ms": 6,
+          "maxMs": 71.7,
+          "flights": 15,
+          "drawCalls": {
+            "min": 168,
+            "max": 194
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "quality": "medium",
+      "size": "1920x1080",
+      "renderQuality": "medium",
+      "post": true,
+      "cascades": 2,
+      "pixelRatio": 0.9,
+      "deploy": {
+        "skipToBeltReadyMs": 3162,
+        "worstFrameMs": 747,
+        "framesOver100ms": 3
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 24371,
+          "seconds": 60,
+          "avgFps": 406.1,
+          "low1Fps": 54.4,
+          "p50Ms": 2.1,
+          "p95Ms": 4.2,
+          "p99Ms": 14.5,
+          "maxMs": 24.8,
+          "drawCalls": {
+            "min": 220,
+            "max": 220
+          }
+        },
+        "combat": {
+          "frames": 21346,
+          "seconds": 60.9,
+          "avgFps": 350.3,
+          "low1Fps": 53,
+          "p50Ms": 2.4,
+          "p95Ms": 5.8,
+          "p99Ms": 13.6,
+          "maxMs": 342.1,
+          "drawCalls": {
+            "min": 217,
+            "max": 218
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 25489,
+          "seconds": 60,
+          "avgFps": 424.8,
+          "low1Fps": 49.2,
+          "p50Ms": 1.9,
+          "p95Ms": 4.4,
+          "p99Ms": 16.5,
+          "maxMs": 109.7,
+          "drawCalls": {
+            "min": 155,
+            "max": 155
+          }
+        },
+        "flight": {
+          "frames": 22817,
+          "seconds": 62.2,
+          "avgFps": 366.7,
+          "low1Fps": 49.8,
+          "p50Ms": 2.2,
+          "p95Ms": 5.8,
+          "p99Ms": 13.7,
+          "maxMs": 515.2,
+          "flights": 15,
+          "drawCalls": {
+            "min": 250,
+            "max": 267
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "quality": "medium",
+      "size": "1280x720",
+      "renderQuality": "medium",
+      "post": true,
+      "cascades": 2,
+      "pixelRatio": 0.9,
+      "deploy": {
+        "skipToBeltReadyMs": 2392,
+        "worstFrameMs": 274,
+        "framesOver100ms": 1
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 25837,
+          "seconds": 60,
+          "avgFps": 430.5,
+          "low1Fps": 102.9,
+          "p50Ms": 2.1,
+          "p95Ms": 4.3,
+          "p99Ms": 7.7,
+          "maxMs": 21.3,
+          "drawCalls": {
+            "min": 220,
+            "max": 220
+          }
+        },
+        "combat": {
+          "frames": 21623,
+          "seconds": 60.7,
+          "avgFps": 356.2,
+          "low1Fps": 112.5,
+          "p50Ms": 2.6,
+          "p95Ms": 4.6,
+          "p99Ms": 6.7,
+          "maxMs": 74.3,
+          "drawCalls": {
+            "min": 217,
+            "max": 218
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 27478,
+          "seconds": 60,
+          "avgFps": 457.9,
+          "low1Fps": 116.8,
+          "p50Ms": 2,
+          "p95Ms": 3.9,
+          "p99Ms": 6.9,
+          "maxMs": 13.9,
+          "drawCalls": {
+            "min": 197,
+            "max": 197
+          }
+        },
+        "flight": {
+          "frames": 26000,
+          "seconds": 62,
+          "avgFps": 419.7,
+          "low1Fps": 99.6,
+          "p50Ms": 2.1,
+          "p95Ms": 4.5,
+          "p99Ms": 8,
+          "maxMs": 87.9,
+          "flights": 15,
+          "drawCalls": {
+            "min": 250,
+            "max": 266
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "quality": "high",
+      "size": "1920x1080",
+      "renderQuality": "high",
+      "post": true,
+      "cascades": 2,
+      "pixelRatio": 1,
+      "deploy": {
+        "skipToBeltReadyMs": 3478,
+        "worstFrameMs": 880,
+        "framesOver100ms": 3
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 16314,
+          "seconds": 60,
+          "avgFps": 271.8,
+          "low1Fps": 44.1,
+          "p50Ms": 2.9,
+          "p95Ms": 9,
+          "p99Ms": 17.6,
+          "maxMs": 27.4,
+          "drawCalls": {
+            "min": 329,
+            "max": 329
+          }
+        },
+        "combat": {
+          "frames": 15655,
+          "seconds": 60.1,
+          "avgFps": 260.5,
+          "low1Fps": 41.9,
+          "p50Ms": 3.2,
+          "p95Ms": 8,
+          "p99Ms": 16.7,
+          "maxMs": 343.4,
+          "drawCalls": {
+            "min": 315,
+            "max": 315
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 16623,
+          "seconds": 60,
+          "avgFps": 277,
+          "low1Fps": 42.5,
+          "p50Ms": 2.9,
+          "p95Ms": 6.8,
+          "p99Ms": 21,
+          "maxMs": 32.7,
+          "drawCalls": {
+            "min": 289,
+            "max": 289
+          }
+        },
+        "flight": {
+          "frames": 17666,
+          "seconds": 62.3,
+          "avgFps": 283.5,
+          "low1Fps": 40.3,
+          "p50Ms": 2.8,
+          "p95Ms": 7.7,
+          "p99Ms": 17.6,
+          "maxMs": 406.2,
+          "flights": 15,
+          "drawCalls": {
+            "min": 331,
+            "max": 379
+          }
+        }
+      },
+      "errors": []
+    },
+    {
+      "quality": "high",
+      "size": "1280x720",
+      "renderQuality": "high",
+      "post": true,
+      "cascades": 2,
+      "pixelRatio": 1,
+      "deploy": {
+        "skipToBeltReadyMs": 2495,
+        "worstFrameMs": 305,
+        "framesOver100ms": 2
+      },
+      "scenes": {
+        "safehaven": {
+          "frames": 22461,
+          "seconds": 60,
+          "avgFps": 374.3,
+          "low1Fps": 90.9,
+          "p50Ms": 2.3,
+          "p95Ms": 4.9,
+          "p99Ms": 9.1,
+          "maxMs": 31.2,
+          "drawCalls": {
+            "min": 327,
+            "max": 327
+          }
+        },
+        "combat": {
+          "frames": 18763,
+          "seconds": 60.8,
+          "avgFps": 308.8,
+          "low1Fps": 81.6,
+          "p50Ms": 2.9,
+          "p95Ms": 6.1,
+          "p99Ms": 9.6,
+          "maxMs": 71.5,
+          "drawCalls": {
+            "min": 313,
+            "max": 314
+          },
+          "alive": 5
+        },
+        "map": {
+          "frames": 20521,
+          "seconds": 60,
+          "avgFps": 342,
+          "low1Fps": 89.5,
+          "p50Ms": 2.6,
+          "p95Ms": 5.6,
+          "p99Ms": 9.6,
+          "maxMs": 17.4,
+          "drawCalls": {
+            "min": 273,
+            "max": 273
+          }
+        },
+        "flight": {
+          "frames": 21217,
+          "seconds": 61.9,
+          "avgFps": 342.5,
+          "low1Fps": 79.8,
+          "p50Ms": 2.5,
+          "p95Ms": 5.8,
+          "p99Ms": 9.9,
+          "maxMs": 88.7,
+          "flights": 15,
+          "drawCalls": {
+            "min": 330,
+            "max": 374
+          }
+        }
+      },
+      "errors": []
+    }
+  ]
+}

@@ -14,3 +14,13 @@ node scripts/perf/heapprof.mjs combat   # top allocation sites (sampling heap pr
 ```
 
 Headless Chromium renders with SwiftShader: use the CPU-side numbers (slices, allocation), not frame rates.
+
+## Real-GPU probes (GPU QA pass, `qa/GPU_QA.md`)
+Windows + hardware GPU. `gpu.mjs` holds the shared launch options (ANGLE/D3D11, discrete GPU, frame cap off).
+```
+node scripts/perf/gpuinfo.mjs                       # WebGL UNMASKED_RENDERER per launch mode (SwiftShader vs GPU)
+node scripts/perf/fps.mjs low,medium,high 1920x1080,1280x720 60 --headed --json=out.json
+                                                    # avg fps, 1% low, p50/p95/p99, worst frame, draw calls: safehaven, combat, map, flight
+node scripts/perf/fps.mjs medium 1920x1080 30 --headed --lowpower   # integrated GPU on hybrid laptops
+```
+`E2E_GPU=1` (and `E2E_HEADED=1`) run the Playwright suite on the hardware GPU; unset keeps the cloud defaults.
