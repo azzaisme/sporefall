@@ -1,0 +1,33 @@
+{
+ "hitch-medium": {
+  "idle": 467,
+  "first-skitter-shaders": 0,
+  "first-skitter": 467,
+  "second-skitter-shaders": 0,
+  "second-skitter": 800,
+  "first-sporeling-shaders": 0,
+  "first-sporeling": 467,
+  "second-sporeling-shaders": 0,
+  "second-sporeling": 483,
+  "first-leaper-shaders": 0,
+  "first-leaper": 517,
+  "second-leaper-shaders": 0,
+  "second-leaper": 400,
+  "first-bulwark-shaders": 0,
+  "first-bulwark": 633,
+  "second-bulwark-shaders": 0,
+  "second-bulwark": 533,
+  "first-nodekeeper-shaders": 0,
+  "first-nodekeeper": 750,
+  "second-nodekeeper-shaders": 0,
+  "second-nodekeeper": 717,
+  "first-fire-shaders": 0,
+  "first-fire": 517,
+  "second-fire-shaders": 0,
+  "second-fire": 550,
+  "first-warp-shaders": 1,
+  "first-warp": 1367,
+  "return-warp-shaders": 0,
+  "return-warp": 533
+ }
+}
