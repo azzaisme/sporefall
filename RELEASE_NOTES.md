@@ -29,6 +29,7 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 
 ### HUD restyle (chunk 16b)
 - The HUD now follows the target image's layout: a SPOREFALL wordmark over an OBJECTIVES checklist (cores n/3, extraction, guidance, world, clock, seed) top-left; a segmented magenta FUNGAL HOSTILITY bar (local alarm, with the global response tier underneath) top-centre; a resources panel (Mycelite, cores, kills) top-right; chunky health / shield / dash bars bottom-left; weapon slot cards with drawn silhouettes (locked ones dimmed) bottom-centre; the magazine and a belt-map key chip bottom-right. Every block has a dark translucent backing (solid in high contrast), and prompts show drawn key caps with the live key bindings. The Safehaven framing mushrooms and rocks are now solid. Comparison: `qa/screenshots/m16b-compare-reference.jpg`; details in `IMPLEMENTATION_STATUS.md` §35.
+- **High quality** now builds much denser geometry (4× terrain, rounded ribbed mushroom caps that glow from within, magenta stalks with glowing veins, finer rocks, 2–3× creature detail, darker gritty ground with rubble). Low and Medium keep the lighter geometry. Applies from the next contract after changing quality. Details in `IMPLEMENTATION_STATUS.md` §36.
 
 ### Packaging
 - `npm run package` builds the ZIP and verifies it (relative paths, no source maps, no test hooks). `npm run package:smoke` boots the extracted ZIP from a nested path and inside a cross-origin iframe, with pointer lock, focus/blur pause and fullscreen.
