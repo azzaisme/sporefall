@@ -257,6 +257,15 @@ export class PostFx {
       this.setEnabled(false);
       return;
     }
+    // Software rasteriser + a preset without bloom (Low): SMAA is off there anyway, so the HDR
+    // frame would only add a full-resolution compose pass. Render straight to the (non-MSAA)
+    // backbuffer instead — still cheaper than pre-chunk-17 Low. QA captures force SMAA on, which
+    // keeps the frame.
+    if (!profile.post && renderDebug().smaa !== true && isSoftwareRenderer(this.app.graphicsDevice)) {
+      this.setEnabled(false);
+      this.aa = 'none (software renderer)';
+      return;
+    }
     try {
       if (!this.frame) {
         this.frame = new CameraFrame(this.app, this.camera);
