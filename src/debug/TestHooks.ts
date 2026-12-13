@@ -114,6 +114,10 @@ export interface SporefallTestApi {
   setInvulnerable(on: boolean): boolean;
   /** TEST ONLY: build the plain fallback shuttle (asset-failure path) for runs started afterwards. */
   forceShuttleFallback(on: boolean): boolean;
+  /** QA only (chunk 17 render audit): stop simulated time (app.timeScale 0) so captures are repeatable. */
+  freezeTime(on: boolean): boolean;
+  /** QA only (chunk 17): triangles / mesh instances submitted by enabled layers (see GameApp.sceneTriangles). */
+  sceneStats(): { triangles: number; meshInstances: number; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } };
 }
 
 /** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */
@@ -276,6 +280,12 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
     spawnEnemy: (species, distance, opts) => game.session?.scenarioSpawnEnemy(species, distance, opts ?? {}) ?? null,
     aimAtEnemy: (id, weakspot) => game.session?.scenarioAimAtEnemy(id, !!weakspot) ?? false,
     frameEnemy: (id, distance, az, h) => game.session?.frameEnemy(id, distance, az, h) ?? false,
+    freezeTime: (on) => {
+      const app = game.app;
+      if (app) app.timeScale = on ? 0 : 1;
+      return !!app;
+    },
+    sceneStats: () => game.sceneStats(),
     freezeEnemies: (on) => {
       const g = game.session?.gameplay;
       if (g) g.enemiesFrozen = on;

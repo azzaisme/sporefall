@@ -7,3 +7,6 @@ test-results/
 playwright-report/
 *.log
 .DS_Store
+
+# chunk 17 render-audit raw captures (composites + stats are committed instead)
+qa/render-audit/**/*.png
