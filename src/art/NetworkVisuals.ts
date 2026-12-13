@@ -42,7 +42,7 @@ void getEmission() {
   // Harvested hearts: the strands dim around those nodes (stronger during the escape sequence).
   float dim = uDimA * (1.0 - smoothstep(0.0, 0.55, t)) + uDimB * smoothstep(0.45, 1.0, t);
   float keep = 1.0 - uNetDim * 0.85 * clamp(dim, 0.0, 1.0);
-  dEmission = SHEATH_FADE keep * col * material_emissiveIntensity * uNetIntensity * (0.2 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g + 2.2 * uNetSync);
+  dEmission = SHEATH_FADE keep * col * material_emissiveIntensity * uNetIntensity * (0.4 + uNetTier * 0.12 + (0.85 + uNetTier * 0.35) * band + 1.4 * breathe + 3.0 * g + 2.2 * uNetSync);
 }
 `;
 
@@ -105,7 +105,7 @@ export class NetworkVisuals {
     gm.emissive = new Color(1, 1, 1);
     gm.emissiveVertexColor = true;
     gm.vertexColorGamma = true;
-    gm.emissiveIntensity = 0.16;
+    gm.emissiveIntensity = 0.22;
     gm.blendType = BLEND_ADDITIVE;
     gm.depthWrite = false;
     gm.cull = CULLFACE_NONE;

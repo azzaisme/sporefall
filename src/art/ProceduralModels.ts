@@ -120,6 +120,20 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     const z = v[2]! * k * o.r;
     return [at[0] + x * cy + z * sy, at[1] + y * o.r * k + o.r * o.flat * 0.35, at[2] - x * sy + z * cy];
   });
+  // Chunk 18 edge wear: per-vertex convexity (radius factor above the mean of its neighbours).
+  // Corners that stick out are lighter / paler, hollows darker; interpolated across each flat
+  // facet, so the facet normals (crisp low-poly) stay while edges read worn. Colour only.
+  const nSum: number[] = verts.map(() => 0), nCnt: number[] = verts.map(() => 0);
+  for (const [a, c, d] of faces) {
+    nSum[a!] = nSum[a!]! + kOf[c!]! + kOf[d!]!; nCnt[a!] = nCnt[a!]! + 2;
+    nSum[c!] = nSum[c!]! + kOf[a!]! + kOf[d!]!; nCnt[c!] = nCnt[c!]! + 2;
+    nSum[d!] = nSum[d!]! + kOf[a!]! + kOf[c!]!; nCnt[d!] = nCnt[d!]! + 2;
+  }
+  const wear = (vi: number, col: RGBA): RGBA => {
+    const conv = Math.max(-0.12, Math.min(0.12, kOf[vi]! - nSum[vi]! / Math.max(1, nCnt[vi]!))) / 0.12;
+    if (conv >= 0) return mixColor(col, mixColor(shade(col, 1.45), [196, 186, 214, col[3]], 0.25), conv * 0.55);
+    return shade(col, 1 + conv * 0.28);
+  };
   for (let fi = 0; fi < faces.length; fi++) {
     const [a, c, d] = faces[fi]!;
     const pa = pts[a!]!, pc = pts[c!]!, pd = pts[d!]!;
@@ -132,7 +146,7 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     const hMid = (pa[1] + pc[1] + pd[1]) / 3 - at[1];
     if (o.band && Math.sin(hMid * 9.0) > 0.55) col = mixColor(col, o.band, 0.6);
     col = shade(col, perParent > 1 ? faceShade[Math.floor(fi / perParent)]! * fine.range(0.96, 1.04) : faceShade[fi]!);
-    b.flatTri(pa, pc, pd, col);
+    b.flatTri(pa, pc, pd, wear(a!, col), wear(c!, col), wear(d!, col));
   }
 }
 

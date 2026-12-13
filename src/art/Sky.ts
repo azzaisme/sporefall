@@ -183,6 +183,9 @@ export class Sky {
     const sun = new GeoBuilder();
     const sd = o.sunDir;
     const sp: P3 = [sd.x, sd.y, sd.z];
+    // Chunk 18: a very wide, faint violet-rose halo (atmospheric scatter around the disc), drawn
+    // first and furthest so the existing corona layers sit on top of it.
+    glow(sun, sp, DOME_R * 0.903, 430, rgb('#2c1030'), 40);
     glow(sun, sp, DOME_R * 0.9, 230, rgb('#2a120a'), 40);
     glow(sun, sp, DOME_R * 0.897, 130, rgb('#5a2a10'), 40);
     glow(sun, sp, DOME_R * 0.894, 80, rgb('#a85a1c'), 40);
