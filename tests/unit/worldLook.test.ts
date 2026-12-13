@@ -20,7 +20,7 @@ describe('world look (chunk 16a)', () => {
         const b = buildModel(key, recoloured);
         expect(b.shapes).toEqual(a.shapes);
         expect(b.footprint).toBe(a.footprint);
-        expect(b.parts.matte.vertexCount).toBe(a.parts.matte.vertexCount);
+        expect(b.parts.matte?.vertexCount).toBe(a.parts.matte?.vertexCount);
       }
     }
   });
