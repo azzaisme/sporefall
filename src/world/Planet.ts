@@ -16,6 +16,7 @@ import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
 import { masksFor, placeContentSteps, placeReserved, runToEnd, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
 import { TerrainSampler } from './TerrainSampler';
 import { addTerminalCollision, terminalFrame, type TerminalFrame } from './TerminalSite';
+import { framingColliders, planDressing } from './SetDressing';
 import { addBeaconCollision, addHeartCollision, beaconFrame, heartFrame, type BeaconFrame, type HeartFrame, type HeartShapes } from './ContractSites';
 
 export interface PlanetSpec {
@@ -109,7 +110,10 @@ export interface CollisionBuild {
   beacon: BeaconFrame | null;
 }
 
-export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>): CollisionBuild {
+/** Owner tag of the free framing set-dressing colliders (chunk 16b). */
+export const DRESSING_OWNER = 'dressing';
+
+export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>, dressing?: { biome: Biome; seed: number; start: boolean }): CollisionBuild {
   const world = new CollisionWorld(center, sampler);
   const propShapes = new Map<string, number[]>();
   for (const prop of layout.props) {
@@ -128,6 +132,16 @@ export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layo
   const heartShapes = heart ? addHeartCollision(world, heart) : null;
   const beacon = beaconFrame(layout, sampler, center);
   if (beacon) addBeaconCollision(world, beacon);
+  // Chunk 16b: the start world's free framing set dressing is solid (before nav is built, so
+  // wildlife routes around it). Same plan as `PlanetView` draws (same layout, seed and RNG).
+  if (dressing?.start) {
+    const plan = planDressing({ layout, sampler, biome: dressing.biome, seed: dressing.seed, start: true });
+    const w = (p: ReadonlyV3): V3 => v3(p.x + center.x, p.y + center.y, p.z + center.z);
+    for (const c of framingColliders(plan)) {
+      if (c.kind === 'sphere') world.addSphere(w(c.a), c.r, CollisionLayer.PROP, DRESSING_OWNER);
+      else world.addCapsule(w(c.a), w(c.b), c.r, CollisionLayer.PROP, DRESSING_OWNER);
+    }
+  }
   return { world, propShapes, terminal, heart, heartShapes, beacon };
 }
 
@@ -184,7 +198,7 @@ export function surveyPlanet(spec: PlanetSpec): PlanetSurvey {
   const sampler = base.withMasks(masksFor(reserved));
   const catalog = buildModelCatalog(biome.props);
   const layout = runToEnd(placeContentSteps({ role: spec.role, biome, seed: spec.seed, padCount: spec.padCount, catalog, ...hints }, sampler, reserved, 0));
-  const { world } = buildCollision(sampler, spec.center, layout, catalog);
+  const { world } = buildCollision(sampler, spec.center, layout, catalog, { biome, seed: spec.seed, start: !!spec.viewDir });
   return { spec, biome, sampler, layout, catalog, collision: world };
 }
 
@@ -243,7 +257,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
       }
       yield* pause();
     }
-    ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog));
+    ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog, { biome, seed: spec.seed, start: !!spec.viewDir }));
     yield* pause();
     const navSteps = NavigationGraph.buildSteps(world);
     for (;;) {
@@ -266,7 +280,7 @@ export function* generatePlanetSteps(spec: PlanetSpec): Generator<void, PlanetDa
     for (const victim of clusters) {
       props = props.filter((p) => p.clusterId !== victim.clusterId);
       layout = { ...layout, props };
-      ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog));
+      ({ world, propShapes, terminal, heart, heartShapes, beacon } = buildCollision(sampler, spec.center, layout, catalog, { biome, seed: spec.seed, start: !!spec.viewDir }));
       nav = NavigationGraph.build(world);
       validation = validatePlanet(layout, world, nav);
       attempts++;

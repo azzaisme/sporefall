@@ -413,6 +413,45 @@ function veinRibbon(b: GeoBuilder, v: GroundVein): void {
   }
 }
 
+/**
+ * Chunk 16b: simple static collision for FREE framing pieces (start world, `role: 'framing'`
+ * without an anchor). 16c left them visual-only, so a player who walked to one passed through it.
+ * Shapes are planet-local (the caller offsets by the planet centre) and deliberately simple: a
+ * collar sphere at the foot plus, for tall pieces, a stalk / shard capsule. They are registered in
+ * `buildCollision` BEFORE the navigation graph is built, so wildlife routes around them, and the
+ * framing rules already keep free pieces clear of spawns, reserved circles, anchors and corridors.
+ * Anchored pieces need nothing: they stand inside existing solid clusters.
+ */
+export interface DressingCollider {
+  readonly kind: 'sphere' | 'capsule';
+  /** Sphere centre or capsule start (planet-local). */
+  readonly a: V3;
+  /** Capsule end (planet-local); equals `a` for spheres. */
+  readonly b: V3;
+  readonly r: number;
+  /** Index of the piece in `plan.pieces`. */
+  readonly piece: number;
+}
+
+/** [collar radius, collar lift, stalk radius, stalk top] per model family at scale 1 (m). */
+const COLLIDER_DIMS = { grove: [1.15, 0.15, 0.6, 4.5], outcrop: [1.05, 0.2, 0.45, 2.4], rocks: [1.35, 0.05, 0, 0] } as const;
+
+export function framingColliders(plan: DressingPlan): DressingCollider[] {
+  const out: DressingCollider[] = [];
+  plan.pieces.forEach((q, i) => {
+    if (q.role !== 'framing' || q.anchorId) return;
+    const fam = q.model.startsWith('dress.grove.') ? 'grove' : q.model.startsWith('dress.outcrop.') ? 'outcrop' : 'rocks';
+    const [cr, lift, sr, top] = COLLIDER_DIMS[fam];
+    const up = q.frame.up;
+    const s = q.scale;
+    const at = (h: number): V3 => v3(q.position.x + up.x * h * s, q.position.y + up.y * h * s, q.position.z + up.z * h * s);
+    const c = at(lift);
+    out.push({ kind: 'sphere', a: c, b: c, r: cr * s, piece: i });
+    if (sr > 0) out.push({ kind: 'capsule', a: at(lift + cr * 0.5), b: at(top), r: sr * s, piece: i });
+  });
+  return out;
+}
+
 /** Planet-local positions of pieces (tests / diagnostics). */
 export function dressingSummary(plan: DressingPlan): { pieces: number; framing: number; anchored: number; veins: number } {
   return { pieces: plan.pieces.length, framing: plan.pieces.filter((p) => p.role === 'framing').length, anchored: plan.pieces.filter((p) => p.role === 'anchored').length, veins: plan.veins.length };

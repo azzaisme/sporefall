@@ -6,11 +6,12 @@ import { BIOMES, type PropPalette } from '../../src/config/biomes';
 import { enemyModel } from '../../src/art/EnemyModels';
 import { Rng } from '../../src/math/seededRandom';
 import { angleBetween } from '../../src/math/sphere';
-import { surveyPlanet, safehavenSpec } from '../../src/world/Planet';
+import { surveyPlanet, safehavenSpec, generatePlanet, DRESSING_OWNER } from '../../src/world/Planet';
+import { CollisionLayer, createMoveResult } from '../../src/world/CollisionWorld';
 import { floraEchoes } from '../../src/world/FloraScatter';
 import { generateBelt } from '../../src/world/BeltGenerator';
 import { worldSpec } from '../../src/world/BeltBuilder';
-import { arcDistance, buildDressingMeshes, DRESSING_RULES, planDressing } from '../../src/world/SetDressing';
+import { arcDistance, buildDressingMeshes, DRESSING_RULES, framingColliders, planDressing } from '../../src/world/SetDressing';
 import { allDressingKeys, dressingModel, DECOR_CRYSTAL } from '../../src/art/DressingModels';
 import { HOT_MAX, HOT_MIN } from '../../src/art/EnemyModels';
 import { cross, dot, normalize, v3 } from '../../src/math/vec3';
@@ -83,7 +84,7 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
     return belt.worlds.map((def) => surveyPlanet(worldSpec(def)));
   });
 
-  it('is deterministic and has no collision: placement, collision and the layout are untouched', () => {
+  it('is deterministic; planning never touches placement, collision or the layout', () => {
     const p = worlds[0]!;
     const shapesBefore = p.collision.shapeCount;
     const input = { layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir };
@@ -190,4 +191,57 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
       expect(m.triangles, s).toBeLessThan(4000);
     }
   });
+});
+
+describe('chunk 16b: free framing set dressing is solid', () => {
+  const seeds = ['SURVEY-12', 'CONTRACT-7', '12345', '777'];
+  const starts = seeds.map((label) => {
+    const belt = generateBelt(parseSeedInput(label)!.seed);
+    const def = belt.worlds.find((w) => worldSpec(w).viewDir)!;
+    return { label, planet: generatePlanet(worldSpec(def)) };
+  });
+
+  it('every free framing piece blocks a walking player capsule; anchored pieces add no shapes', () => {
+    let checked = 0;
+    for (const { label, planet: p } of starts) {
+      const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: true });
+      const free = plan.pieces.filter((q) => q.role === 'framing' && !q.anchorId);
+      const colliders = framingColliders(plan);
+      expect(new Set(colliders.map((c) => c.piece)).size, label).toBe(free.length);
+      const c = p.collision.center;
+      for (const q of free) {
+        const up = q.frame.up;
+        // Walk at the piece from 4 m away (along the surface tangent toward it, at foot height).
+        const tang = normalize(v3(), cross(v3(), up, q.frame.right));
+        const foot = v3(c.x + q.position.x - tang.x * (4 + q.scale * 1.5) + up.x * 0.3, c.y + q.position.y - tang.y * (4 + q.scale * 1.5) + up.y * 0.3, c.z + q.position.z - tang.z * (4 + q.scale * 1.5) + up.z * 0.3);
+        const delta = v3(tang.x * (4 + q.scale * 1.5), tang.y * (4 + q.scale * 1.5), tang.z * (4 + q.scale * 1.5));
+        const out = p.collision.moveCapsule(foot, delta, up, 0.35, 1.8, CollisionLayer.PROP, createMoveResult());
+        expect(out.hit, `${label} ${q.model}`).toBe(true);
+        const end = out.position;
+        const left = Math.hypot(end.x - c.x - q.position.x, end.y - c.y - q.position.y, end.z - c.z - q.position.z);
+        expect(left, `${label} ${q.model} stopped short of the base`).toBeGreaterThan(0.7);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(4);
+  });
+
+  it('start worlds stay valid: spawn clear, nav connected, every mandatory point reachable', () => {
+    for (const { label, planet: p } of starts) {
+      expect(p.validation.issues, label).toEqual([]);
+      const nav = p.nav;
+      expect(nav.mainComponentSize / nav.nodeCount, label).toBeGreaterThan(0.9);
+      const arrival = p.layout.reserved.find((r) => r.kind === 'arrival')!;
+      const c = p.collision.center;
+      const pos = (d: { x: number; y: number; z: number }) => { const r = p.sampler.surfaceRadius(d); return v3(c.x + d.x * r, c.y + d.y * r, c.z + d.z * r); };
+      const path: number[] = [];
+      for (const t of [...p.layout.reserved.map((r) => r.dir), ...p.layout.anchors.map((a) => a.dir)]) expect(nav.findPath(pos(arrival.dir), pos(t), path), label).toBe(true);
+      // No enemy spawn anchor sits inside a dressing collider.
+      const hits: number[] = [];
+      for (const a of p.layout.anchors) {
+        const n = p.collision.overlapSphere(v3(pos(a.dir).x + a.dir.x * 0.6, pos(a.dir).y + a.dir.y * 0.6, pos(a.dir).z + a.dir.z * 0.6), 0.5, CollisionLayer.PROP, hits);
+        for (let i = 0; i < n; i++) expect(p.collision.owner(hits[i]!), `${label} anchor ${a.id}`).not.toBe(DRESSING_OWNER);
+      }
+    }
+  }, 60_000);
 });
