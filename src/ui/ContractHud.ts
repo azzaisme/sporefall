@@ -12,6 +12,7 @@ import type { ContractEvent } from '../app/Contract';
 import type { RunSession } from '../app/RunSession';
 import { STORY } from '../config/hostility';
 import { button, el } from './dom';
+import { hudIcon } from './icons';
 import type { NotificationCenter } from './Notifications';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -22,6 +23,12 @@ export class ContractHud {
   readonly objective: HTMLElement;
   private readonly objTitle: HTMLElement;
   private readonly objDetail: HTMLElement;
+  /** Chunk 16b objective checklist rows: cores (n/3) and extraction. */
+  readonly coresRow: HTMLElement;
+  private readonly extractRow: HTMLElement;
+  private readonly extractText: HTMLElement;
+  /** Live label of the interact binding (set by UIManager; status lines name the real key). */
+  interactLabel = 'E';
   /** Shared HUD notification queue: narrative lines are system messages (§11.5 setting). */
   sink: NotificationCenter | null = null;
   readonly status: HTMLElement;
@@ -43,7 +50,16 @@ export class ContractHud {
   constructor() {
     this.objTitle = el('div', { className: 'hud-objective', text: `${STORY.objectiveCores} • 0/3` });
     this.objDetail = el('div', { className: 'hud-objective-detail', text: '' });
-    this.objective = el('div', { className: 'hud-objective-block', attrs: { role: 'status', 'aria-live': 'polite' } }, [this.objTitle, this.objDetail]);
+    // Checklist like the target look: a drawn checkbox per real objective (shape, not colour, says
+    // done: the box gets a check mark), the guidance line underneath.
+    const box = () => el('span', { className: 'obj-check', attrs: { 'aria-hidden': 'true' } }, [hudIcon('check', 'hud-icon obj-tick')]);
+    this.coresRow = el('li', { className: 'obj-row obj-cores' }, [box(), this.objTitle]);
+    this.extractText = el('span', { className: 'obj-text', text: 'EXTRACT AT THE BEACON' });
+    this.extractRow = el('li', { className: 'obj-row obj-extract' }, [box(), this.extractText]);
+    this.objective = el('div', { className: 'hud-objective-block', attrs: { role: 'status', 'aria-live': 'polite' } }, [
+      el('ul', { className: 'obj-list' }, [this.coresRow, this.extractRow]),
+      this.objDetail,
+    ]);
     this.statusMain = el('div', { className: 'contract-status-main', text: '' });
     this.statusSub = el('div', { className: 'contract-status-sub', text: '' });
     this.ring = document.createElementNS(SVG_NS, 'svg');
@@ -101,11 +117,17 @@ export class ContractHud {
     const c = session.contract;
     const wid = session.travel.worldId;
     const obj = c.objective(wid, session.travel.flying);
+    const key = this.interactLabel;
+    const detail = obj.detail.replace(/\bHOLD E\b/, `HOLD ${key}`);
     if (this.objTitle.textContent !== obj.title) this.objTitle.textContent = obj.title;
-    if (this.objDetail.textContent !== obj.detail) this.objDetail.textContent = obj.detail;
+    if (this.objDetail.textContent !== detail) this.objDetail.textContent = detail;
     this.objective.dataset.hearts = String(obj.hearts);
+    this.coresRow.classList.toggle('done', obj.hearts >= 3);
+    const exDone = c.extraction.status === 'boarded';
+    this.extractRow.classList.toggle('done', exDone);
+    this.extractRow.classList.toggle('pending', !c.extraction.active);
     this.shown.objective = obj.title;
-    this.shown.detail = obj.detail;
+    this.shown.detail = detail;
     // Encounter / holdout status.
     let main = '';
     let sub = '';
@@ -130,7 +152,7 @@ export class ContractHud {
         sub = 'NEXT WAVE FORMING';
       } else {
         main = 'ALL WAVES CLEARED';
-        sub = 'HOLD E AT THE HEART TO HARVEST THE CORE';
+        sub = `HOLD ${this.interactLabel} AT THE HEART TO HARVEST THE CORE`;
         ring = enc.channel / 2.2;
       }
     } else if (ex.worldId === wid && (ex.status === 'arming' || ex.status === 'holdout' || ex.status === 'open' || ex.status === 'boarding')) {
@@ -145,7 +167,7 @@ export class ContractHud {
         ring = 1 - ex.countdown / ex.holdoutSeconds;
       } else {
         main = 'SHUTTLE DOWN';
-        sub = 'BOARD THE SHUTTLE (E AT THE RAMP)';
+        sub = `BOARD THE SHUTTLE (${this.interactLabel} AT THE RAMP)`;
         ring = 1;
       }
     }

@@ -212,7 +212,7 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
         weapon: {
           name: document.querySelector('.hud-weapon .weapon-name')?.textContent ?? '',
           ammo: document.querySelector('.hud-weapon .ammo')?.textContent ?? '',
-          chips: [...document.querySelectorAll<HTMLElement>('.loadout-chip')].filter((c) => !c.hidden).map((c) => c.dataset.weapon ?? ''),
+          chips: [...document.querySelectorAll<HTMLElement>('.loadout-chip')].filter((c) => !c.hidden && !c.classList.contains('locked')).map((c) => c.dataset.weapon ?? ''),
           equippedChip: document.querySelector<HTMLElement>('.loadout-chip.equipped')?.dataset.weapon ?? '',
         },
         hudNotices: ui.notices ? ui.notices.shown.map((n) => ({ ...n })) : [],

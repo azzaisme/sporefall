@@ -6,6 +6,7 @@
  * targets for `WorldMarkers` (waypoint world, next pad / onboarding springcap, nearest interactable).
  * Reads authoritative state; owns nothing.
  */
+import { setKeyText } from './keycaps';
 import type { Bindings } from '../app/InputState';
 import type { RunSession } from '../app/RunSession';
 import type { TravelFeedback } from '../app/TravelSystem';
@@ -135,7 +136,7 @@ export class TravelHud {
     this.promptText = main ? `${main}${sub ? ` | ${sub}` : ''}` : '';
     this.prompt.hidden = !main;
     if (main) {
-      if (this.promptMain.textContent !== main) this.promptMain.textContent = main;
+      setKeyText(this.promptMain, main);
       if (this.promptSub.textContent !== sub) this.promptSub.textContent = sub;
       this.prompt.classList.toggle('locked', t.pads.locked && !t.flying);
       this.prompt.classList.toggle('flight', t.flying);

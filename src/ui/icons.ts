@@ -103,7 +103,7 @@ export function terminalIcon(className = 'terminal-icon'): SVGSVGElement {
 
 // ---------------------------------------------------------------- HUD glyphs (chunk 13)
 
-export type HudIconName = 'heart' | 'heartHarvested' | 'shield' | 'health' | 'map' | 'dash' | 'alarm' | 'beacon' | 'terminal' | 'mycelite' | 'reload' | 'mouse' | 'keyboard';
+export type HudIconName = 'heart' | 'heartHarvested' | 'shield' | 'health' | 'map' | 'dash' | 'alarm' | 'beacon' | 'terminal' | 'mycelite' | 'reload' | 'mouse' | 'keyboard' | 'splat' | 'objective' | 'kills' | 'lock' | 'check';
 
 /**
  * Cohesive 24×24 line glyphs for the HUD and menus (§12.3 UI row): 2 px strokes in `currentColor`,
@@ -170,6 +170,31 @@ const HUD_ICONS: Readonly<Record<HudIconName, readonly Shape[]>> = {
     { role: 'line', d: 'M3 6.5 L21 6.5 L21 17.5 L3 17.5 Z M7 14.5 L17 14.5' },
     { role: 'accent', d: 'M5.5 9 L7.5 9 L7.5 11 L5.5 11 Z M9 9 L11 9 L11 11 L9 11 Z M12.5 9 L14.5 9 L14.5 11 L12.5 11 Z M16 9 L18 9 L18 11 L16 11 Z' },
   ],
+  // Chunk 16b — fungal hostility: a bursting spore with stubby tendrils and droplets (filled).
+  splat: [
+    { role: 'accent', d: 'M12 6.2 C13.6 6.2 14 4 15.4 3.6 C16.8 3.2 17.2 5.4 16.4 6.8 C17.8 6.2 20.6 6 20.8 7.8 C21 9.4 18.6 9.6 17.9 10.6 C19.2 11 21.6 12 21 13.8 C20.4 15.6 18 14.2 17 13.6 C17.6 15.2 18.4 18 16.6 18.6 C14.8 19.2 14.4 16.6 13.6 15.6 C13.2 17.2 13 20.6 11.2 20.6 C9.4 20.6 10 17.4 9.6 15.8 C8.6 17 7 19.4 5.6 18.2 C4.2 17 6.6 15 7.2 13.8 C5.8 14.2 3.2 14.8 3 13 C2.8 11.2 5.6 11.2 6.6 10.6 C5.6 9.8 3.4 8.2 4.4 6.8 C5.4 5.4 7.6 7.4 8.6 8 C8.2 6.6 8 4 9.8 3.8 C11.4 3.6 11 6 12 6.2 Z' },
+    { role: 'dark', d: 'M10 11.8 A2 2 0 1 1 14 11.8 A2 2 0 1 1 10 11.8 Z' },
+    { role: 'accent', d: 'M21.2 3.2 A1.1 1.1 0 1 1 23.4 3.2 A1.1 1.1 0 1 1 21.2 3.2 Z M1.4 18.6 A0.9 0.9 0 1 1 3.2 18.6 A0.9 0.9 0 1 1 1.4 18.6 Z' },
+  ],
+  // Objectives: a reticle ring with a filled core.
+  objective: [
+    { role: 'line', d: 'M12 3.5 A8.5 8.5 0 1 1 11.99 3.5 Z M12 1 L12 4.5 M12 19.5 L12 23 M1 12 L4.5 12 M19.5 12 L23 12' },
+    { role: 'accent', d: 'M8.6 12 A3.4 3.4 0 1 1 15.4 12 A3.4 3.4 0 1 1 8.6 12 Z' },
+  ],
+  // Kills: three raking claw marks.
+  kills: [
+    { role: 'accent', d: 'M5 4 L8.2 4 C8 10 9.4 15 12.4 20.4 L10.6 21 C6.8 16 5 10.6 5 4 Z M10.6 3 L13.6 3 C13.6 9 14.8 13.6 17.6 18.4 L15.8 19 C12.2 14.6 10.6 9.6 10.6 3 Z M16 4.6 L18.8 4.6 C18.8 9 19.6 12 21 15 L19.4 15.6 C17 12.6 16 9 16 4.6 Z' },
+  ],
+  // Locked weapon slot: a padlock.
+  lock: [
+    { role: 'line', d: 'M8 10.5 L8 7.5 A4 4 0 0 1 16 7.5 L16 10.5' },
+    { role: 'accent', d: 'M5.5 10.5 L18.5 10.5 L18.5 20.5 L5.5 20.5 Z' },
+    { role: 'dark', d: 'M11 14 L13 14 L13 17.5 L11 17.5 Z' },
+  ],
+  // Objective done: a check mark.
+  check: [
+    { role: 'line', d: 'M5 12.5 L10 17.5 L19.5 6.5' },
+  ],
 };
 
 /** HUD / menu glyph; the accent defaults to `currentColor` so CSS (and high contrast) can recolour it. */
@@ -180,6 +205,22 @@ export function hudIcon(name: HudIconName, className = 'hud-icon', accent = 'cur
     svg.removeAttribute('role');
     svg.removeAttribute('aria-label');
   }
+  return svg;
+}
+
+/**
+ * Chunk 16b HUD wordmark accent: a magenta spore splat with flung droplets, drawn under / after
+ * the SPOREFALL letters (pure vector, original shape).
+ */
+export function wordmarkSplat(className = 'hud-splat'): SVGSVGElement {
+  const svg = build([
+    { role: 'accent', d: 'M30 14 C34 13 35 6 39 7 C42 8 40 13 41 15 C44 12 50 9 52 12 C54 15 48 17 47 19 C51 19 58 19 58 23 C58 27 51 25 48 25 C50 28 54 33 51 35 C48 37 45 31 43 29 C43 33 43 39 39 39 C35 39 37 32 35 30 C33 33 29 37 26 35 C23 33 28 29 29 27 C25 28 19 30 18 27 C17 24 23 22 26 21 C23 19 18 16 20 13 C22 10 27 14 30 14 Z' },
+    { role: 'accent', d: 'M60 10 A2.4 2.4 0 1 1 64.8 10 A2.4 2.4 0 1 1 60 10 Z M66 20 A1.4 1.4 0 1 1 68.8 20 A1.4 1.4 0 1 1 66 20 Z M10 30 A1.8 1.8 0 1 1 13.6 30 A1.8 1.8 0 1 1 10 30 Z M4 22 A1.1 1.1 0 1 1 6.2 22 A1.1 1.1 0 1 1 4 22 Z M55 37 A1.6 1.6 0 1 1 58.2 37 A1.6 1.6 0 1 1 55 37 Z' },
+    { role: 'line', d: 'M41 15 C46 8 54 4 62 3 M47 25 C56 27 62 31 66 36' },
+  ], '0 0 72 42', '#ff4fc4', className, 'spore splat');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.removeAttribute('role');
+  svg.removeAttribute('aria-label');
   return svg;
 }
 

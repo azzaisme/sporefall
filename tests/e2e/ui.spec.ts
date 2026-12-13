@@ -68,6 +68,8 @@ const HUD_BLOCKS = [
   '.hud-world', '.hud-clock', '.hud-alarm', '.hud-objective-block', '.hud-tier', '.hud-seed',
   '.contract-status', '.notice', '.target-bar', '.travel-prompt', '.hud-hint', '.tutorial-reminder',
   '.hud-vitals', '.hud-dash', '.hud-weapon-block', '.belt-charting',
+  // Chunk 16b blocks: wordmark, resources panel, weapon slot cards, belt-map key chip.
+  '.hud-brand', '.hud-resources', '.hud-slots', '.hud-keychip',
 ];
 
 /** Visible HUD blocks, pairwise intersections (> 1 px) and anything outside the viewport. */

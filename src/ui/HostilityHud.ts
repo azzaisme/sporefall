@@ -6,12 +6,21 @@
  *  - GLOBAL RESPONSE: `GLOBAL RESPONSE: <TIER>` with three tier pips; on a tier change a banner
  *    explains the cause for a few seconds (no flashing).
  * Reads the authoritative state; never owns game state. Text updates at ~10 Hz.
+ *
+ * Chunk 16b (target-look restyle): both live in ONE top-centre "FUNGAL HOSTILITY" panel. Mapping:
+ *  - the segmented magenta BAR is the active world's LOCAL ALARM (0–100): four band segments
+ *    (Dormant / Alert / Agitated / Hostile), each drawn as three ticks, so 12 visible segments;
+ *    the band name + value sit in the header (the hostile band is hatched, never colour alone);
+ *  - the GLOBAL RESPONSE tier (belt-wide, raised by harvested hearts) is the row under the bar:
+ *    three diamond pips + `GLOBAL RESPONSE: <TIER>`. It never fills the bar, because it is a
+ *    different, monotonic quantity (enemy HP / damage multipliers), not the local wake-up meter.
  */
 import type { FeedbackEvent } from '../app/Gameplay';
 import type { RunSession } from '../app/RunSession';
 import { ALARM, GLOBAL_TIERS } from '../config/hostility';
 import { alarmBand, TIER_EXPLANATION } from '../combat/Hostility';
 import { el } from './dom';
+import { hudIcon } from './icons';
 import type { NotificationCenter } from './Notifications';
 
 const REASON: Readonly<Record<string, string>> = { depletion: 'DEPOSIT', combat: 'SUSTAINED FIRE', vein: 'VEIN SEVERED', heart: 'HEART DISTURBED', floor: 'HEART ARENA' };
@@ -46,11 +55,6 @@ export class HostilityHud {
     this.alarmValue = el('span', { className: 'alarm-value', text: '0' });
     this.reason = el('div', { className: 'alarm-reason', text: '' });
     this.reason.hidden = true;
-    this.alarmBlock = el('div', { className: 'hud-alarm', attrs: { role: 'status', 'aria-live': 'off' } }, [
-      el('div', { className: 'alarm-head' }, [el('span', { className: 'alarm-label', text: 'LOCAL ALARM' }), this.bandLabel, this.alarmValue]),
-      meter,
-      this.reason,
-    ]);
     this.tierText = el('span', { className: 'tier-text', text: 'GLOBAL RESPONSE: DORMANT' });
     const pipBox = el('span', { className: 'tier-pips', attrs: { 'aria-hidden': 'true' } });
     for (let i = 0; i < 3; i++) {
@@ -59,6 +63,19 @@ export class HostilityHud {
       this.pips.push(p);
     }
     this.tierBlock = el('div', { className: 'hud-tier' }, [pipBox, this.tierText]);
+    this.alarmBlock = el('div', { className: 'hud-alarm hud-hostility hud-panel', attrs: { role: 'status', 'aria-live': 'off' } }, [
+      hudIcon('splat', 'hud-icon hostility-icon'),
+      el('div', { className: 'hostility-body' }, [
+        el('div', { className: 'alarm-head' }, [
+          el('span', { className: 'alarm-label', text: 'FUNGAL HOSTILITY' }),
+          el('span', { className: 'visually-hidden', text: ' · LOCAL ALARM ' }),
+          this.bandLabel,
+          this.alarmValue,
+        ]),
+        meter,
+        el('div', { className: 'hostility-foot' }, [this.reason, this.tierBlock]),
+      ]),
+    ]);
   }
 
   /** Per frame: feedback events (alarm reasons, tier changes) + state at ~10 Hz. */

@@ -9,6 +9,14 @@
  * two-slot notification queue) and a below-crosshair column (target bar → action prompt → hint).
  * Every text block lives in a flow container, so blocks stack instead of overlapping; the e2e
  * overlap check (tests/e2e/ui.spec.ts) verifies it across states and viewports.
+ *
+ * Chunk 16b restyle toward docs/reference/target-look.png (same flow-column skeleton): top-left
+ * SPOREFALL wordmark + OBJECTIVES checklist panel (world, clock, seed in its footer); top-centre
+ * FUNGAL HOSTILITY panel (local alarm bar + global response row) above the status / notices;
+ * top-right resources panel (Mycelite, cores, kills — real counters only); bottom-left vitals
+ * panel (health, shield, dash); bottom-centre weapon slot cards; bottom-right magazine + belt-map
+ * key chip. Every block has a dark translucent rounded backing (`.hud-panel`; solid in high
+ * contrast). Prompts and hints draw key caps from the live bindings (`keycaps.ts`).
  */
 import { DIFFICULTIES, DIFFICULTY_ORDER, type DifficultyId } from '../config/difficulty';
 import { ACTIONS, DEFAULT_BINDINGS, codeLabel, type Action, type Bindings } from '../app/InputState';
@@ -31,7 +39,8 @@ import { NotificationCenter } from './Notifications';
 import { SettingsScreen } from './SettingsScreen';
 import { TutorialDirector } from './Tutorial';
 import { bindingLabel } from './hints';
-import { hudIcon, sporeGlyph, type HudIconName } from './icons';
+import { hudIcon, sporeGlyph, wordmarkSplat, type HudIconName } from './icons';
+import { setKeyText } from './keycaps';
 
 type ScreenId = 'loading' | 'error' | 'title' | 'newRun' | 'briefing' | 'hud' | 'pause' | 'settings' | 'howTo' | 'credits' | 'results' | 'escape' | 'map' | 'upgrades';
 
@@ -67,6 +76,8 @@ const BRIEFING_LINES = [
   'Recover your samples. Reach the extraction beacon.',
   'Local biological activity: negligible.',
 ];
+
+interface Meter { value: HTMLElement; cur: HTMLElement; max: HTMLElement; fill: HTMLElement; row: HTMLElement; tag: HTMLElement }
 
 function joinKeys(b: Bindings, actions: readonly Action[]): string {
   return actions.map((a) => (b[a][0] ? codeLabel(b[a][0]!) : '—')).join(' ');
@@ -105,8 +116,12 @@ export class UIManager implements GameView {
   private hudSeed!: HTMLElement;
   private hudWorld!: HTMLElement;
   private hudVitals!: HTMLElement;
-  private hudShield!: { value: HTMLElement; fill: HTMLElement; row: HTMLElement; tag: HTMLElement };
-  private hudHealth!: { value: HTMLElement; fill: HTMLElement; row: HTMLElement; tag: HTMLElement };
+  private hudShield!: Meter;
+  private hudHealth!: Meter;
+  private hudWorldName!: HTMLElement;
+  private resCores!: HTMLElement;
+  private resKills!: HTMLElement;
+  private mapChip!: HTMLElement;
   private hudDash!: HTMLElement;
   private hudDashText!: HTMLElement;
   private hudDashFill!: HTMLElement;
@@ -243,7 +258,7 @@ export class UIManager implements GameView {
       el('div', { className: 'title-panel' }, [
         el('div', { className: 'title-brand' }, [
           el('p', { className: 'title-kicker', text: 'VANTA EXTRACTION // CONTRACT 07' }),
-          el('h1', { className: 'wordmark title-wordmark' }, [sporeGlyph('spore-glyph title-glyph'), el('span', { text: 'SPOREFALL' })]),
+          el('h1', { className: 'wordmark title-wordmark' }, [sporeGlyph('spore-glyph title-glyph'), el('span', { text: 'SPOREFALL' }), wordmarkSplat('title-splat')]),
           el('p', { className: 'subtitle', text: 'THE BELT IS ALIVE' }),
         ]),
         el('nav', { className: 'menu-buttons', attrs: { 'aria-label': 'Main menu' } }, [
@@ -309,54 +324,74 @@ export class UIManager implements GameView {
   private buildHud(): void {
     this.hudTimer = el('span', { className: 'hud-timer', text: '00:00' });
     this.hudSeed = el('div', { className: 'hud-seed hud-seed-line', text: '' });
-    this.hudWorld = el('div', { className: 'hud-world', text: 'SPOREFALL' });
+    // "SPOREFALL / " stays in the text (screen readers, tests) but the wordmark already says it.
+    this.hudWorldName = el('span', { className: 'hud-world-name', text: 'SAFEHAVEN' });
+    this.hudWorld = el('div', { className: 'hud-world' }, [el('span', { className: 'visually-hidden', text: 'SPOREFALL / ' }), this.hudWorldName]);
     this.hudVitals = el('div', { className: 'hud-vitals' });
-    const meter = (kind: 'shield' | 'health', label: string) => {
-      const value = el('span', { className: 'hud-meter-value', text: '' });
+    const meter = (kind: 'shield' | 'health', label: string): Meter => {
+      const cur = el('b', { className: 'hud-meter-cur', text: '' });
+      const max = el('span', { className: 'hud-meter-max', text: '' });
+      const value = el('span', { className: 'hud-meter-value' }, [cur, max]);
       const fill = el('div', { className: 'hud-meter-fill' });
       const tag = el('span', { className: 'hud-meter-tag', text: '' });
       const row = el('div', { className: `hud-meter hud-${kind}` }, [
         hudIcon(kind, 'hud-icon hud-meter-icon'),
-        el('span', { className: 'hud-meter-label', text: label }),
         value,
-        el('div', { className: 'hud-meter-bar', attrs: { 'aria-hidden': 'true' } }, [fill]),
+        el('span', { className: 'hud-meter-label', text: label }),
         tag,
+        el('div', { className: 'hud-meter-bar', attrs: { 'aria-hidden': 'true' } }, [fill]),
       ]);
       this.hudVitals.append(row);
-      return { value, fill, row, tag };
+      return { value, cur, max, fill, row, tag };
     };
-    this.hudShield = meter('shield', 'SHIELD');
     this.hudHealth = meter('health', 'HEALTH');
+    this.hudShield = meter('shield', 'SHIELD');
     this.hudDashText = el('span', { className: 'hud-dash-text', text: 'DASH READY' });
     this.hudDashFill = el('div', { className: 'hud-dash-fill' });
-    this.hudDash = el('div', { className: 'hud-dash' }, [hudIcon('dash', 'hud-icon hud-dash-icon'), this.hudDashText, el('div', { className: 'hud-dash-bar', attrs: { 'aria-hidden': 'true' } }, [this.hudDashFill])]);
-    // Objective block: heart pips (shape + count, not colour alone) above the objective text.
-    const pips = el('div', { className: 'hud-heart-pips', attrs: { 'aria-hidden': 'true' } });
+    this.hudDash = el('div', { className: 'hud-dash' }, [hudIcon('dash', 'hud-icon hud-dash-icon'), el('div', { className: 'hud-dash-bar', attrs: { 'aria-hidden': 'true' } }, [this.hudDashFill]), this.hudDashText]);
+    // Heart pips (shape + count, not colour alone) in the objectives header.
+    const pips = el('span', { className: 'hud-heart-pips', attrs: { 'aria-hidden': 'true' } });
     for (let i = 0; i < 3; i++) {
       const pair = [hudIcon('heart', 'hud-icon heart-pip'), hudIcon('heartHarvested', 'hud-icon heart-pip harvested')];
       pair[1]!.style.display = 'none';
       pips.append(...pair);
       this.heartPips.push(pair);
     }
-    this.contractHud.objective.prepend(pips);
     this.reminder = el('div', { className: 'tutorial-reminder', attrs: { role: 'note' }, text: '' });
     this.reminder.hidden = true;
+    // Resources (top right): real counters only — Mycelite, recovered cores, kills.
+    this.resCores = el('span', { className: 'res-value', text: '0/3' });
+    this.resKills = el('span', { className: 'res-value', text: '0' });
+    const resources = el('div', { className: 'hud-resources hud-panel', attrs: { 'aria-label': 'Resources' } }, [
+      this.combat.currencyBlock,
+      el('div', { className: 'res-row res-cores' }, [hudIcon('heartHarvested', 'hud-icon res-icon'), el('span', { className: 'res-label', text: 'CORES' }), this.resCores]),
+      el('div', { className: 'res-row res-kills' }, [hudIcon('kills', 'hud-icon res-icon'), el('span', { className: 'res-label', text: 'KILLS' }), this.resKills]),
+    ]);
+    this.mapChip = el('div', { className: 'hud-keychip' });
     this.addScreen('hud', el('section', { className: 'screen hud' }, [
       this.combat.overlay,
       this.travelHud.markers.root,
       el('div', { className: 'hud-top-left hud-col' }, [
-        this.hudWorld,
-        el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
-        this.combat.hostility.alarmBlock,
+        el('div', { className: 'hud-brand', attrs: { 'aria-hidden': 'true' } }, [wordmarkSplat('hud-splat'), el('span', { className: 'hud-wordmark', text: 'SPOREFALL' })]),
+        el('div', { className: 'hud-objectives hud-panel' }, [
+          el('div', { className: 'hud-panel-head' }, [hudIcon('objective', 'hud-icon'), el('span', { text: 'OBJECTIVES' }), pips]),
+          this.contractHud.objective,
+          el('div', { className: 'hud-meta' }, [
+            this.hudWorld,
+            el('div', { className: 'hud-clock' }, [el('span', { className: 'muted', text: 'ACTIVE ' }), this.hudTimer]),
+            this.hudSeed,
+          ]),
+        ]),
       ]),
-      el('div', { className: 'hud-top-right hud-col' }, [this.contractHud.objective, this.combat.hostility.tierBlock, this.hudSeed]),
-      el('div', { className: 'hud-top-centre' }, [this.contractHud.status, this.notices.root]),
+      el('div', { className: 'hud-top-right hud-col' }, [resources]),
+      el('div', { className: 'hud-top-centre' }, [this.combat.hostility.alarmBlock, this.contractHud.status, this.notices.root]),
       this.contractHud.powerFail,
       this.combat.centre,
       el('div', { className: 'hud-below-centre' }, [this.combat.target, this.travelHud.prompt, this.combat.hintNode]),
       this.reminder,
-      el('div', { className: 'hud-bottom-left hud-col' }, [this.hudVitals, this.hudDash]),
-      el('div', { className: 'hud-bottom-right hud-bottom-right-combat' }, [this.combat.bottomRight]),
+      el('div', { className: 'hud-bottom-left hud-col' }, [el('div', { className: 'hud-vitals-panel hud-panel' }, [this.hudVitals, this.hudDash])]),
+      el('div', { className: 'hud-bottom-centre' }, [this.combat.slots]),
+      el('div', { className: 'hud-bottom-right hud-bottom-right-combat' }, [this.combat.bottomRight, this.mapChip]),
     ]));
   }
 
@@ -732,6 +767,8 @@ export class UIManager implements GameView {
       this.travelHud.enabledHints = settings.hints;
       this.travelHud.flightHintsLearned = this.tutorial.learned('flight');
       this.travelHud.terminalBeckon = settings.hints && this.canAffordUpgrade && !this.terminalVisited && !live.terminals.locked && !this.contractHud.statusActive;
+      this.combat.bindings = bindings;
+      this.contractHud.interactLabel = bindingLabel(bindings, 'interact');
       this.travelHud.frame(sdt, live, bindings);
       if (this.travelHud.flightsHinted >= 2) this.game.tutorial.markSeen('flight');
       this.contractHud.frame(this.game.defeatIn >= 0 ? realDt : sdt, live, this.game.defeatIn);
@@ -757,8 +794,13 @@ export class UIManager implements GameView {
     // World name switches on arrival (landing); in flight it shows the destination.
     const tc = session.travel.transfer;
     const dest = tc ? session.belt.worlds.find((w) => w.id === tc.route.to)?.name.toUpperCase() : null;
-    const worldText = dest ? `SPOREFALL / IN FLIGHT → ${dest}` : `SPOREFALL / ${session.world.planet.spec.name.toUpperCase()}`;
-    if (this.hudWorld.textContent !== worldText) this.hudWorld.textContent = worldText;
+    const worldText = dest ? `IN FLIGHT → ${dest}` : session.world.planet.spec.name.toUpperCase();
+    if (this.hudWorldName.textContent !== worldText) this.hudWorldName.textContent = worldText;
+    this.resCores.textContent = `${session.contract.hearts.harvestedCount}/3`;
+    let kills = 0;
+    for (const n of Object.values(session.gameplay.killsBySpecies)) kills += n ?? 0;
+    this.resKills.textContent = String(kills);
+    setKeyText(this.mapChip, `${bindingLabel(this.game.input?.state.getBindings() ?? DEFAULT_BINDINGS, 'map')} — BELT MAP`);
     this.setMeter(this.hudShield, v.shield, v.maxShield);
     this.hudShield.fill.classList.toggle('regen', v.shieldRegenerating);
     const shieldTag = v.shieldRegenerating ? 'REGEN' : v.shield <= 0 ? 'DOWN' : '';
@@ -841,9 +883,11 @@ export class UIManager implements GameView {
     return false;
   }
 
-  private setMeter(m: { value: HTMLElement; fill: HTMLElement }, value: number, max: number): void {
-    const v = Math.max(0, Math.ceil(value - 1e-6));
-    m.value.textContent = `${v}/${Math.round(max)}`;
+  private setMeter(m: Meter, value: number, max: number): void {
+    const v = String(Math.max(0, Math.ceil(value - 1e-6)));
+    const mx = `/${Math.round(max)}`;
+    if (m.cur.textContent !== v) m.cur.textContent = v;
+    if (m.max.textContent !== mx) m.max.textContent = mx;
     m.fill.style.width = `${max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0}%`;
   }
 

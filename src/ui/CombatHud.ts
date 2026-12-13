@@ -14,7 +14,10 @@ import { createRayHit, SOLID_MASK } from '../world/CollisionWorld';
 import type { ReadonlyV3 } from '../math/vec3';
 import type { Hint } from './hints';
 import { el } from './dom';
-import { weaponIcon } from './icons';
+import { hudIcon, weaponIcon } from './icons';
+import { setKeyText } from './keycaps';
+import { bindingLabel } from './hints';
+import type { Bindings } from '../app/InputState';
 import { WEAPON_HUD, WEAPON_ORDER, type WeaponId } from '../config/weapons';
 import { DamageNumberPool, DamageNumbersView, type NumberProjector } from './DamageNumbers';
 import { PlayerFeedbackHud } from './PlayerFeedbackHud';
@@ -44,10 +47,14 @@ export class CombatHud {
   private readonly dot: HTMLElement;
   private readonly marker: HTMLElement;
   private readonly currency: HTMLElement;
-  private readonly currencyBlock: HTMLElement;
+  /** Resources-panel row (chunk 16b: placed top-right by UIManager). */
+  readonly currencyBlock: HTMLElement;
   private readonly weaponName: HTMLElement;
-  private readonly weaponIcons = new Map<WeaponId, SVGSVGElement>();
   private readonly loadoutChips = new Map<WeaponId, HTMLElement>();
+  /** Bottom-centre weapon slot cards 1/2/3 (chunk 16b): selected highlighted, locked dimmed. */
+  readonly slots: HTMLElement;
+  /** Live bindings for key-cap chips (set by UIManager every frame). */
+  bindings: Bindings | null = null;
   private lastLoadout = '';
   private readonly ammo: HTMLElement;
   private readonly ammoMax: HTMLElement;
@@ -151,8 +158,8 @@ export class CombatHud {
     this.centre = el('div', { className: 'hud-centre' }, [this.crosshair, popLayer]);
     this.overlay = el('div', { className: 'hud-overlay' }, [this.playerFx.root, this.numbers.layer]);
 
-    this.currency = el('span', { className: 'currency-value', text: '0' });
-    this.currencyBlock = el('div', { className: 'hud-currency' }, [el('span', { className: 'currency-label', text: 'MYCELITE' }), this.currency]);
+    this.currency = el('span', { className: 'currency-value res-value', text: '0' });
+    this.currencyBlock = el('div', { className: 'hud-currency res-row' }, [hudIcon('mycelite', 'hud-icon res-icon'), el('span', { className: 'currency-label res-label', text: 'MYCELITE' }), this.currency]);
     this.weaponName = el('span', { className: 'weapon-name', text: 'RIVET CARBINE' });
     this.ammo = el('span', { className: 'ammo-value', text: '24' });
     this.ammoMax = el('span', { className: 'ammo-max', text: ' / 24' });
@@ -160,25 +167,25 @@ export class CombatHud {
     // Reload readout: label + progress bar (the crosshair also dims while reloading).
     this.reloadBar = el('div', { className: 'reload-box' }, [el('span', { className: 'reload-label', text: 'RELOADING' }), el('div', { className: 'reload-bar' }, [this.reloadFill])]);
     this.reloadBar.hidden = true;
-    // Weapon icon (the equipped weapon's silhouette) + owned-weapon strip with selection keys.
-    const iconBox = el('span', { className: 'hud-weapon-icon', attrs: { 'aria-hidden': 'true' } });
-    const strip = el('div', { className: 'hud-loadout', attrs: { 'aria-label': 'Owned weapons' } });
+    // Chunk 16b: weapon slot cards (bottom centre) — slot key, the weapon's side silhouette, a lock
+    // glyph while the weapon is not yet bought. Every slot is always shown; owned ones are live.
+    this.slots = el('div', { className: 'hud-slots hud-loadout', attrs: { 'aria-label': 'Weapon slots' } });
     for (const id of WEAPON_ORDER) {
       const hud = WEAPON_HUD[id];
-      const icon = weaponIcon(id, hud.accent, 'weapon-icon');
-      icon.style.color = '#dfe7f1';
-      iconBox.append(icon);
-      this.weaponIcons.set(id, icon);
-      const slot = el('span', { className: 'loadout-chip', dataset: { weapon: id } }, [el('span', { className: 'chip-key', text: String(hud.slot) }), el('span', { className: 'chip-name', text: hud.short })]);
+      const icon = weaponIcon(id, hud.accent, 'weapon-icon slot-icon');
+      const slot = el('div', { className: 'loadout-chip slot-card locked', dataset: { weapon: id }, attrs: { 'aria-label': `${hud.slot}: ${hud.short}` } }, [
+        el('span', { className: 'chip-key', text: String(hud.slot) }),
+        icon,
+        hudIcon('lock', 'hud-icon slot-lock'),
+        el('span', { className: 'chip-name', text: hud.short }),
+      ]);
       slot.style.setProperty('--chip-accent', hud.accent);
-      strip.append(slot);
+      this.slots.append(slot);
       this.loadoutChips.set(id, slot);
     }
+    // Bottom-right: weapon name + magazine (stacked, narrow so it stays right of the viewmodel).
     this.bottomRight = el('div', { className: 'hud-weapon-block' }, [
-      this.currencyBlock,
-      el('div', { className: 'hud-weapon' }, [iconBox, this.weaponName, el('span', { className: 'ammo' }, [this.ammo, this.ammoMax])]),
-      this.reloadBar,
-      strip,
+      el('div', { className: 'hud-weapon hud-panel' }, [this.weaponName, el('span', { className: 'ammo' }, [this.ammo, this.ammoMax]), this.reloadBar]),
     ]);
   }
 
@@ -242,10 +249,11 @@ export class CombatHud {
     const loadoutKey = `${w.id}|${w.owned.join(',')}`;
     if (loadoutKey !== this.lastLoadout) {
       this.lastLoadout = loadoutKey;
-      for (const [id, icon] of this.weaponIcons) icon.style.display = id === w.id ? '' : 'none';
       for (const [id, chip] of this.loadoutChips) {
-        chip.hidden = !w.owned.includes(id);
+        const owned = w.owned.includes(id);
+        chip.classList.toggle('locked', !owned);
         chip.classList.toggle('equipped', id === w.id);
+        chip.setAttribute('aria-label', `${WEAPON_HUD[id].slot}: ${WEAPON_HUD[id].short}${owned ? (id === w.id ? ' (equipped)' : '') : ' (locked)'}`);
       }
       this.bottomRight.dataset.weapon = w.id;
     }
@@ -270,6 +278,12 @@ export class CombatHud {
       this.targetLabel.textContent = TIER_LABEL[a.depositTier];
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
+      // Chunk 16b: `HOLD [RMB] MINE MYCELITE` key-cap chip in beam range (live binding), unless
+      // the onboarding hint already says it.
+      const chip = a.inMiningRange && !s.mining.active && this.tutorialHint?.id !== 'extract' && this.bindings;
+      if (chip) setKeyText(this.targetSub, `HOLD ${bindingLabel(this.bindings!, 'mine')} — MINE MYCELITE`);
+      this.targetSub.hidden = !chip;
+      this.targetSub.classList.toggle('keychip', !!chip);
     } else if (a.targetKind === 'enemy' && a.enemySpecies && a.maxHp > 0) {
       this.target.hidden = false;
       this.target.dataset.tier = 'enemy';
@@ -280,7 +294,8 @@ export class CombatHud {
       // Armour is shown apart from health: the shell rule, and when the weakspot is open.
       const sub = a.enemySpecies === 'bulwark' ? (a.exposed ? 'SEAM EXPOSED — SHOOT THE BACK' : 'FRONT SHELL −55% · REAR UNARMOURED')
         : a.enemySpecies === 'nodekeeper' ? (a.exposed ? 'CORE EXPOSED ×1.5' : 'CORE SHIELDED · WAIT FOR RECOVERY') : '';
-      this.targetSub.textContent = sub;
+      setKeyText(this.targetSub, sub);
+      this.targetSub.classList.remove('keychip');
       this.targetSub.hidden = !sub;
     } else if ((a.targetKind === 'pod' || a.targetKind === 'vein') && a.maxHp > 0) {
       this.target.hidden = false;
@@ -289,15 +304,16 @@ export class CombatHud {
       this.targetLabel.textContent = a.targetKind === 'pod' ? 'SPORE POD' : 'VEIN NODE';
       this.targetValue.textContent = `${Math.ceil(a.hp)} / ${a.maxHp}`;
       this.targetFill.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)).toFixed(1)}%`;
-      this.targetSub.textContent = a.targetKind === 'pod' ? `EXPLODES · ${ENVIRONMENT.sporePod.enemyRadius} M BLAST` : `SEVER: ALARM −${ENVIRONMENT.veinNode.alarmReduction} · +${ENVIRONMENT.veinNode.reward} M`;
+      this.targetSub.classList.remove('keychip');
+      setKeyText(this.targetSub, a.targetKind === 'pod' ? `EXPLODES · ${ENVIRONMENT.sporePod.enemyRadius} M BLAST` : `SEVER: ALARM −${ENVIRONMENT.veinNode.alarmReduction} · +${ENVIRONMENT.veinNode.reward} M`);
       this.targetSub.hidden = false;
     } else this.target.hidden = true;
-    if (this.target.hidden || (a.targetKind !== 'enemy' && a.targetKind !== 'pod' && a.targetKind !== 'vein')) this.targetSub.hidden = true;
+    if (this.target.hidden) this.targetSub.hidden = true;
     // Hint (chosen by the onboarding director; objective prompts already suppressed it).
     const hint = this.tutorialHint;
     this.hintNode.hidden = !hint;
     if (hint) {
-      if (this.hintNode.textContent !== hint.text) this.hintNode.textContent = hint.text;
+      setKeyText(this.hintNode, hint.text);
       this.hintNode.dataset.hint = hint.id;
     }
   }
