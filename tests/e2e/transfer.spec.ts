@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ensureCaptured, gotoTitle, hook, snap, startRun, waitForHooks, waitForOverlay, watchPage, type Snapshot } from './helpers';
+import { ensureCaptured, gotoTitle, hook, pollSim, snap, startRun, waitForHooks, waitForOverlay, watchPage, type Snapshot } from './helpers';
 
 /**
  * M3 part 2 (chunk 07): E05 transfer + E06 map with real input, one run shared by the serial
@@ -44,9 +44,9 @@ async function walkOntoPad(page: Page, to: string, shot?: string): Promise<void>
     await page.screenshot({ path: shot });
   }
   await page.keyboard.down('KeyW');
-  await expect.poll(async () => (await snap(page)).travel?.selectedPad?.to ?? null, { timeout: 8_000, intervals: [16] }).toBe(to);
+  expect(await pollSim(page, async () => (await snap(page)).travel?.selectedPad?.to ?? null, (v) => v === to, 8, '.travel?.selectedPad?.to ?? null')).toBe(to);
   await page.keyboard.up('KeyW');
-  await expect.poll(async () => (await snap(page)).player!.speed, { timeout: 5_000 }).toBeLessThan(0.5);
+  expect(await pollSim(page, async () => (await snap(page)).player!.speed, (v) => v < 0.5, 5, '.player!.speed')).toBeLessThan(0.5);
 }
 
 /** Aim at a world's centre (the "projected target" of the pad). */
@@ -56,9 +56,9 @@ async function aimAtWorld(page: Page, id: string): Promise<void> {
 }
 
 async function waitLanded(page: Page, landings: number): Promise<Snapshot> {
-  await expect.poll(async () => (await snap(page)).travel?.landings ?? 0, { timeout: 25_000, intervals: [50] }).toBe(landings);
+  expect(await pollSim(page, async () => (await snap(page)).travel?.landings ?? 0, (v) => v === landings, 25, '.travel?.landings ??')).toBe(landings);
   // Settle a moment on the ground.
-  await expect.poll(async () => (await snap(page)).player?.motionMode, { timeout: 5_000 }).toBe('surface');
+  expect(await pollSim(page, async () => (await snap(page)).player?.motionMode, (v) => v === 'surface', 5, '.player?.motionMode')).toBe('surface');
   return snap(page);
 }
 
@@ -94,7 +94,7 @@ test.describe.serial('M3 transfer + map (chunk 07)', () => {
     expect(dep).not.toBeNull();
     minedId = dep!.id;
     await hook(page, 'holdAction', 'mine', true);
-    await expect.poll(async () => (await snap(page)).gameplay!.deposits.find((d) => d.id === minedId)!.depleted, { timeout: 20_000 }).toBe(true);
+    expect(await pollSim(page, async () => (await snap(page)).gameplay!.deposits.find((d) => d.id === minedId)!.depleted, (v) => v === true, 20, '!.depleted')).toBe(true);
     await hook(page, 'holdAction', 'mine', false);
 
     // Walk onto the pad toward the first neighbour; the prompt names it (real binding text).
@@ -108,14 +108,14 @@ test.describe.serial('M3 transfer + map (chunk 07)', () => {
     await page.keyboard.press('Space');
     await page.waitForTimeout(400);
     expect((await snap(page)).travel!.flights).toBe(0);
-    await expect.poll(async () => (await snap(page)).player!.grounded, { timeout: 5_000 }).toBe(true);
+    expect(await pollSim(page, async () => (await snap(page)).player!.grounded, (v) => v === true, 5, '.player!.grounded')).toBe(true);
 
     // Aim at the destination (path preview + target), launch with the real interact key.
     await aimAtWorld(page, to);
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/m3-launch-aim.png` });
     await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await snap(page)).travel!.flying, { timeout: 3_000, intervals: [16] }).toBe(true);
+    expect(await pollSim(page, async () => (await snap(page)).travel!.flying, (v) => v === true, 3, '.travel!.flying')).toBe(true);
     const sizes: { p: number; r: number; d: number }[] = [];
     let midShot = false;
     let sideShot = false;
@@ -197,7 +197,7 @@ test.describe.serial('M3 transfer + map (chunk 07)', () => {
     await aimAtWorld(page, 'S');
     await page.waitForTimeout(800);
     await page.keyboard.down('Space');
-    await expect.poll(async () => (await snap(page)).travel!.flying, { timeout: 3_000, intervals: [16] }).toBe(true);
+    expect(await pollSim(page, async () => (await snap(page)).travel!.flying, (v) => v === true, 3, '.travel!.flying')).toBe(true);
     await page.keyboard.up('Space');
     s = await waitLanded(page, 2);
     expect(s.travel!.activeWorldId).toBe('S');

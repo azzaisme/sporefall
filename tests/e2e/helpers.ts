@@ -250,6 +250,32 @@ export async function snap(page: Page): Promise<Snapshot> {
   }) as Promise<Snapshot>;
 }
 
+/**
+ * Chunk 18 (late-suite timing flakes): poll `read()` until `pred` holds, with the budget in
+ * SIMULATED seconds of the run (`sessionTicks` at the 60 Hz fixed step) instead of wall-clock
+ * seconds. The game clamps every frame delta to 0.1 s, so on SwiftShader (150–300 ms frames) game
+ * time runs at ~0.35–0.6× wall time, and a little extra CPU load (a GC, a shader compile, another
+ * process) stretched waits for reloads, walks, launches and landings past their wall-clock
+ * timeouts although the game itself was on time. The numbers stay the ones the specs always
+ * required; they are just measured on the game's own clock (identical to wall time at 60 fps).
+ * `wallCapMs` still fails a stalled simulation. Returns the value that satisfied `pred`.
+ */
+export async function pollSim<T>(page: Page, read: () => Promise<T>, pred: (v: T) => boolean, simSeconds: number, what: string, wallCapMs = 90_000): Promise<T> {
+  const ticks = async (): Promise<number> => page.evaluate(() => (window as unknown as { __SPOREFALL_TEST__: { snapshot(): { sessionTicks: number } } }).__SPOREFALL_TEST__.snapshot().sessionTicks);
+  const t0 = await ticks();
+  const w0 = Date.now();
+  let last: T;
+  for (;;) {
+    last = await read();
+    if (pred(last)) return last;
+    const sim = ((await ticks()) - t0) / 60;
+    if (sim > simSeconds || Date.now() - w0 > wallCapMs) {
+      throw new Error(`${what}: not reached within ${simSeconds} s of game time (${sim.toFixed(2)} s simulated, ${((Date.now() - w0) / 1000).toFixed(1)} s wall); last value ${JSON.stringify(last)}`);
+    }
+    await page.waitForTimeout(16);
+  }
+}
+
 export async function waitForHooks(page: Page): Promise<void> {
   await page.waitForFunction(() => '__SPOREFALL_TEST__' in window, null, { timeout: 20_000 });
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureCaptured, gotoTitle, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Snapshot } from './helpers';
+import { ensureCaptured, gotoTitle, pollSim, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Snapshot } from './helpers';
 
 /**
  * Chunk 13 (M6 UI) in a real browser against the built test bundle:
@@ -237,14 +237,15 @@ test.describe('E13 HUD layout: no overlapping text across states and viewports',
     // Extraction countdown: the remaining hearts through the real harvest path, beacon, holdout.
     await api(page, 'contractHarvest', hearts[1]);
     await api(page, 'contractHarvest', hearts[2]);
-    const ready = await until(page, (s) => s.contract.extraction.status === 'ready', 8_000, 'beacon ready');
+    // Chunk 18: game-clock budgets for simulated durations (helpers.pollSim).
+    const ready = await pollSim(page, () => x(page), (s) => s.contract.extraction.status === 'ready', 8, 'beacon ready');
     const xid = ready.contract.extraction.worldId!;
     await api(page, 'warpTo', xid);
     await until(page, (s) => s.travel?.activeWorldId === xid, 10_000, 'arrive extraction');
     await api(page, 'approachExtraction', 'beacon', 0.5);
     await until(page, (s) => s.contract.prompt?.kind === 'beacon', 10_000, 'beacon prompt');
     await api(page, 'tapAction', 'interact');
-    await until(page, (s) => /EXTRACTION IN \d+s/.test(s.ui.contract.status), 15_000, 'countdown');
+    await pollSim(page, () => x(page), (s) => /EXTRACTION IN \d+s/.test(s.ui.contract.status), 15, 'countdown');
     await checkAllViewports(page, 'extraction countdown', { '720': 'm6-hud-extraction-720.png', '1080': 'm6-hud-extraction-1080.png', small: 'm6-hud-extraction-small.png' }, ['.contract-status']);
 
     // High contrast during the holdout (HUD backings + warning-yellow telegraphs).

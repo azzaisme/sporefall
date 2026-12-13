@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ensureCaptured, gotoTitle, hook, snap, startRun, waitForHooks, waitForOverlay, watchPage, type Snapshot } from './helpers';
+import { ensureCaptured, gotoTitle, hook, pollSim, snap, startRun, waitForHooks, waitForOverlay, watchPage, type Snapshot } from './helpers';
 
 /**
  * M4 part 1 (chunk 08) — E04 upgrade terminal + the full arsenal, one shared run (lean suite):
@@ -122,9 +122,9 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     expect(s.ui!.travelPrompt).not.toContain('UPGRADE TERMINAL');
     await page.screenshot({ path: `${SHOTS}/m4-terminal-station.png` });
     await page.keyboard.down('KeyW');
-    await expect.poll(async () => (await s8(page)).terminal.nearby, { timeout: 8_000, intervals: [16] }).toBe('terminal-S');
+    expect(await pollSim(page, async () => (await s8(page)).terminal.nearby, (v) => v === 'terminal-S', 8, '.terminal.nearby')).toBe('terminal-S');
     await page.keyboard.up('KeyW');
-    await expect.poll(async () => (await snap(page)).player!.speed, { timeout: 5_000 }).toBeLessThan(0.5);
+    expect(await pollSim(page, async () => (await snap(page)).player!.speed, (v) => v < 0.5, 5, '.player!.speed')).toBeLessThan(0.5);
     s = await s8(page);
     expect(s.terminal.distance!).toBeLessThanOrEqual(2.5);
     expect(s.terminal.lineOfSight).toBe(true);
@@ -262,7 +262,7 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     await api(page, 'aimAtEnemy', ids[0], false);
     const fx0 = (await s8(page)).gameplay.fx;
     await fireAndCapture(page, 'arcs', `${SHOTS}/m4-arc-fire.png`);
-    await expect.poll(async () => (await s8(page)).gameplay.fx.arcs as number, { timeout: 3_000 }).toBeGreaterThan(fx0.arcs as number);
+    expect(await pollSim(page, async () => (await s8(page)).gameplay.fx.arcs as number, (v) => v > (fx0.arcs as number), 3, '.gameplay.fx.arcs as number')).toBeGreaterThan(fx0.arcs as number);
     s = await s8(page);
     expect(s.gameplay!.weapon.ammo).toBe(9);
     expect(s.gameplay!.accuracy).toMatchObject({ eligibleShots: 1, enemyHitShots: 1 });
@@ -279,7 +279,7 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     const pellets0 = s.gameplay.fx.pellets as number;
     await api(page, 'aimAtEnemy', ids[1], false);
     await fireAndCapture(page, 'pellets', `${SHOTS}/m4-scatter-fire.png`);
-    await expect.poll(async () => (await s8(page)).gameplay!.weapon.ammo, { timeout: 3_000 }).toBe(5);
+    expect(await pollSim(page, async () => (await s8(page)).gameplay!.weapon.ammo, (v) => v === 5, 3, '.gameplay!.weapon.ammo')).toBe(5);
     s = await s8(page);
     expect(s.gameplay.fx.pellets as number).toBeGreaterThanOrEqual(pellets0 + 6);
     expect(s.gameplay.fx.flashWeapon).toBe('scatterDrill');
@@ -287,7 +287,7 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     // Reload interruption: R starts the 1.35 s reload, the wheel switches away at once → the
     // reload is cancelled and the 5-round magazine kept.
     await page.keyboard.press('KeyR');
-    await expect.poll(async () => (await s8(page)).gameplay!.weapon.reloading, { timeout: 2_000, intervals: [10] }).toBe(true);
+    expect(await pollSim(page, async () => (await s8(page)).gameplay!.weapon.reloading, (v) => v === true, 2, '.gameplay!.weapon.reloading')).toBe(true);
     await page.mouse.wheel(0, 120);
     await settleSwap(page, 'arcDriver');
     s = await s8(page);
@@ -298,9 +298,9 @@ test.describe.serial('M4 part 1 — terminal, upgrades, arsenal (chunk 08)', () 
     await settleSwap(page, 'scatterDrill');
     expect((await s8(page)).gameplay!.weapon.ammo).toBe(5);
     await page.keyboard.press('KeyR');
-    await expect.poll(async () => (await s8(page)).gameplay!.weapon.reloadProgress ?? 0, { timeout: 3_000, intervals: [10] }).toBeGreaterThan(0.3);
+    expect(await pollSim(page, async () => (await s8(page)).gameplay!.weapon.reloadProgress ?? 0, (v) => v > 0.3, 3, '.gameplay!.weapon.reloadProgress ??')).toBeGreaterThan(0.3);
     await page.screenshot({ path: `${SHOTS}/m4-scatter-reload.png` });
-    await expect.poll(async () => (await s8(page)).gameplay!.weapon.ammo, { timeout: 5_000 }).toBe(6);
+    expect(await pollSim(page, async () => (await s8(page)).gameplay!.weapon.ammo, (v) => v === 6, 5, '.gameplay!.weapon.ammo')).toBe(6);
     await page.keyboard.press('Digit1');
     await settleSwap(page, 'rivetCarbine');
     s = await s8(page);

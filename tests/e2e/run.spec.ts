@@ -272,8 +272,15 @@ test.describe('E12 repeated restarts', () => {
   });
 });
 
+/**
+ * E11 settings. Chunk 18: the old single test (two boots + a full belt generation) took ~66 s on
+ * SwiftShader against the 60 s default budget and timed out late in full runs. Split in two, every
+ * assertion kept: (1) the UI writes and persists the values across a reload, (2) values persisted
+ * that same way apply to the camera in a run and reset live. (2) gets an explicit budget because a
+ * run start alone is 20–40 s here.
+ */
 test.describe('E11 settings', () => {
-  test('FOV, sensitivity and invert Y persist across reload and apply to the camera', async ({ page }) => {
+  test('FOV, sensitivity and invert Y are stored and persist across reload', async ({ page }) => {
     await gotoTitle(page);
     await waitForHooks(page);
     await page.evaluate(() => localStorage.clear());
@@ -296,6 +303,28 @@ test.describe('E11 settings', () => {
     await expect(page.locator('#set-fov')).toHaveValue('80');
     await page.getByRole('tab', { name: 'CONTROLS' }).click();
     await expect(page.locator('#set-invertY')).toBeChecked();
+    await page.getByRole('tab', { name: 'CONTROLS' }).click();
+    await expect(page.locator('#set-sensitivity')).toHaveValue('2');
+  });
+
+  test('persisted FOV, sensitivity and invert Y apply to the camera; reset defaults restores them live', async ({ page }) => {
+    test.setTimeout(120_000);
+    await gotoTitle(page);
+    await waitForHooks(page);
+    // Persist through the real settings UI (as in the test above), then reload so the run reads
+    // them from storage. The suite's seeded quality (Low) is kept: the old test cleared storage,
+    // so its run started on Medium — a third of its time on SwiftShader.
+    await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await page.getByRole('tab', { name: 'DISPLAY' }).click();
+    await page.locator('#set-fov').fill('80');
+    await page.getByRole('tab', { name: 'CONTROLS' }).click();
+    await page.locator('#set-sensitivity').fill('2');
+    await page.locator('#set-invertY').check();
+    await page.reload();
+    await waitForPhase(page, 'title');
+    await waitForHooks(page);
+    await page.getByRole('button', { name: 'SETTINGS' }).click();
+    await expect(page.locator('#set-fov')).toHaveValue('80');
     await page.getByRole('button', { name: 'BACK', exact: true }).click();
 
     await startRun(page);

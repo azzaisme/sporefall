@@ -112,6 +112,9 @@ test.describe('M1 player controller (real input)', () => {
   });
 
   test('a long walk around the planet keeps the player grounded and the radial up turning', async ({ page }) => {
+    // Chunk 18: 35.2 s in a clean SwiftShader run against the 60 s default (a boot + belt generation
+    // + the scenario); under background load it crossed 60 s. Legitimately long: explicit budget.
+    test.setTimeout(120_000);
     await gotoTitle(page);
     await waitForHooks(page);
     await startRun(page, { seed: 'SAFEHAVEN' });
@@ -141,6 +144,9 @@ test.describe('M1 player controller (real input)', () => {
   });
 
   test('HUD shows real shield/health values; damage goes shield-first and the shield regenerates', async ({ page }) => {
+    // Chunk 18: 35.4 s in a clean SwiftShader run against the 60 s default (a boot + belt generation
+    // + the scenario); under background load it crossed 60 s. Legitimately long: explicit budget.
+    test.setTimeout(120_000);
     await gotoTitle(page);
     await waitForHooks(page);
     await startRun(page, { difficulty: 'easy' });

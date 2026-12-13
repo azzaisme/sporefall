@@ -230,6 +230,9 @@ test.describe('E14 production packaging', () => {
   });
 
   test('itch-like cross-origin iframe: boot, click-to-lock, keyboard focus, blur pause, fullscreen', async ({ page }) => {
+    // Chunk 18: 45.5 s in a clean SwiftShader run against the 60 s default (a boot + belt generation
+    // + the scenario); under background load it crossed 60 s. Legitimately long: explicit budget.
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1400, height: 860 });
     const problems = watch(page);
     await page.goto(`${host.origin}/itch.html`);

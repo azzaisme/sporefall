@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoTitle, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Snapshot } from './helpers';
+import { gotoTitle, pollSim, releaseCapture, snap, startRun, waitForHooks, waitForOverlay, waitForPhase, watchPage, type Snapshot } from './helpers';
 
 /**
  * M2 gate (chunk 05) in a real browser, against the built test bundle:
@@ -174,6 +174,9 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
   });
 
   test('wildlife damage: shield first, then HP, directional indicator; lethal → defeat → retry same seed', async ({ page }) => {
+    // Chunk 18: two belt generations (start + same-seed retry) and a combat sequence: 39 s in a
+    // clean SwiftShader run against the 60 s default — legitimately long, explicit budget.
+    test.setTimeout(120_000);
     const watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
@@ -184,13 +187,13 @@ test.describe('M2 wildlife: first contact, combat, rewards, damage and defeat', 
     expect(first.player!.shield).toBe(40);
     const id = await api<string>(page, 'spawnEnemy', 'skitter', 4, { aggro: true, emerge: false });
     expect(id).toBeTruthy();
-    // First bite lands on the shield only.
-    const bitten = await waitFor(page, (x) => x.gameplay.combat.playerHits >= 1, 20_000, 'first bite');
+    // First bite lands on the shield only. (Chunk 18: bite waits on the game clock, helpers.pollSim.)
+    const bitten = await pollSim(page, () => s(page), (x) => x.gameplay.combat.playerHits >= 1, 20, 'first bite');
     expect(bitten.player!.shield).toBeLessThan(40);
     expect(bitten.player!.health).toBe(100);
     await expect(page.locator('.dmg-wedge:not([hidden])').first()).toBeAttached();
     // HP only drops once the shield is gone.
-    const hurt = await waitFor(page, (x) => x.player!.health < 100, 30_000, 'hp damage');
+    const hurt = await pollSim(page, () => s(page), (x) => x.player!.health < 100, 30, 'hp damage');
     expect(hurt.player!.shield).toBeLessThan(1);
     await page.screenshot({ path: 'qa/screenshots/m2-player-damage.png' });
     // Bring HP low through the real vitals, then the Skitter's bite is lethal → short death beat

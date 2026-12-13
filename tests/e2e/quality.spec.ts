@@ -45,6 +45,9 @@ test.describe('render quality presets', () => {
   });
 
   test('High: bloom + SSAO on, run starts and renders', async ({ page }) => {
+    // Chunk 18: 41.7 s in a clean SwiftShader run against the 60 s default (a boot + belt generation
+    // + the scenario); under background load it crossed 60 s. Legitimately long: explicit budget.
+    test.setTimeout(120_000);
     const watch = watchPage(page);
     const r = await firstView(page, 'high');
     expect(r.quality).toBe('high');
