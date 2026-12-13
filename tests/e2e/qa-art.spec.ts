@@ -15,6 +15,9 @@ mkdirSync(OUT, { recursive: true });
 const QUALITY = process.env.QA_QUALITY;
 test.beforeEach(async ({ page }) => {
   if (QUALITY) await page.addInitScript((q) => localStorage.setItem('sporefall.settings.v1', JSON.stringify({ version: 1, values: { quality: q } })), QUALITY);
+  // Chunk 17: SMAA auto-disables on software renderers (SwiftShader); the art captures force it on
+  // (test build only) so they show the image a GPU renders.
+  await page.addInitScript(() => localStorage.setItem('sporefall.renderDebug', JSON.stringify({ smaa: true })));
 });
 
 type V = [number, number, number];

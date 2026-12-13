@@ -89,7 +89,9 @@ async function capture(page: Page, quality: string, scene: string): Promise<void
   writeFileSync(`${OUT}/stats.json`, JSON.stringify(stats, null, 1));
 }
 
-const DEBUG = process.env.RA_DEBUG ?? '';
+// SMAA is forced on (it auto-disables on software renderers like SwiftShader, RenderQuality.ts),
+// so captures show the GPU image; RA_DEBUG can still override it ({"smaa":false}).
+const DEBUG = JSON.stringify({ smaa: true, ...(process.env.RA_DEBUG ? JSON.parse(process.env.RA_DEBUG) : {}) });
 async function begin(page: Page, quality: string, seed: string): Promise<void> {
   await page.addInitScript((q) => localStorage.setItem('sporefall.settings.v1', JSON.stringify({ version: 1, values: { quality: q } })), quality);
   // Per-cause A/B (test build only): RA_DEBUG='{"smaa":false}' etc., see RenderQuality.renderDebug.

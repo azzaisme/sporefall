@@ -129,6 +129,8 @@ export class GameApp {
   lockDenied = false;
   errorMessage = '';
   briefingRemaining = 0;
+  /** performance.now() of the previous briefing frame (0 = not in the briefing). */
+  private briefingClock = 0;
   /** Number of engine update handlers this GameApp registered (must stay 1). */
   updateHandlersAttached = 0;
   /** Uncaught errors / rejections observed (diagnostics, e2e). */
@@ -315,9 +317,15 @@ export class GameApp {
     try {
       this.updateDynamicResolution(realDt);
       if (this.phase === 'briefing') {
-        this.briefingRemaining -= realDt;
+        // Wall-clock, not the engine's clamped frame delta (maxFrameDelta 0.1 s): on a slow
+        // device (software rendering, ~3–4 fps) the "auto-advances within 7 s" briefing otherwise
+        // lasted 20+ s (chunk 17, found when the Medium QA run slowed down).
+        const now = performance.now();
+        const wall = this.briefingClock > 0 ? Math.min(1, (now - this.briefingClock) / 1000) : realDt;
+        this.briefingClock = now;
+        this.briefingRemaining -= Math.max(realDt, wall);
         if (this.briefingRemaining <= 0) this.beginPlaying(false);
-      }
+      } else this.briefingClock = 0;
       if (this.defeatIn >= 0) {
         this.defeatIn -= realDt;
         if (this.defeatIn < 0) this.phases.transition('defeat');

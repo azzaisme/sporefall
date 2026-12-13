@@ -201,6 +201,29 @@ class ViewmodelPassEffect extends CameraFrameEffect {
   }
 }
 
+/**
+ * True when WebGL runs on a SOFTWARE rasteriser (SwiftShader, llvmpipe, Microsoft Basic Render
+ * Driver…). SMAA's three full-screen passes cost a fraction of a millisecond on any GPU but
+ * ~100–250 ms per frame on a CPU rasteriser (chunk 17, measured in headless SwiftShader: Medium
+ * first view ~200 ms/frame without SMAA, ~320–480 ms with it), so auto-quality turns SMAA off
+ * there — such a device is the slowest a player can have. QA captures force it back on through
+ * the test-build override (`renderDebug().smaa`), so screenshots still show the GPU image.
+ */
+let softwareRenderer: boolean | null = null;
+export function isSoftwareRenderer(device: GraphicsDevice): boolean {
+  if (softwareRenderer !== null) return softwareRenderer;
+  let name = '';
+  try {
+    const gl = (device as unknown as { gl?: WebGL2RenderingContext }).gl;
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    name = String((ext && gl?.getParameter(ext.UNMASKED_RENDERER_WEBGL)) ?? (device as unknown as { unmaskedRenderer?: string }).unmaskedRenderer ?? '');
+  } catch {
+    name = '';
+  }
+  softwareRenderer = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  return softwareRenderer;
+}
+
 /** The HDR frame around one camera. Safe to call `apply` repeatedly; `destroy` releases it. */
 export class PostFx {
   private frame: CameraFrame | null = null;
@@ -255,7 +278,7 @@ export class PostFx {
       // removes, once the 0.9× image is upscaled (qa/render-audit/01-aa-*).
       f.rendering.sharpness = dbg.sharpness ?? 0;
       const smaa = this.smaa!;
-      smaa.enabled = dbg.smaa ?? profile.aa.smaa;
+      smaa.enabled = dbg.smaa ?? (profile.aa.smaa && !isSoftwareRenderer(this.app.graphicsDevice));
       smaa.threshold = profile.aa.threshold;
       smaa.maxSearchSteps = profile.aa.searchSteps;
       f.bloom.intensity = dbg.bloomIntensity ?? (profile.post ? profile.bloom.intensity : 0);
@@ -276,7 +299,7 @@ export class PostFx {
       this.overlayFx?.bindCamera(true);
       this.enabled = true;
       this.bloom = profile.post && profile.bloom.intensity > 0;
-      this.aa = profile.aa.smaa ? 'smaa' : 'none';
+      this.aa = smaa.enabled ? 'smaa' : profile.aa.smaa ? 'none (software renderer)' : 'none';
       this.sceneScale = scale;
     } catch (err) {
       this.failure = err instanceof Error ? err.message : String(err);
