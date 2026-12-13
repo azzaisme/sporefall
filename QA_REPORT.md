@@ -90,7 +90,7 @@ Each capture comes from a test that asserts the matching game state, so none is 
 ## 4. Performance (spec §14.6, SwiftShader; see the caveats above)
 | Metric | Result | How measured |
 |---|---|---|
-| Draw calls, Safehaven first view | Low 178 · **Medium 228** (aim ≤ 250) · High 331 | `quality.spec.ts` |
+| Draw calls, Safehaven first view | Low 170 · **Medium 214** (aim ≤ 250) · High 329 (chunk 16a world look; was 178 / 228 / 331) | `quality.spec.ts` |
 | Worst belt-generation slice while deploying (45 ms budget) | 55–58 ms (budget + one unit); worst indivisible unit 21–23 ms | `belt.spec.ts` (`belt.longestSliceMs`, `worstUnit`) |
 | Building the destination planet near a launch pad | about 120–150 ms total, spread over frames; worst slice per frame 9–13 ms; 0 ms left at launch | `transfer.spec.ts` |
 | Bundle | 3.0 MB raw; ZIP **850 KiB** | `npm run package` |
@@ -133,7 +133,7 @@ Five seeds per row. Run it with `BOT_MATRIX=1 npm run balance`; the raw JSON is 
 ## Known issues
 1. **No human playtest and no real-GPU measurement** (see the caveats above).
 2. **Slow e2e suite:** the suite takes about 22–25 minutes on a 4-vCPU machine with one worker. It must run on an idle machine, because background load starves SwiftShader and causes timeouts in the belt and start waits. Two workers fail on 4 vCPUs. On ≥ 8 cores, `--workers=2` or sharding is the realistic speed-up.
-3. **The High preset uses about 331 draw calls**, over the 250 aim. The engine's SSAO needs a depth prepass that redraws every opaque mesh. The aim is met on Medium (228). If High struggles on real GPUs, disable SSAO in High first (`QUALITY_PROFILES.high.ssao`).
+3. **The High preset uses about 329 draw calls**, over the 250 aim. The engine's SSAO needs a depth prepass that redraws every opaque mesh. The aim is met on Medium (214). If High struggles on real GPUs, disable SSAO in High first (`QUALITY_PROFILES.high.ssao`).
 4. **The economy pays above the spec's 500–850 M band:** the bot earns about 1,070–1,450 M on Normal and buys its whole 14-item list (910 M). The spec's fixed rewards alone (hearts, tendrils, scripted waves) already pay about 570 M. If it feels too generous, the levers are fewer deposits per world (`CONTENT_BUDGETS`), lower wave-creature pay, or higher later-rank costs.
 5. **Hard may be too forgiving:** average and skilled bots win 5/5, and the holdout minimum HP is 74–78 %. Easy is very forgiving (≤ 151 damage per run).
 6. **Retained heap grows slightly across restarts:** about +0.2 MB per restart over 10 restarts (40.6 → 44 MB). It is bounded by the test and the cause has not been identified (candidates: V8 code/IC growth, the per-frequency topology cache).

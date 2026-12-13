@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-12 — chunk 15 (itch.io deployment workflow) on branch `chunk/15-itch-deploy`; before that chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs). **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
+Last updated: 2026-12-13 — chunk 16a (world look toward the owner's target image) on branch `chunk/16a-world-look`, see §33; before that chunk 15 (itch.io deployment workflow); before that chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs). **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
 
 ---
 
@@ -28,6 +28,8 @@ Last updated: 2026-12-12 — chunk 15 (itch.io deployment workflow) on branch `c
 | 14a | M7 | Performance & hitches, balance (bot runs), adversarial sweep, §16.5 review, e2e runtime | **Done** — see §29 |
 | 14b | M7 | Remaining test-matrix gaps, packaging, README / QA_REPORT / RELEASE_NOTES, release ZIP | **Done** — see §31 |
 | 15 | — | GitHub Actions deploy to itch.io (butler) | **Done** (untested against itch until the first real run) — see §32 |
+| 16a | — | World look toward `docs/reference/target-look.png` (palette, lighting, sky, flora, crystals, fungal growth, creatures, FX, carbine) | **Done** (stylised low-poly cousin; differences listed) — see §33 |
+| 16b | — | HUD restyle toward the reference | Not started — hand-off notes in §33.8 |
 
 ## 2. Milestones and acceptance gates (spec §15)
 
@@ -1483,3 +1485,69 @@ Not validated here: a real run on GitHub's runners and the actual `butler push` 
 1. The itch.io project must exist before the first push (butler does not create projects).
 2. After the first successful run: on itch.io → Edit game, set Kind of project: HTML, tick **"This file will be played in the browser"** on the `html5` upload (or the channel in `ITCH_URL`), set the embed options (README → Uploading to itch.io, step 4) and Save. Later pushes keep the setting.
 
+
+## 33. Chunk 16a: world look toward the owner's target image
+
+Target: `docs/reference/target-look.png` (owner-supplied). Owner decisions: move the WORLD look toward it as a stylised low-poly cousin; everything stays procedural (no bundled image/model/audio files); no gameplay, collision or balance changes; HUD restyle is chunk 16b.
+
+### 33.1 Side-by-side comparisons (`qa/screenshots/`, Medium, SwiftShader 1280×720)
+- `m16a-compare-reference.jpg`: the reference next to the new Safehaven first view, Rivet Carbine firing at a Bulwark, a Skitter close-up, the sky/debris view and mining.
+- `m16a-compare-before-after-1.jpg` (Safehaven first view, carbine fire, Skitter) and `m16a-compare-before-after-2.jpg` (Bulwark, belt overview, title): before = commit `0b8b953` captures, after = this chunk, same seeds and framing.
+- Every release screenshot (`m0`–`m6`) was recaptured on Medium with this chunk's code (§33.5).
+
+### 33.2 What changed (all render-only)
+- **Palette and lighting** (`art/Lighting.ts`, `config/biomes.ts`, `scene/RunWorld.ts`, `scene/TitleBackdrop.ts`): dusky violet ambient (`#4e4072`) and violet sky/view fills; warmer orange-gold sun key; purple-black clear colour and belt haze. Safehaven rock and ground went from grey-blue to violet-charcoal with lighter facet tops; the other biomes keep their identity (teal reef, cinder, plum, magenta, indigo, pale) with violet-leaning skies. Crystals in every biome are a more saturated cyan. The belt-wide sun now sits ~40° off the spawn facing and 24° up, so it is in (the top corner of) the first view, as in the reference.
+- **Emissive mask material** (`art/MaterialLibrary.ts` `maskedEmissive`): the world's `matte` and `waxy` materials are lit surfaces whose emission is `vertexColour.rgb × vertexAlpha × 1.6` (a small `emissivePS` chunk override, GLSL + WGSL). Fungal veins on rock, glowing cap rims/spots and translucent-looking stalks therefore live in the same instanced draw as the surface they grow on; alpha 0 is unchanged plain lighting. Glow class (crystals, gills, sprouts) emission 0.55 → 0.85.
+- **Sky** (`art/Sky.ts`): purple-black base with violet/magenta nebula and pink wisps (teal kept away from the galactic band); a large (~3° radius) mottled, limb-darkened orange-gold sun disc with a four-layer corona and eight faint rays (HDR, blooms on Medium/High).
+- **Asteroid debris** (`art/Debris.ts`, new): ~280 faceted plum-charcoal rocks (a few with glowing veins) in a thick shell around the belt, denser toward a tilted band, plus a loose clump toward the sun. World space (real parallax in flight), fogged, one merged draw, no shadows/collision. The shell starts beyond the escape/overview vantage (1.8 × belt span + 40 m). Drifts about the belt centroid (0.0035 rad/s; static under reduced motion). Low draws every other rock.
+- **Fungal flora** (`art/ProceduralModels.ts`): magenta caps over orange gills on pink translucent stalks (`BASALT_FUNGI`; hot-orange third family kept); giant fungi are bigger (umbrella family ~5.9 m) with three visual-only small companions; small fungi larger; sprouts gain glowing bulb-tipped stalks (teal / biome-accent magenta). **Flora echoes** (`world/FloraScatter.ts`, new): visual-only extra instances of the sprouts / small fungi a world already uses, in patches around existing decor and the feet of landmark clusters, never in reserved circles or within 1.2 m of a deposit's footprint. They are appended to existing instanced groups (no new draws) after the placed props, so Low draws only the placed ones (`MeshInstance.instancingCount`, live on quality change).
+- **Crystals**: gem-like facet colouring (deep blue-teal roots, alternating "interior" facets with a hot band under the shoulder, near-white tips), per-model hue drift cyan → teal-green / cyan-blue, and ambient **sparkle** sprites twinkling on deposits within 32 m (`DepositView.sparklePoint`, `FxSystem.updateAmbient`). Sizes and collision unchanged.
+- **Fungal growth**: glowing veins with side branches and nodules over boulders, column clusters and slab stacks (`fungalVeins`); arches carry veins over the crown and an organic glowing pod ("heart"-like growth) under the keystone (`fungalPod`). Biome accent colour (`props.root[2]`). Interplanetary tendrils between worlds are the existing network strands (already pulse and warm with hostility tier, unchanged).
+- **Creatures** (`art/EnemyModels.ts`, `ANATOMY`): purple-magenta carapaces with a bright pink rim toward the silhouette and rose undersides for all species. Skitter: sixteen glowing orange-yellow pustules on its plates and a fanged glowing maw (hot throat + eight pale fangs), glow tint a little more yellow (3.8k tris, budget 1k–4k). Bulwark armour plates are pale mauve (still clearly lighter than the soft rear). Species glow colours (Sporeling lime, Leaper pink, Bulwark teal seams, Nodekeeper blue-white) and every telegraph are unchanged.
+- **Effects**: carbine muzzle flash is an orange star (white-gold core, orange halo, eight spikes, crossed blades); non-crystal impacts and flesh hits add hotter orange flashes and sparks (Mycelite hits stay cyan; armour deflects stay ivory). Damage numbers are chunky slanted white, crits yellow (`#ffe234`) and larger (CSS only). A faint ambient **spore drift** (magenta / teal / orange motes, ~9 per second around the camera, 3 per second slow under reduced motion, none on Low).
+- **Viewmodel** (`art/ViewmodelModels.ts`): the Rivet Carbine is now chunky orange / off-white / charcoal panels, with extra cyan light strips on the shroud and rail and a readout screen (bezel, glowing cyan screen, segmented gauge) on the left flank the player sees. The screen shows a gauge, not a number (static geometry cannot follow the ammo count; the HUD has the real count). Scatter Drill and Arc Driver are unchanged.
+- **Determinism guard**: prop model geometry is seeded from `rngFor(key, palette)`, which hashed the palette colours; the retint would have reshuffled rock/column geometry and collision. `PropPalette.rngKey` pins every biome to its pre-16a colours, and every overlay (veins, pods, bulbs, crystal hue) uses its own RNG, so collision shapes, footprints and base geometry are identical (unit-tested).
+
+### 33.3 Performance (draw calls, SwiftShader; `quality.spec` = Safehaven first view, `qa-art` log for the rest)
+| View | Low | Medium (reference preset) | High |
+|---|---|---|---|
+| Safehaven first view (`quality.spec`) | 170 (was 178) | **214** (was 228; aim ≤ 250) | 329 (was 331) |
+| Glass Reef, 3 weapons + Bulwark (`m6-fp/fire-*`) | — | 231–246 (was 231–247 on `0b8b953`) | — |
+| Belt overview | — | 104 (was 104) | — |
+| Heart / extraction / escape views | — | 74–202 | — |
+| Title | — | 35 | — |
+- Additions cost: debris +1 draw; ambient spores/sparkles use the existing world FX batch; veins, pods, bulbs, echoes and pustules join existing draws. Putting the sun in view (frontal key) put more deposit shadow casters in the cascades (+~10 draws in the weapon views); the deposits' basalt collars no longer cast shadows (invisible under the crystals), which brought those views back to the old numbers.
+- Triangles: Skitter 2.7k → 3.8k; other species unchanged; debris ≈ 11k estimated from rock counts (Low about half); flora echoes are instances of existing small models.
+- Low stays light: no bloom (as before), no spore drift, half the sparkles, half the debris, no flora echoes.
+
+### 33.4 Accessibility and readability
+- Reduced motion: debris static, spore drift sparse and near-still; sparkles do not move (fade only). Existing behaviour unchanged.
+- High contrast: telegraph/objective decals unchanged (orange threat rings). Creatures keep a bright pink rim and their species glow on the dusky ground; orange-yellow Skitter pustules use the species glow, so a telegraph (which drives that glow) still flashes the whole creature. Deposits stay the only saturated cyan objects (cyan sparks are reserved for Mycelite hits; decor crystal shards are small).
+- Checked in `m4-mixed-telegraphs.png`, `m6-enemy-*-far.png` and `m6-hud-high-contrast-720.png` (recaptured): threat rings and telegraph decals read as before; the magenta creatures do blend more with magenta mushroom caps in a crowded garden than the old charcoal ones did (the pink rim and glow organs carry them). If the owner's playtest finds threats harder to spot, the first lever is `ANATOMY.chitinRim` (brighter / cooler rim) and the second is the cap colours in `BASALT_FUNGI`.
+
+### 33.5 Commands run and results (2026-12-13, this branch)
+```
+npm test (mid-chunk)                                               → 44 files passed, 1 skipped; 407 passed, 1 skipped
+E2E_QUALITY=default QA_ART=1 npx playwright test --trace off       → 65 passed, 2 skipped (QA-station opt-in), 41.8 min — Medium screenshots
+```
+Final gates: see §33.7.
+
+### 33.6 What still differs from the reference (honest)
+- **Fidelity**: the reference is a painterly, high-poly render with soft GI, subsurface glow and volumetric haze; SPOREFALL stays faceted low-poly with vertex colours, one shadowed sun and restrained bloom. Expect a "cousin", not a match.
+- **Composition / density**: the reference packs huge mushrooms, arches and crystal walls into the foreground. Our placement (and therefore collision and navigation) is unchanged, so the first view is still open ground with a deposit, a few landmarks and denser ground cover; the towering mushrooms exist but are not always framed.
+- **Crystals**: deposit sizes are gameplay (hit target, collision), so they did not grow to the reference's crystal walls; there is no real translucency/refraction (faceted emissive only).
+- **Ground**: no texture detail, pebbles or cracks at the reference's scale; the backlit first view reads darker and browner-violet than the reference's lit purple-grey slope.
+- **Neighbour worlds**: with the sun in front of the first view the neighbour worlds are mostly backlit (dark violet with rim); the reference's planetoids are lit and crowned with crystals and mushrooms. Their surface props stay the small landmark set.
+- **Creatures**: only the Skitter got the pustules and maw (the reference's big walker is spider-shaped, which is the Skitter's silhouette; the Bulwark is the heaviest but keeps its armoured-plough shape and teal weakspot seams for gameplay readability). The Skitter is still ~1.2 m, smaller than the reference creature.
+- **Tendrils**: the sky tendrils are the existing network strands (no new hostility mapping was needed); the reference's tendrils are thicker and brighter near the worlds.
+- **Weapon**: the carbine is retinted, not remodelled; the readout shows a gauge, not "24/120".
+- **Verification**: judged from headless SwiftShader captures only; bloom and colour on real GPUs/monitors are unverified.
+
+### 33.7 Final gates (idle machine)
+Filled in at the end of the chunk; see the commit "16a: final gates".
+
+### 33.8 Hand-off notes for chunk 16b (HUD restyle)
+- The reference HUD: a top-left wordmark with an OBJECTIVES checklist panel; a centred "FUNGAL HOSTILITY" segmented magenta bar with an icon; top-right resource panel (icon + label + value rows); bottom-left chunky health (green) and stamina (segmented cyan) bars; bottom-centre weapon slots with weapon silhouettes and counts; contextual key-cap prompts ("E Mine Mycelite", "U Upgrade Shop") in rounded dark panels with a light key cap; italic, heavy damage numbers (white / yellow crit — already done here in CSS).
+- Palette the world now uses (for HUD accents): magenta `#ff4fc4` / `#dc56c0`, orange `#ff8a26` / `#e8701c`, cyan `#2ef0f0` / `#b0ffff`, sky purple-black `#06030d`–`#150b26`, violet ambient `#4e4072`. HUD text must stay legible over bright magenta caps and the sun (top-left corner of the first view now has the sun in it — the current top-left HUD block sits over it in `m6-safehaven-fp.png`, still legible thanks to the text shadow, but a backing panel like the reference's would help).
+- Keep: high-contrast stroke rules (`html.high-contrast …`), the crosshair keep-out ring for damage numbers, `ui.spec` overlap checks at 720/1080/small, and live key-binding labels.
+- The carbine's on-gun screen is static; if 16b wants a live ammo readout on the gun, it needs a small dynamic texture or a DOM overlay projected to the gun (the HUD already shows the count).
