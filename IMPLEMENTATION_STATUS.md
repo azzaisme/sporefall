@@ -1684,35 +1684,34 @@ npx playwright test ui mining player run enemies upgrades hostility (Low) → 31
 - **Scale**: the reference's HUD is drawn larger relative to a 1672 px frame; ours keeps the chunk 13 safe margins and type clamps so 1024×640 still fits without overlap.
 - **Verification**: headless SwiftShader captures and the automated overlap check only; no human has looked at it on a real display.
 
-## 36. Detail pass: higher polygon counts everywhere (owner request during 16b)
+## 36. Detail pass: High quality toward the reference (owner requests during 16b)
 
-Owner feedback on the 16b captures: "increase the polygon count for everything. Stop holding back." Done centrally (`src/art/Detail.ts`) so every procedural model gets finer, and the extra triangles are spent on visible surface detail, not just smoother versions of the same shapes. Collision shapes are analytic and unchanged, so gameplay is unchanged.
+Owner feedback on the 16b captures: "increase the polygon count for everything. Stop holding back", then "I want high settings to match the reference". Implemented as **geometric detail levels tied to the quality preset** (`src/art/Detail.ts`): **High → `high`**, Low / Medium → `base` (the 16c geometry). The level is set when a contract starts (and at boot for the title backdrop) and is fixed for the contract; changing quality mid-run applies from the next contract. Model, dressing, creature and terminal caches are keyed by level. Collision shapes are analytic and identical at every level, and the High-only look changes are visual only, so gameplay never depends on quality.
 
-### 36.1 What changed
-| Area | Before | After |
+Why tiered: with the dense geometry on every preset, the headless SwiftShader suite (which renders on Low, and the QA captures on Medium) slowed so much that 12 Medium specs timed out (landing, holdout, iframe boot …). Low / Medium also serve weak machines.
+
+### 36.1 What the High level changes
+| Area | base (Low / Medium) | high |
 |---|---|---|
-| Planet terrain (active world) | geodesic f = 32 → 20,480 tris on an 18 m world | **f = 64 → 81,920 tris** (scaled with radius); facet normal blend 0.32 → 0.55 |
+| Planet terrain (active world) | geodesic f = 32 → 20,480 tris (18 m world) | **f = 64 → 81,920 tris**; facet-normal blend 0.32 → 0.55 |
 | Planet terrain (distant LOD) | f = 11 → 2,420 tris | **f = 20 → 8,000 tris** |
-| Terrain surface | exactly on the height function | + **visual-only micro-relief** ≤ ±7 cm (two noise octaves) for grain / pebbly bumps; collision, placement and feet use the analytic height |
-| Lathe (mushroom caps, stalks, springcaps, columns …) | profile as authored (5–6 rows), N segments | **2× segments**, each profile span **spline-subdivided ×3** (rounded caps); new **ruffled cap rims**, **ribbed gill undersides**, **fluted, knobbly stalks** |
-| Boulders (rocks, arches, plinths, rock piles) | 80 faces | **320 faces**: coarse shape as before + fine relief on the second level |
-| Creatures (`ellipsoid`, `limb`) | e.g. Skitter 3,806 tris | **2× segments and rings / sides** — Skitter ≈ 12.4k, every species < 16k |
-| Viewmodel (`prism` ≥ 7 sides, limbs) | Rivet Carbine < 10k | **2× round parts** (hex stock stays crisp) — ≈ 10.9k, < 22k |
-| Crystals | N sides | N + 1 sides |
-| Tube flora (stalks, coral, roots) | N segments | 2× |
-| Merged set dressing (active world) | ≤ 60k tris | ≤ 300k tris (Medium/High; Low still draws only the essential range) |
-| Six distant worlds | ≤ 300k tris total | ≤ 650k |
+| Terrain surface | exactly on the height function | + visual-only **micro-relief** ≤ ±7 cm; **darker** (× 0.74) and **grainier** (per-facet value ±13 % instead of ±3.5 %) ground |
+| Lathe (caps, stalks, springcaps, columns …) | authored profile, N segments | **2× segments**, each profile span **spline-subdivided ×3** (rounded caps) |
+| Fungi | 16c colours | **glowing** gills (× 1.22), luminous caps (rim / crown emissive × 1.8), **magenta stalks with bright vein stripes** |
+| Boulders (rocks, arches, plinths, rock piles) | 80 faces | **320 faces** (coarse shape + fine relief) |
+| Creatures (`ellipsoid`, `limb`) | Skitter 3,806 tris | **2× segments / rings / sides** — Skitter ≈ 12.4k, every species < 16k |
+| Viewmodel | Rivet Carbine < 10k | round parts 2× — ≈ 10.9k (< 22k) |
+| Crystals / tube flora | as 16c | +1 side / 2× segments |
+| Ground scatter | 16c echoes + meadows | + **rubble fields** (pebbles up to 2.2×) and extra glowing meadows |
+| Merged set dressing / distant worlds | ≤ 60k per world / ≤ 300k | ≤ 300k per world / ≈ 500k |
 
-### 36.2 Budgets and tests changed (deliberately, by owner request)
-- Unit budgets raised to the new counts with comments: terrain LOD (`terrain.test`), model sanity (`planet.test`: crystals ≤ 900, decor ≤ 2,000), distant views (`belt.test`: ≤ 9k terrain, ≤ 140k per world, ≤ 650k total — supersedes the §14.6 250k figure), viewmodel (< 22k), enemies (< 16k, superseding §12.3's 4k), dressing (< 300k per world).
-- `terrain.test` "render vertex on the collision height": now within `MICRO_RELIEF` (7 cm) + 1e-4 instead of exactly on it.
-- e2e: `world.spec` terrain triangles ≤ 90k; `belt.spec` headless time-to-play 25 s → 34 s (measured 28.4 s: SwiftShader rasterises ~4× the triangles during the briefing).
-- Time slicing kept: the merged dressing build is split (each tier built in its own step, typed arrays joined) and the terminal meshes are cached; the worst pad-destination prepare step is ≈ 33 ms in node (budget 40 ms).
+On every level (no triangle cost): ruffled cap rims, ribbed gill undersides and fluted, knobbly stalks (lathe `ruffle` / `ribs` / `knobs`).
 
-### 36.3 Cost (SwiftShader, headless)
-- Draw calls unchanged (Low 172 / Medium 220 / High 327 at the first view) — the detail is per mesh, not more meshes.
-- Triangles: the active world roughly 3–4× (terrain 82k + dressing up to ~245k + props), distant worlds ~500k total. Real GPUs handle this easily; on SwiftShader frames and the briefing are slower.
+### 36.2 Tests
+- All original budget tests are unchanged and apply to the base level (terrain 8k–20k, enemies < 4k, viewmodel < 10k, decor ≤ 400, dressing < 60k, distant ≤ 2,880 terrain tris, render vertices exactly on the height function, belt time-to-play < 25 s).
+- New `tests/unit/detail.test.ts`: only High selects `high`; high terrain 81,920 / 8,000 tris within ±micro-relief of the collision height; high models denser and within the high budgets (enemies < 16k, viewmodel < 22k, crystals ≤ 900, decor ≤ 2,000); high dressing < 300k per world; switching back to base returns the exact base models (caches never mix levels).
+- Time slicing: the merged dressing build is split into shorter steps and terminal meshes are cached per level.
 
-### 36.4 Honest assessment
-- More triangles alone do not close the gap to the reference: the reference is a painterly render with textures, subsurface glow, volumetrics and GI. The detail pass helps silhouettes (rounded, ruffled caps, ribbed gills, fluted stalks, rougher rocks, finer ground facets) but materials are still vertex-coloured with no textures, and the ground still reads fairly flat at the spawn's viewing angle.
-- The biggest remaining differences are lighting / materials (texture detail on caps and rocks, deep contact shadows, rim glow) and composition (foreground boulders and crystal walls), not polygon count.
+### 36.3 Honest assessment
+- High is clearly closer than 16b (rounded ribbed caps that glow, darker gritty ground with rubble, denser creatures), but it does not match the reference. The remaining gap is mostly **materials and lighting** (texture detail, subsurface glow, contact shadows, volumetrics) and **composition** (dark foreground boulders and crystal walls in the corners, a lower camera over a wider valley); polygon count is no longer the limiting factor.
+- Costs on High: draw calls unchanged (303–327); triangles roughly 3–4× on the active world and ~500k across the distant worlds. Unmeasured on real GPUs (headless SwiftShader only).
