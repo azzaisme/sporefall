@@ -14,7 +14,6 @@ import {
   geodesicTriangleCount,
   highLodFrequency,
   PLANET_LOD_LOW,
-  MICRO_RELIEF,
 } from '../../src/world/PlanetGeometry';
 import { TerrainSampler } from '../../src/world/TerrainSampler';
 
@@ -184,15 +183,14 @@ describe('Planet mesh', () => {
     }
   });
 
-  // Detail pass (owner: "increase the polygon count for everything"): budgets raised 4×.
-  it('LOD triangle budgets: high ~60k–90k on Safehaven (scaled with radius), low 6k–9k', () => {
-    expect(geodesicTriangleCount(highLodFrequency(18))).toBeGreaterThanOrEqual(60_000);
-    expect(geodesicTriangleCount(highLodFrequency(18))).toBeLessThanOrEqual(90_000);
-    expect(geodesicTriangleCount(PLANET_LOD_LOW)).toBeGreaterThanOrEqual(6000);
-    expect(geodesicTriangleCount(PLANET_LOD_LOW)).toBeLessThanOrEqual(9000);
+  it('LOD triangle budgets: high ~8k–20k on Safehaven (scaled with radius), low 1k–3k', () => {
+    expect(geodesicTriangleCount(highLodFrequency(18))).toBeGreaterThanOrEqual(8000);
+    expect(geodesicTriangleCount(highLodFrequency(18))).toBeLessThanOrEqual(20480);
+    expect(geodesicTriangleCount(PLANET_LOD_LOW)).toBeGreaterThanOrEqual(1000);
+    expect(geodesicTriangleCount(PLANET_LOD_LOW)).toBeLessThanOrEqual(3000);
   });
 
-  it('every render vertex (both LODs) lies on the collision height function (within the visual micro-relief)', () => {
+  it('every render vertex (both LODs) lies exactly on the collision height function', () => {
     const s = sampler(555).withMasks([{ dir: v3(0, 1, 0), radius: 6, blend: 3 }]);
     for (const f of [highLodFrequency(18), PLANET_LOD_LOW]) {
       const g = buildPlanetGeometry(s, S.strata, f);
@@ -201,7 +199,7 @@ describe('Planet mesh', () => {
         const p = v3(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!);
         const r = length(p);
         normalize(d, p);
-        expect(Math.abs(r - s.surfaceRadius(d))).toBeLessThanOrEqual(MICRO_RELIEF + 1e-4);
+        expect(Math.abs(r - s.surfaceRadius(d))).toBeLessThan(1e-4);
       }
       // Normals unit & outward, colours opaque.
       for (let i = 0; i < g.normals.length; i += 3) {

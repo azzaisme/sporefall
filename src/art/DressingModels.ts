@@ -13,6 +13,7 @@
  * existing model's geometry changes). Two LODs: `near` for the active world, `far` (fewer
  * segments, no small fry) for the CPU-merged distant world views.
  */
+import { detailLevel } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
@@ -147,7 +148,7 @@ const cache = new WeakMap<PropPalette, Map<string, DressingModel>>();
 export function dressingModel(key: string, pal: PropPalette, lod: DressingLod = 'near'): DressingModel {
   let m = cache.get(pal);
   if (!m) cache.set(pal, (m = new Map()));
-  const ck = `${key}|${lod}`;
+  const ck = `${key}|${lod}|${detailLevel()}`;
   const hit = m.get(ck);
   if (hit) return hit;
   const [, kind, vs] = key.split('.');

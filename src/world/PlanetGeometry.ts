@@ -14,6 +14,7 @@
  *   so the edge length — and therefore the ground error — stays constant) and low LOD
  *   (frequency 11 → 2,420 tris) sample the same function, so their silhouettes match.
  */
+import { DETAIL } from '../art/Detail';
 import type { StrataPalette } from '../config/biomes';
 import { SimplexNoise3, smoothstep, clamp } from '../math/noise';
 import { deriveSeed } from '../math/seededRandom';
@@ -28,24 +29,30 @@ export interface MeshData {
   readonly indices: Uint16Array | Uint32Array;
 }
 
-/** Amplitude (m) of the visual-only fine relief on planet meshes (detail pass). */
-export const MICRO_RELIEF = 0.07;
-
+/** Visual-only fine relief (≤ ±`DETAIL.microRelief` m; 0 at the base detail level). */
 function microRelief(n: SimplexNoise3, d: ReadonlyV3, radius: number): number {
+  const amp = DETAIL.microRelief;
+  if (amp <= 0) return 0;
   const f = radius * 0.55;
   const a = n.noise(d.x * f, d.y * f, d.z * f);
   const b = n.noise(d.x * f * 2.3 + 7.1, d.y * f * 2.3 - 3.3, d.z * f * 2.3 + 1.9);
-  return MICRO_RELIEF * (a * 0.65 + b * 0.35);
+  return amp * (a * 0.65 + b * 0.35);
 }
 
 /** Geodesic frequency of the active (high) LOD for an 18 m planet. */
-export const PLANET_LOD_HIGH = 64;
+export const PLANET_LOD_HIGH = 32;
 /** Geodesic frequency of the distant (low) LOD. */
-export const PLANET_LOD_LOW = 20;
+export const PLANET_LOD_LOW = 11;
 
-/** High-LOD frequency for a planet radius: ~0.35 m edges (detail pass: was 32 / ~0.7 m). */
+/** High-LOD frequency for a planet radius at the current detail level (base: ~0.7 m edges, high: ~0.35 m). */
 export function highLodFrequency(radius: number): number {
-  return Math.max(PLANET_LOD_HIGH, Math.ceil((PLANET_LOD_HIGH * radius) / 18));
+  const f = DETAIL.terrainHigh;
+  return Math.max(f, Math.ceil((f * radius) / 18));
+}
+
+/** Distant (low) LOD frequency at the current detail level (base = `PLANET_LOD_LOW`). */
+export function planetLodLow(): number {
+  return DETAIL.terrainLow;
 }
 
 export function geodesicTriangleCount(f: number): number {
@@ -319,7 +326,7 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
     set(dir, dirs[i * 3] as number, dirs[i * 3 + 1] as number, dirs[i * 3 + 2] as number);
     normalize(dir, dir);
     // Detail pass: fine visual-only relief (≤ ±MICRO_RELIEF m) so the denser mesh shows grain and
-    // pebbly bumps; collision / placement still use the analytic height (feet sink ≤ 7 cm).
+    // pebbly bumps; collision / placement still use the analytic height (high detail only; feet sink ≤ 7 cm).
     const r = sampler.surfaceRadius(dir) + microRelief(micro, dir, sampler.radius);
     vPos[i * 3] = dir.x * r;
     vPos[i * 3 + 1] = dir.y * r;
@@ -365,7 +372,7 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   const colors = new Uint8Array(outCount * 4);
   const outIdx = outCount > 65535 ? new Uint32Array(outCount) : new Uint16Array(outCount);
   const fc = new Uint8Array(4);
-  const FACET = 0.55;
+  const FACET = DETAIL.facet;
   for (let t = 0; t < triCount; t++) {
     if (t > 0 && t % chunk === 0) yield;
     const ia = indices[t * 3] as number;
@@ -387,7 +394,8 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
     // Subtle per-facet value jitter (deterministic hash) for a chiselled look.
     const hsh = Math.sin(t * 12.9898 + sampler.seed * 0.000013) * 43758.5453;
     const ao = ((cav[ia] as number) + (cav[ib] as number) + (cav[ic] as number)) / 3;
-    const jit = (0.965 + (hsh - Math.floor(hsh)) * 0.07) * ao;
+    const grain = DETAIL.groundGrain;
+    const jit = (1 - grain / 2 + (hsh - Math.floor(hsh)) * grain) * ao * DETAIL.groundShade;
     const corners = [ia, ib, ic];
     for (let k = 0; k < 3; k++) {
       const src = corners[k] as number;

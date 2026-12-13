@@ -296,19 +296,19 @@ describe('Belt worlds — full generation', () => {
     expect(JSON.stringify(buildNetworkGeometry(belt, builder.planets).map((s) => s.samples))).toBe(JSON.stringify(strands.map((s) => s.samples)));
   });
 
-  it('distant views stay bounded: low LOD ≤ 9k terrain tris (detail pass) + merged landmarks per world', () => {
+  it('distant views stay cheap: low LOD 2.4k–2.9k terrain tris + merged landmarks per world', () => {
     const { builder } = curatedBelt();
     let total = 0;
     for (const id of WORLD_IDS) {
       const p = builder.planets.get(id) as PlanetData;
       let tris = 20 * distantLodFrequency(p.spec.radius) ** 2;
-      expect(tris).toBeLessThanOrEqual(9000);
+      expect(tris).toBeLessThanOrEqual(2880);
       for (const cls of ['matte', 'waxy', 'glow'] as const) tris += (mergeLandmarks(p, cls)?.indices.length ?? 0) / 3;
-      expect(tris, id).toBeLessThan(140_000); // detail pass (was 60k)
+      expect(tris, id).toBeLessThan(60_000);
       total += tris;
     }
-    // Six distant worlds + network. Detail pass (owner request) supersedes §14.6's 250k figure.
-    expect(total).toBeLessThan(650_000);
+    // Six distant worlds + network well inside the §14.6 250k visible-triangle budget.
+    expect(total).toBeLessThan(300_000);
   });
 
   it('generation time: whole belt in node well under the briefing; time-sliced steps stay short', () => {

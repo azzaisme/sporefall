@@ -4,6 +4,7 @@
  * grouped per model × material class (one draw call per group, shadow casting on the active
  * LOD). All entities, meshes, vertex buffers and materials are owned by the given scope.
  */
+import { detailLevel } from '../art/Detail';
 import { BoundingBox, Entity, MeshInstance, Quat, Vec3, type AppBase } from 'playcanvas';
 import { buildTerminalModel } from '../art/TerminalModel';
 import { qFromBasis, quat } from '../math/quat';
@@ -12,7 +13,7 @@ import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh, createInstanced } from '../art/MeshFactory';
 import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
 import type { MaterialClass } from '../art/ProceduralModels';
-import { buildPlanetGeometrySteps, geodesicTriangleCount, highLodFrequency, PLANET_LOD_LOW, type MeshData } from './PlanetGeometry';
+import { buildPlanetGeometrySteps, geodesicTriangleCount, highLodFrequency, planetLodLow, type MeshData } from './PlanetGeometry';
 import type { PlanetData } from './Planet';
 import type { PropInstance } from './Placement';
 import { floraEchoes } from './FloraScatter';
@@ -127,7 +128,7 @@ export class PlanetView {
     }
     this.stats = {
       terrainTrianglesHigh: geodesicTriangleCount(parts.fHigh),
-      terrainTrianglesLow: geodesicTriangleCount(PLANET_LOD_LOW),
+      terrainTrianglesLow: geodesicTriangleCount(planetLodLow()),
       propInstances: layout.props.length,
       instanceGroups: groupCount,
       propTriangles: propTris,
@@ -196,15 +197,15 @@ export interface PlanetViewParts {
   readonly dressing: readonly (readonly [MaterialClass, DressingMesh])[];
 }
 
-/** Terminal meshes are identical on every world (read-only MeshData): built once (detail pass). */
-let terminalParts: PlanetViewParts['terminal'] = null;
+/** Terminal meshes are identical on every world (read-only MeshData): built once per detail level. */
+const terminalParts = new Map<string, NonNullable<PlanetViewParts['terminal']>>();
 
 export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: boolean, lowLod: boolean): Generator<void, PlanetViewParts> {
   const { spec, sampler, biome, layout, catalog } = planet;
   const fHigh = highLodFrequency(spec.radius);
   const high = yield* buildPlanetGeometrySteps(sampler, biome.strata, fHigh);
   yield;
-  const low = lowLod ? yield* buildPlanetGeometrySteps(sampler, biome.strata, PLANET_LOD_LOW) : null;
+  const low = lowLod ? yield* buildPlanetGeometrySteps(sampler, biome.strata, planetLodLow()) : null;
   // Group prop instances by model and build per-material-class instanced draws. Visual-only
   // flora echoes (chunk 16a, `FloraScatter`) are appended AFTER each group's placed props, so
   // Low quality can draw just the placed ones (`instancingCount`) without a rebuild.
@@ -250,10 +251,13 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
   let terminal: PlanetViewParts['terminal'] = null;
   if (planet.terminal) {
     yield;
-    terminal = terminalParts ??= (() => {
-      const t = buildTerminalModel();
-      return { matte: t.matte.build(), glow: t.glow.build(), triangleCount: t.triangleCount };
-    })();
+    const key = detailLevel();
+    let t = terminalParts.get(key);
+    if (!t) {
+      const m = buildTerminalModel();
+      terminalParts.set(key, (t = { matte: m.matte.build(), glow: m.glow.build(), triangleCount: m.triangleCount }));
+    }
+    terminal = t;
   }
   yield;
   return { fHigh, high, low, groups, terminal, dressing };

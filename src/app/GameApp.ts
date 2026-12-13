@@ -6,6 +6,7 @@
  * Exactly one engine `update` handler is registered for the lifetime of the app; there is no
  * second requestAnimationFrame loop.
  */
+import { detailForQuality, setDetailLevel } from '../art/Detail';
 import { Application, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, type Entity } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import { TIMING } from '../config/timing';
@@ -248,6 +249,7 @@ export class GameApp {
         break;
       case 'scene':
         if (!this.backdrop && this.app) {
+          setDetailLevel(detailForQuality(this.settings.values.quality));
           this.backdrop = new TitleBackdrop(this.app, this.scope);
           this.backdrop.reducedMotion = this.settings.values.reducedMotion;
           this.backdrop.applyQuality(QUALITY_PROFILES[this.settings.values.quality]);
@@ -439,6 +441,8 @@ export class GameApp {
   private createSession(config: RunConfig): void {
     this.disposeSession();
     if (!this.app) throw new Error('Cannot start a run before the renderer exists');
+    // Geometric detail follows the quality preset; fixed for the whole contract (High = 'high').
+    setDetailLevel(detailForQuality(this.settings.values.quality));
     this.session = new RunSession(this.app, this.bus, config, this.settings.values, this.audio);
     this.wasSimulating = false;
     this.loop.reset();

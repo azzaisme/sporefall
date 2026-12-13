@@ -31,7 +31,7 @@ describe('viewmodel geometry', () => {
     const b = buildRivetCarbine();
     expect(a.triangleCount).toBe(b.triangleCount);
     expect(a.triangleCount).toBeGreaterThan(4000);
-    expect(a.triangleCount).toBeLessThan(22_000); // detail pass (was 10k)
+    expect(a.triangleCount).toBeLessThan(10000);
     const used: Record<VmMaterial, number> = { metal: 0, matte: 0, glow: 0 };
     for (const part of [a.body, a.magazine, a.bolt, a.emitter, a.lens, a.muzzleGlow, a.rightHand, a.leftHand]) {
       for (const k of ['metal', 'matte', 'glow'] as VmMaterial[]) {

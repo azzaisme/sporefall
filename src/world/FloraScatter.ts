@@ -8,6 +8,7 @@
  * draw (no extra draw calls). Own seeded RNG; never inside reserved circles (pads, landing, the
  * terminal, the arrival core) and never near a deposit (they must stay the clearest objects).
  */
+import { DETAIL } from '../art/Detail';
 import { deriveSeed, Rng } from '../math/seededRandom';
 import { angleBetween, frameFromUpYaw, tangentBasis, type Frame } from '../math/sphere';
 import { normalize, v3, type V3 } from '../math/vec3';
@@ -80,6 +81,15 @@ export function floraEchoes(layout: PlanetLayout, sampler: TerrainSampler, seed:
     for (let k = 0; k < n; k++) add(rng.pick(sprouts), base, rng.range(0, 1.4), rng.range(0.8, 1.35));
     if (fungi.length > 0 && rng.chance(0.3)) add(rng.pick(fungi), base, rng.range(0.3, 1.2), rng.range(0.7, 1.0));
     if (pebbles.length > 0 && rng.chance(0.45)) add(rng.pick(pebbles), base, rng.range(0.4, 1.6), rng.range(0.9, 1.6));
+  }
+  // High detail level (visual only, appended last so the sequence above is unchanged): rubble
+  // fields of pebbles and denser glowing meadows, toward the reference's busy ground.
+  const extra = Math.round(radius * 4 * DETAIL.scatter);
+  for (let i = 0; i < extra; i++) {
+    const base = normalize(v3(), v3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)));
+    if (!ok(base)) continue;
+    if (pebbles.length > 0) for (let k = rng.int(2, 4); k > 0; k--) add(rng.pick(pebbles), base, rng.range(0, 1.8), rng.range(1.0, 2.2));
+    if (sprouts.length > 0) for (let k = rng.int(1, 4); k > 0; k--) add(rng.pick(sprouts), base, rng.range(0, 1.4), rng.range(0.8, 1.4));
   }
   return out;
 }

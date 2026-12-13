@@ -11,7 +11,7 @@
  * Budgets (§12.3, 1k–4k): Skitter ≈ 3.8k triangles (pustules + fanged maw, chunk 16a), Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
  * Nodekeeper ≈ 3.8k (elite).
  */
-import { DETAIL, more } from './Detail';
+import { DETAIL, detailLevel, more } from './Detail';
 import type { EnemyId } from '../config/enemies';
 import { mulberry32 } from '../math/seededRandom';
 import type { MeshData } from '../world/PlanetGeometry';
@@ -858,18 +858,19 @@ function buildNodekeeper(): EnemyModelDef {
   };
 }
 
-const cache = new Map<EnemyId, EnemyModelDef>();
+const cache = new Map<string, EnemyModelDef>();
 
 /** Build (cached) the model definition of a species. */
 export function enemyModel(species: EnemyId): EnemyModelDef {
-  let m = cache.get(species);
+  const key = `${species}|${detailLevel()}`;
+  let m = cache.get(key);
   if (!m) {
     if (species === 'skitter') m = buildSkitter();
     else if (species === 'sporeling') m = buildSporeling();
     else if (species === 'leaper') m = buildLeaper();
     else if (species === 'bulwark') m = buildBulwark();
     else m = buildNodekeeper();
-    cache.set(species, m);
+    cache.set(key, m);
   }
   return m;
 }

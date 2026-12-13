@@ -35,7 +35,7 @@ test.describe.serial('M1 Safehaven world', () => {
     expect(w.solidProps).toBeGreaterThanOrEqual(10);
     expect(w.decor).toBeGreaterThanOrEqual(90);
     expect(w.navMain).toBeGreaterThan(w.navNodes * 0.9);
-    expect(w.terrainTriangles).toBeLessThanOrEqual(90_000); // detail pass (was 20,480)
+    expect(w.terrainTriangles).toBeLessThanOrEqual(20480);
     expect(w.highLod).toBe(true);
     // Spawn: standing (grounded, surface mode) on the flat arrival circle, eye at 1.63 m.
     const p0 = s0.player!;

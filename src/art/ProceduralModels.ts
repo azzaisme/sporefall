@@ -12,7 +12,7 @@
  *  - `glow`:  crystal shells, gills, sprout tips, springcap rings (vertex colour also drives emission).
  * Collision shapes are declared alongside each model in the same model space.
  */
-import { DETAIL, more } from './Detail';
+import { DETAIL, detailLevel, more } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
@@ -137,7 +137,7 @@ export function crystalPrism(b: GeoBuilder, rng: Rng, o: { base: P3; dir: P3; r:
   const ul = Math.hypot(ux, uy, uz);
   ux /= ul; uy /= ul; uz /= ul;
   const vx = ax[1] * uz - ax[2] * uy, vy = ax[2] * ux - ax[0] * uz, vz = ax[0] * uy - ax[1] * ux;
-  const n = o.sides + 1;
+  const n = o.sides + DETAIL.crystalSides;
   const rad: number[] = [];
   for (let i = 0; i < n; i++) rad.push(o.r * rng.range(0.8, 1.15));
   const ring = (t: number, scale: number): P3[] => {
@@ -570,8 +570,11 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   const [capHex, capLightHex, gillHex, stemHex] = o.colors;
   const cap = rgb(capHex);
   const capLight = rgb(capLightHex);
-  const gill = rgb(gillHex, 1);
-  const stem = rgb(stemHex);
+  // High detail level: fungi glow from within like the reference (hotter gills, luminous caps,
+  // magenta-tinted stalks with bright veins). Base level keeps the 16c colours exactly.
+  const G = DETAIL.glow;
+  const gill = G > 1 ? shade(rgb(gillHex, 1), 1.22) : rgb(gillHex, 1);
+  const stem = G > 1 ? mixColor(rgb(stemHex), shade(cap, 0.8), 0.6) : rgb(stemHex);
   const stemR = o.capR * (o.family === 1 ? 0.16 : 0.2);
   const bendA = rng.range(0, Math.PI * 2);
   const bend: P3 = [Math.cos(bendA) * o.bend, 0, Math.sin(bendA) * o.bend];
@@ -581,12 +584,12 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   // toward the cap, so the stalk reads lit from within.
   lathe(p.matte, {
     profile: [[stemR * 1.7, -0.15], [stemR * 1.25, sh * 0.08], [stemR, sh * 0.35], [stemR * 0.9, sh * 0.7], [stemR * 0.95, sh]],
-    colors: [withA(shade(stem, 0.7), 0.04), withA(shade(stem, 0.85), 0.1), withA(stem, 0.18), withA(stem, 0.26), withA(shade(stem, 1.05), 0.36)],
+    colors: [withA(shade(stem, 0.7), 0.04 * G), withA(shade(stem, 0.85), 0.1 * G), withA(stem, 0.18), withA(stem, 0.26), withA(shade(stem, 1.05), 0.36)],
     seg: Math.max(6, o.seg - 4),
     at,
     bend,
     knobs: 0.07,
-    ribs: { n: 9, k: 0.12 },
+    ribs: G > 1 ? { n: 7, k: -0.7 } : { n: 9, k: 0.12 },
   });
   const top: P3 = [at[0] + bend[0], at[1] + sh, at[2] + bend[2]];
   const R = o.capR;
@@ -598,7 +601,7 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   // masked glow so caps keep a luminous edge against the dark sky.
   const capCols = profile.map((_, i) => {
     const t = i / (profile.length - 1);
-    return withA(mixColor(cap, capLight, t * 0.8), i === 0 ? 0.32 : i === 1 ? 0.12 : 0.03 + t * 0.04);
+    return withA(mixColor(cap, capLight, t * 0.8), (i === 0 ? 0.32 : i === 1 ? 0.12 : 0.03 + t * 0.04) * G);
   });
   lathe(p.waxy, { profile, colors: capCols, seg: o.seg, at: top, rng, wobble: 0.03, ruffle: { n: o.family === 1 ? 9 : 7, amp: o.family === 1 ? 0.07 : 0.05 } });
   // Underside gills: emissive ring from rim to stem.
@@ -884,7 +887,7 @@ export function buildModel(key: string, pal: PropPalette): ModelDef {
   throw new Error(`Unknown model key "${key}"`);
 }
 
-const catalogCache = new WeakMap<PropPalette, ReadonlyMap<string, ModelDef>>();
+const catalogCache = new WeakMap<PropPalette, Map<string, ReadonlyMap<string, ModelDef>>>();
 
 /**
  * The whole catalogue for a palette. Models are pure functions of (key, palette) and are never
@@ -892,11 +895,13 @@ const catalogCache = new WeakMap<PropPalette, ReadonlyMap<string, ModelDef>>();
  * worlds per run and restarts rebuild them).
  */
 export function buildModelCatalog(pal: PropPalette): ReadonlyMap<string, ModelDef> {
-  const cached = catalogCache.get(pal);
+  let byLevel = catalogCache.get(pal);
+  if (!byLevel) catalogCache.set(pal, (byLevel = new Map()));
+  const cached = byLevel.get(detailLevel());
   if (cached) return cached;
   const m = new Map<string, ModelDef>();
   for (const k of allModelKeys()) m.set(k, buildModel(k, pal));
-  catalogCache.set(pal, m);
+  byLevel.set(detailLevel(), m);
   return m;
 }
 

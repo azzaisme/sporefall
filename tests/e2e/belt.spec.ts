@@ -106,9 +106,7 @@ test.describe.serial('M3 belt (chunk 06)', () => {
     expect(b.render.strands).toBeGreaterThanOrEqual(Math.ceil(b.edges.length * 0.7));
     expect(b.firstView.length).toBeGreaterThanOrEqual(2);
     // Time to play from START incl. the briefing skip (headless SwiftShader; real GPUs are faster).
-    // Detail pass (owner request, 4× terrain + denser models): SwiftShader rasterises far more
-    // triangles per briefing frame, so the headless budget moved 25 s → 34 s.
-    expect(timeToPlay).toBeLessThan(34_000);
+    expect(timeToPlay).toBeLessThan(25_000);
     // Belt generation never blocks a frame for long (time-sliced during the briefing).
     console.log(`[belt] longestSliceMs ${b.longestSliceMs} gen ${b.generationMs} worst unit ${b.worstUnit.label} ${b.worstUnit.ms} ms ${JSON.stringify(b.unitMaxMs)}`);
     // Deploy slices use a 45 ms budget (simulation held); units are scheduled against it, so a

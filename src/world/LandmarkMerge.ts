@@ -4,13 +4,14 @@
  * planet-local mesh per material class, so a distant world costs 2–4 draw calls.
  */
 import type { MaterialClass } from '../art/ProceduralModels';
-import { PLANET_LOD_LOW, type MeshData } from './PlanetGeometry';
+import { planetLodLow, type MeshData } from './PlanetGeometry';
 import type { PlanetSurvey } from './Planet';
 import type { PropInstance } from './Placement';
 
 /** Low-LOD geodesic frequency for a radius (11 → 2,420 tris; 12 → 2,880 for the big worlds). */
 export function distantLodFrequency(radius: number): number {
-  return radius >= 21.5 ? PLANET_LOD_LOW + 1 : PLANET_LOD_LOW;
+  const f = planetLodLow();
+  return radius >= 21.5 ? f + 1 : f;
 }
 
 /**
