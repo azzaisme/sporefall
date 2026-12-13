@@ -55,6 +55,11 @@ export interface PropPalette {
   readonly springcap: readonly [string, string, string];
   /** Roots / tendrils / vents: [body, light, luminous accent]. */
   readonly root: readonly [string, string, string];
+  /**
+   * Model RNG seed key (`ProceduralModels.rngFor`). Pinned to the pre-chunk-16a colours so the
+   * retint does not reshuffle prop geometry or collision (e.g. column heights).
+   */
+  readonly rngKey?: string;
 }
 
 export interface PropDensity {
@@ -84,10 +89,11 @@ export interface Biome {
   readonly sky: readonly [string, string];
 }
 
+/** Chunk 16a: magenta caps over orange-lit gills on pink translucent stalks, plus one hot-orange family. */
 const BASALT_FUNGI = [
-  ['#b74a31', '#ff9855', '#ffd2a8', '#d9c9b0'],
-  ['#833f91', '#d45ba8', '#f3b6dc', '#cbbfd6'],
-  ['#2f8f8a', '#7fe0cf', '#d6fff4', '#c8d6cf'],
+  ['#9c2476', '#f05ab8', '#ff8a2c', '#e8a0d6'],
+  ['#7e2a8a', '#dc56c0', '#ffa040', '#dca8e6'],
+  ['#b74a31', '#ff9855', '#ffd27a', '#f0b8a0'],
 ] as const;
 
 export const BIOMES: Readonly<Record<string, Biome>> = {
@@ -95,38 +101,40 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
   S: {
     key: 'S',
     terrain: { amplitude: 1.0, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.2, ridgeWidth: 0.6, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.3, terraceStep: 0.42 },
-    strata: { low: '#252d3f', high: '#5a6886', band: '#343f5a', cliff: '#1e2433', fleck: '#59d8de', moss: '#2f4f55' },
+    strata: { low: '#241d2c', high: '#625670', band: '#372c42', cliff: '#17121d', fleck: '#59e6e0', moss: '#4a2150' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
-      rock: ['#353e4b', '#5c6779'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#353e4b,#5c6779',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
+      rock: ['#2e2636', '#67596f'],
       fungi: BASALT_FUNGI,
-      sprout: ['#3f8f86', '#9be8d2'],
+      sprout: ['#2a8f8a', '#7affe6'],
       springcap: ['#d3a45f', '#ffe0a0', '#c9bfae'],
-      root: ['#3a3346', '#5e5470', '#d45ba8'],
+      root: ['#3a2440', '#6a3c70', '#ff4fc4'],
     },
     density: {
       clusters: { rocks: 4, arch: 1.4, fungi: 1.6, slab: 2 },
       decor: { sprouts: 3, smallFungi: 2, pebbles: 3, shards: 1.6 },
       decorClustering: 0.65,
     },
-    sky: ['#171d36', '#2a3160'],
+    sky: ['#150b26', '#341a4a'],
   },
   // Glass Reef: cyan crystalline shelves, exposed rich deposits, cool teal basalt.
   G: {
     key: 'G',
     signature: 'shelf',
     terrain: { amplitude: 1.1, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.65, ridgeFrequency: 1.25, ridgeWidth: 0.66, ridgeRarity: 0.45, ridgeMax: 2.2, terrace: 0.45, terraceStep: 0.5 },
-    strata: { low: '#173543', high: '#4a8597', band: '#225060', cliff: '#122129', fleck: '#7ff3ff', moss: '#1f9aa6' },
+    strata: { low: '#1b2a3a', high: '#4f7590', band: '#26405a', cliff: '#121a26', fleck: '#7ff3ff', moss: '#1f8a9a' },
     props: {
-      crystal: ['#1aa6c4', '#b5ffff', '#3ef0ff'],
-      rock: ['#2d4352', '#5b8295'],
+      rngKey: '#1aa6c4,#b5ffff,#3ef0ff|#2d4352,#5b8295',
+      crystal: ['#0fb8d8', '#c0ffff', '#3ef8ff'],
+      rock: ['#2a3448', '#5a7090'],
       fungi: BASALT_FUNGI,
       sprout: ['#2e9aa0', '#a9f2f0'],
       springcap: ['#d3a45f', '#ffe0a0', '#c9bfae'],
-      root: ['#2c4b56', '#4f7f8c', '#6ff0ff'],
+      root: ['#2c3a56', '#4f6a8c', '#ff5ccf'],
     },
     density: { clusters: { rocks: 2, arch: 1.2, fungi: 1, slab: 1.5, shelf: 4.5 }, decor: { sprouts: 2, smallFungi: 1.2, pebbles: 2, shards: 4.5 }, decorClustering: 0.6 },
-    sky: ['#071022', '#173452'],
+    sky: ['#0a0a22', '#1c2a50'],
   },
   // Cinder Bloom: rust-black rock, coral orange fungi, luminous vents.
   C: {
@@ -135,7 +143,8 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     terrain: { amplitude: 1.15, frequency: 1.36, octaves: 3, ridgeAmplitude: 1.7, ridgeFrequency: 1.32, ridgeWidth: 0.62, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.35, terraceStep: 0.45 },
     strata: { low: '#231816', high: '#6a3a2a', band: '#3d241d', cliff: '#150f0e', fleck: '#ff9855', moss: '#7a3a22' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#2b2120,#5a3a30',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
       rock: ['#2b2120', '#5a3a30'],
       fungi: [['#c2502f', '#ff9855', '#ffcf8a', '#e0c6a8'], ['#d9663a', '#ffb070', '#ffe0c0', '#e0d0b8'], ['#8f3328', '#e06a45', '#ffc8a0', '#cdb9a2']],
       sprout: ['#a2452c', '#ff9d66'],
@@ -143,7 +152,7 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
       root: ['#2a1d1a', '#4a2e24', '#ff8a3d'],
     },
     density: { clusters: { rocks: 2, arch: 0.8, fungi: 1.5, slab: 1, vent: 3, coral: 3.2 }, decor: { sprouts: 3, smallFungi: 4, pebbles: 2, shards: 0.8 }, decorClustering: 0.6 },
-    sky: ['#0d0a18', '#3a2030'],
+    sky: ['#10081c', '#3e1e36'],
   },
   // The Graft (heart A): dark plum roots, concentric growth around the heart.
   A: {
@@ -152,7 +161,8 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     terrain: { amplitude: 1.15, frequency: 1.28, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.1, ridgeWidth: 0.62, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.35, terraceStep: 0.5 },
     strata: { low: '#1c1022', high: '#4a2b50', band: '#2e1a35', cliff: '#120a15', fleck: '#d45ba8', moss: '#6e2462' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#33263a,#57455f',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
       rock: ['#33263a', '#57455f'],
       fungi: [['#833f91', '#d45ba8', '#f3b6dc', '#cbbfd6'], ['#6a2f78', '#b84d9a', '#e8a6cf', '#bfb0cc'], ['#b74a31', '#ff9855', '#ffd2a8', '#d9c9b0']],
       sprout: ['#7a3a86', '#d888c8'],
@@ -169,7 +179,8 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     terrain: { amplitude: 1.1, frequency: 1.35, octaves: 3, ridgeAmplitude: 1.7, ridgeFrequency: 1.35, ridgeWidth: 0.66, ridgeRarity: 0.3, ridgeMax: 2.2, terrace: 0.3, terraceStep: 0.5 },
     strata: { low: '#2e1a36', high: '#7a4b8a', band: '#4a2a58', cliff: '#1c1022', fleck: '#ff7fd0', moss: '#8a2f78' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#3a2a46,#664e78',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
       rock: ['#3a2a46', '#664e78'],
       fungi: [['#c0388f', '#ff79c6', '#ffc6e8', '#d8c3dc'], ['#a33a9a', '#e05ac8', '#ffb8e8', '#d0bcd6'], ['#9a2f74', '#e05aa8', '#ffb8de', '#d0bcd6']],
       sprout: ['#a03c8c', '#f08ad2'],
@@ -186,7 +197,8 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
     terrain: { amplitude: 1.0, frequency: 1.36, octaves: 3, ridgeAmplitude: 1.7, ridgeFrequency: 1.32, ridgeWidth: 0.62, ridgeRarity: 0.45, ridgeMax: 2.2, terrace: 0.35, terraceStep: 0.45 },
     strata: { low: '#1a1b3a', high: '#4b4d7e', band: '#2c2d58', cliff: '#11122a', fleck: '#e8e2d0', moss: '#8f8aa8' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#25264a,#4a4b78',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
       rock: ['#25264a', '#4a4b78'],
       fungi: [['#d8d0bc', '#fff4dc', '#fff8ea', '#bdb4a2'], ['#833f91', '#d45ba8', '#f3b6dc', '#cbbfd6'], ['#b9b0a0', '#efe6d2', '#fffaf0', '#a8a090']],
       sprout: ['#c8c0ac', '#f6efe0'],
@@ -194,23 +206,24 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
       root: ['#cfc6b0', '#f4efe2', '#8f9cff'],
     },
     density: { clusters: { rocks: 2, arch: 1, fungi: 1, slab: 1.2, spires: 4.5 }, decor: { sprouts: 2, smallFungi: 1.5, pebbles: 2, shards: 0.8, rootlets: 3.5 }, decorClustering: 0.6 },
-    sky: ['#070a1a', '#1c1f3e'],
+    sky: ['#0a081c', '#221d40'],
   },
   // Last Light: pale grey rock, warm accents, broad landing clearing, beacon site.
   X: {
     key: 'X',
     terrain: { amplitude: 0.75, frequency: 1.2, octaves: 3, ridgeAmplitude: 1.3, ridgeFrequency: 1.1, ridgeWidth: 0.62, ridgeRarity: 0.6, ridgeMax: 2.2, terrace: 0.35, terraceStep: 0.4 },
-    strata: { low: '#4a4d52', high: '#a3a6a8', band: '#6c7075', cliff: '#33363b', fleck: '#ffd9a0', moss: '#8a7f66' },
+    strata: { low: '#47414f', high: '#a39aa8', band: '#6a6272', cliff: '#302a36', fleck: '#ffd9a0', moss: '#8a6f72' },
     props: {
-      crystal: ['#1d9fb0', '#97ffff', '#2ad9e7'],
-      rock: ['#575c63', '#9a9fa6'],
+      rngKey: '#1d9fb0,#97ffff,#2ad9e7|#575c63,#9a9fa6',
+      crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
+      rock: ['#56505e', '#9e96a6'],
       fungi: [['#c98a3e', '#ffc977', '#ffe6b8', '#ddd2bc'], ['#b74a31', '#ff9855', '#ffd2a8', '#d9c9b0'], ['#a07850', '#e8c090', '#fff0d8', '#d0c6b4']],
       sprout: ['#9a8a5a', '#ffd98a'],
       springcap: ['#d3a45f', '#ffe0a0', '#c9bfae'],
       root: ['#6d6a62', '#a09a8c', '#ffcf7a'],
     },
     density: { clusters: { rocks: 4, arch: 1.2, fungi: 1, slab: 3 }, decor: { sprouts: 2.5, smallFungi: 1.5, pebbles: 4, shards: 0.6 }, decorClustering: 0.6 },
-    sky: ['#0a0f20', '#2a2a40'],
+    sky: ['#0e0a20', '#2e2440'],
   },
 };
 

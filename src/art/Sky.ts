@@ -1,8 +1,8 @@
 /**
- * Sky (spec §12.1–12.3 "Sky"): a far, camera-centred dome with a procedural deep-navy →
- * blue-violet nebula gradient and thin nebula wisps, ~1.9k soft round stars (power-law
+ * Sky (spec §12.1–12.3 "Sky"; chunk 16a look): a far, camera-centred dome with a procedural
+ * purple-black → violet / magenta nebula gradient and thin nebula wisps, ~1.9k soft round stars (power-law
  * magnitudes, temperature tints, glints on the brightest), dim distant dust along the galactic
- * band, and a warm sun disc with a layered corona and faint rays aligned with the key light.
+ * band, and a large orange-gold mottled sun disc with a wide corona and faint rays aligned with the key light.
  * All geometry is generated once per run (no textures, no per-frame work). Unlit, never
  * collides, never casts shadows, drawn without depth writes so world geometry always wins.
  * Built once per run from a seed; follows the camera position every frame (infinitely far).
@@ -53,14 +53,16 @@ export class Sky {
     const device = app.graphicsDevice;
     this.root = scope.own(new Entity('sky'));
     const noise = new SimplexNoise3(o.seed ^ 0x5eed);
-    const deep = rgb('#080d1d');
-    const navy = rgb(o.zenith === '#080d1d' ? '#171d36' : o.zenith);
+    // Chunk 16a palette: purple-black space with magenta / violet nebula and a little teal.
+    const deep = rgb('#06030d');
+    const navy = rgb(o.zenith);
     const haze = rgb(o.haze);
-    const violet = rgb('#3a2b5c');
-    const teal = rgb('#123c4a');
-    const warm = rgb('#3d3552');
-    const pink = rgb('#5a2e5e');
-    const teal2 = rgb('#1f4a5c');
+    const violet = rgb('#3c1a58');
+    const teal = rgb('#0f3442');
+    const warm = rgb('#4a2a36');
+    const pink = rgb('#7a2266');
+    const teal2 = rgb('#1a4c5e');
+    const magenta = rgb('#5e1a5a');
 
     // Dome: geodesic sphere (no lat/long pole pinch) coloured per vertex.
     const geo = geodesicSphere(30);
@@ -79,16 +81,17 @@ export class Sky {
       const n1 = noise.fbm(dx * 1.1, dy * 1.1, dz * 1.1, 3) * 0.5 + 0.5;
       const n2 = noise.fbm(dx * 2.2 + 7, dy * 2.2 - 2, dz * 2.2 + 4, 3) * 0.5 + 0.5;
       const band = Math.exp(-((dy * 0.9 + dx * 0.3 - 0.1) ** 2) / 0.12); // a soft galactic band
-      let c: RGBA = mixColor(deep, navy, 0.55 + smoothstep(0.2, 0.8, n1) * 0.45);
-      c = mixColor(c, violet, smoothstep(0.55, 0.95, n2) * 0.55 * band + smoothstep(0.7, 1, n1) * 0.25);
-      c = mixColor(c, teal, smoothstep(0.62, 0.95, n1 * n2 * 1.6) * 0.35);
-      c = mixColor(c, haze, band * 0.35);
+      let c: RGBA = mixColor(deep, navy, 0.35 + smoothstep(0.2, 0.8, n1) * 0.5);
+      c = mixColor(c, violet, smoothstep(0.5, 0.95, n2) * 0.6 * band + smoothstep(0.7, 1, n1) * 0.3);
+      c = mixColor(c, magenta, smoothstep(0.6, 0.95, n2) * smoothstep(0.45, 0.85, n1) * 0.55);
+      c = mixColor(c, teal, smoothstep(0.62, 0.95, n1 * n2 * 1.6) * 0.3 * (1 - band));
+      c = mixColor(c, haze, band * 0.3);
       // Nebula wisps: thin ridged filaments, violet-pink near the band, teal away from it.
       const w = 1 - Math.abs(noise.fbm(dx * 3.4 + 11, dy * 3.4 + 3, dz * 3.4 - 6, 4));
-      const wisp = smoothstep(0.78, 0.97, w) * smoothstep(0.35, 0.75, n1);
-      c = mixColor(c, band > 0.4 ? pink : teal2, wisp * 0.32);
+      const wisp = smoothstep(0.76, 0.97, w) * smoothstep(0.3, 0.75, n1);
+      c = mixColor(c, band > 0.3 ? pink : teal2, wisp * 0.38);
       const sunDot = dx * o.sunDir.x + dy * o.sunDir.y + dz * o.sunDir.z;
-      c = mixColor(c, warm, smoothstep(0.6, 1.0, sunDot) * 0.5);
+      c = mixColor(c, warm, smoothstep(0.55, 1.0, sunDot) * 0.6);
       g.colors[i * 4] = c[0];
       g.colors[i * 4 + 1] = c[1];
       g.colors[i * 4 + 2] = c[2];
@@ -156,7 +159,7 @@ export class Sky {
     }
     // Distant dust: large, very dim warm/violet glows along the galactic band (depth behind stars).
     const dust = new GeoBuilder();
-    const dustCols: RGBA[] = [rgb('#2a1d3a'), rgb('#1d2a40'), rgb('#33242c'), rgb('#18303a')];
+    const dustCols: RGBA[] = [rgb('#3a1a44'), rgb('#22183c'), rgb('#40202e'), rgb('#18303a')];
     for (let i = 0; i < 90; i++) {
       const z = rng.range(-1, 1);
       const phi = rng.range(0, Math.PI * 2);
@@ -175,39 +178,51 @@ export class Sky {
     starEntity.addComponent('render', { meshInstances: [new MeshInstance(createMesh(device, stars.build(), scope), unlitMaterial('sky-stars', scope, true))], castShadows: false, receiveShadows: false });
     this.root.addChild(starEntity);
 
-    // Sun: hot disc, layered corona and a few long faint rays (additive).
+    // Sun (chunk 16a): a large orange-gold disc (~3° radius) with a mottled, limb-darkened
+    // surface and a wide warm corona — HDR emissive so Medium/High bloom it into a glow.
     const sun = new GeoBuilder();
     const sd = o.sunDir;
     const sp: P3 = [sd.x, sd.y, sd.z];
-    glow(sun, sp, DOME_R * 0.9, 150, rgb('#2a1a10'), 40);
-    glow(sun, sp, DOME_R * 0.895, 70, rgb('#5a3a1c'), 40);
-    glow(sun, sp, DOME_R * 0.89, 30, rgb('#c08a52'), 32);
-    for (let i = 0; i < 6; i++) glow(sun, sp, DOME_R * 0.888, 80 + (i % 2) * 35, rgb('#3a2818'), 4, (i / 6) * Math.PI + 0.3, 1, 0.03);
-    // Disc: flat bright core with a thin soft limb.
+    glow(sun, sp, DOME_R * 0.9, 230, rgb('#2a120a'), 40);
+    glow(sun, sp, DOME_R * 0.897, 130, rgb('#5a2a10'), 40);
+    glow(sun, sp, DOME_R * 0.894, 80, rgb('#a85a1c'), 40);
+    glow(sun, sp, DOME_R * 0.891, 58, rgb('#e0882c'), 36);
+    for (let i = 0; i < 8; i++) glow(sun, sp, DOME_R * 0.888, 120 + (i % 2) * 60, rgb('#4a2a14'), 4, (i / 8) * Math.PI + 0.3, 1, 0.025);
     {
       const [u, v] = basis(sp);
       const dist = DOME_R * 0.885;
       const c: P3 = [sp[0] * dist, sp[1] * dist, sp[2] * dist];
       const nrm: P3 = [-sp[0], -sp[1], -sp[2]];
-      const core = rgb('#fff8ea'), limb = rgb('#ffd8a0');
+      const core = rgb('#fff2c0'), mid = rgb('#ffc451'), limb = rgb('#ff8a22'), spot = rgb('#e8661a');
+      const R = 44;
+      const rings = 7, seg = 40;
       const base = sun.vertexCount;
       sun.vertex(c, nrm, core);
-      const seg = 32;
-      for (let i = 0; i < seg; i++) {
-        const a = (i / seg) * Math.PI * 2;
-        const x = Math.cos(a), y = Math.sin(a);
-        sun.vertex([c[0] + (u[0] * x + v[0] * y) * 11, c[1] + (u[1] * x + v[1] * y) * 11, c[2] + (u[2] * x + v[2] * y) * 11], nrm, core);
-        sun.vertex([c[0] + (u[0] * x + v[0] * y) * 14, c[1] + (u[1] * x + v[1] * y) * 14, c[2] + (u[2] * x + v[2] * y) * 14], nrm, limb);
+      for (let r = 1; r <= rings; r++) {
+        const t = r / rings;
+        for (let i = 0; i < seg; i++) {
+          const a = (i / seg) * Math.PI * 2;
+          const x = Math.cos(a) * t * R, y = Math.sin(a) * t * R;
+          const p: P3 = [c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y];
+          // Granulation: noise mottling stronger toward the limb.
+          const m = noise.fbm(p[0] * 0.08, p[1] * 0.08, p[2] * 0.08, 3) * 0.5 + 0.5;
+          let col = t < 0.55 ? mixColor(core, mid, t / 0.55) : mixColor(mid, limb, (t - 0.55) / 0.45);
+          col = mixColor(col, spot, smoothstep(0.55, 0.85, m) * (0.25 + t * 0.4));
+          sun.vertex(p, nrm, col);
+        }
       }
-      for (let i = 0; i < seg; i++) {
-        const a0 = base + 1 + i * 2, a1 = base + 1 + ((i + 1) % seg) * 2;
-        sun.tri(base, a0, a1);
-        sun.tri(a0, a0 + 1, a1 + 1);
-        sun.tri(a0, a1 + 1, a1);
+      for (let i = 0; i < seg; i++) sun.tri(base, base + 1 + i, base + 1 + ((i + 1) % seg));
+      for (let r = 1; r < rings; r++) {
+        const r0 = base + 1 + (r - 1) * seg, r1 = base + 1 + r * seg;
+        for (let i = 0; i < seg; i++) {
+          const j = (i + 1) % seg;
+          sun.tri(r0 + i, r1 + i, r1 + j);
+          sun.tri(r0 + i, r1 + j, r0 + j);
+        }
       }
     }
     const sunEntity = new Entity('sky-sun');
-    sunEntity.addComponent('render', { meshInstances: [new MeshInstance(createMesh(device, sun.build(), scope), unlitMaterial('sky-sun', scope, true, false, 2.2))], castShadows: false, receiveShadows: false });
+    sunEntity.addComponent('render', { meshInstances: [new MeshInstance(createMesh(device, sun.build(), scope), unlitMaterial('sky-sun', scope, true, false, 2.6))], castShadows: false, receiveShadows: false });
     this.root.addChild(sunEntity);
   }
 

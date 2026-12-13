@@ -55,7 +55,7 @@ import { PostFx, type QualityProfile } from './RenderQuality';
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Distance haze between worlds (linear fog on the run camera, metres). */
-const BELT_HAZE = { color: '#0c1230', start: 90, end: 1100 } as const;
+const BELT_HAZE = { color: '#140c28', start: 90, end: 1100 } as const;
 
 /** Sun placement relative to the Safehaven first view (degrees). */
 const SUN_AZIMUTH_DEG = 100;
@@ -139,7 +139,7 @@ export class RunWorld {
     this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir: this.sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
     this.root.addChild(this.sky.root);
 
-    this.camera = new RadialCamera(app, scope, this.root, new Color(0.031, 0.051, 0.114), this.sunDir);
+    this.camera = new RadialCamera(app, scope, this.root, new Color(0.027, 0.016, 0.059), this.sunDir);
     // Aerial perspective for the belt (spec §12.1 "depth"): a faint navy haze that starts beyond
     // the active world and thickens toward the far worlds. Camera-scoped (the title backdrop and
     // the viewmodel camera are unaffected); sky, stars and FX opt out of fog.

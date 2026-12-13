@@ -7,7 +7,7 @@
  *  - depleted: hidden (the shatter itself — chunks, ring, sparks, orbs — is FxSystem's job).
  * Render-only: reads `DepositSystem` records; never changes gameplay state.
  */
-import { Entity, Mesh, MeshInstance, PRIMITIVE_TRIANGLES, Quat, type AppBase, type StandardMaterial } from 'playcanvas';
+import { Entity, Mesh, MeshInstance, PRIMITIVE_TRIANGLES, Quat, type AppBase, type StandardMaterial, type Vec3 } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import { buildFissures } from '../art/Fissures';
 import { createMesh } from '../art/MeshFactory';
@@ -134,6 +134,34 @@ export class DepositView {
     it.entity.addChild(e);
     it.cracks = e;
   }
+
+  /**
+   * Ambient sparkle anchor (chunk 16a): a random point on a random live deposit within `range` of
+   * `cam` (world space, written to `out`). Returns false when none is close enough.
+   */
+  sparklePoint(rng: Rng, cam: Vec3, range: number, out: Vec3): boolean {
+    const n = this.items.size;
+    if (n === 0) return false;
+    const list = this.list ?? (this.list = [...this.items.values()]);
+    const c = this.planet.spec.center;
+    for (let t = 0; t < 5; t++) {
+      const it = list[rng.int(0, n - 1)]!;
+      if (it.rec.depleted || !it.entity.enabled) continue;
+      const p = it.entity.getPosition();
+      if (Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) > range) continue;
+      const def = this.planet.catalog.get(it.rec.model);
+      const h = (def?.height ?? 1) * it.scale;
+      const ux = p.x - c.x, uy = p.y - c.y, uz = p.z - c.z;
+      const ul = Math.hypot(ux, uy, uz) || 1;
+      const k = h * rng.range(0.25, 1.0);
+      const sp = h * 0.3;
+      out.set(p.x + (ux / ul) * k + rng.range(-sp, sp), p.y + (uy / ul) * k + rng.range(-sp, sp), p.z + (uz / ul) * k + rng.range(-sp, sp));
+      return true;
+    }
+    return false;
+  }
+
+  private list: DepositEntity[] | null = null;
 
   get stats(): { entities: number; cracked: number } {
     let cracked = 0;

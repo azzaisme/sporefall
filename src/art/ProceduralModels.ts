@@ -15,7 +15,7 @@
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
-import { allBiomeModelKeys, buildBiomeModel } from './BiomeModels';
+import { allBiomeModelKeys, buildBiomeModel, tube } from './BiomeModels';
 
 export type MaterialClass = 'matte' | 'waxy' | 'glow';
 
@@ -42,7 +42,7 @@ export function parts(): Parts {
 }
 
 export function rngFor(key: string, palette: PropPalette): Rng {
-  return new Rng(hashString(`${key}|${palette.crystal.join()}|${palette.rock.join()}`));
+  return new Rng(hashString(`${key}|${palette.rngKey ?? `${palette.crystal.join()}|${palette.rock.join()}`}`));
 }
 
 // ------------------------------------------------------------------ primitives
@@ -139,13 +139,17 @@ export function crystalPrism(b: GeoBuilder, rng: Rng, o: { base: P3; dir: P3; r:
   const neck = ring(o.h * 0.8, 0.72);
   const tipT = o.h * rng.range(1.0, 1.1);
   const tip: P3 = [o.base[0] + ax[0] * tipT, o.base[1] + ax[1] * tipT, o.base[2] + ax[2] * tipT];
-  const deep = shade(o.shell, 0.55);
+  // Chunk 16a: gem-like read — a deep blue-teal root, strongly alternating facets (some catch the
+  // light, some look into the glowing interior), a hot inner band under the shoulder and a
+  // near-white tip, all emissive (bloom on Medium/High).
+  const deep = mixColor(shade(o.shell, 0.45), [8, 40, 90, o.shell[3]], 0.35);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const facetLight = 0.85 + ((i * 7) % 5) * 0.06;
-    b.flatQuad(bottom[i]!, bottom[j]!, shoulder[j]!, shoulder[i]!, shade(deep, facetLight), shade(o.shell, facetLight));
-    b.flatQuad(shoulder[i]!, shoulder[j]!, neck[j]!, neck[i]!, shade(o.shell, facetLight * 1.05), mixColor(o.shell, o.core, 0.6));
-    b.flatTri(neck[i]!, neck[j]!, tip, mixColor(o.core, o.light, 0.3 + (i % 2) * 0.4), mixColor(o.core, o.light, 0.3 + (i % 2) * 0.4), o.light);
+    const facetLight = 0.72 + ((i * 7) % 5) * 0.11;
+    const inner = i % 2 === 0;
+    b.flatQuad(bottom[i]!, bottom[j]!, shoulder[j]!, shoulder[i]!, shade(deep, facetLight), inner ? mixColor(o.shell, o.core, 0.55) : shade(o.shell, facetLight));
+    b.flatQuad(shoulder[i]!, shoulder[j]!, neck[j]!, neck[i]!, inner ? mixColor(o.core, o.light, 0.35) : shade(o.shell, facetLight * 1.08), mixColor(o.core, o.light, inner ? 0.6 : 0.25));
+    b.flatTri(neck[i]!, neck[j]!, tip, mixColor(o.core, o.light, 0.4 + (i % 2) * 0.4), mixColor(o.core, o.light, 0.4 + (i % 2) * 0.4), o.light);
   }
 }
 
@@ -296,10 +300,13 @@ function crystalModel(key: string, tier: DepositTier, variant: number, pal: Prop
   const rng = rngFor(key, pal);
   const p = parts();
   const t = TIER[tier];
-  const shell = rgb(pal.crystal[0], 1);
+  const shell0 = rgb(pal.crystal[0], 1);
   const light = rgb(pal.crystal[1], 1);
   const core = rgb(pal.crystal[2], 1);
   const count = rng.int(t.count[0], t.count[1]);
+  // Per-model hue drift cyan → teal-green / cyan-blue (own RNG: base geometry untouched).
+  const hue = growthRng(key, pal).range(-1, 1);
+  const shell = mixColor(shell0, hue > 0 ? rgb('#14d6a0', 1) : rgb('#2a86ff', 1), Math.abs(hue) * 0.35);
   // Silhouette variants: 0 = upright crown, 1 = fan/leaning spray, 2 = twin spire.
   const lean = variant === 1 ? 0.55 : variant === 2 ? 0.15 : 0.32;
   const heroH = t.h * (variant === 2 ? 1.15 : 1);
@@ -352,6 +359,7 @@ function boulderModel(key: string, variant: number, pal: PropPalette): ModelDef 
   // A smaller satellite stone for a more authored silhouette.
   boulder(p.matte, rng, { r: r * 0.45, flat: 0.7, base, top, band, at: [r * 0.95, -0.05, r * 0.25], yaw: 1 });
   const h = r * flat * 1.4;
+  if (variant !== 2) fungalVeins(p.matte, growthRng(key, pal), { c: [0, r * flat * 0.35, 0], r: r * 0.92, ry: r * flat * 0.9, count: variant === 1 ? 4 : 3, accent: rgb(pal.root[2]) });
   return { key, parts: p, shapes: [{ type: 'sphere', c: [0, h * 0.45, 0], r: r * 0.95 }, { type: 'sphere', c: [r * 0.95, r * 0.2, r * 0.25], r: r * 0.42 }], footprint: r * 1.35, height: h };
 }
 
@@ -376,6 +384,7 @@ function columnsModel(key: string, variant: number, pal: PropPalette): ModelDef 
     maxH = Math.max(maxH, h);
     column(p.matte, rng, { at: [x, 0, z], r: r * rng.range(0.92, 1.05), h, base, top, band });
   });
+  fungalVeins(p.matte, growthRng(key, pal), { c: [0, maxH * 0.45, 0], r: r * 1.0, ry: maxH * 0.55, count: 2, accent: rgb(pal.root[2]), thick: 0.8 });
   // Collision: one capsule per column group lump (keep cheap: centre + ring as capsules).
   let ext = 0;
   for (const [x, z] of offsets) ext = Math.max(ext, Math.hypot(x, z));
@@ -404,6 +413,7 @@ function slabModel(key: string, variant: number, pal: PropPalette): ModelDef {
     oz += rng.range(-0.25, 0.25);
   }
   const R = (variant === 0 ? 1.8 : 1.5) * stretch;
+  fungalVeins(p.matte, growthRng(key, pal), { c: [0, -0.1, 0], r: (variant === 0 ? 1.8 : 1.5) * 1.05, ry: y + 0.1, count: 4, accent: rgb(pal.root[2]) });
   return { key, parts: p, shapes: [{ type: 'box', c: [0, y * 0.5 - 0.1, 0], half: [R * 0.85, y * 0.5 + 0.05, (variant === 0 ? 1.8 : 1.5) * 0.9], yaw: 0 }], footprint: R, height: y };
 }
 
@@ -464,7 +474,32 @@ function archModel(key: string, variant: number, pal: PropPalette): ModelDef {
   // Foot rubble.
   boulder(p.matte, rng, { r: 0.6, flat: 0.6, base, top, at: [R + 0.8, -0.1, 0.5], yaw: 1.2 });
   boulder(p.matte, rng, { r: 0.5, flat: 0.6, base, top, at: [-R - 0.7, -0.1, -0.4], yaw: 2.2 });
+  // Fungal growth (chunk 16a): glowing veins climb both legs over the crown, and an organic
+  // heart-like pod hangs under the keystone.
+  const grng = growthRng(key, pal);
+  const accent = rgb(pal.root[2]);
+  const yk = variant === 0 ? 1 : 0.85;
+  for (const side of [1, -1]) {
+    for (const off of [0.42, -0.4]) {
+      const pts: P3[] = [];
+      const a0 = side > 0 ? 0.05 : Math.PI - 0.05;
+      const a1 = Math.PI / 2 + side * grng.range(-0.25, 0.1);
+      for (let i = 0; i <= 8; i++) {
+        const a = a0 + (a1 - a0) * (i / 8);
+        const rr = R + Math.cos(i * 1.3 + off * 4) * 0.25 + 0.55;
+        pts.push([Math.cos(a) * rr * (i === 0 ? 1.05 : 1), Math.sin(a) * R * yk + 0.15 * Math.sin(i * 0.9), off * (0.9 + 0.2 * Math.sin(i))]);
+      }
+      pts[0] = [pts[0]![0], -0.15, pts[0]![2]];
+      tube(p.matte, { pts, radii: pts.map((_, i) => 0.07 - i * 0.005), colors: pts.map((_, i) => withA(i % 3 === 0 ? accent : shade(accent, 0.8), 1)), seg: 4 });
+    }
+  }
+  fungalPod(p.matte, { at: [grng.range(-0.3, 0.3), R * yk - 1.05, 0], r: 0.38, accent, core: rgb('#ffb070') });
   return { key, parts: p, shapes, footprint: R + 1.0, height: R + 0.6 };
+}
+
+/** Same colour with vertex alpha `a` (the emissive mask on matte / waxy surfaces). */
+export function withA(c: RGBA, a: number): RGBA {
+  return [c[0], c[1], c[2], Math.round(Math.min(1, Math.max(0, a)) * 255)];
 }
 
 export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: number; capR: number; colors: readonly [string, string, string, string]; at?: P3; seg: number; bend: number }): void {
@@ -479,9 +514,11 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   const bend: P3 = [Math.cos(bendA) * o.bend, 0, Math.sin(bendA) * o.bend];
   // Stem: flared foot, slim neck, slight bulge.
   const sh = o.h;
+  // Translucent-looking emissive stalk (chunk 16a): vertex alpha masks a soft glow that brightens
+  // toward the cap, so the stalk reads lit from within.
   lathe(p.matte, {
     profile: [[stemR * 1.7, -0.15], [stemR * 1.25, sh * 0.08], [stemR, sh * 0.35], [stemR * 0.9, sh * 0.7], [stemR * 0.95, sh]],
-    colors: [shade(stem, 0.7), shade(stem, 0.85), stem, stem, shade(stem, 1.05)],
+    colors: [withA(shade(stem, 0.7), 0.04), withA(shade(stem, 0.85), 0.1), withA(stem, 0.18), withA(stem, 0.26), withA(shade(stem, 1.05), 0.36)],
     seg: Math.max(6, o.seg - 4),
     at,
     bend,
@@ -492,13 +529,18 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   if (o.family === 0) profile = [[R * 0.98, -R * 0.12], [R, 0], [R * 0.92, R * 0.3], [R * 0.7, R * 0.55], [R * 0.38, R * 0.72], [0.001, R * 0.76]]; // dome
   else if (o.family === 1) profile = [[R, R * 0.05], [R * 1.02, R * 0.12], [R * 0.85, R * 0.2], [R * 0.5, R * 0.26], [0.001, R * 0.28]]; // plate / umbrella
   else profile = [[R * 0.85, -R * 0.2], [R * 0.8, 0], [R * 0.62, R * 0.4], [R * 0.36, R * 0.8], [R * 0.12, R * 1.05], [0.001, R * 1.12]]; // bell / cone
-  const capCols = profile.map((_, i) => mixColor(cap, capLight, (i / (profile.length - 1)) * 0.85));
+  // Cap: deep colour at the rim brightening to the crown; the rim edge and crown carry a faint
+  // masked glow so caps keep a luminous edge against the dark sky.
+  const capCols = profile.map((_, i) => {
+    const t = i / (profile.length - 1);
+    return withA(mixColor(cap, capLight, t * 0.85), i === 0 ? 0.42 : i === 1 ? 0.18 : 0.04 + t * 0.06);
+  });
   lathe(p.waxy, { profile, colors: capCols, seg: o.seg, at: top, rng, wobble: 0.05 });
   // Underside gills: emissive ring from rim to stem.
   const rim = profile[0] as [number, number];
   lathe(p.glow, {
     profile: [[rim[0] * 0.98, rim[1] + 0.005], [rim[0] * 0.6, rim[1] + R * 0.08], [stemR * 1.1, rim[1] + R * 0.14]],
-    colors: [shade(gill, 0.95), shade(gill, 0.7), shade(gill, 0.45)],
+    colors: [gill, shade(gill, 0.85), shade(gill, 0.55)],
     seg: o.seg,
     at: top,
     flipNormals: true,
@@ -516,7 +558,7 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
       const yy = p0[1] + (p1[1] - p0[1]) * f + 0.01;
       const sr = R * rng.range(0.06, 0.1);
       const c: P3 = [top[0] + Math.cos(a) * rr, top[1] + yy, top[2] + Math.sin(a) * rr];
-      const spot = mixColor(capLight, rgb('#fff4e0'), 0.6);
+      const spot = withA(mixColor(capLight, rgb('#fff0f6'), 0.55), 0.75);
       const nrm: P3 = [Math.cos(a), 0.6, Math.sin(a)];
       const t1: P3 = [-Math.sin(a), 0, Math.cos(a)];
       const t2: P3 = [nrm[1] * t1[2] - nrm[2] * t1[1], nrm[2] * t1[0] - nrm[0] * t1[2], nrm[0] * t1[1] - nrm[1] * t1[0]];
@@ -535,12 +577,16 @@ function giantFungusModel(key: string, family: number, pal: PropPalette): ModelD
   const rng = rngFor(key, pal);
   const p = parts();
   const colors = pal.fungi[family % pal.fungi.length]!;
-  const h = [3.4, 4.2, 3.0][family] ?? 3.4;
-  const capR = [1.5, 2.1, 1.3][family] ?? 1.5;
-  mushroomGeometry(p, rng, { family, h, capR, colors, seg: 16, bend: 0.35 });
+  // Chunk 16a: bigger, the umbrella family towers (~6 m) over the others.
+  const h = [4.3, 5.9, 3.7][family] ?? 4.3;
+  const capR = [1.85, 2.55, 1.55][family] ?? 1.85;
+  mushroomGeometry(p, rng, { family, h, capR, colors, seg: 18, bend: 0.35 });
   // Companion stems of decreasing size make an authored grouping.
   const comp: [number, number, number][] = [[1.2, 0.55, 0.6], [-0.9, 0.4, 0.9]];
   for (const [dx, k, dz] of comp) mushroomGeometry(p, rng, { family, h: h * k, capR: capR * k * 0.9, colors, at: [dx, 0, dz], seg: 12, bend: 0.2 });
+  // Visual-only small fry at the foot (no collision): a denser authored cluster.
+  const fry: [number, number, number][] = [[0.5, 0.2, -1.0], [-1.4, 0.16, -0.2], [1.7, 0.13, -0.4]];
+  for (const [dx, k, dz] of fry) mushroomGeometry(p, rng, { family, h: h * k, capR: capR * k * 1.1, colors, at: [dx, 0, dz], seg: 8, bend: 0.06 });
   const stemR = capR * (family === 1 ? 0.16 : 0.2);
   const shapes: ShapeDef[] = [
     { type: 'capsule', a: [0, 0.2, 0], b: [0, h, 0], r: Math.max(0.3, stemR * 1.3) },
@@ -560,9 +606,9 @@ function smallFungusModel(key: string, family: number, pal: PropPalette): ModelD
     const a = rng.range(0, Math.PI * 2);
     const d = i === 0 ? 0 : rng.range(0.12, 0.3);
     const k = i === 0 ? 1 : rng.range(0.45, 0.75);
-    mushroomGeometry(p, rng, { family, h: 0.45 * k, capR: 0.2 * k, colors, at: [Math.cos(a) * d, 0, Math.sin(a) * d], seg: 7, bend: 0.05 });
+    mushroomGeometry(p, rng, { family, h: 0.6 * k, capR: 0.26 * k, colors, at: [Math.cos(a) * d * 1.3, 0, Math.sin(a) * d * 1.3], seg: 8, bend: 0.05 });
   }
-  return { key, parts: p, shapes: [], footprint: 0.35, height: 0.6 };
+  return { key, parts: p, shapes: [], footprint: 0.45, height: 0.8 };
 }
 
 function sproutModel(key: string, variant: number, pal: PropPalette): ModelDef {
@@ -576,6 +622,21 @@ function sproutModel(key: string, variant: number, pal: PropPalette): ModelDef {
     const d = rng.range(0, 0.16);
     const h = rng.range(0.28, 0.6) * (variant === 2 ? 1.4 : 1);
     blade(p.glow, { root: [Math.cos(a) * d, -0.03, Math.sin(a) * d], dir: a, lean: rng.range(0.1, 0.35), h, w: rng.range(0.025, 0.05), base: shade(base, 0.6), tip: mixColor(base, tip, variant === 1 ? 0.9 : 0.6), curl: rng.range(0.1, 0.4) });
+  }
+  // Chunk 16a: glowing bulb-tipped stalks — teal on variant 0, accent magenta on 1, mixed on 2.
+  const grng = growthRng(key, pal);
+  const accent = rgb(pal.root[2], 1);
+  const bulbs = variant === 2 ? 5 : 3;
+  for (let i = 0; i < bulbs; i++) {
+    const a = grng.range(0, Math.PI * 2);
+    const d = grng.range(0.04, 0.22);
+    const hh = grng.range(0.3, 0.62) * (variant === 2 ? 1.3 : 1);
+    const col = variant === 1 || (variant === 2 && i % 2 === 1) ? accent : tip;
+    const lean: P3 = [Math.cos(a) * grng.range(0.03, 0.12), 0, Math.sin(a) * grng.range(0.03, 0.12)];
+    const at: P3 = [Math.cos(a) * d, -0.03, Math.sin(a) * d];
+    lathe(p.glow, { profile: [[0.012, 0], [0.008, hh * 0.9], [0.001, hh]], colors: [shade(base, 0.5), mixColor(base, col, 0.5), col], seg: 3, at, bend: lean });
+    const br = grng.range(0.03, 0.05);
+    lathe(p.glow, { profile: [[0.001, -br], [br * 0.9, -br * 0.4], [br, br * 0.3], [0.001, br * 1.1]], colors: [col, col, mixColor(col, rgb('#ffffff', 1), 0.45), col], seg: 5, at: [at[0] + lean[0], at[1] + hh, at[2] + lean[2]] });
   }
   return { key, parts: p, shapes: [], footprint: 0.25, height: 0.5 };
 }
@@ -626,6 +687,78 @@ function springcapModel(key: string, pal: PropPalette): ModelDef {
   // Underside gills.
   lathe(p.glow, { profile: [[R * 0.98, h + 0.005], [0.5, h - 0.02]], colors: [shade(rim, 0.55), shade(rim, 0.25)], seg: 20, flipNormals: true });
   return { key, parts: p, shapes: [], footprint: R * 1.05, height: h + 0.3 };
+}
+
+
+// ------------------------------------------------------------------ fungal growth (chunk 16a)
+
+/** Separate RNG for overlay growth so adding it never reshuffles a model's base geometry. */
+function growthRng(key: string, palette: PropPalette): Rng {
+  return new Rng(hashString(`${key}|growth|${palette.root.join()}`));
+}
+
+/**
+ * Glowing magenta (biome accent) mycelial veins crawling down over a rounded rock: meandering
+ * tapered tubes on the surface of the ellipsoid (centre `c`, radii `r`/`ry`), each ending in the
+ * ground, with small glowing nodules. Vertex alpha 1 → the matte material's masked emission.
+ */
+export function fungalVeins(b: GeoBuilder, rng: Rng, o: { c: P3; r: number; ry: number; count: number; accent: RGBA; thick?: number }): void {
+  const thick = o.thick ?? 1;
+  const hot = withA(o.accent, 1);
+  const dim = withA(shade(o.accent, 0.75), 0.85);
+  for (let v = 0; v < o.count; v++) {
+    let a = rng.range(0, Math.PI * 2);
+    let lat = rng.range(0.55, 1.15);
+    const pts: P3[] = [];
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const cl = Math.cos(lat), sl = Math.sin(lat);
+      const k = 1.04;
+      pts.push([o.c[0] + Math.cos(a) * cl * o.r * k, o.c[1] + sl * o.ry * k, o.c[2] + Math.sin(a) * cl * o.r * k]);
+      lat -= rng.range(0.18, 0.3);
+      a += rng.range(-0.28, 0.28);
+    }
+    const r0 = Math.min(0.07, o.r * 0.045) * thick;
+    tube(b, { pts, radii: pts.map((_, i) => r0 * (1 - (i / (n - 1)) * 0.6)), colors: pts.map((_, i) => (i < 3 ? hot : dim)), seg: 4 });
+    // A side branch and a glowing nodule partway down.
+    const j = rng.int(1, 3);
+    const s0 = pts[j]!;
+    const bdir = a + (rng.chance(0.5) ? 0.9 : -0.9);
+    const bp: P3[] = [s0];
+    let bl = Math.asin(Math.max(-1, Math.min(1, (s0[1] - o.c[1]) / (o.ry * 1.04))));
+    let ba = Math.atan2(s0[2] - o.c[2], s0[0] - o.c[0]);
+    for (let i = 0; i < 3; i++) {
+      bl -= 0.22;
+      ba += (bdir - ba) * 0.25;
+      const cl = Math.cos(bl);
+      bp.push([o.c[0] + Math.cos(ba) * cl * o.r * 1.04, o.c[1] + Math.sin(bl) * o.ry * 1.04, o.c[2] + Math.sin(ba) * cl * o.r * 1.04]);
+    }
+    tube(b, { pts: bp, radii: [r0 * 0.8, r0 * 0.6, r0 * 0.45, r0 * 0.3], colors: [hot, hot, dim, dim], seg: 3 });
+    const q = pts[j + 1]!;
+    lathe(b, { profile: [[0.001, -r0 * 1.8], [r0 * 1.7, -r0], [r0 * 1.9, 0], [r0 * 1.4, r0 * 1.2], [0.001, r0 * 1.9]], colors: [hot, hot, withA(mixColor(o.accent, rgb('#ffd0f0'), 0.4), 1), hot, hot], seg: 5, at: q });
+  }
+}
+
+/**
+ * Organic glowing growth ("heart"-like pod): a ribbed bulb wrapped in a few veins, hot core
+ * colour inside the accent. Lives on the matte surface via the emissive mask.
+ */
+export function fungalPod(b: GeoBuilder, o: { at: P3; r: number; accent: RGBA; core: RGBA }): void {
+  const ribs = 7;
+  const R = o.r;
+  const prof: [number, number][] = [[0.001, -R * 0.9], [R * 0.6, -R * 0.75], [R * 0.95, -R * 0.2], [R, R * 0.25], [R * 0.75, R * 0.8], [R * 0.3, R * 1.05], [0.001, R * 1.1]];
+  lathe(b, { profile: prof, colors: prof.map((_, i) => withA(mixColor(o.core, o.accent, Math.abs(i - 3) / 3), 1)), seg: 10, at: o.at });
+  for (let i = 0; i < ribs; i++) {
+    const a = (i / ribs) * Math.PI * 2;
+    const pts: P3[] = [];
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5;
+      const yy = -R * 0.9 + t * R * 2.0;
+      const rr = Math.sin(Math.PI * Math.min(1, t * 1.05)) * R * 1.06 + 0.01;
+      pts.push([o.at[0] + Math.cos(a + t * 0.4) * rr, o.at[1] + yy, o.at[2] + Math.sin(a + t * 0.4) * rr]);
+    }
+    tube(b, { pts, radii: pts.map((_, k) => R * 0.09 * (1 - Math.abs(k - 2.5) / 5)), colors: pts.map(() => withA(shade(o.accent, 0.6), 0.55)), seg: 3 });
+  }
 }
 
 // ------------------------------------------------------------------ catalogue

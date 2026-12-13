@@ -212,10 +212,59 @@ export class FxSystem {
     if (this.flash > 0) this.flash = Math.max(0, this.flash - Math.min(dt, 0.05) * (this.flashWeapon === 'scatterDrill' ? 16 : 22));
 
     this.updateBeam(dt, gameplay);
+    this.updateAmbient(dt);
     this.updateChunks(dt);
     this.updateRings(dt);
     this.updatePickups(dt, gameplay);
     this.world.update(dt, this.camPos, this.camRight, this.camUp);
+  }
+
+  private sporeAcc = 0;
+  private sparkleAcc = 0;
+  private readonly ambientPos = new Vec3();
+
+  /**
+   * Ambient life (chunk 16a, render-only): a slow drift of faint glowing spores around the camera
+   * and sparkles twinkling on nearby Mycelite deposits. Low quality (sprite budget < 0.5) skips
+   * the spores and halves the sparkles; reduced motion keeps a sparse, near-static drift.
+   */
+  private updateAmbient(dt: number): void {
+    if (dt <= 0) return;
+    const low = FxBatch.budgetScale < 0.5;
+    const rm = this.reducedMotion;
+    const c = this.planet.spec.center;
+    const cp = this.camPos;
+    let ux = cp.x - c.x, uy = cp.y - c.y, uz = cp.z - c.z;
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul; uy /= ul; uz /= ul;
+    const rng = this.rng;
+    if (!low) {
+      this.sporeAcc += dt * (rm ? 3 : 9);
+      while (this.sporeAcc >= 1) {
+        this.sporeAcc -= 1;
+        let rx = rng.range(-12, 12), ry = rng.range(-12, 12), rz = rng.range(-12, 12);
+        const along = rx * ux + ry * uy + rz * uz;
+        const lift = rng.range(-0.5, 4.5) - along;
+        rx += ux * lift; ry += uy * lift; rz += uz * lift;
+        const kind = rng.next();
+        const col = kind < 0.5 ? [1.0, 0.32, 0.78] : kind < 0.8 ? [0.3, 1.0, 0.85] : [1.0, 0.62, 0.25];
+        const k = rng.range(0.18, 0.36);
+        const v = rm ? 0.02 : 0.18;
+        this.world.spawn({
+          x: cp.x + rx, y: cp.y + ry, z: cp.z + rz,
+          vx: ux * v + rng.range(-v, v), vy: uy * v + rng.range(-v, v), vz: uz * v + rng.range(-v, v),
+          life: rng.range(3, 5.5), size: rng.range(0.035, 0.08), grow: 1.1,
+          r: col[0]! * k, g: col[1]! * k, b: col[2]! * k, drag: 0.1, hold: 0.5,
+        });
+      }
+    }
+    this.sparkleAcc += dt * (low ? 1.5 : 3.5);
+    while (this.sparkleAcc >= 1) {
+      this.sparkleAcc -= 1;
+      if (!this.deposits.sparklePoint(rng, cp, 32, this.ambientPos)) continue;
+      const p = this.ambientPos;
+      this.world.spawn({ x: p.x, y: p.y, z: p.z, life: rng.range(0.35, 0.6), size: rng.range(0.1, 0.18), grow: rm ? 1 : 0.2, r: 0.75, g: 1.0, b: 1.0, hold: 0.2 });
+    }
   }
 
   /** Muzzle position (world, FOV-reconciled) and its distance from the camera (diagnostics). */

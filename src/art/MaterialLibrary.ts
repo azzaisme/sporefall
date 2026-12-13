@@ -5,8 +5,13 @@
  *  - matte:   rock and stems,
  *  - waxy:    fungus caps (slight sheen),
  *  - glow:    crystals, gills, sprout tips, springcap rings (vertex colour also emits).
+ *
+ * Chunk 16a: matte and waxy are lit surfaces with a per-vertex EMISSIVE MASK — vertex alpha
+ * (0..1) scales an emission of the vertex colour itself (`maskedEmissive`). Fungal veins over
+ * rock, glowing cap rims/spots and translucent-looking stalks therefore live in the same
+ * instanced draw as the surface they grow on (no extra draw calls); alpha 0 is plain lit.
  */
-import { Color, StandardMaterial } from 'playcanvas';
+import { Color, SHADERLANGUAGE_GLSL, SHADERLANGUAGE_WGSL, StandardMaterial } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import type { Biome } from '../config/biomes';
 import type { MaterialClass } from './ProceduralModels';
@@ -14,6 +19,30 @@ import type { MaterialClass } from './ProceduralModels';
 export interface WorldMaterials {
   readonly terrain: StandardMaterial;
   readonly byClass: Readonly<Record<MaterialClass, StandardMaterial>>;
+}
+
+const MASKED_EMISSIVE_GLSL = `
+uniform float material_emissiveIntensity;
+void getEmission() {
+    dEmission = vVertexColor.rgb * saturate(vVertexColor.a) * material_emissiveIntensity;
+}
+`;
+const MASKED_EMISSIVE_WGSL = `
+uniform material_emissiveIntensity: f32;
+fn getEmission() {
+    dEmission = vVertexColor.rgb * saturate(vVertexColor.a) * uniform.material_emissiveIntensity;
+}
+`;
+
+/**
+ * Lit vertex-colour material whose emission is `vertexColour.rgb × vertexColour.a × intensity`
+ * (vertex alpha = emissive mask). Requires `diffuseVertexColor` (provides the varying).
+ */
+export function maskedEmissive(m: StandardMaterial, intensity: number): void {
+  m.emissive = new Color(1, 1, 1);
+  m.emissiveIntensity = intensity;
+  m.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', MASKED_EMISSIVE_GLSL);
+  m.getShaderChunks(SHADERLANGUAGE_WGSL).set('emissivePS', MASKED_EMISSIVE_WGSL);
 }
 
 function vcMaterial(name: string, gloss: number, scope: ResourceScope): StandardMaterial {
@@ -29,20 +58,27 @@ function vcMaterial(name: string, gloss: number, scope: ResourceScope): Standard
   return m;
 }
 
+/** Emission strength of the glow class (crystals, gills, sprout tips). */
+export const GLOW_INTENSITY = 0.85;
+/** Emission strength of masked veins / rims / stalks on matte and waxy surfaces. */
+export const MASK_INTENSITY = 1.6;
+
 export function createWorldMaterials(biome: Biome, scope: ResourceScope): WorldMaterials {
   const terrain = vcMaterial('terrain', 0.16, scope);
   terrain.update();
   void biome;
 
   const matte = vcMaterial('prop-matte', 0.22, scope);
+  maskedEmissive(matte, MASK_INTENSITY);
   matte.update();
   const waxy = vcMaterial('prop-waxy', 0.5, scope);
+  maskedEmissive(waxy, MASK_INTENSITY);
   waxy.update();
   const glow = vcMaterial('prop-glow', 0.7, scope);
   glow.emissive = new Color(1, 1, 1);
   glow.emissiveVertexColor = true;
   glow.emissiveVertexColorChannel = 'rgb';
-  glow.emissiveIntensity = 0.55;
+  glow.emissiveIntensity = GLOW_INTENSITY;
   glow.update();
   return { terrain, byClass: { matte, waxy, glow } };
 }
