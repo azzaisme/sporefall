@@ -1669,10 +1669,13 @@ Target: `docs/reference/target-look.png` (HUD layout and panel language). Owner 
 - **System messages toggle, keyboard-only menus, live key labels**: unchanged paths; key caps read the live bindings (`ui.spec` E11 remap test passes).
 
 ### 35.5 Commands run and results
-(see §35.7 for the final gates)
+(final gates in §35.7)
 ```
 npx vitest run tests/unit/worldLook.test.ts   → 13 passed (2 new), the collider test fails with the colliders disabled
 npx playwright test ui mining player run enemies upgrades hostility (Low) → 31 passed (15.6 min)
+E2E_QUALITY=default QA_ART=1 npx playwright test --trace off (Medium, final code) → 63 passed, 2 failed, 2 skipped (41.1 min)
+  failures: qa-art "heart states, extraction, escape" (holdout not reached in time) and upgrades.spec E04 —
+  the same SwiftShader timing flakes as 16c; both passed on the immediate rerun (3/3), whose captures are committed
 ```
 
 ### 35.6 What still differs from the reference (honest)
@@ -1683,6 +1686,17 @@ npx playwright test ui mining player run enemies upgrades hostility (Low) → 31
 - **Prompt placement**: prompts stay in the below-crosshair column, not floating beside the target object like `[E] Mine Mycelite` in the reference.
 - **Scale**: the reference's HUD is drawn larger relative to a 1672 px frame; ours keeps the chunk 13 safe margins and type clamps so 1024×640 still fits without overlap.
 - **Verification**: headless SwiftShader captures and the automated overlap check only; no human has looked at it on a real display.
+
+### 35.7 Final gates (idle machine, final code incl. §36)
+| Command | Result |
+|---|---|
+| `npm ci` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | 46 files passed, 1 skipped; **424 tests passed**, 1 skipped (+2 collider tests in `worldLook.test.ts`, +4 in `detail.test.ts`) |
+| `npm run build` | exit 0 |
+| `npm run test:e2e -- --trace off` (Low) | **58 passed, 0 failed, 9 skipped** (27.0 min); `quality.spec` Low 172 / Medium 220 / High 327 draw calls |
+| `npm run package` | exit 0; `release/sporefall-itch.zip` 866.4 KiB |
+
 
 ## 36. Detail pass: High quality toward the reference (owner requests during 16b)
 
