@@ -16,7 +16,7 @@ import { NavigationGraph, DEFAULT_NAV_OPTIONS } from './NavigationGraph';
 import { masksFor, placeContentSteps, placeReserved, runToEnd, type PlanetLayout, type PropInstance, type ReservedCircle } from './Placement';
 import { TerrainSampler } from './TerrainSampler';
 import { addTerminalCollision, terminalFrame, type TerminalFrame } from './TerminalSite';
-import { framingColliders, planDressing } from './SetDressing';
+import { framingColliders, planSolidDressing } from './SetDressing';
 import { addBeaconCollision, addHeartCollision, beaconFrame, heartFrame, type BeaconFrame, type HeartFrame, type HeartShapes } from './ContractSites';
 
 export interface PlanetSpec {
@@ -112,6 +112,8 @@ export interface CollisionBuild {
 
 /** Owner tag of the free framing set-dressing colliders (chunk 16b). */
 export const DRESSING_OWNER = 'dressing';
+/** Owner tag of the chunk 19 tall framing colliders (every world). */
+export const DRESSING_TALL_OWNER = 'dressing-tall';
 
 export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layout: PlanetLayout, catalog: ReadonlyMap<string, ModelDef>, dressing?: { biome: Biome; seed: number; start: boolean }): CollisionBuild {
   const world = new CollisionWorld(center, sampler);
@@ -132,14 +134,17 @@ export function buildCollision(sampler: TerrainSampler, center: ReadonlyV3, layo
   const heartShapes = heart ? addHeartCollision(world, heart) : null;
   const beacon = beaconFrame(layout, sampler, center);
   if (beacon) addBeaconCollision(world, beacon);
-  // Chunk 16b: the start world's free framing set dressing is solid (before nav is built, so
-  // wildlife routes around it). Same plan as `PlanetView` draws (same layout, seed and RNG).
-  if (dressing?.start) {
-    const plan = planDressing({ layout, sampler, biome: dressing.biome, seed: dressing.seed, start: true });
+  // Chunk 16b: the start world's free framing set dressing is solid; chunk 19: so is the tall
+  // framing on EVERY world (giant mushrooms, crystal walls, boulders, arches). Registered before the
+  // nav graph is built, so wildlife routes around them. Same pieces as `PlanetView` draws (same
+  // layout, seed and RNG) and identical on every quality preset (no detail-level input).
+  if (dressing) {
+    const plan = planSolidDressing({ layout, sampler, biome: dressing.biome, seed: dressing.seed, start: dressing.start });
     const w = (p: ReadonlyV3): V3 => v3(p.x + center.x, p.y + center.y, p.z + center.z);
     for (const c of framingColliders(plan)) {
-      if (c.kind === 'sphere') world.addSphere(w(c.a), c.r, CollisionLayer.PROP, DRESSING_OWNER);
-      else world.addCapsule(w(c.a), w(c.b), c.r, CollisionLayer.PROP, DRESSING_OWNER);
+      const owner = plan.pieces[c.piece]?.role === 'tall' ? DRESSING_TALL_OWNER : DRESSING_OWNER;
+      if (c.kind === 'sphere') world.addSphere(w(c.a), c.r, CollisionLayer.PROP, owner);
+      else world.addCapsule(w(c.a), w(c.b), c.r, CollisionLayer.PROP, owner);
     }
   }
   return { world, propShapes, terminal, heart, heartShapes, beacon };

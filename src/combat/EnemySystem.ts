@@ -927,6 +927,7 @@ export class EnemySystem implements AiHost {
       if (e.state !== 'spawn') addScaled(e.foot, e.foot, d, push);
       if (o.state !== 'spawn') addScaled(o.foot, o.foot, d, -push);
       C.surfacePointBelow(o.foot, o.foot);
+      this.settleOutOfSolids(o);
       moved = true;
     }
     // Personal space around the player (no stacking into the player).
@@ -944,8 +945,24 @@ export class EnemySystem implements AiHost {
     }
     if (moved) {
       C.surfacePointBelow(e.foot, e.foot);
+      this.settleOutOfSolids(e);
       this.transport(e, C.upAt(e.foot, this.t1));
     }
+  }
+
+  /**
+   * The separation pushes move feet directly (no sweep). Chunk 19: push the body back out of any
+   * prop / deposit it was shoved into (the tall framing's long wall capsules made it reachable:
+   * a crowd pressed against a crystal wall shoved one creature 0.2 m into it for a few ticks).
+   */
+  private settleOutOfSolids(e: Enemy): void {
+    const C = this.collision;
+    const up = C.upAt(e.foot, this.t2);
+    const lift = Math.min(e.ai.height * 0.5, 0.5);
+    const c = addScaled(this.t3, e.foot, up, lift);
+    if (!C.resolveSphere(c, e.ai.radius, MOVE_MASK)) return;
+    addScaled(e.foot, c, up, -lift);
+    C.surfacePointBelow(e.foot, e.foot);
   }
 
   private checkStuck(e: Enemy, dt: number): void {
@@ -1011,6 +1028,22 @@ export class EnemySystem implements AiHost {
     const node = nav.nearestNode(e.foot);
     if (node >= 0) {
       nav.nodePosition(node, e.foot);
+      this.collision.surfacePointBelow(e.foot, e.foot);
+      // Chunk 19: the nearest node can sit inside a neighbour (two creatures deadlocked head-on, the
+      // later one relocated onto the other: one stacked tick, found when the tall-framing colliders
+      // changed the chase routes). Step clear of every live neighbour, whatever its serial.
+      const near = this.grid.query(e.foot, e.ai.radius + 1.2, this.near);
+      for (const j of near) {
+        const o = this.enemies[j];
+        if (!o || o === e || o.state === 'death') continue;
+        const d = sub(this.t0, e.foot, o.foot);
+        const dist = Math.hypot(d.x, d.y, d.z);
+        const min = e.ai.radius + o.ai.radius;
+        if (dist >= min) continue;
+        if (dist < 1e-4) cross(d, e.up, e.forward);
+        normalize(d, d);
+        addScaled(e.foot, e.foot, d, min - dist);
+      }
       this.collision.surfacePointBelow(e.foot, e.foot);
       this.transport(e, this.collision.upAt(e.foot, this.t1));
     } else copy(e.foot, e.lastValid);

@@ -115,7 +115,9 @@ describe('M1 headless simulation — laps', () => {
   it('straight great-circle lap over both poles (clear meridian) holds the line', () => {
     // Find a seed + meridian whose whole loop is walkable and solid-free with margin.
     let found: { pl: PlanetData; normal: V3 } | null = null;
-    for (const seed of [3, 2, 11, 17, 23, 31, 5, 7, 13, 19, 29, 37, 41, 43, 47, 53]) {
+    // Chunk 19: the tall framing (solid, every world) blocks more meridians, so the search scans
+    // more seeds; the lap requirements below are unchanged.
+    for (const seed of [3, 2, 11, 17, 23, 31, 5, 7, 13, 19, 29, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113]) {
       const pl = planet(seed);
       const hits: number[] = [];
       for (let lon = 0; lon < 180 && !found; lon += 2) {

@@ -107,7 +107,9 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
         low += m.lowIndexCount / 3;
         expect(m.lowIndexCount).toBeLessThanOrEqual(m.data.indices.length);
       }
-      expect(tris, p.spec.id).toBeLessThan(60_000);
+      // Chunk 19: + the tall framing (giant mushrooms, crystal walls, boulders, arches) on every
+      // world, ≈ 13–33k triangles per world at the base level (measured), so 60k → 100k.
+      expect(tris, p.spec.id).toBeLessThan(100_000);
       expect(low, p.spec.id).toBeLessThan(tris);
     }
   });
@@ -217,20 +219,24 @@ describe('chunk 16b: free framing set dressing is solid', () => {
     let checked = 0;
     for (const { label, planet: p } of starts) {
       const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: true });
-      const free = plan.pieces.filter((q) => q.role === 'framing' && !q.anchorId);
+      // Chunk 19: the solid tall framing pieces add their colliders to the same list.
+      const free = plan.pieces.filter((q) => (q.role === 'framing' && !q.anchorId) || q.role === 'tall');
       const colliders = framingColliders(plan);
       expect(new Set(colliders.map((c) => c.piece)).size, label).toBe(free.length);
       const c = p.collision.center;
       for (const q of free) {
         const up = q.frame.up;
         // Walk at the piece from 4 m away (along the surface tangent toward it, at foot height).
+        // Chunk 19 arches are open frames: walk at a LEG (the span under the arch stays walkable).
+        const arch = q.model.startsWith('dress.arch.');
+        const tgt = arch ? v3(q.position.x + q.frame.right.x * 3.3 * q.scale, q.position.y + q.frame.right.y * 3.3 * q.scale, q.position.z + q.frame.right.z * 3.3 * q.scale) : q.position;
         const tang = normalize(v3(), cross(v3(), up, q.frame.right));
-        const foot = v3(c.x + q.position.x - tang.x * (4 + q.scale * 1.5) + up.x * 0.3, c.y + q.position.y - tang.y * (4 + q.scale * 1.5) + up.y * 0.3, c.z + q.position.z - tang.z * (4 + q.scale * 1.5) + up.z * 0.3);
+        const foot = v3(c.x + tgt.x - tang.x * (4 + q.scale * 1.5) + up.x * 0.3, c.y + tgt.y - tang.y * (4 + q.scale * 1.5) + up.y * 0.3, c.z + tgt.z - tang.z * (4 + q.scale * 1.5) + up.z * 0.3);
         const delta = v3(tang.x * (4 + q.scale * 1.5), tang.y * (4 + q.scale * 1.5), tang.z * (4 + q.scale * 1.5));
         const out = p.collision.moveCapsule(foot, delta, up, 0.35, 1.8, CollisionLayer.PROP, createMoveResult());
         expect(out.hit, `${label} ${q.model}`).toBe(true);
         const end = out.position;
-        const left = Math.hypot(end.x - c.x - q.position.x, end.y - c.y - q.position.y, end.z - c.z - q.position.z);
+        const left = Math.hypot(end.x - c.x - tgt.x, end.y - c.y - tgt.y, end.z - c.z - tgt.z);
         expect(left, `${label} ${q.model} stopped short of the base`).toBeGreaterThan(0.7);
         checked++;
       }

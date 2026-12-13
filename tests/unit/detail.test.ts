@@ -76,7 +76,7 @@ describe('detail levels', () => {
     expect(enemyModel('skitter').triangles).toBe(baseSkitter);
   });
 
-  it('high set dressing stays under 300k triangles per world', () => {
+  it('high set dressing stays under 520k triangles per world (chunk 19: + tall framing, ≈ 85–220k)', () => {
     setDetailLevel('high');
     const belt = generateBelt(parseSeedInput('SURVEY-12')!.seed);
     for (const def of belt.worlds) {
@@ -84,7 +84,7 @@ describe('detail levels', () => {
       const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir });
       let n = 0;
       for (const [, m] of buildDressingMeshes(plan, p.biome)) n += m.triangles;
-      expect(n, p.spec.id).toBeLessThan(300_000);
+      expect(n, p.spec.id).toBeLessThan(520_000);
     }
   }, 60_000);
 });
