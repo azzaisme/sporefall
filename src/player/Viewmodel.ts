@@ -22,6 +22,7 @@ import type { ResourceScope } from '../app/ResourceScope';
 import { createMesh } from '../art/MeshFactory';
 import { buildWeaponRig, type VmMaterial, type VmPart } from '../art/ViewmodelModels';
 import { WEAPON_ORDER, type WeaponId } from '../config/weapons';
+import { applySurface, type SurfaceName } from '../art/Surfaces';
 
 /**
  * Rest pose of the weapon root in viewmodel-camera space (chunk 04 re-pose): lower-right corner,
@@ -77,15 +78,13 @@ class Spring {
   }
 }
 
-function vmMaterial(name: string, scope: ResourceScope, o: { metalness: number; gloss: number; emissive?: number }): StandardMaterial {
+function vmMaterial(name: string, scope: ResourceScope, o: { surface: SurfaceName; emissive?: number }): StandardMaterial {
   const m = new StandardMaterial();
   m.name = name;
   m.diffuse = new Color(1, 1, 1);
   m.diffuseVertexColor = true;
   m.vertexColorGamma = true;
-  m.useMetalness = true;
-  m.metalness = o.metalness;
-  m.gloss = o.gloss;
+  applySurface(m, o.surface);
   if (o.emissive !== undefined) {
     m.emissive = new Color(1, 1, 1);
     m.emissiveVertexColor = true;
@@ -158,13 +157,13 @@ export class Viewmodel {
   constructor(scope: ResourceScope, app: AppBase, parent: Entity, layerId: number) {
     const device = app.graphicsDevice;
     const mats: Record<VmMaterial, StandardMaterial> = {
-      metal: vmMaterial('vm-metal', scope, { metalness: 0.08, gloss: 0.55 }),
-      matte: vmMaterial('vm-matte', scope, { metalness: 0, gloss: 0.3 }),
-      glow: vmMaterial('vm-glow', scope, { metalness: 0, gloss: 0.7, emissive: 1.6 }),
+      metal: vmMaterial('vm-metal', scope, { surface: 'paint' }),
+      matte: vmMaterial('vm-matte', scope, { surface: 'fabric' }),
+      glow: vmMaterial('vm-glow', scope, { surface: 'glass', emissive: 1.6 }),
     };
-    this.lensMat = vmMaterial('vm-lens', scope, { metalness: 0, gloss: 0.8, emissive: 0.6 });
-    this.muzzleMat = vmMaterial('vm-muzzle', scope, { metalness: 0, gloss: 0.8, emissive: 0.0 });
-    this.coilMat = vmMaterial('vm-arc-coil', scope, { metalness: 0, gloss: 0.7, emissive: 1.4 });
+    this.lensMat = vmMaterial('vm-lens', scope, { surface: 'glass', emissive: 0.6 });
+    this.muzzleMat = vmMaterial('vm-muzzle', scope, { surface: 'metal', emissive: 0.0 });
+    this.coilMat = vmMaterial('vm-arc-coil', scope, { surface: 'glass', emissive: 1.4 });
 
     const build = (part: VmPart, parentEntity: Entity, override?: StandardMaterial, glowOverride?: StandardMaterial): Entity => {
       const e = new Entity(`vm-${part.name}`);

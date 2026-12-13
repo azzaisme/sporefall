@@ -14,6 +14,7 @@ import { createMesh } from './MeshFactory';
 import { GeoBuilder, rgb, type P3 } from './GeoBuilder';
 import { boulder, fungalVeins } from './ProceduralModels';
 import { maskedEmissive } from './MaterialLibrary';
+import { applySurface } from './Surfaces';
 
 export interface DebrisOptions {
   readonly seed: number;
@@ -77,9 +78,7 @@ export class Debris {
     mat.diffuse = new Color(1, 1, 1);
     mat.diffuseVertexColor = true;
     mat.vertexColorGamma = true;
-    mat.useMetalness = true;
-    mat.metalness = 0;
-    mat.gloss = 0.25;
+    applySurface(mat, 'debris');
     maskedEmissive(mat, 1.4);
     mat.update();
     scope.own(mat);

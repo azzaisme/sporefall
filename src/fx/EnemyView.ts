@@ -31,6 +31,7 @@ import { Rng } from '../math/seededRandom';
 import { addScaled, cross, dot, lerp, normalize, set, sub, v3, type V3 } from '../math/vec3';
 import type { CollisionWorld } from '../world/CollisionWorld';
 import type { FxBatch } from './FxBatch';
+import { applySurface } from '../art/Surfaces';
 
 interface SpeciesAsset {
   readonly def: EnemyModelDef;
@@ -196,9 +197,7 @@ export class EnemyView {
     material.diffuse = new Color(1, 1, 1);
     material.diffuseVertexColor = true;
     material.vertexColorGamma = true;
-    material.useMetalness = true;
-    material.metalness = 0;
-    material.gloss = 0.46;
+    applySurface(material, 'creature');
     material.emissive = new Color(def.glow[0], def.glow[1], def.glow[2]);
     material.emissiveVertexColor = true;
     material.emissiveVertexColorChannel = 'a';

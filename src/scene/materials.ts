@@ -1,6 +1,7 @@
 /** Small helpers for creating owned PlayCanvas materials. */
 import { Color, StandardMaterial } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
+import { applySurface } from '../art/Surfaces';
 
 export interface SimpleMaterialOptions {
   diffuse: string;
@@ -25,9 +26,7 @@ export function createMaterial(scope: ResourceScope, name: string, o: SimpleMate
     m.emissive = hexColor(o.emissive);
     m.emissiveIntensity = o.emissiveIntensity ?? 1;
   }
-  m.useMetalness = true;
-  m.metalness = o.metalness ?? 0;
-  m.gloss = o.gloss ?? 0.25;
+  applySurface(m, { gloss: o.gloss ?? 0.25, specularity: 0.5, metalness: o.metalness ?? 0 });
   m.update();
   scope.own(m);
   return m;

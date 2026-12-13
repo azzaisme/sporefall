@@ -27,6 +27,7 @@ import type { PlanetData } from '../world/Planet';
 import type { PlanetView } from '../world/PlanetView';
 import type { DepositView } from './DepositView';
 import { additiveMaterial, FxBatch, glowTexture } from './FxBatch';
+import { applySurface } from '../art/Surfaces';
 
 const CYAN: [number, number, number] = [0.35, 1, 1];
 const TRACER: [number, number, number] = [1, 0.72, 0.38];
@@ -149,9 +150,7 @@ export class FxSystem {
     orbMat.emissiveVertexColor = true;
     orbMat.emissiveVertexColorChannel = 'rgb';
     orbMat.emissiveIntensity = 1.6;
-    orbMat.useMetalness = true;
-    orbMat.metalness = 0;
-    orbMat.gloss = 0.8;
+    applySurface(orbMat, 'orb');
     orbMat.update();
     scope.own(orbMat);
     const orbMesh = createMesh(device, buildOrb().build(), scope);

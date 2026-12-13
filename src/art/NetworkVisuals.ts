@@ -12,6 +12,7 @@ import type { BeltLayout } from '../world/BeltGenerator';
 import type { PlanetSurvey } from '../world/Planet';
 import { createMesh } from './MeshFactory';
 import { buildNetworkGeometry, type StrandGeometry } from './NetworkGeometry';
+import { applySurface } from './Surfaces';
 
 const PULSE_CHUNK_SRC = /* glsl */ `
 uniform float material_emissiveIntensity;
@@ -83,9 +84,7 @@ export class NetworkVisuals {
     m.emissive = new Color(1, 1, 1);
     m.emissiveVertexColor = true;
     m.emissiveIntensity = 1;
-    m.useMetalness = true;
-    m.metalness = 0;
-    m.gloss = 0.45;
+    applySurface(m, 'strand');
     m.shaderChunksVersion = '2.24';
     m.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', PULSE_CHUNK);
     m.setParameter('uNetTime', 0);

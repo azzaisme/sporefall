@@ -20,6 +20,7 @@ import { tangentBasis } from '../math/sphere';
 import { normalize, v3 } from '../math/vec3';
 import type { PlanetData } from '../world/Planet';
 import type { PlanetView } from '../world/PlanetView';
+import { applySurface } from '../art/Surfaces';
 
 const VEIN_CHUNK = /* glsl */ `
 uniform float material_emissiveIntensity;
@@ -77,9 +78,7 @@ export class EnvironmentView {
     pm.diffuse = new Color(1, 1, 1);
     pm.diffuseVertexColor = true;
     pm.vertexColorGamma = true;
-    pm.useMetalness = true;
-    pm.metalness = 0;
-    pm.gloss = 0.62;
+    applySurface(pm, 'membrane');
     pm.emissive = new Color(1, 0.48, 0.12);
     pm.emissiveVertexColor = true;
     pm.emissiveVertexColorChannel = 'a';
@@ -112,9 +111,7 @@ export class EnvironmentView {
     vm.diffuse = new Color(0.5, 0.42, 0.42);
     vm.diffuseVertexColor = true;
     vm.vertexColorGamma = true;
-    vm.useMetalness = true;
-    vm.metalness = 0;
-    vm.gloss = 0.5;
+    applySurface(vm, 'strand');
     vm.emissive = new Color(1, 1, 1);
     vm.emissiveVertexColor = true;
     vm.emissiveIntensity = 1;

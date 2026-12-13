@@ -34,6 +34,7 @@ import { BEACON_DIMENSIONS, HEART_DIMENSIONS, type BeaconFrame, type HeartFrame 
 import { FxBatch } from './FxBatch';
 import { GroundDecals } from './GroundDecals';
 import type { RadialCamera } from '../player/RadialCamera';
+import { applySurface, type SurfaceName } from '../art/Surfaces';
 
 const PINK: [number, number, number] = [0.84, 0.29, 0.54];
 const PINK_HOT: [number, number, number] = [1, 0.71, 0.84];
@@ -41,15 +42,13 @@ const WARM: [number, number, number] = [1, 0.62, 0.26];
 const WARM_HOT: [number, number, number] = [1, 0.86, 0.6];
 const ARENA_RADIUS = 9;
 
-function vcMaterial(name: string, gloss: number, scope: ResourceScope, emissive = false): StandardMaterial {
+function vcMaterial(name: string, surface: SurfaceName, scope: ResourceScope, emissive = false): StandardMaterial {
   const m = new StandardMaterial();
   m.name = name;
   m.diffuse = new Color(1, 1, 1);
   m.diffuseVertexColor = true;
   m.vertexColorGamma = true;
-  m.useMetalness = true;
-  m.metalness = 0;
-  m.gloss = gloss;
+  applySurface(m, surface);
   if (emissive) {
     m.emissive = new Color(1, 1, 1);
     m.emissiveVertexColor = true;
@@ -155,7 +154,7 @@ export class ContractView {
     parent.addChild(this.root);
     this.fx = new FxBatch(app, scope, this.root, 'contract', 1400, 1.6);
     this.decals = new GroundDecals(app, scope, this.root, collision, 400);
-    this.matte = vcMaterial('contract-matte', 0.3, scope);
+    this.matte = vcMaterial('contract-matte', 'rock', scope);
     // One local light for the heart the player is at (spec §12.2: "local point light for heart …
     // only if affordable" — a single unshadowed omni, moved to the active heart).
     this.heartLight = new Entity('heart-light');
@@ -182,8 +181,8 @@ export class ContractView {
     const app = this.app;
     const scope = this.scope;
     const parts = buildHeartModel(id.charCodeAt(0) * 31 + 7);
-    const glow = vcMaterial(`heart-glow-${id}`, 0.6, scope, true);
-    const shell = vcMaterial(`heart-shell-${id}`, 0.75, scope, true);
+    const glow = vcMaterial(`heart-glow-${id}`, 'membrane', scope, true);
+    const shell = vcMaterial(`heart-shell-${id}`, 'membrane', scope, true);
     shell.emissiveIntensity = 0.55;
     shell.update();
     const membraneMat = new StandardMaterial();
@@ -254,7 +253,7 @@ export class ContractView {
   private buildBeacon(f: BeaconFrame): void {
     const app = this.app;
     const scope = this.scope;
-    const glow = vcMaterial('beacon-glow', 0.6, scope, true);
+    const glow = vcMaterial('beacon-glow', 'glass', scope, true);
     const parts = buildBeaconModel();
     const root = new Entity('last-light-beacon');
     root.setPosition(f.base.x, f.base.y, f.base.z);
@@ -268,7 +267,7 @@ export class ContractView {
     } catch {
       sp = buildFallbackShuttle();
     }
-    const shuttleGlow = vcMaterial('shuttle-glow', 0.6, scope, true);
+    const shuttleGlow = vcMaterial('shuttle-glow', 'glass', scope, true);
     const shuttle = new Entity('extraction-shuttle');
     const hullE = new Entity('hull');
     const addParts = (e: Entity, p: ModelParts) => render(e, [{ geo: p.matte, material: this.matte }, { geo: p.glow, material: shuttleGlow }], app, scope);

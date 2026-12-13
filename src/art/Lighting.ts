@@ -91,7 +91,10 @@ export class Lighting {
     this.root.addChild(this.sun);
     // Rim from the visible sun: outlines silhouettes facing it (orange-gold edge light).
     this.rim = new Entity('sun-rim');
-    this.rim.addComponent('light', { type: 'directional', color: hexColor('#ff9a4a'), intensity: 0.85, castShadows: false });
+    // Chunk 17: diffuse only. The rim sits behind silhouettes, so its specular lobe hit every
+    // glossy surface at grazing angles — the hot edge streaks on stalks, caps and creatures that
+    // read as plastic. Highlights now come from the key alone (shared surfaces in art/Surfaces.ts).
+    this.rim.addComponent('light', { type: 'directional', color: hexColor('#ff9a4a'), intensity: 0.85, castShadows: false, affectSpecularity: false });
     this.rim.setRotation(rotationWithUp(o.sunDir));
     this.root.addChild(this.rim);
 

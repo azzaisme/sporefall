@@ -15,6 +15,7 @@ import { Color, SHADERLANGUAGE_GLSL, SHADERLANGUAGE_WGSL, StandardMaterial } fro
 import type { ResourceScope } from '../app/ResourceScope';
 import type { Biome } from '../config/biomes';
 import type { MaterialClass } from './ProceduralModels';
+import { applySurface, type SurfaceName } from './Surfaces';
 
 export interface WorldMaterials {
   readonly terrain: StandardMaterial;
@@ -45,15 +46,13 @@ export function maskedEmissive(m: StandardMaterial, intensity: number): void {
   m.getShaderChunks(SHADERLANGUAGE_WGSL).set('emissivePS', MASKED_EMISSIVE_WGSL);
 }
 
-function vcMaterial(name: string, gloss: number, scope: ResourceScope): StandardMaterial {
+function vcMaterial(name: string, surface: SurfaceName, scope: ResourceScope): StandardMaterial {
   const m = new StandardMaterial();
   m.name = name;
   m.diffuse = new Color(1, 1, 1);
   m.diffuseVertexColor = true;
   m.vertexColorGamma = true;
-  m.useMetalness = true;
-  m.metalness = 0;
-  m.gloss = gloss;
+  applySurface(m, surface);
   scope.own(m);
   return m;
 }
@@ -64,17 +63,17 @@ export const GLOW_INTENSITY = 0.85;
 export const MASK_INTENSITY = 1.6;
 
 export function createWorldMaterials(biome: Biome, scope: ResourceScope): WorldMaterials {
-  const terrain = vcMaterial('terrain', 0.16, scope);
+  const terrain = vcMaterial('terrain', 'terrain', scope);
   terrain.update();
   void biome;
 
-  const matte = vcMaterial('prop-matte', 0.22, scope);
+  const matte = vcMaterial('prop-matte', 'rock', scope);
   maskedEmissive(matte, MASK_INTENSITY);
   matte.update();
-  const waxy = vcMaterial('prop-waxy', 0.5, scope);
+  const waxy = vcMaterial('prop-waxy', 'waxy', scope);
   maskedEmissive(waxy, MASK_INTENSITY);
   waxy.update();
-  const glow = vcMaterial('prop-glow', 0.7, scope);
+  const glow = vcMaterial('prop-glow', 'crystal', scope);
   glow.emissive = new Color(1, 1, 1);
   glow.emissiveVertexColor = true;
   glow.emissiveVertexColorChannel = 'rgb';

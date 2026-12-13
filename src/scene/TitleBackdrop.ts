@@ -26,6 +26,7 @@ import { TerrainSampler } from '../world/TerrainSampler';
 import { buildCubeSphereGeometry } from '../world/PlanetGeometry';
 import { PostFx, TONE_MAPPING, type QualityProfile } from './RenderQuality';
 import { hexColor } from './materials';
+import { applySurface, type SurfaceName } from '../art/Surfaces';
 
 const SEED = 0x51f0;
 /** Asteroid orientation (degrees); it only sways slightly around this so the thread stays rooted. */
@@ -33,15 +34,13 @@ const ASTEROID_EULER: readonly [number, number, number] = [12, -25, 6];
 /** Unit direction toward the sun (upper right, behind the asteroid → warm rim light). */
 const SUN_DIR = normalize(v3(), v3(0.5, 0.3, -0.81));
 
-function vcMaterial(name: string, gloss: number, scope: ResourceScope, emissive = 0): StandardMaterial {
+function vcMaterial(name: string, surface: SurfaceName, scope: ResourceScope, emissive = 0): StandardMaterial {
   const m = new StandardMaterial();
   m.name = name;
   m.diffuse = new Color(1, 1, 1);
   m.diffuseVertexColor = true;
   m.vertexColorGamma = true;
-  m.useMetalness = true;
-  m.metalness = 0;
-  m.gloss = gloss;
+  applySurface(m, surface);
   if (emissive > 0) {
     m.emissive = new Color(1, 1, 1);
     m.emissiveVertexColor = true;
@@ -88,12 +87,12 @@ export class TitleBackdrop {
     app.root.addChild(this.root);
     let tris = 0;
 
-    const terrainMat = vcMaterial('title-terrain', 0.18, scope);
-    const matte = vcMaterial('title-matte', 0.25, scope);
-    const waxy = vcMaterial('title-waxy', 0.5, scope);
-    const crystalGlow = vcMaterial('title-crystal', 0.7, scope, 0.75);
-    const fungalGlow = vcMaterial('title-fungal', 0.5, scope, 0.7);
-    const propGlow = vcMaterial('title-prop-glow', 0.6, scope, 0.6);
+    const terrainMat = vcMaterial('title-terrain', 'terrain', scope);
+    const matte = vcMaterial('title-matte', 'rock', scope);
+    const waxy = vcMaterial('title-waxy', 'waxy', scope);
+    const crystalGlow = vcMaterial('title-crystal', 'crystal', scope, 0.75);
+    const fungalGlow = vcMaterial('title-fungal', 'waxy', scope, 0.7);
+    const propGlow = vcMaterial('title-prop-glow', 'crystal', scope, 0.6);
     this.glowMats.push({ m: crystalGlow, base: 0.75, amp: 0.12, phase: 0 }, { m: fungalGlow, base: 0.7, amp: 0.3, phase: 1.7 });
 
     // ---- Foreground asteroid (dark basalt, darker than the Safehaven palette).
