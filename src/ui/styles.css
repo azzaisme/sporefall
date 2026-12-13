@@ -1044,3 +1044,10 @@ html.vp-short .hud-brand { height: 2.45em; }
 html.vp-short .hud-wordmark { font-size: 1.65em; }
 html.vp-short .slot-card { height: 2.9em; }
 html.vp-short .tutorial-reminder { bottom: calc(var(--gutter) + 3.6rem); }
+
+/* Benchmark mode (#bench): self-driving fps probe for phones and desktops. */
+#bench { position: fixed; z-index: 50; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); max-width: min(96vw, 560px); padding: 10px; background: rgba(8, 6, 16, 0.82); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 10px; color: #fff; pointer-events: auto; }
+#bench pre { margin: 0 0 8px; font: 600 13px/1.35 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#bench .bench-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#bench .btn { min-height: 44px; padding: 6px 10px; font-size: 13px; letter-spacing: 0.04em; }
+#bench .bench-result { color: #7ff3ff; }

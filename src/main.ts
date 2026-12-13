@@ -7,6 +7,7 @@ import { GameApp } from './app/GameApp';
 import { UIManager } from './ui/UIManager';
 import { Diagnostics } from './debug/Diagnostics';
 import { el, button } from './ui/dom';
+import { Bench, isBench } from './debug/Bench';
 
 function showUnsupported(mount: HTMLElement, title: string, message: string, steps: readonly string[]): void {
   const retry = button('RETRY', 'reload', { className: 'btn btn-primary' });
@@ -48,6 +49,8 @@ function boot(): void {
   if (__SPOREFALL_TEST_HOOKS__) {
     void import('./debug/TestHooks').then((m) => m.installTestHooks(game, () => diagnostics.isVisible, ui));
   }
+
+  if (isBench()) new Bench(game, mount);
 
   void game.load();
 }

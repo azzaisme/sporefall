@@ -28,7 +28,9 @@ export function isTouchOnly(win: Window = window): boolean {
 }
 
 export function checkCapabilities(): CapabilityResult {
-  if (isTouchOnly()) {
+  // Benchmark mode (#bench) is self-driving, so phones and tablets may run it.
+  const bench = typeof window !== 'undefined' && window.location.hash === '#bench';
+  if (!bench && isTouchOnly()) {
     return {
       ok: false,
       reason: 'touch',

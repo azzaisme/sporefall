@@ -8,6 +8,7 @@
  * "Click to resume" when the browser denies the lock.
  */
 import { InputState } from './InputState';
+import { isBench } from '../debug/Bench';
 import type { ResourceScope } from './ResourceScope';
 
 export interface InputCallbacks {
@@ -88,6 +89,13 @@ export class InputManager {
   /** Request pointer lock. Must be called from a trusted user gesture handler. */
   requestCapture(): void {
     if (this.simulated) return;
+    // Benchmark mode (#bench) runs on touch devices without pointer lock: emulate the capture.
+    if (isBench()) {
+      this.simulated = true;
+      this.state.setCaptured(true);
+      this.callbacks.onCaptureChange(true);
+      return;
+    }
     const doc = this.canvas.ownerDocument;
     if (doc.pointerLockElement === this.canvas) {
       this.state.setCaptured(true);
