@@ -599,7 +599,9 @@ export class RunWorld {
 
   /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
   renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay, alpha = 1): void {
-    if (this.pendingWarm && this.enemyView && this.fx) {
+    // Only once the run camera is live (the root is disabled behind the deploy screen, so nothing
+    // would be drawn — the first attempt compiled nothing).
+    if (this.pendingWarm && this.root.enabled && this.enemyView && this.fx) {
       // Shader warm-up (GPU_QA §3.3): creature forward + shadow programs and the muzzle flashes
       // compile now, as sub-pixel specks 1.2 m ahead of the camera, not at first contact / shot.
       this.pendingWarm = false;

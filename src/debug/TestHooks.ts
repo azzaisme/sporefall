@@ -117,7 +117,7 @@ export interface SporefallTestApi {
   /** QA only (chunk 17 render audit): stop simulated time (app.timeScale 0) so captures are repeatable. */
   freezeTime(on: boolean): boolean;
   /** QA only (chunk 17): triangles / mesh instances submitted by enabled layers (see GameApp.sceneTriangles). */
-  sceneStats(): { triangles: number; meshInstances: number; shaders: number; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } };
+  sceneStats(): { triangles: number; meshInstances: number; shaders: number; shaderNames: string[]; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } };
 }
 
 /** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */

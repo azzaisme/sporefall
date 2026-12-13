@@ -61,6 +61,9 @@ async function frameMs(page: Page, frames = 24): Promise<number> {
 }
 
 async function capture(page: Page, quality: string, scene: string): Promise<void> {
+  // RA_ONLY filters the SCREENSHOT only; every positioning step still runs, so a scene is framed
+  // identically whatever subset is captured (deterministic A/B across runs).
+  if (!want(scene.replace(/-far$/, ''))) return;
   await api(page, 'freezeTime', true);
   await page.waitForTimeout(350);
   const name = `${quality}-${scene}`;
@@ -110,25 +113,26 @@ async function lookHorizon(page: Page, upTilt: number): Promise<void> {
 for (const quality of QUALITIES) {
   test(`render audit ${quality}: Safehaven views, creatures, deposit, belt`, async ({ page }) => {
     test.setTimeout(900_000);
+    const SCENES = ['fp', 'horizon', 'deposit', 'terminal', 'skitter', 'bulwark', 'sporeling', 'fire', 'world', 'belt'];
+    test.skip(ONLY.length > 0 && !ONLY.some((o) => SCENES.includes(o)), 'no scene selected');
     await begin(page, quality, 'CONTRACT-7');
-    if (want('fp')) await capture(page, quality, 'fp');
-    if (want('horizon')) {
+    await capture(page, quality, 'fp');
+    {
       await lookHorizon(page, 0.3);
       await page.waitForTimeout(400);
       await capture(page, quality, 'horizon');
     }
-    if (want('deposit')) {
+    {
       await api(page, 'approachDeposit', null, 1.9);
       await page.waitForTimeout(500);
       await capture(page, quality, 'deposit');
     }
-    if (want('terminal')) {
+    {
       await api(page, 'approachTerminal', 3.2);
       await page.waitForTimeout(500);
       await capture(page, quality, 'terminal');
     }
     for (const [sp, d, az, h] of [['skitter', 2.4, 35, 0.9], ['bulwark', 3.6, 30, 1.4], ['sporeling', 3.4, 30, 1.3]] as const) {
-      if (!want(sp)) continue;
       const id = await api<string>(page, 'spawnEnemy', sp, 7, { emerge: false, aggro: false });
       await page.waitForTimeout(500);
       await api(page, 'freezeEnemies', true);
@@ -143,7 +147,7 @@ for (const quality of QUALITIES) {
       await api(page, 'freezeEnemies', false);
       await page.waitForTimeout(1300);
     }
-    if (want('fire')) {
+    {
       const id = await api<string>(page, 'spawnEnemy', 'bulwark', 7, { emerge: false, aggro: false });
       await page.waitForTimeout(400);
       await api(page, 'freezeEnemies', true);
@@ -157,14 +161,14 @@ for (const quality of QUALITIES) {
       await api(page, 'freezeEnemies', false);
       await page.waitForTimeout(800);
     }
-    if (want('world')) {
+    {
       const other: string = (await s(page)).belt.worlds.map((w: Any) => w.id).find((wid: string) => wid !== 'S');
       await api(page, 'frameWorld', other, 40);
       await page.waitForTimeout(600);
       await capture(page, quality, 'world');
       await api(page, 'frameWorld', null);
     }
-    if (want('belt')) {
+    {
       await api(page, 'frameCamera', 'belt');
       await page.waitForTimeout(900);
       await capture(page, quality, 'belt');
@@ -217,7 +221,12 @@ test('render audit: first-use hitches', async ({ page }) => {
       for (let i = 1; i < t.length; i++) m = Math.max(m, t[i]! - t[i - 1]!);
       return Math.round(m);
     }).then(async (m) => {
-      if (key) out[`${key}-shaders`] = ((await api(page, 'sceneStats')).shaders as number) - sh0;
+      if (key) {
+        const st = await api(page, 'sceneStats');
+        const n = (st.shaders as number) - sh0;
+        out[`${key}-shaders`] = n;
+        if (n > 0) console.log(`audit hitch ${key} compiled: ${(st.shaderNames as string[]).slice(-n).join(' | ')}`);
+      }
       return m;
     });
   };
