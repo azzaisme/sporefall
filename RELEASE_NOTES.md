@@ -24,6 +24,9 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 ### World look pass (chunk 16a)
 - The world moved toward the owner's target-look image: dusky violet ambient and fills, a purple-black nebula sky with a large orange-gold sun and drifting asteroid debris, glowing magenta fungi with orange gills and translucent stalks, denser glowing ground cover, gem-like cyan crystals with sparkle, glowing fungal veins and pods over rocks and arches, purple-magenta creatures (the Skitter has glowing pustules and a fanged maw), an orange / white / charcoal Rivet Carbine with cyan light strips, hotter muzzle flash and impact sparks, slanted damage numbers and a faint spore drift. Gameplay, collision and balance are unchanged. Comparison sheets: `qa/screenshots/m16a-compare-*.jpg`; details in `IMPLEMENTATION_STATUS.md` §33.
 
+### World look pass 2 (chunk 16c)
+- Denser, front-lit worlds closer to the target image: the key light now comes from behind the spawn camera (the sun stays in the sky as a warm rim light), so the purple ground, creatures and the neighbour planetoids read lit instead of backlit. Visual-only set dressing on every world — towering mushroom groves, frost-blue decorative crystal outcrops and vein-covered rock piles rooted in existing rock clusters, glowing ground veins and glowing meadows — and a framed Safehaven first view (groves on one side, the terminal and crystals on the other, the first deposit clear ahead). Neighbour worlds are crowned with mushrooms and crystals. Every creature species now has glowing orange-yellow spots and a glowing maw or eyes, a cooler periwinkle rim that separates it from magenta mushrooms, and is brighter in high-contrast mode. Mining deposits remain the only cyan crystals. Gameplay, collision and balance are unchanged. Comparison sheets: `qa/screenshots/m16c-compare-*.jpg`, `m16c-creatures.jpg`; details in `IMPLEMENTATION_STATUS.md` §34.
+
 ### Packaging
 - `npm run package` builds the ZIP and verifies it (relative paths, no source maps, no test hooks). `npm run package:smoke` boots the extracted ZIP from a nested path and inside a cross-origin iframe, with pointer lock, focus/blur pause and fullscreen.
 - Third-party code: PlayCanvas Engine 2.24.4 (MIT) only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -35,7 +38,7 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 - **No human playtest yet** (owner decision). Run length, difficulty feel, "first 90 seconds enjoyable" and the audio mix are unverified by people. Nobody has listened to the audio; previews are in `qa/audio/`.
 - **No real-GPU measurement.** All frame and draw-call numbers come from headless Chromium with SwiftShader (software GL).
 - **The economy pays above the spec's 500–850 M band**: the bot earns about 1,070–1,450 M on Normal and buys its whole 14-item list. **Hard may be too forgiving** for a strong player (the bots win 5/5).
-- **The High quality preset uses about 330 draw calls** (the 250 aim is for Medium; SSAO's depth prepass redraws opaque meshes). If High struggles on real hardware, turn off SSAO in High first.
+- **The High quality preset uses about 327 draw calls** (the 250 aim is for Medium; SSAO's depth prepass redraws opaque meshes). If High struggles on real hardware, turn off SSAO in High first.
 - **Retained JS heap grows about 0.2 MB per restart** (bounded and tested; the cause has not been identified).
 - The first seconds after deploying can hitch while shaders compile (4–9 s in SwiftShader; not measured on hardware).
 - Desktop only: mouse and keyboard, WebGL 2. Tested only in headless Chromium. Firefox, Safari and real Chrome/Edge have not been tested.

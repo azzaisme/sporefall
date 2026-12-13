@@ -1559,3 +1559,80 @@ Final gates: see §33.7.
 - Palette the world now uses (for HUD accents): magenta `#ff4fc4` / `#dc56c0`, orange `#ff8a26` / `#e8701c`, cyan `#2ef0f0` / `#b0ffff`, sky purple-black `#06030d`–`#150b26`, violet ambient `#4e4072`. HUD text must stay legible over bright magenta caps and the sun (top-left corner of the first view now has the sun in it — the current top-left HUD block sits over it in `m6-safehaven-fp.png`, still legible thanks to the text shadow, but a backing panel like the reference's would help).
 - Keep: high-contrast stroke rules (`html.high-contrast …`), the crosshair keep-out ring for damage numbers, `ui.spec` overlap checks at 720/1080/small, and live key-binding labels.
 - The carbine's on-gun screen is static; if 16b wants a live ammo readout on the gun, it needs a small dynamic texture or a DOM overlay projected to the gun (the HUD already shows the count).
+
+## 34. Chunk 16c: world look 2 (density, front lighting, creatures, first-view composition)
+
+Target: `docs/reference/target-look.png`. Owner review of 16a: palette right, but (1) too sparse, (2) too dark / backlit, (3) only the Skitter got the creature treatment and creatures blend into magenta mushrooms; make the reference's first view the goal for the Safehaven spawn. Constraints unchanged: everything procedural, no gameplay / collision / balance changes, HUD restyle is 16b.
+
+### 34.1 Comparisons (`qa/screenshots/`, Medium, SwiftShader 1280×720)
+- `m16c-compare-reference.jpg`: the reference next to the Safehaven first view (first contract `SURVEY-12` and `CONTRACT-7`), carbine fire at a Bulwark, a Skitter close-up and the sky with the neighbour worlds.
+- `m16c-compare-before-after-1.jpg` (both first views, sky) and `m16c-compare-before-after-2.jpg` (Sporeling, Bulwark, Violet Lung): before = 16a (commit `691c540`), after = this chunk, same seeds and framing.
+- `m16c-creatures.jpg`: all five species close up plus the high-contrast mixed-telegraph view.
+- Every release screenshot (`m0`–`m6`) was recaptured on Medium with this chunk's code (§34.6).
+
+### 34.2 What changed (all render-only)
+- **Lighting** (`art/Lighting.ts`, `scene/RunWorld.ts`, `player/RadialCamera.ts`): the shadow-casting KEY is decoupled from the sun disc. The sun stays where 16a put it (in the top corner of the first view, sky disc + corona) and now drives a warm orange **rim** light (`sun-rim`, no shadows) that outlines silhouettes facing it. The key comes from behind the spawn camera over the shoulder opposite the sun (145° azimuth, 38° up; `RunWorld.keyDir`), so the spawn ground, creatures and the framed neighbour worlds are front-lit instead of black silhouettes. Ambient `#4e4072` → `#6a58a0`, violet sky fill 0.6 → 0.8 (+ night boost as before), key 2.3 → 1.85. The viewmodel key and the QA world framing follow `keyDir`. Safehaven's strata were lifted to a mid-purple (`#33294f` / `#71619f`), its fungus stalks toned down from near-white to pink-lilac.
+- **Set dressing** (`world/SetDressing.ts`, `art/DressingModels.ts`, new): visual-only, NO collision, own RNG (`dressing`), so placement, collision, navigation and every other generator are untouched (unit-tested):
+  - *Anchored* on every world: towering mushroom groves (6–9.5 m main stalk + companions, magenta families only), decorative crystal outcrops (rock plinth + tall frost-blue shards) and chunky rock piles with glowing veins / pods, rooted **inside the footprint of existing solid landmark clusters** (grove stalks ≤ 0.6 × footprint off-centre, outcrops / rock piles sized to spill ≤ 0.5 m past the footprint). Nothing new can be walked into in open ground; caps tower overhead.
+  - *Framing* on the start world only: clusters inside the first view are dressed first (grove side = the side without the terminal, outcrop / rocks on the terminal side), then free slots fill the gaps: a near grove, horizon groves rising over the tiny planet's horizon, an outcrop + rocks, and crystals rising behind the terminal. Rules (`DRESSING_RULES`): no free tall piece within 17° of the view centre (the onboarding deposit ≈ 5 m ahead stays clear), the terminal bearing ±10° (+ the piece's angular size) stays clear up to 3 m past the terminal, reserved circles + 1.4 m, deposits + 2.2 m (decor crystals + 4 m), gameplay anchors + 1.8 m, springcaps + 1 m, existing solids + 0.6 m and the walking corridors (arrival / landing circles ↔ terminal, pads, heart, beacon, nearby deposits) ± 1.7 m.
+  - *Ground veins*: glowing branching vein decals (flat two-band ribbons hugging the terrain, biome accent magenta with some cyan) creeping out of clusters and dressing pieces, around the spawn and scattered over every world; never in reserved circles (the arrival core keeps its inner 2.2 m) or within 0.8 m of a deposit.
+  - *Meadows* (`world/FloraScatter.ts`): free glowing sprout patches (+ small fungi and pebbles) across open ground, appended after the 16a echoes (same instanced draws, Medium/High only).
+  - Rendering: one CPU-merged planet-local mesh per material class on the active world (**3 draws**, no shadows), built as time-sliced steps inside the existing `PlanetView` job. Essential pieces (framing, a third of the anchored pieces and veins) come first in the index buffer, so **Low draws only that range** (`primitive.count`, live on quality change). Distant world views merge the groves / outcrops (far LOD: fewer segments, no small fry) into their existing landmark meshes (**0 extra draws**), so neighbour planetoids are crowned with mushrooms and crystals.
+- **Readability of decorative crystals**: frost-blue / periwinkle shards (`DECOR_CRYSTAL`), taller and thinner than any deposit, rooted on rock, dimmer, no sparkles, no prompt, kept 4 m + footprint from every deposit. Mining deposits stay the only saturated cyan crystals (unchanged colour, sparkles and prompt).
+- **Spawn composition** (`app/RunSession.ts`): first-view pitch −4.6° → −6.9° so more of the dressed ground is in frame; framed worlds (top ≤ 24°) stay inside the 65° FOV (`belt.spec` first-view visibility passes).
+- **Creatures** (`art/EnemyModels.ts`, `fx/EnemyView.ts`): a vertex-alpha HOT band (0.925–0.975, `HOT_ALPHA` 0.95) marks self-coloured glow organs; the enemy material's emissive chunk (GLSL + WGSL) emits the vertex colour there and the species glow elsewhere, so every species carries orange-yellow spots / maws while keeping its signature glow and telegraph flare. Skitter: pustules + fanged maw (unchanged look, now HOT). Sporeling: hot cap speckles, hot spots on the pelvis, glowing spitter throat. Leaper: hot spots along the haunch, glowing maw between the needle mandibles. Bulwark: hot spots on the soft rear (reads "unarmoured" from behind), glowing maw under the plough. Nodekeeper: hot spots ringing the node bulb. Silhouettes unchanged. Triangles: Skitter 3,806, Sporeling 2,572, Leaper 1,876, Bulwark 3,006, Nodekeeper 3,942 (all < 4k).
+- **Creature contrast**: `ANATOMY.chitinRim` `#d064b8` (pink) → `#a9b8ff` (cool periwinkle), so outlines separate from magenta caps and the purple ground. **High contrast** now also reaches the creatures: diffuse × 1.3 and organ / hot-spot glow × 1.6 (`EnemyView.highContrast`), on top of the existing threat decals.
+
+### 34.3 Performance (draw calls, SwiftShader)
+| View | Low | Medium (aim ≤ 250) | High |
+|---|---|---|---|
+| Safehaven first view (`quality.spec` / probe) | 172 (16a 170) | **218–220** (16a 214) | see §34.7 |
+| Glass Reef, 3 weapons + Bulwark (`m6-fire-*`) | — | 227–241 (16a 231–246) | — |
+| Belt overview / title | — | 104 / 35 (unchanged) | — |
+| Heart views / escape | — | 199–217 / 74–149 | — |
+- Cost: +3 draws on the active world (merged dressing), +0 on distant worlds; the meadows join existing instanced draws. Dressing triangles ≈ 17–45k per world on Medium (≈ 6–16k essential range on Low); distant views add ≈ 2–8k per world (far LOD). No new shadow casters.
+- Frame time: headless SwiftShader is noisy (median ≈ 200–300 ms per frame on Medium for both 16a and 16c at the first view and the terminal; no consistent difference measured). Real GPUs unmeasured.
+- Low stays light: essential dressing only, no meadows / echoes, half the debris, no spore drift, no bloom.
+
+### 34.4 Accessibility
+- Reduced motion: nothing new moves (dressing and veins are static).
+- High contrast: creatures brighter with stronger organ glow (above); threat / objective decals unchanged. Checked in `m4-mixed-telegraphs.png`, `m6-hud-high-contrast-720.png` and `m6-enemy-*-far.png`.
+- Decor crystals vs deposits: see §34.2 (colour, shape, placement, no sparkles).
+
+### 34.5 Commands run and results (2026-12-13, this branch)
+```
+npm test (mid-chunk)                                               → 45 files passed, 1 skipped; 418 passed, 1 skipped
+E2E_QUALITY=default QA_ART=1 npx playwright test --trace off       → 62 passed, 2 failed, 2 skipped (48.5 min) — Medium screenshots
+E2E_QUALITY=default npx playwright test enemies.spec upgrades.spec → 7 passed (the two failures above, rerun)
+```
+- The two Medium failures were timeouts in SwiftShader (run start overlay > 10 s; player speed not under 0.5 m/s within 5 s after releasing W). Both passed on the immediate rerun and both screenshot sets they write were recaptured by it. They are timing flakes of the slow software renderer at Medium, not logic failures, but they did not occur in 16a's Medium run, so the heavier Medium scene may make them more likely.
+
+### 34.6 What still differs from the reference (honest)
+- **Fidelity**: still a faceted low-poly cousin of a painterly render — no GI, subsurface, volumetrics or texture detail. Mushroom caps read as flat lit colour, stalks as smooth tubes; the reference's ribbed, translucent caps and gnarled roots are not reproduced.
+- **Density / composition**: much denser, and the first view is now framed by groves on one side and the terminal plus crystals on the other, but the corridor and clearance rules (deposits, terminal sight line, walking routes) keep the centre and the terminal side fairly open; the reference packs crystal walls and boulders right into the foreground corners. On a 18 m planet the horizon is ≈ 7.5 m away, so "far" framing pieces rise over the horizon rather than receding into a valley as in the reference.
+- **Visual-only start-world framing**: a few free framing pieces (the near grove, horizon groves, an outcrop / rock pile) stand in open ground with no collision. They are kept off every route and target, but a player who walks to one can pass through it. Anchored pieces sit in existing collision.
+- **Crystals**: decorative crystals are deliberately frost-blue, not the reference's cyan, so mining targets stay unambiguous. Deposit sizes are gameplay and stayed small.
+- **Ground**: veins and meadows add glow, but the ground is still flat-shaded facets without pebble / crack texture; the reference ground is darker and more detailed.
+- **Lighting**: the key light no longer matches the visible sun direction (the sun is a rim light) — an art-directed cheat like the reference's; on other worlds and the night side the lighting varies as before.
+- **Creatures**: hot spots and maws on every species, but they are small relative to the reference's huge glowing-spotted spider; the Skitter is still ≈ 1.2 m.
+- **Arches**: the reference's arch with a big glowing pod is only approached by 16a's arch pods; no new arch geometry.
+- **Verification**: headless SwiftShader captures only; colours and bloom on real GPUs and monitors are unverified.
+
+### 34.7 Final gates (idle machine)
+| Command | Result |
+|---|---|
+| `npm ci` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | 45 files passed, 1 skipped; **418 tests passed**, 1 skipped (adds 7 chunk-16c tests in `worldLook.test.ts`: dressing determinism / no collision, budgets, anchoring + spill, clearances incl. first view and terminal, arc distance, decor crystal colour, creature hot spots) |
+| `npm run build` | exit 0 (single-chunk size warning as before) |
+| `npm run test:e2e -- --trace off` (suite default Low), 1st run | 53 passed, **3 failed**, 9 skipped (25.1 min): `transfer.spec` E05, `ui.spec` E13 (Nodekeeper target not reached), `upgrades.spec` E04 (speed not < 0.5 within 5 s) — all three are among the last specs of the suite and all passed when rerun on their own (7/7 and 2/2) |
+| `npx playwright test --trace off` (same build, idle machine), 2nd full run | **58 passed, 0 failed, 9 skipped** (26.3 min); `quality.spec` Low 171 / Medium 220 / High 327 draw calls |
+| `npm run package` | exit 0; `release/sporefall-itch.zip` 860.3 KiB zipped (3,060.3 KiB raw) |
+- Honest note: the first full Low run and the Medium QA run each had timing failures late in the suite that the 16a runs did not have; every one passed on rerun and the second full run was green. The heavier scene (≈ +20–45k dressing triangles per world in SwiftShader) may make the slow software renderer's late-suite timeouts more likely; real-GPU cost is unmeasured. If it recurs in CI, the first lever is chunking the merged dressing mesh for frustum culling (it is one planet-wide mesh per class today), the second is trimming the vein / grove triangle counts.
+- The Low suite rewrites `qa/screenshots/`; the committed set is the Medium recapture (§34.5), restored from git after the gate runs.
+
+### 34.8 Notes for chunk 16b (HUD restyle)
+- The first view now has bright content in all four corners: the sun (top corner on the sun side), towering magenta / orange caps on the grove side (often the top-left, where the current status block sits), the terminal on the other side, glowing grass at the bottom. Every HUD block needs a backing panel like the reference's (dark translucent, rounded) — text shadows alone will not hold over orange gills and lit caps.
+- Palette now in the world: magenta `#ff4fc4` / caps `#9c2476`–`#f05ab8`, orange gills `#ff8a2c` / `#ffa040`, hot spots `#ffc24a` / `#ffb347`, deposit cyan `#2ef0f0` / `#b0ffff`, decor crystal frost-blue `#4d6cf0` / `#9cb8ff`, creature rim periwinkle `#a9b8ff`, violet ambient `#6a58a0`, purple ground `#33294f`–`#71619f`. Keep HUD cyan for resources / prompts (it matches deposits), avoid frost-blue for interactables (it now means "decoration").
+- The spawn pitch is −6.9°: the reference's HUD layout (objectives top-left, hostility bar top-centre, resources top-right, weapon slots bottom-centre) should be checked against `m3-safehaven-first-view.png`, not the 16a captures.
+- Keep the high-contrast rules (`html.high-contrast …`) and the new creature high-contrast cue in mind if 16b adds an outline or threat-marker option.
