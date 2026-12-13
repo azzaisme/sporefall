@@ -13,7 +13,7 @@
  * read front-lit and warm instead of backlit (the owner's target image is lit the same way).
  */
 import { Color, Entity, Mat4, Quat, SHADOW_PCF3_32F, type AppBase } from 'playcanvas';
-import type { QualityProfile } from '../scene/RenderQuality';
+import { renderDebug, type QualityProfile } from '../scene/RenderQuality';
 import type { ResourceScope } from '../app/ResourceScope';
 import { cross, dot, normalize, set, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import { smoothstep } from '../math/noise';
@@ -142,6 +142,9 @@ export class Lighting {
     l.numCascades = p.shadows.cascades;
     l.shadowDistance = p.shadows.distance;
     l.shadowType = p.shadows.type;
+    const dbg = renderDebug();
+    l.shadowBias = dbg.shadowBias ?? p.shadows.bias;
+    l.normalOffsetBias = dbg.normalBias ?? p.shadows.normalBias;
   }
 
   setActive(active: boolean): void {
