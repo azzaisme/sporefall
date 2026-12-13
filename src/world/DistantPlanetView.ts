@@ -16,6 +16,7 @@ import { buildPlanetGeometrySteps, geodesicTriangleCount } from './PlanetGeometr
 import type { PlanetData } from './Planet';
 import { distantLodFrequency, mergeLandmarks, midLodFrequency, MID_LOD_DISTANCE } from './LandmarkMerge';
 import { buildDressingMeshesSteps, planDressing } from './SetDressing';
+import { setPlanetUniform } from '../art/ShaderDetail';
 
 export class DistantPlanetView {
   readonly root: Entity;
@@ -48,6 +49,8 @@ export class DistantPlanetView {
       meshInstances.push(new MeshInstance(createMesh(device, data, scope), materials.byClass[cls]));
       tris += data.indices.length / 3;
     }
+    // Shared far materials: the planet centre for the shader detail goes on each instance.
+    for (const mi of meshInstances) setPlanetUniform(mi, spec.center, spec.radius);
     this.root.addComponent('render', { meshInstances, castShadows: false, receiveShadows: false });
     this.landmarkTriangles = tris;
     this.drawCalls = meshInstances.length - 1;
@@ -112,7 +115,7 @@ function* buildDistantParts(planet: PlanetData): Generator<void, DistantParts> {
   // into the same per-class meshes (far LOD, no extra draws).
   yield;
   const plan = planDressing({ layout: planet.layout, sampler, biome, seed: spec.seed, start: !!spec.viewDir });
-  const dressing = yield* buildDressingMeshesSteps(plan, biome, 'far', (p) => !p.model.startsWith('dress.rocks.'));
+  const dressing = yield* buildDressingMeshesSteps(plan, biome, 'far', (p) => !p.model.startsWith('dress.rocks.') && p.role !== 'vista');
   for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
     yield;
     const data = mergeLandmarks(planet, cls);

@@ -7,6 +7,8 @@
  * second requestAnimationFrame loop.
  */
 import { detailForQuality, setDetailLevel } from '../art/Detail';
+import { setShaderDetail } from '../art/ShaderDetail';
+import { DRESSING_DEBUG } from '../world/SetDressing';
 import { Application, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, type CameraComponent, type Entity } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import { TIMING } from '../config/timing';
@@ -254,6 +256,7 @@ export class GameApp {
       case 'scene':
         if (!this.backdrop && this.app) {
           setDetailLevel(detailForQuality(this.settings.values.quality));
+          setShaderDetail(renderDebug().shaderDetail ?? QUALITY_PROFILES[this.settings.values.quality].shaderDetail);
           this.backdrop = new TitleBackdrop(this.app, this.scope);
           this.backdrop.reducedMotion = this.settings.values.reducedMotion;
           this.backdrop.applyQuality(QUALITY_PROFILES[this.settings.values.quality]);
@@ -274,6 +277,7 @@ export class GameApp {
     if (this.app) return;
     // QA A/B (test build only): per-cause geometry switches for the chunk 17 audit.
     setGeoAudit(renderDebug().geo);
+    DRESSING_DEBUG.vista = renderDebug().vista !== false;
     const app = new Application(this.canvas, {
       // Chunk 17: no multisampled backbuffer. Every preset renders through the HDR CameraFrame with
       // SMAA (RenderQuality.ts); the MSAA backbuffer only cost resolve bandwidth (and on the Low
@@ -705,6 +709,7 @@ export class GameApp {
       this.session?.world.postFx.setDynamicScale(1);
       const profile = QUALITY_PROFILES[s.quality];
       FxBatch.budgetScale = profile.fxBudget;
+      setShaderDetail(renderDebug().shaderDetail ?? profile.shaderDetail);
       this.backdrop?.applyQuality(profile);
     }
     if (this.backdrop) this.backdrop.reducedMotion = s.reducedMotion;

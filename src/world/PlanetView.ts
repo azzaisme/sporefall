@@ -60,7 +60,7 @@ export class PlanetView {
     const parts = prebuilt ?? drainParts(buildPlanetViewParts(planet, separateDeposits, lowLod));
     this.root = scope.own(new Entity(`planet-${spec.id}`));
     this.root.setPosition(spec.center.x, spec.center.y, spec.center.z);
-    this.materials = createWorldMaterials(planet.biome, scope);
+    this.materials = createWorldMaterials(planet.biome, scope, { center: spec.center, radius: spec.radius });
 
     const highMesh = createMesh(device, parts.high, scope);
     this.high = new Entity('terrain-high');

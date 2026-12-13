@@ -27,6 +27,7 @@ import { buildCubeSphereGeometry } from '../world/PlanetGeometry';
 import { PostFx, TONE_MAPPING, type QualityProfile } from './RenderQuality';
 import { hexColor } from './materials';
 import { applySurface, type SurfaceName } from '../art/Surfaces';
+import { setDetailGlobals, useObjectSpace } from '../art/ShaderDetail';
 
 const SEED = 0x51f0;
 /** Asteroid orientation (degrees); it only sways slightly around this so the thread stays rooted. */
@@ -41,6 +42,8 @@ function vcMaterial(name: string, surface: SurfaceName, scope: ResourceScope, em
   m.diffuseVertexColor = true;
   m.vertexColorGamma = true;
   applySurface(m, surface);
+  // Chunk 18: the title worlds spin and sway, so their shader detail is mesh-local.
+  useObjectSpace(m);
   if (emissive > 0) {
     m.emissive = new Color(1, 1, 1);
     m.emissiveVertexColor = true;
@@ -307,6 +310,7 @@ export class TitleBackdrop {
     this.camera.setLocalPosition(cx, cy, cz);
     this.camera.lookAt(-15 + Math.sin(t * 0.03) * 1.5, 13, -30);
     this.sky.follow(this.camera.getPosition());
+    setDetailGlobals(this.app.graphicsDevice, { sunDir: SUN_DIR, keyDir: SUN_DIR, active: null });
     // Filaments breathe (slow, never flashing); reduced motion holds them steady.
     for (const g of this.glowMats) {
       const k = rm ? 0 : Math.sin(t * 0.9 + g.phase);

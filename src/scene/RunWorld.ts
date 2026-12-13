@@ -20,6 +20,7 @@ import { hexColor } from './materials';
 import type { ResourceScope } from '../app/ResourceScope';
 import { Lighting, sunDirectionForSpawn } from '../art/Lighting';
 import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
+import { setDetailGlobals } from '../art/ShaderDetail';
 import { NetworkVisuals } from '../art/NetworkVisuals';
 import { Sky } from '../art/Sky';
 import { Debris } from '../art/Debris';
@@ -51,16 +52,22 @@ import type { Contract, ContractEvent } from '../app/Contract';
 import { EXTRACTION } from '../config/hostility';
 import { qFromBasis, quat } from '../math/quat';
 import { Quat } from 'playcanvas';
-import { PostFx, type QualityProfile } from './RenderQuality';
+import { PostFx, renderDebug, type QualityProfile } from './RenderQuality';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Distance haze between worlds (linear fog on the run camera, metres). */
-const BELT_HAZE = { color: '#140c28', start: 90, end: 1100 } as const;
+const BELT_HAZE = { color: '#2a1a4a', start: 30, end: 950 } as const;
+/** Pre-chunk-18 belt haze (QA A/B: `renderDebug().haze === false`). */
+const BELT_HAZE_OLD = { color: '#140c28', start: 90, end: 1100 } as const;
 
-/** Sun placement relative to the Safehaven first view (degrees). */
-const SUN_AZIMUTH_DEG = 40;
-const SUN_ELEVATION_DEG = 24;
+/**
+ * Sun placement relative to the Safehaven first view (degrees). Chunk 18: 19° up (was 24°) so the
+ * disc and its glow stay inside the frame with the lower spawn pitch (visual only: the shadowing
+ * key light is `KEY_*`; the sun drives the rim light and the sky's warm side).
+ */
+const SUN_AZIMUTH_DEG = 38;
+const SUN_ELEVATION_DEG = 19;
 /**
  * Key light relative to the Safehaven first view (chunk 16c): from behind the camera, over the
  * shoulder opposite the sun, so the spawn ground, creatures and the framed neighbour worlds read
@@ -162,14 +169,16 @@ export class RunWorld {
     }
 
     this.camera = new RadialCamera(app, scope, this.root, new Color(0.027, 0.016, 0.059), this.keyDir);
-    // Aerial perspective for the belt (spec §12.1 "depth"): a faint navy haze that starts beyond
-    // the active world and thickens toward the far worlds. Camera-scoped (the title backdrop and
+    // Aerial perspective for the belt (spec §12.1 "depth"): a faint violet haze (chunk 18: was
+    // navy from 90 m) that starts just past the active world's horizon and thickens toward the far
+    // worlds; the ground veil hugging the active world is in the shared fog chunk (ShaderDetail). Camera-scoped (the title backdrop and
     // the viewmodel camera are unaffected); sky, stars and FX opt out of fog.
     const fog = new FogParams();
     fog.type = FOG_LINEAR;
-    fog.color = hexColor(BELT_HAZE.color);
-    fog.start = BELT_HAZE.start;
-    fog.end = BELT_HAZE.end;
+    const haze = renderDebug().haze === false ? BELT_HAZE_OLD : BELT_HAZE;
+    fog.color = hexColor(haze.color);
+    fog.start = haze.start;
+    fog.end = haze.end;
     if (this.camera.entity.camera) this.camera.entity.camera.fog = fog;
     this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
     this.postFx = new PostFx(app, this.camera.entity.camera!, { camera: this.camera.viewmodelCamera.camera!, layer: this.camera.viewmodelLayer });
@@ -182,6 +191,9 @@ export class RunWorld {
   /** Visual flora echoes drawn (Medium/High); Low draws placed props only. */
   private floraFull = true;
   private readonly lightView = v3();
+  private readonly detailActive = { x: 0, y: 0, z: 0, radius: 0 };
+  /** QA A/B (test build): ground veil off. */
+  private readonly hazeOff = renderDebug().haze === false;
 
   /** Quality preset → shadows + post (spec §14.6). Safe mid-run; never rebuilds the world. */
   applyQuality(p: QualityProfile): void {
@@ -683,6 +695,11 @@ export class RunWorld {
     const fw = this.camera.entity.forward;
     this.lightView.x = fw.x; this.lightView.y = fw.y; this.lightView.z = fw.z;
     this.lighting.update(lu, this.lightView);
+    // Chunk 18 shader detail: light directions for cap translucency and the active world for the
+    // violet ground haze (art/ShaderDetail.ts).
+    const def = (this.bodies.get(this.activeId) as WorldBody).def;
+    this.detailActive.x = c.x; this.detailActive.y = c.y; this.detailActive.z = c.z; this.detailActive.radius = def.radius;
+    setDetailGlobals(this.app.graphicsDevice, { sunDir: this.sunDir, keyDir: this.keyDir, active: this.hazeOff ? null : this.detailActive });
     this.updateLod(p);
     // Results / escape: the fungal pulse keeps moving on real time while the run is frozen.
     this.network?.update(dt > 0 ? dt : ambientDt);

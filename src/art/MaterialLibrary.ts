@@ -16,6 +16,7 @@ import type { ResourceScope } from '../app/ResourceScope';
 import type { Biome } from '../config/biomes';
 import type { MaterialClass } from './ProceduralModels';
 import { applySurface, type SurfaceName } from './Surfaces';
+import { setPlanetUniform } from './ShaderDetail';
 
 export interface WorldMaterials {
   readonly terrain: StandardMaterial;
@@ -26,6 +27,9 @@ const MASKED_EMISSIVE_GLSL = `
 uniform float material_emissiveIntensity;
 void getEmission() {
     dEmission = vVertexColor.rgb * saturate(vVertexColor.a) * material_emissiveIntensity;
+#ifdef SF_EXTRA_EMISSION
+    dEmission += sfExtraEmission();
+#endif
 }
 `;
 const MASKED_EMISSIVE_WGSL = `
@@ -62,7 +66,11 @@ export const GLOW_INTENSITY = 0.85;
 /** Emission strength of masked veins / rims / stalks on matte and waxy surfaces. */
 export const MASK_INTENSITY = 1.6;
 
-export function createWorldMaterials(biome: Biome, scope: ResourceScope): WorldMaterials {
+/**
+ * `planet` (chunk 18): the world's centre and radius for the shader detail (planet-up dust, rock
+ * strata). Shared materials (distant views) set it per mesh instance instead.
+ */
+export function createWorldMaterials(biome: Biome, scope: ResourceScope, planet?: { center: { x: number; y: number; z: number }; radius: number }): WorldMaterials {
   const terrain = vcMaterial('terrain', 'terrain', scope);
   terrain.update();
   void biome;
@@ -79,5 +87,6 @@ export function createWorldMaterials(biome: Biome, scope: ResourceScope): WorldM
   glow.emissiveVertexColorChannel = 'rgb';
   glow.emissiveIntensity = GLOW_INTENSITY;
   glow.update();
+  if (planet) for (const m of [terrain, matte, waxy, glow]) setPlanetUniform(m, planet.center, planet.radius);
   return { terrain, byClass: { matte, waxy, glow } };
 }

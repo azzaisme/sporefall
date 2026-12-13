@@ -16,6 +16,7 @@
  *    render black), which is why that value is low and capped.
  */
 import { Color, type StandardMaterial } from 'playcanvas';
+import { installDetail, type SurfaceDetail } from './ShaderDetail';
 
 export interface SurfaceDef {
   readonly gloss: number;
@@ -58,9 +59,22 @@ export type SurfaceName = keyof typeof SURFACES;
 
 const WHITE = new Color(1, 1, 1);
 
-/** Apply a surface class to a material (metalness workflow + specularity factor). */
+/**
+ * Chunk 18: the shader-generated detail class of each surface (art/ShaderDetail.ts). Custom
+ * `SurfaceDef` objects (one-off materials) get the haze only.
+ */
+const DETAIL_CLASS: Readonly<Record<SurfaceName, SurfaceDetail>> = {
+  terrain: 'terrain', rock: 'rock', debris: 'rock', waxy: 'waxy', crystal: 'crystal', creature: 'creature',
+  membrane: 'base', strand: 'base', orb: 'base', paint: 'base', fabric: 'base', metal: 'base', glass: 'base', industrial: 'base',
+};
+
+/**
+ * Apply a surface class to a material (metalness workflow + specularity factor) and, since chunk
+ * 18, that class's shader-generated detail (`ShaderDetail.installDetail`).
+ */
 export function applySurface(m: StandardMaterial, surface: SurfaceName | SurfaceDef): void {
   const s: SurfaceDef = typeof surface === 'string' ? SURFACES[surface] : surface;
+  installDetail(m, typeof surface === 'string' ? DETAIL_CLASS[surface] : 'base');
   m.useMetalness = true;
   m.metalness = s.metalness;
   m.gloss = s.gloss;

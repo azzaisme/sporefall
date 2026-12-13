@@ -73,6 +73,12 @@ export interface QualityProfile {
   readonly ssao: boolean;
   /** Fraction of every FX batch's sprite pool (~250 Low / ~700 Medium active particles). */
   readonly fxBudget: number;
+  /**
+   * Chunk 18 shader-generated surface detail (art/ShaderDetail.ts): 0 = chunk-17 shading (Low),
+   * 1 = albedo-only detail + crystal fresnel + cap back-light (Medium, ALU only),
+   * 2 = + normal grit, crystal refraction and sparkle (High).
+   */
+  readonly shaderDetail: 0 | 1 | 2;
 }
 
 export const QUALITY_PROFILES: Readonly<Record<QualityLevel, QualityProfile>> = {
@@ -80,19 +86,19 @@ export const QUALITY_PROFILES: Readonly<Record<QualityLevel, QualityProfile>> = 
     level: 'low', pixelRatioCap: 1, renderScale: 0.72,
     shadows: { resolution: 1024, cascades: 1, distance: 26, type: SHADOW_PCF3_32F, bias: 0.22, normalBias: 0.05 },
     post: false, bloom: { intensity: 0, threshold: 1, blurLevel: 0, highQuality: false },
-    aa: { smaa: true, threshold: 0.12, searchSteps: 8 }, ssao: false, fxBudget: 0.4,
+    aa: { smaa: true, threshold: 0.12, searchSteps: 8 }, ssao: false, fxBudget: 0.4, shaderDetail: 0,
   },
   medium: {
     level: 'medium', pixelRatioCap: 1.25, renderScale: 0.9,
     shadows: { resolution: 2048, cascades: 2, distance: 42, type: SHADOW_PCF3_32F, bias: 0.12, normalBias: 0.035 },
     post: true, bloom: { intensity: 0.022, threshold: 1.6, blurLevel: 12, highQuality: false },
-    aa: { smaa: true, threshold: 0.1, searchSteps: 16 }, ssao: false, fxBudget: 1,
+    aa: { smaa: true, threshold: 0.1, searchSteps: 16 }, ssao: false, fxBudget: 1, shaderDetail: 1,
   },
   high: {
     level: 'high', pixelRatioCap: 1.5, renderScale: 1,
     shadows: { resolution: 4096, cascades: 3, distance: 60, type: SHADOW_PCF5_32F, bias: 0.07, normalBias: 0.025 },
     post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
-    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1,
+    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 2,
   },
 };
 
@@ -131,7 +137,7 @@ export function effectivePixelRatio(level: QualityLevel, userScale: number, devi
  * `localStorage['sporefall.renderDebug']` (e.g. `{"smaa":false,"sharpness":0}`). Compiled out of
  * the shipped build (`__SPOREFALL_TEST_HOOKS__` is false there).
  */
-interface RenderDebug { dynamicResolution?: boolean; shadowBias?: number; normalBias?: number; geo?: Partial<{ normals: boolean; organic: boolean; floor: boolean; ao: boolean }>; smaa?: boolean; sharpness?: number; scale?: number; toneMapping?: number; exposure?: number; bloomIntensity?: number; bloomThreshold?: number }
+interface RenderDebug { shaderDetail?: 0 | 1 | 2; haze?: boolean; vista?: boolean; spawnPitch?: number; dynamicResolution?: boolean; shadowBias?: number; normalBias?: number; geo?: Partial<{ normals: boolean; organic: boolean; floor: boolean; ao: boolean }>; smaa?: boolean; sharpness?: number; scale?: number; toneMapping?: number; exposure?: number; bloomIntensity?: number; bloomThreshold?: number }
 export function renderDebug(): RenderDebug {
   if (!__SPOREFALL_TEST_HOOKS__) return {};
   try {

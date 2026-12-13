@@ -31,6 +31,7 @@ import { Rng } from '../math/seededRandom';
 import { addScaled, cross, dot, lerp, normalize, set, sub, v3, type V3 } from '../math/vec3';
 import type { CollisionWorld } from '../world/CollisionWorld';
 import type { FxBatch } from './FxBatch';
+import { setPlanetUniform } from '../art/ShaderDetail';
 import { applySurface } from '../art/Surfaces';
 
 interface SpeciesAsset {
@@ -203,6 +204,8 @@ export class EnemyView {
     material.emissiveVertexColorChannel = 'a';
     material.emissiveIntensity = BASE_GLOW[species];
     hotSpotEmission(material);
+    // Chunk 18: dorsal gradient scale of the bind-pose carapace detail (art/ShaderDetail.ts).
+    setPlanetUniform(material, { x: 0, y: 0, z: 0 }, 1 / Math.max(0.2, def.extent));
     material.update();
     this.scope.own(material);
     const mi = new MeshInstance(asset.mesh, material);
