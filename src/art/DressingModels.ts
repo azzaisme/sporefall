@@ -17,7 +17,7 @@ import { detailLevel } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
-import { boulder, crystalPrism, fungalPod, fungalVeins, mushroomGeometry, parts, withA, type MaterialClass, type Parts } from './ProceduralModels';
+import { boulder, crystalPrism, fungalPod, fungalVeins, mushroomGeometry, parts, withA, withContactAO, type MaterialClass, type Parts } from './ProceduralModels';
 
 export type DressingLod = 'near' | 'far';
 
@@ -50,7 +50,7 @@ function dressRng(key: string, pal: PropPalette): Rng {
 function finish(key: string, p: Parts, footprint: number, height: number): DressingModel {
   const out: Partial<Record<MaterialClass, GeoBuilder>> = {};
   for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) if (p[cls].triangleCount > 0) out[cls] = p[cls];
-  return { key, parts: out, footprint, height };
+  return withContactAO({ key, parts: out, footprint, height });
 }
 
 /** A towering grove: one giant (6–9.5 m) with one or two companions and a rock collar with veins. */

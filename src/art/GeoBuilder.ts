@@ -5,6 +5,7 @@
  * lathe surfaces for fungi. Vertex alpha is an emissive mask (materials map it to glow).
  */
 import type { MeshData } from '../world/PlanetGeometry';
+import { GEO_AUDIT } from './Detail';
 
 export type RGBA = readonly [number, number, number, number];
 export type P3 = readonly [number, number, number];
@@ -89,6 +90,78 @@ export class GeoBuilder {
     for (const c of other.col) this.col.push(c);
     for (let i = 0; i < other.bones.length; i++) this.bones.push(this.bone);
     for (const i of other.idx) this.idx.push(i + base);
+  }
+
+  /** Index count so far (start marker for `smoothNormals`). */
+  get indexCount(): number {
+    return this.idx.length;
+  }
+
+  /**
+   * Chunk 17: recompute SMOOTH vertex normals for the vertices created since `fromVertex`, from the
+   * triangles appended since `fromIndex` (area-weighted face normals), so displacement applied to
+   * positions (lathe ruffle / knobs / wobble / bend, ellipsoid jitter, tapered tubes) is reflected
+   * in the shading. Vertices at the same position (ring seams, poles, duplicated rows) are welded
+   * for the average, so a closed surface has no shading seam; their positions and colours stay.
+   */
+  smoothNormals(fromVertex: number, fromIndex: number): void {
+    if (__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.normals) return;
+    const n = this.vertexCount - fromVertex;
+    if (n <= 0) return;
+    const acc = new Float64Array(n * 3);
+    const P = this.pos, I = this.idx;
+    for (let t = fromIndex; t + 2 < I.length; t += 3) {
+      const a = I[t]!, b = I[t + 1]!, c = I[t + 2]!;
+      if (a < fromVertex || b < fromVertex || c < fromVertex) continue;
+      const ex = P[b * 3]! - P[a * 3]!, ey = P[b * 3 + 1]! - P[a * 3 + 1]!, ez = P[b * 3 + 2]! - P[a * 3 + 2]!;
+      const fx = P[c * 3]! - P[a * 3]!, fy = P[c * 3 + 1]! - P[a * 3 + 1]!, fz = P[c * 3 + 2]! - P[a * 3 + 2]!;
+      const nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+      for (const v of [a, b, c]) {
+        const o = (v - fromVertex) * 3;
+        acc[o] = acc[o]! + nx;
+        acc[o + 1] = acc[o + 1]! + ny;
+        acc[o + 2] = acc[o + 2]! + nz;
+      }
+    }
+    // Weld by quantised position (0.1 mm).
+    const groups = new Map<string, number[]>();
+    for (let i = 0; i < n; i++) {
+      const v = fromVertex + i;
+      const k = `${Math.round(P[v * 3]! * 1e4)},${Math.round(P[v * 3 + 1]! * 1e4)},${Math.round(P[v * 3 + 2]! * 1e4)}`;
+      const g = groups.get(k);
+      if (g) g.push(i);
+      else groups.set(k, [i]);
+    }
+    for (const g of groups.values()) {
+      let x = 0, y = 0, z = 0;
+      for (const i of g) { x += acc[i * 3]!; y += acc[i * 3 + 1]!; z += acc[i * 3 + 2]!; }
+      const l = Math.hypot(x, y, z);
+      if (l < 1e-12) continue; // degenerate: keep the authored normal
+      for (const i of g) {
+        const o = (fromVertex + i) * 3;
+        this.nrm[o] = x / l;
+        this.nrm[o + 1] = y / l;
+        this.nrm[o + 2] = z / l;
+      }
+    }
+  }
+
+  /**
+   * Chunk 17 baked contact occlusion: darken vertex RGB (never the emissive-mask alpha) near the
+   * model's ground plane (y ≈ `groundY`, fading out over `height` m) and on downward-facing
+   * normals, so every prop sits in the terrain instead of floating on it, on every preset.
+   */
+  bakeGroundAO(fromVertex: number, o: { groundY?: number; height: number; strength: number; under?: number }): void {
+    const g = o.groundY ?? 0;
+    for (let v = fromVertex; v < this.vertexCount; v++) {
+      const y = this.pos[v * 3 + 1]! - g;
+      const t = Math.max(0, Math.min(1, y / o.height));
+      const contact = 1 - o.strength * (1 - t * t * (3 - 2 * t));
+      const ny = this.nrm[v * 3 + 1]!;
+      const under = ny < 0 ? 1 - (o.under ?? 0) * -ny : 1;
+      const k = contact * under;
+      for (let c = 0; c < 3; c++) this.col[v * 4 + c] = Math.round(this.col[v * 4 + c]! * k);
+    }
   }
 
   build(): MeshData {

@@ -14,7 +14,7 @@
  *   so the edge length — and therefore the ground error — stays constant) and low LOD
  *   (frequency 11 → 2,420 tris) sample the same function, so their silhouettes match.
  */
-import { DETAIL } from '../art/Detail';
+import { DETAIL, GEO_AUDIT } from '../art/Detail';
 import type { StrataPalette } from '../config/biomes';
 import { SimplexNoise3, smoothstep, clamp } from '../math/noise';
 import { deriveSeed } from '../math/seededRandom';
@@ -365,6 +365,32 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
     cav[i] = Math.max(0.7, Math.min(1.08, 1 + d * 0.55));
   }
   orientOutward(vPos, indices);
+  // Chunk 17: with visual micro-relief (High), the analytic normal ignores the displacement, so
+  // the bumps only showed through the facet term. Recompute smooth vertex normals from the
+  // displaced mesh (area-weighted face normals over the shared vertices).
+  const legacy = __SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.normals; // QA A/B: pre-chunk-17 terrain
+  if (DETAIL.microRelief > 0 && !legacy) {
+    vNrm.fill(0);
+    for (let t = 0; t < indices.length; t += 3) {
+      if (t > 0 && (t / 3) % chunk === 0) yield;
+      const ia = indices[t] as number, ib = indices[t + 1] as number, ic = indices[t + 2] as number;
+      const e1x = (vPos[ib * 3] as number) - (vPos[ia * 3] as number), e1y = (vPos[ib * 3 + 1] as number) - (vPos[ia * 3 + 1] as number), e1z = (vPos[ib * 3 + 2] as number) - (vPos[ia * 3 + 2] as number);
+      const e2x = (vPos[ic * 3] as number) - (vPos[ia * 3] as number), e2y = (vPos[ic * 3 + 1] as number) - (vPos[ia * 3 + 1] as number), e2z = (vPos[ic * 3 + 2] as number) - (vPos[ia * 3 + 2] as number);
+      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      for (const v of [ia, ib, ic]) {
+        vNrm[v * 3] = (vNrm[v * 3] as number) + nx;
+        vNrm[v * 3 + 1] = (vNrm[v * 3 + 1] as number) + ny;
+        vNrm[v * 3 + 2] = (vNrm[v * 3 + 2] as number) + nz;
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const l = Math.hypot(vNrm[i * 3] as number, vNrm[i * 3 + 1] as number, vNrm[i * 3 + 2] as number) || 1;
+      vNrm[i * 3] = (vNrm[i * 3] as number) / l;
+      vNrm[i * 3 + 1] = (vNrm[i * 3 + 1] as number) / l;
+      vNrm[i * 3 + 2] = (vNrm[i * 3 + 2] as number) / l;
+    }
+  }
+  const grainNoise = new SimplexNoise3(deriveSeed(sampler.seed, 'ground-grain'));
   const triCount = indices.length / 3;
   const outCount = triCount * 3;
   const positions = new Float32Array(outCount * 3);
@@ -372,7 +398,8 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   const colors = new Uint8Array(outCount * 4);
   const outIdx = outCount > 65535 ? new Uint32Array(outCount) : new Uint16Array(outCount);
   const fc = new Uint8Array(4);
-  const FACET = DETAIL.facet;
+  const high = DETAIL.microRelief > 0;
+  const FACET = legacy && high ? 0.55 : DETAIL.facet;
   for (let t = 0; t < triCount; t++) {
     if (t > 0 && t % chunk === 0) yield;
     const ia = indices[t * 3] as number;
@@ -391,11 +418,17 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
     normalize(dir, dir);
     set(nrm, fx, fy, fz);
     colorizer.color(dir, sampler.height(dir), nrm, fc, 0);
-    // Subtle per-facet value jitter (deterministic hash) for a chiselled look.
+    // Value grain (chunk 17): spatially COHERENT noise at the facet centroid (≈ 1.1 m patches plus
+    // a finer octave) plus a small per-facet hash, instead of a pure per-triangle hash that turned
+    // the dense High mesh into salt-and-pepper noise. Low-poly facets still differ slightly.
     const hsh = Math.sin(t * 12.9898 + sampler.seed * 0.000013) * 43758.5453;
     const ao = ((cav[ia] as number) + (cav[ib] as number) + (cav[ic] as number)) / 3;
     const grain = DETAIL.groundGrain;
-    const jit = (1 - grain / 2 + (hsh - Math.floor(hsh)) * grain) * ao * DETAIL.groundShade;
+    const gf = sampler.radius * 0.9;
+    const coherent = grainNoise.noise(dir.x * gf, dir.y * gf, dir.z * gf) * 0.7 + grainNoise.noise(dir.x * gf * 2.7 + 3.1, dir.y * gf * 2.7, dir.z * gf * 2.7 - 1.7) * 0.3;
+    const jit = legacy
+      ? (1 - (high ? 0.26 : grain) / 2 + (hsh - Math.floor(hsh)) * (high ? 0.26 : grain)) * ao * (high ? 0.74 : DETAIL.groundShade)
+      : (1 + grain * (coherent * 0.8 + (hsh - Math.floor(hsh) - 0.5) * 0.4)) * ao * DETAIL.groundShade;
     const corners = [ia, ib, ic];
     for (let k = 0; k < 3; k++) {
       const src = corners[k] as number;

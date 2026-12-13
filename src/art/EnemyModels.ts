@@ -11,11 +11,12 @@
  * Budgets (§12.3, 1k–4k): Skitter ≈ 3.8k triangles (pustules + fanged maw, chunk 16a), Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
  * Nodekeeper ≈ 3.8k (elite).
  */
-import { DETAIL, detailLevel, more } from './Detail';
+import { DETAIL, detailLevel, GEO_AUDIT, more } from './Detail';
 import type { EnemyId } from '../config/enemies';
 import { mulberry32 } from '../math/seededRandom';
 import type { MeshData } from '../world/PlanetGeometry';
 import { GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
+import { organicLimb, sweep } from './Organic';
 
 export interface BoneDef {
   readonly name: string;
@@ -105,8 +106,6 @@ const rot = (v: P3, k: P3, a: number): V => {
   const d = dot(k, v) * (1 - c);
   return [v[0] * c + kv[0] * s + k[0] * d, v[1] * c + kv[1] * s + k[1] * d, v[2] * c + kv[2] * s + k[2] * d];
 };
-/** Any unit vector perpendicular to unit `d`. */
-const perp = (d: P3): V => norm(Math.abs(d[1]) < 0.9 ? cross(d, [0, 1, 0]) : cross(d, [1, 0, 0]));
 
 // ---------------------------------------------------------------- primitives
 
@@ -166,6 +165,7 @@ export function ellipsoid(b: GeoBuilder, o0: EllipsoidOpts): void {
     return;
   }
   const base = b.vertexCount;
+  const idx0 = b.indexCount;
   for (let iv = 0; iv <= o.rings; iv++) {
     for (let iu = 0; iu <= o.seg; iu++) {
       const q = point(iu, iv);
@@ -180,13 +180,27 @@ export function ellipsoid(b: GeoBuilder, o0: EllipsoidOpts): void {
       b.tri(i0, i0 + row + 1, i0 + row);
     }
   }
+  // Chunk 17: normals from the jittered surface, welded across the u seam and the poles.
+  if (o.jitter) b.smoothNormals(base, idx0);
 }
 
-/** Tapered prism limb from a to c (flat facets), closed ends. */
+/**
+ * Limb segment from a to c. Chunk 17: an ORGANIC segment (shared `organicLimb`: three rings with a
+ * slight muscle bulge and bow, domed caps, smooth normals) instead of the flat tapered prism that
+ * read as a stretched box. `flat` is kept for call compatibility; crisp chitin stays on the plates
+ * (`ellipsoid` with `flat: true`), which is where the faceting is intended.
+ */
 export function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides0: number, col0: RGBA, col1: RGBA = col0, flat = true): void {
+  if (__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.organic) return prismLimb(b, a, c, r0, r1, sides0, col0, col1, flat);
+  const sides = more(Math.max(5, sides0), DETAIL.limb);
+  organicLimb(b, a, c, r0, r1, sides, col0, col1);
+}
+
+/** QA A/B only (test build, `GEO_AUDIT.organic` off): the pre-chunk-17 flat tapered prism. */
+function prismLimb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides0: number, col0: RGBA, col1: RGBA, flat: boolean): void {
   const sides = more(sides0, DETAIL.limb);
   const d = norm(sub(c, a));
-  const u = perp(d);
+  const u = norm(Math.abs(d[1]) < 0.9 ? cross(d, [0, 1, 0]) : cross(d, [1, 0, 0]));
   const w = cross(d, u);
   const ring = (centre: P3, r: number, k: number): V => {
     const ang = (k / sides) * Math.PI * 2;
@@ -201,32 +215,48 @@ export function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides0
       b.tri(i0, i1, i2);
       b.tri(i0, i2, i3);
     }
-    // caps
     b.flatTri(c, p3, p2, col1);
     b.flatTri(a, p1, p0, col0);
   }
 }
 
-/** Curved hooked claw: tapered segments bending about `axis`. */
+/** Curved hooked claw: ONE continuous tapered sweep bending about `axis` (was a chain of capped prisms). */
 export function claw(b: GeoBuilder, base: P3, dir: P3, axis: P3, length: number, r: number, col: RGBA, tip: RGBA, bend = 0.45, segs = 3): void {
   let p: V = [base[0], base[1], base[2]];
   let d = norm(dir);
   const k = norm(axis);
+  if (__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.organic) {
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const q = add(p, mul(d, length / segs));
+      prismLimb(b, p, q, r * (1 - t0 * 0.85), r * (1 - t1 * 0.85) + 0.002, 4, mixColor(col, tip, t0), mixColor(col, tip, t1), true);
+      p = q;
+      d = norm(rot(d, k, bend));
+    }
+    return;
+  }
+  const pts: P3[] = [p];
+  const radii: number[] = [r];
+  const cols: RGBA[] = [col];
   for (let i = 0; i < segs; i++) {
-    const t0 = i / segs, t1 = (i + 1) / segs;
-    const q = add(p, mul(d, length / segs));
-    limb(b, p, q, r * (1 - t0 * 0.85), r * (1 - t1 * 0.85) + 0.002, 4, mixColor(col, tip, t0), mixColor(col, tip, t1));
-    p = q;
+    const t1 = (i + 1) / segs;
+    p = add(p, mul(d, length / segs));
+    pts.push(p);
+    radii.push(r * (1 - t1 * 0.85) + 0.002);
+    cols.push(mixColor(col, tip, t1));
     d = norm(rot(d, k, bend));
   }
+  sweep(b, { pts, radii, colors: cols, sides: more(4, DETAIL.limb) });
 }
 
-/** Mycelium strand along a polyline (thin, pale, faintly luminous). */
+/** Mycelium strand along a polyline (thin, pale, faintly luminous): one continuous sweep. */
 export function strand(b: GeoBuilder, pts: readonly P3[], r0: number, r1: number, col: RGBA): void {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
-    limb(b, pts[i]!, pts[i + 1]!, r0 + (r1 - r0) * t0, r0 + (r1 - r0) * t1, 4, col);
+  const n = pts.length;
+  if (__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.organic) {
+    for (let i = 0; i < n - 1; i++) prismLimb(b, pts[i]!, pts[i + 1]!, r0 + (r1 - r0) * (i / (n - 1)), r0 + (r1 - r0) * ((i + 1) / (n - 1)), 4, col, col, true);
+    return;
   }
+  sweep(b, { pts, radii: pts.map((_, i) => r0 + (r1 - r0) * (i / (n - 1))), colors: pts.map(() => col), sides: more(4, DETAIL.limb) });
 }
 
 /** Glowing orb (eye / sac / pore). */

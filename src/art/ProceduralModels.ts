@@ -12,7 +12,7 @@
  *  - `glow`:  crystal shells, gills, sprout tips, springcap rings (vertex colour also drives emission).
  * Collision shapes are declared alongside each model in the same model space.
  */
-import { DETAIL, detailLevel, more } from './Detail';
+import { curvedSegments, DETAIL, detailLevel, GEO_AUDIT } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
@@ -219,10 +219,12 @@ export function lathe(b: GeoBuilder, o: {
   knobs?: number;
 }): void {
   const at = o.at ?? [0, 0, 0];
-  const { profile: prof, colors } = refineProfile(o.profile, o.colors, DETAIL.latheSub);
+  const maxR = Math.max(...o.profile.map((p) => p[0]));
+  const { profile: prof, colors } = refineProfile(o.profile, o.colors, Math.max(DETAIL.latheSub, maxR >= DETAIL.subRadius && !(__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.floor) ? 1 : 0));
   const rows = prof.length;
-  const seg = more(o.seg, DETAIL.latheSeg);
+  const seg = curvedSegments(o.seg, maxR);
   const base = b.vertexCount;
+  const idx0 = b.indexCount;
   // Wobble: one draw per AUTHORED segment (the caller's RNG advances identically at every detail
   // level / tessellation), interpolated around the ring when there are more segments.
   const wob0: number[] = [];
@@ -281,6 +283,9 @@ export function lathe(b: GeoBuilder, o: {
       }
     }
   }
+  // Chunk 17: the profile normals ignored ruffle, knobs, wobble and bend (the cap rims rippled
+  // but shaded flat, bent stalks shaded straight). Recompute them from the displaced surface.
+  if (o.ruffle || o.knobs || o.wobble || o.bend) b.smoothNormals(base, idx0);
 }
 
 /** Basalt hexagonal column with a bevelled, slanted top. */
@@ -882,6 +887,34 @@ export function allModelKeys(): string[] {
 
 /** Build one model by key for a biome palette. Deterministic. */
 export function buildModel(key: string, pal: PropPalette): ModelDef {
+  return withContactAO(buildModelRaw(key, pal));
+}
+
+/**
+ * Chunk 17 baked contact occlusion, shared by every prop / landmark / dressing model: vertex
+ * colours darken toward the ground plane and on down-facing surfaces (cap undersides, overhangs),
+ * so models sit IN the terrain on every preset (SSAO is High only). Colour only: emissive-mask
+ * alpha, positions and collision are untouched.
+ */
+export function withContactAO<T extends { parts: Partial<Record<MaterialClass, GeoBuilder>>; height: number }>(m: T): T {
+  if (__SPOREFALL_TEST_HOOKS__ && !GEO_AUDIT.ao) return m;
+  const fade = Math.max(0.08, Math.min(0.7, m.height * 0.22));
+  for (const [cls, g] of Object.entries(m.parts) as [MaterialClass, GeoBuilder | undefined][]) {
+    if (!g) continue;
+    const k = CONTACT_AO[cls];
+    g.bakeGroundAO(0, { height: fade, strength: k.contact, under: k.under });
+  }
+  return m;
+}
+
+/** Contact-AO strength per material class (glow surfaces keep most of their emission). */
+export const CONTACT_AO: Readonly<Record<MaterialClass, { contact: number; under: number }>> = {
+  matte: { contact: 0.42, under: 0.26 },
+  waxy: { contact: 0.34, under: 0.2 },
+  glow: { contact: 0.2, under: 0.08 },
+};
+
+function buildModelRaw(key: string, pal: PropPalette): ModelDef {
   const [family, kind, vs] = key.split('.');
   const v = Number(vs ?? 0);
   if (family === 'crystal') return crystalModel(key, kind as DepositTier, v, pal);
