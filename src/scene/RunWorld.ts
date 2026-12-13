@@ -59,8 +59,8 @@ const now = (): number => (typeof performance !== 'undefined' ? performance.now(
 const BELT_HAZE = { color: '#140c28', start: 90, end: 1100 } as const;
 
 /** Sun placement relative to the Safehaven first view (degrees). */
-const SUN_AZIMUTH_DEG = 50;
-const SUN_ELEVATION_DEG = 27;
+const SUN_AZIMUTH_DEG = 40;
+const SUN_ELEVATION_DEG = 24;
 
 /** One belt world as rendered: distant view always (once generated), full view when active. */
 export interface WorldBody {

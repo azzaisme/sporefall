@@ -68,6 +68,9 @@ export class DepositView {
         castShadows: true,
         receiveShadows: true,
       });
+      // The basalt collar's shadow is invisible under the crystals: only the crystals cast, which
+      // saves one shadow draw per deposit per cascade (chunk 16a draw-call budget).
+      for (const mi of body.render?.meshInstances ?? []) if (mi.material === view.materials.byClass.matte) mi.castShadow = false;
       entity.addChild(body);
       view.props.addChild(entity);
       entity.enabled = !rec.depleted;

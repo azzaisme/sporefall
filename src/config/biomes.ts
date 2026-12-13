@@ -101,11 +101,11 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
   S: {
     key: 'S',
     terrain: { amplitude: 1.0, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.2, ridgeWidth: 0.6, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.3, terraceStep: 0.42 },
-    strata: { low: '#221c2e', high: '#625a7a', band: '#352c46', cliff: '#16121e', fleck: '#59e6e0', moss: '#4a2150' },
+    strata: { low: '#211d33', high: '#5f5c88', band: '#33304e', cliff: '#151322', fleck: '#59e6e0', moss: '#4a2150' },
     props: {
       rngKey: '#1d9fb0,#97ffff,#2ad9e7|#353e4b,#5c6779',
       crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],
-      rock: ['#2a2438', '#6c6288'],
+      rock: ['#29253c', '#6a6694'],
       fungi: BASALT_FUNGI,
       sprout: ['#2a8f8a', '#7affe6'],
       springcap: ['#d3a45f', '#ffe0a0', '#c9bfae'],

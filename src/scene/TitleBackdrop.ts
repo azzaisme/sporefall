@@ -74,7 +74,7 @@ export class TitleBackdrop {
   private readonly sun: Entity;
   private readonly fill: Entity;
   private savedAmbient: Color | null = null;
-  private readonly ambient = hexColor('#3e4870');
+  private readonly ambient = hexColor('#4a3a72');
   private time = 0;
   reducedMotion = false;
   /** Triangles generated (diagnostics). */
@@ -235,19 +235,19 @@ export class TitleBackdrop {
     }
 
     // ---- Sky (stars, nebula, dust, sun) shared with the run.
-    this.sky = new Sky(app, scope, { seed: SEED, sunDir: SUN_DIR, zenith: '#171d36', haze: '#2a3160' });
+    this.sky = new Sky(app, scope, { seed: SEED, sunDir: SUN_DIR, zenith: '#150b26', haze: '#341a4a' });
     this.root.addChild(this.sky.root);
 
     // ---- Lights: warm distant sun (key + rim from behind-right), cool fill, cool ambient, and a
     // faint cyan bounce from the crystal side.
     this.sun = new Entity('title-sun');
-    this.sun.addComponent('light', { type: 'directional', color: hexColor('#ffe2b8'), intensity: 2.4, castShadows: false });
+    this.sun.addComponent('light', { type: 'directional', color: hexColor('#ffd6aa'), intensity: 2.4, castShadows: false });
     // The key comes from further round to the right than the visible disc (a deliberate cheat):
     // the asteroid gets a warm lit flank and a hot rim instead of a pure silhouette.
     this.sun.setRotation(rotationWithUp(normalize(v3(), v3(0.86, 0.38, -0.34))));
     this.root.addChild(this.sun);
     this.fill = new Entity('title-fill');
-    this.fill.addComponent('light', { type: 'directional', color: hexColor('#8d97bd'), intensity: 0.5, castShadows: false, affectSpecularity: false });
+    this.fill.addComponent('light', { type: 'directional', color: hexColor('#a47ccc'), intensity: 0.5, castShadows: false, affectSpecularity: false });
     this.fill.setRotation(rotationWithUp(normalize(v3(), v3(-0.5, 0.6, 0.6))));
     this.root.addChild(this.fill);
     const bounce = new Entity('title-crystal-light');

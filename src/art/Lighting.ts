@@ -64,7 +64,7 @@ export class Lighting {
     this.sun = new Entity('sun');
     this.sun.addComponent('light', {
       type: 'directional',
-      color: hexColor(o.sunColor ?? '#ffcf98'),
+      color: hexColor(o.sunColor ?? '#ffd6aa'),
       intensity: 2.3,
       castShadows: true,
       shadowDistance: 42,
@@ -80,15 +80,15 @@ export class Lighting {
     this.root.addChild(this.sun);
 
     this.fill = new Entity('fill');
-    this.fill.addComponent('light', { type: 'directional', color: hexColor(o.fillColor ?? '#a472d0'), intensity: 0.6, castShadows: false, affectSpecularity: false });
+    this.fill.addComponent('light', { type: 'directional', color: hexColor(o.fillColor ?? '#9c88cc'), intensity: 0.6, castShadows: false, affectSpecularity: false });
     this.fill.setRotation(rotationWithUp(v3(-o.sunDir.x, -o.sunDir.y, -o.sunDir.z)));
     this.root.addChild(this.fill);
     // Faint camera-aligned fill (no specular): faces turned toward the viewer never drop to pure
     // black — neighbouring worlds seen from their night side, threats in shadow (§12.1).
     this.head = new Entity('view-fill');
-    this.head.addComponent('light', { type: 'directional', color: hexColor('#b294d0'), intensity: 0.28, castShadows: false, affectSpecularity: false });
+    this.head.addComponent('light', { type: 'directional', color: hexColor('#a898cc'), intensity: 0.28, castShadows: false, affectSpecularity: false });
     this.root.addChild(this.head);
-    this.ambient = hexColor(o.ambient ?? '#55407a');
+    this.ambient = hexColor(o.ambient ?? '#4e4072');
     this.sunDir = v3(o.sunDir.x, o.sunDir.y, o.sunDir.z);
   }
 
@@ -113,7 +113,7 @@ export class Lighting {
     const l = this.fill.light;
     if (l) l.intensity = 0.55 + this.night * 0.9;
     const h = this.head.light;
-    if (h) h.intensity = 0.1 + this.night * 0.22;
+    if (h) h.intensity = 0.24 + this.night * 0.2;
   }
 
   applyQuality(p: QualityProfile): void {
