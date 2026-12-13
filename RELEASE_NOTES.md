@@ -21,6 +21,9 @@ This is the first complete build of the full specification (`docs/SPEC.md`, mile
 - **Settings and accessibility**: volumes and mute, sensitivity, invert Y, FOV, key remapping, quality presets (Low / Medium / High), render scale, fullscreen, reduced motion, high contrast, damage numbers, camera shake, head bob, tutorial hints and system messages. Settings are saved locally and the game handles blocked storage.
 - **Robustness.** Pausing on blur, pointer unlock or a hidden tab freezes the run with no time jump. The game shows clear screens for missing WebGL 2, touch-only devices and a failed loading stage (with Retry). Restarting ten times leaves no leaked entities, listeners or loops.
 
+### World look pass (chunk 16a)
+- The world moved toward the owner's target-look image: dusky violet ambient and fills, a purple-black nebula sky with a large orange-gold sun and drifting asteroid debris, glowing magenta fungi with orange gills and translucent stalks, denser glowing ground cover, gem-like cyan crystals with sparkle, glowing fungal veins and pods over rocks and arches, purple-magenta creatures (the Skitter has glowing pustules and a fanged maw), an orange / white / charcoal Rivet Carbine with cyan light strips, hotter muzzle flash and impact sparks, slanted damage numbers and a faint spore drift. Gameplay, collision and balance are unchanged. Comparison sheets: `qa/screenshots/m16a-compare-*.jpg`; details in `IMPLEMENTATION_STATUS.md` §33.
+
 ### Packaging
 - `npm run package` builds the ZIP and verifies it (relative paths, no source maps, no test hooks). `npm run package:smoke` boots the extracted ZIP from a nested path and inside a cross-origin iframe, with pointer lock, focus/blur pause and fullscreen.
 - Third-party code: PlayCanvas Engine 2.24.4 (MIT) only. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
