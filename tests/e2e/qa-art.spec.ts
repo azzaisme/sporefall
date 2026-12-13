@@ -1,6 +1,6 @@
 import { test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { gotoTitle, snap, startRun, waitForHooks, waitForPhase } from './helpers';
+import { gotoTitle, pollSim, snap, startRun, waitForHooks } from './helpers';
 
 /**
  * Art-pass QA captures (chunk 11, spec §12 / §16.3). Opt-in (QA_ART=1): not part of the normal
@@ -217,7 +217,10 @@ test('weapons', async ({ page }) => {
 
 test('heart states, extraction, escape', async ({ page }) => {
   test.skip(!want('heart'));
-  test.setTimeout(420_000);
+  // Chunk 18: opt-in art capture of three hearts, extraction, the shuttle and the escape with SMAA
+  // forced on; on SwiftShader at Medium it reached the last shuttle shots at 7 min. Legitimately
+  // long (dozens of screenshots, ~0.3-0.5 s frames): 12 min budget.
+  test.setTimeout(720_000);
   await begin(page, 'CONTRACT-7', true);
   const hearts: string[] = (await s(page)).contract.hearts.map((h: Any) => h.worldId);
   const h1 = hearts[0]!;
@@ -291,9 +294,10 @@ async function extraction(page: Page): Promise<void> {
   await page.waitForTimeout(500);
   await shot(page, 'm6-beacon');
   await api(page, 'approachExtraction', 'beacon', 0.5);
-  await waitFor(page, (x) => x.contract.prompt?.kind === 'beacon', 10_000, 'beacon prompt');
+  // Chunk 18: simulated waits on the game clock (helpers.pollSim).
+  await pollSim(page, () => s(page), (x) => x.contract.prompt?.kind === 'beacon', 10, 'beacon prompt');
   await api(page, 'tapAction', 'interact');
-  await waitFor(page, (x) => x.contract.extraction.status === 'holdout', 10_000, 'holdout');
+  await pollSim(page, () => s(page), (x) => x.contract.extraction.status === 'holdout', 10, 'holdout');
   let took = false;
   for (;;) {
     const x = await s(page);
@@ -330,9 +334,10 @@ async function extraction(page: Page): Promise<void> {
   await page.waitForTimeout(500);
   await shot(page, 'm6-shuttle-ramp');
   await api(page, 'approachExtraction', 'shuttle', 0.6);
-  await waitFor(page, (x) => x.contract.prompt?.kind === 'shuttle', 10_000, 'board prompt');
+  await pollSim(page, () => s(page), (x) => x.contract.prompt?.kind === 'shuttle', 10, 'board prompt');
   await api(page, 'tapAction', 'interact');
-  await waitForPhase(page, 'escape', 10_000);
+  // Boarding → escape is simulated (game clock); the escape cinematic then runs on its own clock.
+  await pollSim(page, () => s(page), (x) => x.phase === 'escape', 10, 'escape phase');
   for (const t of [0.8, 1.6, 2.4, 3.2, 4.0, 4.8]) {
     const ex = await waitFor(page, (x) => x.results.escapeTime > t, 15_000, 'escape');
     console.log('render escape', t, JSON.stringify(ex.results.escapeShuttle));
