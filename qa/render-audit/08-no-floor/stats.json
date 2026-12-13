@@ -1,0 +1,32 @@
+{
+ "high-fp": {
+  "drawCalls": 358,
+  "triangles": 2173592,
+  "meshInstances": 159,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 1,
+  "post": true,
+  "medianFrameMs": 1233.2000000000044
+ },
+ "high-world": {
+  "drawCalls": 107,
+  "triangles": 1082459,
+  "meshInstances": 100,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 1,
+  "post": true,
+  "medianFrameMs": 383.30000000001746
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "medium-fp": {
+  "drawCalls": 221,
+  "triangles": 488180,
+  "meshInstances": 159,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 333.2999999999993
+ }
+}
