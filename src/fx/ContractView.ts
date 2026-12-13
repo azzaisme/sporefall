@@ -17,6 +17,7 @@
  * the detailed shuttle build fails (boarding never depends on art).
  */
 import { BLEND_ADDITIVE, Color, CULLFACE_NONE, Entity, LIGHTFALLOFF_LINEAR, MeshInstance, Quat, StandardMaterial, Vec3, type AppBase } from 'playcanvas';
+import type { WarmMaterial } from '../scene/ShaderWarmup';
 import type { ResourceScope } from '../app/ResourceScope';
 import type { Contract, ContractEvent } from '../app/Contract';
 import type { Gameplay } from '../app/Gameplay';
@@ -161,6 +162,18 @@ export class ContractView {
     this.heartLight.addComponent('light', { type: 'omni', color: new Color(1, 0.42, 0.68), intensity: 1, range: 6.5, castShadows: false, falloffMode: LIGHTFALLOFF_LINEAR });
     this.heartLight.enabled = false;
     this.root.addChild(this.heartLight);
+  }
+
+  /**
+   * Chunk 19: materials of the contract visuals for the deploy-time shader warm-up — the shared
+   * matte (cages, tendrils: forward + shadow) and a heart glow / shell variant (built per world
+   * later, as the belt generates).
+   */
+  warmMaterials(): WarmMaterial[] {
+    return [
+      { material: this.matte, castShadows: true },
+      { material: vcMaterial('warm-heart-glow', 'membrane', this.scope, true), castShadows: true },
+    ];
   }
 
   private readonly heartLight: Entity;

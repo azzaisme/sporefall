@@ -11,6 +11,7 @@
  *      uVeinDead  — per node: a severed node and its roots fade to dark husk.
  */
 import { Color, Entity, MeshInstance, Quat, SHADERLANGUAGE_GLSL, StandardMaterial, type AppBase, type Mesh } from 'playcanvas';
+import type { WarmMaterial } from '../scene/ShaderWarmup';
 import type { ResourceScope } from '../app/ResourceScope';
 import { buildPodMesh, buildVeinNetwork, type VeinNodeGeometry } from '../art/EnvironmentModels';
 import { createMesh } from '../art/MeshFactory';
@@ -56,6 +57,52 @@ interface VeinNodeRender {
   dead: number;
 }
 
+/** Spore pod material (shared by the view and the chunk 19 shader warm-up). */
+function podMaterial(scope: ResourceScope): StandardMaterial {
+  const pm = new StandardMaterial();
+  pm.name = 'spore-pod';
+  pm.diffuse = new Color(1, 1, 1);
+  pm.diffuseVertexColor = true;
+  pm.vertexColorGamma = true;
+  applySurface(pm, 'membrane');
+  pm.emissive = new Color(1, 0.48, 0.12);
+  pm.emissiveVertexColor = true;
+  pm.emissiveVertexColorChannel = 'a';
+  pm.emissiveIntensity = 1.4;
+  pm.update();
+  scope.own(pm);
+  return pm;
+}
+
+/** Mycelium vein-network material (heart worlds; shared with the chunk 19 shader warm-up). */
+function veinMaterial(scope: ResourceScope): StandardMaterial {
+  const vm = new StandardMaterial();
+  vm.name = 'mycelium-veins';
+  vm.diffuse = new Color(0.5, 0.42, 0.42);
+  vm.diffuseVertexColor = true;
+  vm.vertexColorGamma = true;
+  applySurface(vm, 'strand');
+  vm.emissive = new Color(1, 1, 1);
+  vm.emissiveVertexColor = true;
+  vm.emissiveIntensity = 1;
+  vm.shaderChunksVersion = '2.24';
+  vm.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', VEIN_CHUNK);
+  vm.setParameter('uVeinTime', 0);
+  vm.setParameter('uVeinAlarm', 0);
+  vm.setParameter('uVeinTier', 0);
+  vm.update();
+  scope.own(vm);
+  return vm;
+}
+
+/**
+ * Chunk 19: the materials an EnvironmentView creates on arrival at ANY world (the vein network
+ * exists only on heart worlds), for the deploy-time shader warm-up: pods cast shadows, veins do not.
+ */
+export function environmentWarmMaterials(scope: ResourceScope): WarmMaterial[] {
+  return [{ material: podMaterial(scope), castShadows: true }, { material: veinMaterial(scope), castShadows: false }];
+}
+
 export class EnvironmentView {
   private readonly pods: PodEntity[] = [];
   private readonly nodes: VeinNodeRender[] = [];
@@ -73,18 +120,7 @@ export class EnvironmentView {
     // ---- pods
     podGeometry ??= buildPodMesh();
     const podMesh: Mesh = createMesh(device, podGeometry.mesh, scope);
-    const pm = new StandardMaterial();
-    pm.name = 'spore-pod';
-    pm.diffuse = new Color(1, 1, 1);
-    pm.diffuseVertexColor = true;
-    pm.vertexColorGamma = true;
-    applySurface(pm, 'membrane');
-    pm.emissive = new Color(1, 0.48, 0.12);
-    pm.emissiveVertexColor = true;
-    pm.emissiveVertexColorChannel = 'a';
-    pm.emissiveIntensity = 1.4;
-    pm.update();
-    scope.own(pm);
+    const pm = podMaterial(scope);
     this.podMaterial = pm;
     const q = quat();
     const t1 = v3(), t2 = v3();
@@ -106,22 +142,7 @@ export class EnvironmentView {
       tris += podGeometry.triangles;
     }
     // ---- veins
-    const vm = new StandardMaterial();
-    vm.name = 'mycelium-veins';
-    vm.diffuse = new Color(0.5, 0.42, 0.42);
-    vm.diffuseVertexColor = true;
-    vm.vertexColorGamma = true;
-    applySurface(vm, 'strand');
-    vm.emissive = new Color(1, 1, 1);
-    vm.emissiveVertexColor = true;
-    vm.emissiveIntensity = 1;
-    vm.shaderChunksVersion = '2.24';
-    vm.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', VEIN_CHUNK);
-    vm.setParameter('uVeinTime', 0);
-    vm.setParameter('uVeinAlarm', 0);
-    vm.setParameter('uVeinTier', 0);
-    vm.update();
-    scope.own(vm);
+    const vm = veinMaterial(scope);
     this.veinMaterial = vm;
     if (env.veins.length > 0) {
       let geo = veinCache.get(planet);

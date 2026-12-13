@@ -118,6 +118,8 @@ export interface SporefallTestApi {
   freezeTime(on: boolean): boolean;
   /** QA only (chunk 17): triangles / mesh instances submitted by enabled layers (see GameApp.sceneTriangles). */
   sceneStats(): { triangles: number; meshInstances: number; shaders: number; shaderNames: string[]; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } };
+  /** QA only (chunk 19 hitch probe): which material / node uses each of the last `n` shader programs. */
+  shaderOwners(n: number): string[];
 }
 
 /** What the travel HUD / map currently show (DOM-derived, for e2e assertions). */
@@ -286,6 +288,26 @@ export function installTestHooks(game: GameApp, diagnosticsVisible: () => boolea
       return !!app;
     },
     sceneStats: () => game.sceneStats(),
+    shaderOwners: (n) => {
+      const app = game.app;
+      if (!app) return [];
+      const shaders = app.graphicsDevice.shaders.slice(-n);
+      const out: string[] = [];
+      const seen = new Set<unknown>();
+      for (const layer of app.scene.layers.layerList) {
+        for (const mi of layer.meshInstances) {
+          if (seen.has(mi)) continue;
+          seen.add(mi);
+          const cache = (mi as unknown as { _shaderCache?: Map<number, { shader: unknown }> })._shaderCache;
+          if (!cache) continue;
+          for (const inst of cache.values()) {
+            const i = shaders.indexOf(inst.shader as (typeof shaders)[number]);
+            if (i >= 0) out.push(`${shaders[i]!.name} <- material "${mi.material?.name}" node "${mi.node?.name}" parent "${mi.node?.parent?.name}" layer "${layer.name}"`);
+          }
+        }
+      }
+      return out;
+    },
     freezeEnemies: (on) => {
       const g = game.session?.gameplay;
       if (g) g.enemiesFrozen = on;

@@ -241,7 +241,7 @@ test('render audit: first-use hitches', async ({ page }) => {
         const st = await api(page, 'sceneStats');
         const n = (st.shaders as number) - sh0;
         out[`${key}-shaders`] = n;
-        if (n > 0) console.log(`audit hitch ${key} compiled: ${(st.shaderNames as string[]).slice(-n).join(' | ')}`);
+        if (n > 0) console.log(`audit hitch ${key} compiled: ${(st.shaderNames as string[]).slice(-n).join(' | ')} :: ${(await api<string[]>(page, 'shaderOwners', n)).join(' || ')}`);
       }
       return m;
     });

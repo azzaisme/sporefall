@@ -53,6 +53,8 @@ import { EXTRACTION } from '../config/hostility';
 import { qFromBasis, quat } from '../math/quat';
 import { Quat } from 'playcanvas';
 import { PostFx, renderDebug, type QualityProfile } from './RenderQuality';
+import { SceneWarmup } from './ShaderWarmup';
+import { environmentWarmMaterials } from '../fx/EnvironmentView';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -446,6 +448,12 @@ export class RunWorld {
 
   /** Chunk 17: shader warm-up pending (runs on the first FX frame after gameplay attaches). */
   private pendingWarm = false;
+  /** Chunk 19: scene-wide shader warm-up (ShaderWarmup.ts). */
+  private warmup: SceneWarmup | null = null;
+  /** Proxies drawn by the scene warm-up (diagnostics). */
+  get warmupProxies(): number {
+    return this.warmup?.proxies ?? 0;
+  }
 
   /** Build the contract visuals (hearts / beacon / shuttle) for every generated world. */
   attachContract(_contract: Contract): void {
@@ -619,9 +627,15 @@ export class RunWorld {
       this.pendingWarm = false;
       const p = this.camera.worldPosition;
       const f = this.camera.entity.forward;
-      this.enemyView.warmUp(v3(p.x + f.x * 1.2, p.y + f.y * 1.2, p.z + f.z * 1.2));
+      const at = v3(p.x + f.x * 1.2, p.y + f.y * 1.2, p.z + f.z * 1.2);
+      this.enemyView.warmUp(at);
       this.fx.warmFrames = 3;
+      // Chunk 19: every other material of the run (flight FX, pods behind the player, contract
+      // visuals, destination-only views) — so the first flight / arrival compiles nothing.
+      this.warmup ??= new SceneWarmup(this.app.graphicsDevice, this.scope, this.app.root);
+      this.warmup.warm(this.root, at, [...environmentWarmMaterials(this.scope), ...(this.contractView?.warmMaterials() ?? [])]);
     }
+    this.warmup?.update();
     this.deposits?.update(dt);
     if (!gameplay.detached) this.environment?.update(dt, gameplay.worldStates.get(gameplay.planet.spec.id).alarm, gameplay.globalTier);
     if (this.network) this.network.targetTier = gameplay.globalTier;
