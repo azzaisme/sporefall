@@ -8,6 +8,13 @@ import { Rng } from '../../src/math/seededRandom';
 import { angleBetween } from '../../src/math/sphere';
 import { surveyPlanet, safehavenSpec } from '../../src/world/Planet';
 import { floraEchoes } from '../../src/world/FloraScatter';
+import { generateBelt } from '../../src/world/BeltGenerator';
+import { worldSpec } from '../../src/world/BeltBuilder';
+import { arcDistance, buildDressingMeshes, DRESSING_RULES, planDressing } from '../../src/world/SetDressing';
+import { allDressingKeys, dressingModel, DECOR_CRYSTAL } from '../../src/art/DressingModels';
+import { HOT_MAX, HOT_MIN } from '../../src/art/EnemyModels';
+import { cross, dot, normalize, v3 } from '../../src/math/vec3';
+import { parseSeedInput } from '../../src/math/seededRandom';
 
 describe('world look (chunk 16a)', () => {
   it('model RNG is pinned by rngKey: retinting a palette never changes geometry or collision', () => {
@@ -48,7 +55,7 @@ describe('world look (chunk 16a)', () => {
     const deposits = layout.props.filter((p) => p.category === 'deposit');
     for (const e of a) {
       expect(models.has(e.model)).toBe(true);
-      expect(e.model.startsWith('decor.sprout.') || e.model.startsWith('fungi.small.')).toBe(true);
+      expect(e.model.startsWith('decor.sprout.') || e.model.startsWith('fungi.small.') || e.model.startsWith('decor.pebbles.')).toBe(true);
       const l = Math.hypot(e.position.x, e.position.y, e.position.z);
       const d = { x: e.position.x / l, y: e.position.y / l, z: e.position.z / l };
       for (const c of layout.reserved) {
@@ -65,6 +72,122 @@ describe('world look (chunk 16a)', () => {
       const t = enemyModel(s).triangles;
       expect(t).toBeGreaterThan(1000);
       expect(t).toBeLessThan(4000);
+    }
+  });
+});
+
+describe('world look 2 (chunk 16c): visual-only set dressing', () => {
+  const seeds = ['SURVEY-12', 'CONTRACT-7', '12345'];
+  const worlds = seeds.flatMap((label) => {
+    const belt = generateBelt(parseSeedInput(label)!.seed);
+    return belt.worlds.map((def) => surveyPlanet(worldSpec(def)));
+  });
+
+  it('is deterministic and has no collision: placement, collision and the layout are untouched', () => {
+    const p = worlds[0]!;
+    const shapesBefore = p.collision.shapeCount;
+    const input = { layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir };
+    const a = planDressing(input);
+    const b = planDressing(input);
+    expect(b.pieces.map((q) => [q.model, q.position])).toEqual(a.pieces.map((q) => [q.model, q.position]));
+    expect(b.veins.length).toBe(a.veins.length);
+    expect(p.collision.shapeCount).toBe(shapesBefore);
+    for (const key of allDressingKeys()) expect(Object.keys(dressingModel(key, p.biome.props))).not.toContain('shapes');
+  });
+
+  it('every world is dressed (tall pieces + ground veins) within a modest triangle budget', () => {
+    for (const p of worlds) {
+      const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir });
+      expect(plan.pieces.length, p.spec.id).toBeGreaterThanOrEqual(8);
+      expect(plan.veins.length, p.spec.id).toBeGreaterThan(60);
+      let tris = 0, low = 0;
+      for (const [, m] of buildDressingMeshes(plan, p.biome)) {
+        tris += m.triangles;
+        low += m.lowIndexCount / 3;
+        expect(m.lowIndexCount).toBeLessThanOrEqual(m.data.indices.length);
+      }
+      expect(tris, p.spec.id).toBeLessThan(60_000);
+      expect(low, p.spec.id).toBeLessThan(tris);
+    }
+  });
+
+  it('anchored pieces are rooted in a solid cluster and never spill far past its footprint', () => {
+    for (const p of worlds) {
+      const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir });
+      const byId = new Map(p.layout.props.map((q) => [q.id, q]));
+      for (const q of plan.pieces.filter((x) => x.anchorId)) {
+        const c = byId.get(q.anchorId!)!;
+        expect(c.solid).toBe(true);
+        const off = angleBetween(c.dir, q.dir) * p.sampler.radius;
+        if (q.model.startsWith('dress.grove.')) expect(off).toBeLessThanOrEqual(c.footprint * 0.6 + 1e-6);
+        else expect(off + (q.model.startsWith('dress.rocks.') ? 1.9 : 1.4) * q.scale).toBeLessThanOrEqual(Math.max(c.footprint + DRESSING_RULES.anchorSpill + 1e-6, off + 1.4 * 0.6 + 1e-6));
+      }
+    }
+  });
+
+  it('keeps reserved circles, deposits, the terminal sight line and the first-view centre clear', () => {
+    for (const p of worlds) {
+      const R = p.sampler.radius;
+      const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir });
+      const deposits = p.layout.props.filter((q) => q.category === 'deposit');
+      for (const q of plan.pieces) {
+        for (const d of deposits) expect(angleBetween(d.dir, q.dir) * R).toBeGreaterThanOrEqual(d.footprint + (q.model.startsWith('dress.outcrop.') ? DRESSING_RULES.outcropDeposit : DRESSING_RULES.depositMargin) - 1e-6);
+        if (q.role === 'framing' && !q.anchorId) for (const c of p.layout.reserved) expect(angleBetween(c.dir, q.dir) * R).toBeGreaterThan(c.radius + DRESSING_RULES.reservedMargin);
+      }
+      for (const v of plan.veins) {
+        for (const pt of v.points) {
+          const d = normalize(v3(), v3(pt.x, pt.y, pt.z));
+          for (const c of p.layout.reserved) expect(angleBetween(c.dir, d) * R).toBeGreaterThanOrEqual(c.radius + (c.kind === 'arrival' ? -1 : 0.3) - 1e-6);
+          for (const dp of deposits) expect(angleBetween(dp.dir, d) * R).toBeGreaterThanOrEqual(dp.footprint + DRESSING_RULES.veinDeposit - 1e-6);
+        }
+      }
+      if (!p.spec.viewDir) continue;
+      // Start world: the onboarding deposit (≈ 5 m ahead) and the terminal stay unobstructed.
+      const up = p.layout.spawn.dir, fw = p.layout.spawn.forward;
+      const right = normalize(v3(), cross(v3(), fw, up));
+      const bearing = (d: { x: number; y: number; z: number }) => (Math.atan2(dot(d, right), dot(d, fw)) * 180) / Math.PI;
+      const term = p.layout.reserved.find((c) => c.kind === 'terminal')!;
+      const tAz = bearing(term.dir), tDist = angleBetween(up, term.dir) * R;
+      const framing = plan.pieces.filter((q) => q.role === 'framing');
+      expect(framing.length).toBeGreaterThanOrEqual(2);
+      for (const q of framing.filter((x) => !x.anchorId)) {
+        const az = bearing(q.dir), dist = angleBetween(up, q.dir) * R;
+        expect(Math.abs(az) >= DRESSING_RULES.viewCentreDeg || dist >= 18).toBe(true);
+        expect(Math.abs(az - tAz) >= DRESSING_RULES.terminalWedgeDeg || dist >= tDist + 3).toBe(true);
+      }
+    }
+  });
+
+  it('arcDistance measures geodesic distance to a great-circle segment', () => {
+    const a = v3(1, 0, 0), b = v3(0, 1, 0);
+    expect(arcDistance(normalize(v3(), v3(1, 1, 0.2)), a, b, 10)).toBeCloseTo(Math.asin(0.2 / Math.hypot(1, 1, 0.2)) * 10, 6);
+    expect(arcDistance(v3(0, 0, 1), a, b, 10)).toBeCloseTo((Math.PI / 2) * 10, 6);
+  });
+
+  it('decorative crystals are frost-blue, never deposit cyan', () => {
+    const deco = rgb(DECOR_CRYSTAL.shell);
+    for (const biome of Object.values(BIOMES)) {
+      const cyan = rgb(biome.props.crystal[0]);
+      // Blue dominates green on the decor shell; deposit cyan has green ≥ blue·0.8.
+      expect(deco[2]).toBeGreaterThan(deco[1] * 1.6);
+      expect(cyan[1]).toBeGreaterThan(cyan[2] * 0.75);
+    }
+  });
+
+  it('every species carries self-coloured hot spots (orange-yellow) and stays within budget', () => {
+    for (const s of ['skitter', 'sporeling', 'leaper', 'bulwark', 'nodekeeper'] as const) {
+      const m = enemyModel(s);
+      let hotV = 0, orange = 0;
+      for (let i = 0; i < m.mesh.colors.length; i += 4) {
+        const a = (m.mesh.colors[i + 3] as number) / 255;
+        if (a >= HOT_MIN && a <= HOT_MAX) {
+          hotV++;
+          if ((m.mesh.colors[i] as number) > 200 && (m.mesh.colors[i + 2] as number) < 120) orange++;
+        }
+      }
+      expect(hotV, s).toBeGreaterThan(30);
+      expect(orange / hotV, s).toBeGreaterThan(0.6);
+      expect(m.triangles, s).toBeLessThan(4000);
     }
   });
 });

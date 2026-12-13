@@ -61,6 +61,13 @@ const BELT_HAZE = { color: '#140c28', start: 90, end: 1100 } as const;
 /** Sun placement relative to the Safehaven first view (degrees). */
 const SUN_AZIMUTH_DEG = 40;
 const SUN_ELEVATION_DEG = 24;
+/**
+ * Key light relative to the Safehaven first view (chunk 16c): from behind the camera, over the
+ * shoulder opposite the sun, so the spawn ground, creatures and the framed neighbour worlds read
+ * front-lit (the visible sun becomes a rim light instead of backlighting everything).
+ */
+const KEY_AZIMUTH_DEG = 145;
+const KEY_ELEVATION_DEG = 38;
 
 /** One belt world as rendered: distant view always (once generated), full view when active. */
 export interface WorldBody {
@@ -85,6 +92,8 @@ export class RunWorld {
   readonly camera: RadialCamera;
   readonly viewmodel: Viewmodel;
   readonly sunDir: V3;
+  /** Direction toward the shadow-casting key light (chunk 16c; differs from the sun disc). */
+  readonly keyDir: V3;
   readonly bodies = new Map<WorldId, WorldBody>();
   /** Shared vertex-colour materials for every distant world (one material set → fewer switches). */
   private readonly farMaterials: WorldMaterials;
@@ -129,7 +138,9 @@ export class RunWorld {
     // Belt-wide sun: off to the side of the first view, away from the framed worlds, so the
     // neighbouring worlds read half-lit with depth while the spawn terrain gets raking light.
     const framedAz = belt.spawnView.visible.reduce((m, w) => m + w.azimuthDeg, 0);
-    this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward, v3(), framedAz > 0 ? -SUN_AZIMUTH_DEG : SUN_AZIMUTH_DEG, SUN_ELEVATION_DEG);
+    const sunAz = framedAz > 0 ? -SUN_AZIMUTH_DEG : SUN_AZIMUTH_DEG;
+    this.sunDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward, v3(), sunAz, SUN_ELEVATION_DEG);
+    this.keyDir = sunDirectionForSpawn(layout.spawn.dir, layout.spawn.forward, v3(), sunAz > 0 ? -KEY_AZIMUTH_DEG : KEY_AZIMUTH_DEG, KEY_ELEVATION_DEG);
     // The shared FX glow texture belongs to the run scope (per-world scopes come and go).
     glowTexture(app.graphicsDevice, scope);
     this.addPlanet(start);
@@ -137,7 +148,7 @@ export class RunWorld {
     const active = this.bodies.get(this.activeId) as WorldBody;
     (active.near as PlanetView).root.enabled = true;
 
-    this.lighting = new Lighting(app, scope, { sunDir: this.sunDir });
+    this.lighting = new Lighting(app, scope, { sunDir: this.sunDir, keyDir: this.keyDir });
     this.root.addChild(this.lighting.root);
     this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir: this.sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
     this.root.addChild(this.sky.root);
@@ -150,7 +161,7 @@ export class RunWorld {
       this.root.addChild(this.debris.root);
     }
 
-    this.camera = new RadialCamera(app, scope, this.root, new Color(0.027, 0.016, 0.059), this.sunDir);
+    this.camera = new RadialCamera(app, scope, this.root, new Color(0.027, 0.016, 0.059), this.keyDir);
     // Aerial perspective for the belt (spec §12.1 "depth"): a faint navy haze that starts beyond
     // the active world and thickens toward the far worlds. Camera-scoped (the title backdrop and
     // the viewmodel camera are unaffected); sky, stars and FX opt out of fog.
@@ -378,8 +389,8 @@ export class RunWorld {
     }
     const w = this.belt.worlds.find((x) => x.id === id);
     if (!w) return false;
-    const toSun = this.sunDir;
-    // Three-quarter view: between the sun and the belt's up so the lit face and limb both show.
+    const toSun = this.keyDir;
+    // Three-quarter view: between the key light and the belt's up so the lit face and limb both show.
     const d = v3(toSun.x * 0.75, toSun.y * 0.75 + 0.5, toSun.z * 0.75);
     const l = Math.hypot(d.x, d.y, d.z);
     const pos = v3(w.center.x + (d.x / l) * distance, w.center.y + (d.y / l) * distance, w.center.z + (d.z / l) * distance);
@@ -411,6 +422,7 @@ export class RunWorld {
     this.fx = new FxSystem(this.app, this.scope, this.root, this.planet, this.view, this.camera, this.viewmodel, this.deposits);
     this.enemyView = new EnemyView(this.app, this.scope, this.root, this.planet.collision);
     this.enemyView.reducedMotion = this.reducedMotion;
+    this.enemyView.highContrast = this.highContrast;
     this.combatFx = new CombatFx(this.app, this.scope, this.root, this.planet.spec.center, this.camera, this.planet.collision);
     this.combatFx.decals.contrast = this.highContrast ? 'threat' : 'none';
     this.transferFx = new TransferFx(this.app, this.scope, this.root, this.camera);
@@ -628,6 +640,7 @@ export class RunWorld {
     if (this.transferFx) this.transferFx.reducedMotion = fx.reducedMotion;
     if (this.contractView) this.contractView.reducedMotion = fx.reducedMotion;
     this.highContrast = !!fx.highContrast;
+    if (this.enemyView) this.enemyView.highContrast = this.highContrast;
     if (this.combatFx) this.combatFx.decals.contrast = this.highContrast ? 'threat' : 'none';
     if (this.contractView) this.contractView.decals.contrast = this.highContrast ? 'objective' : 'none';
   }

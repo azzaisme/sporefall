@@ -28,6 +28,7 @@ export function floraEchoes(layout: PlanetLayout, sampler: TerrainSampler, seed:
   const out: FloraInstance[] = [];
   const sprouts = [...new Set(layout.props.filter((p) => p.model.startsWith('decor.sprout.')).map((p) => p.model))].sort();
   const fungi = [...new Set(layout.props.filter((p) => p.model.startsWith('fungi.small.')).map((p) => p.model))].sort();
+  const pebbles = [...new Set(layout.props.filter((p) => p.model.startsWith('decor.pebbles.')).map((p) => p.model))].sort();
   if (sprouts.length === 0 && fungi.length === 0) return out;
   const deposits = layout.props.filter((p) => p.category === 'deposit');
   const t1 = v3(), t2 = v3();
@@ -67,6 +68,18 @@ export function floraEchoes(layout: PlanetLayout, sampler: TerrainSampler, seed:
         else if (fungi.length > 0) add(rng.pick(fungi), p.dir, dist, rng.range(0.8, 1.2));
       }
     }
+  }
+  // Chunk 16c: glowing meadows — free patches of sprouts (and the odd small fungus) across open
+  // ground, so the ground cover reads like the target image's glowing grass. Appended after the
+  // echoes above (their RNG sequence is unchanged).
+  const meadows = Math.round(radius * 3.2);
+  for (let i = 0; i < meadows && sprouts.length > 0; i++) {
+    const base = normalize(v3(), v3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)));
+    if (!ok(base)) continue;
+    const n = rng.int(2, 5);
+    for (let k = 0; k < n; k++) add(rng.pick(sprouts), base, rng.range(0, 1.4), rng.range(0.8, 1.35));
+    if (fungi.length > 0 && rng.chance(0.3)) add(rng.pick(fungi), base, rng.range(0.3, 1.2), rng.range(0.7, 1.0));
+    if (pebbles.length > 0 && rng.chance(0.45)) add(rng.pick(pebbles), base, rng.range(0.4, 1.6), rng.range(0.9, 1.6));
   }
   return out;
 }

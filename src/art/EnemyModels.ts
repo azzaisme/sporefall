@@ -57,7 +57,9 @@ export interface EnemyModelDef {
 export const ANATOMY = {
   chitinDark: rgb('#2a1230'),
   chitin: rgb('#55225c'),
-  chitinRim: rgb('#d064b8'),
+  // Chunk 16c: a cooler, brighter periwinkle rim (was pink #d064b8) — the outline separates from
+  // magenta mushroom caps and the purple ground like an iridescent beetle shell.
+  chitinRim: rgb('#a9b8ff'),
   flesh: rgb('#b04a6a'),
   fleshLight: rgb('#e88aa8'),
   fleshDeep: rgb('#6a2244'),
@@ -65,6 +67,22 @@ export const ANATOMY = {
   myceliumDim: rgb('#bdb3a0', 0.05),
   bone: rgb('#d4c8b2'),
 } as const;
+
+/**
+ * Chunk 16c: vertex alpha inside [HOT_MIN, HOT_MAX] marks a SELF-COLOURED glow organ (orange-yellow
+ * spots, glowing maws): the enemy material emits the vertex colour itself there instead of the
+ * species glow colour (`EnemyView` emissive chunk), so every species can carry the target image's
+ * hot spots while keeping its own signature glow. Telegraph flares still brighten them.
+ */
+export const HOT_ALPHA = 0.95;
+export const HOT_MIN = 0.925;
+export const HOT_MAX = 0.975;
+/** Self-coloured glow (see HOT_ALPHA). */
+export const hot = (hex: string): RGBA => rgb(hex, HOT_ALPHA);
+/** Orange-yellow spot and its darker rim (shared by every species). */
+export const HOT_SPOT = hot('#ffc24a');
+export const HOT_SPOT_RIM = hot('#e8641c');
+export const HOT_MAW = hot('#ffb347');
 
 // ---------------------------------------------------------------- vector helpers (P3 tuples)
 
@@ -213,6 +231,27 @@ export function orb(b: GeoBuilder, c: P3, r: number, col: RGBA, seg = 6, rings =
   });
 }
 
+/**
+ * Glowing orange-yellow pustules on the upper surface of an (optionally X-tilted) ellipsoid
+ * (centre `c`, radii `r`): spots = [latitude 0..1, longitude rad, size m]. `rim` adds a darker
+ * collar under each spot (more triangles; the Skitter's signature).
+ */
+export function hotSpots(b: GeoBuilder, c: P3, r: P3, tiltX: number, spots: readonly (readonly [number, number, number])[], rim = true): void {
+  for (const [lat, lon, size] of spots) {
+    const th = Math.PI * (lat - 0.5);
+    const sp: V = [Math.cos(th) * Math.sin(lon), Math.sin(th), Math.cos(th) * Math.cos(lon)];
+    let pt: V = [sp[0] * r[0], sp[1] * r[1], sp[2] * r[2]];
+    let nn: V = norm([sp[0] / r[0], sp[1] / r[1], sp[2] / r[2]]);
+    if (tiltX) {
+      pt = rot(pt, [1, 0, 0], -tiltX);
+      nn = rot(nn, [1, 0, 0], -tiltX);
+    }
+    const at = add(add(pt, c), mul(nn, size * 0.35));
+    if (rim) orb(b, add(at, mul(nn, -size * 0.25)), size * 1.25, HOT_SPOT_RIM, 5, 2, [1, 0.55, 1]);
+    orb(b, at, size, HOT_SPOT, rim ? 6 : 5, 3, [1, 0.8, 1]);
+  }
+}
+
 // ---------------------------------------------------------------- skitter
 
 const SKITTER_GLOW: [number, number, number] = [1.0, 0.58, 0.12];
@@ -240,24 +279,7 @@ function buildSkitter(): EnemyModelDef {
   const glowEye = rgb('#ffb15a', 1);
   const glowDim = rgb('#ff7a2a', 0.55);
   const plateEdge = rgb('#a04a96');
-  const pustule = rgb('#ffc24a', 1);
-  const pustuleRim = rgb('#ff7a2a', 0.5);
-  /** Glowing orange-yellow pustules on the upper surface of an (optionally X-tilted) ellipsoid. */
-  const pustules = (c: P3, r: P3, tiltX: number, spots: readonly (readonly [number, number, number])[]) => {
-    for (const [lat, lon, size] of spots) {
-      const th = Math.PI * (lat - 0.5);
-      const sp: V = [Math.cos(th) * Math.sin(lon), Math.sin(th), Math.cos(th) * Math.cos(lon)];
-      let pt: V = [sp[0] * r[0], sp[1] * r[1], sp[2] * r[2]];
-      let nn: V = norm([sp[0] / r[0], sp[1] / r[1], sp[2] / r[2]]);
-      if (tiltX) {
-        pt = rot(pt, [1, 0, 0], -tiltX);
-        nn = rot(nn, [1, 0, 0], -tiltX);
-      }
-      const at = add(add(pt, c), mul(nn, size * 0.35));
-      orb(b, add(at, mul(nn, -size * 0.25)), size * 1.25, pustuleRim, 5, 2, [1, 0.55, 1]);
-      orb(b, at, size, pustule, 6, 3, [1, 0.8, 1]);
-    }
-  };
+  const pustules = (c: P3, r: P3, tiltX: number, spots: readonly (readonly [number, number, number])[]) => hotSpots(b, c, r, tiltX, spots);
 
   /** Chitin plate band: dark shell with a lighter rim band along its lower edge. */
   const plate = (c: P3, r: P3, tiltX: number, base: RGBA) =>
@@ -286,7 +308,7 @@ function buildSkitter(): EnemyModelDef {
   orb(b, [0.15, Y - 0.005, 0.555], 0.032, glowEye, 5, 3);
   orb(b, [-0.15, Y - 0.005, 0.555], 0.032, glowEye, 5, 3);
   // Fanged glowing maw (chunk 16a): a hot orange throat ringed by pale fangs.
-  ellipsoid(b, { c: [0, Y - 0.1, 0.55], r: [0.11, 0.075, 0.07], seg: 8, rings: 4, color: (_n, lat) => (lat > 0.25 && lat < 0.75 ? rgb('#ffd27a', 1) : ANATOMY.fleshDeep) });
+  ellipsoid(b, { c: [0, Y - 0.1, 0.55], r: [0.11, 0.075, 0.07], seg: 8, rings: 4, color: (_n, lat) => (lat > 0.25 && lat < 0.75 ? hot('#ffd27a') : ANATOMY.fleshDeep) });
   for (let i = 0; i < 4; i++) {
     const x = -0.075 + i * 0.05;
     claw(b, [x, Y - 0.04, 0.6], [x * 0.6, -1, 0.35], [1, 0, 0], 0.08 - Math.abs(x) * 0.25, 0.016, ANATOMY.bone, rgb('#fff6ea'), 0.2, 2);
@@ -374,13 +396,14 @@ function buildSporeling(): EnemyModelDef {
   const sacVein = rgb('#7fae2c', 0.55);
   const eye = rgb('#e9ff8a', 1);
   const capTop = rgb('#3b2d44');
-  const capSpot = rgb('#cfc3b4');
+  const capSpot = HOT_SPOT;
   const gill = rgb('#d6926c');
   const gillDark = rgb('#a5644d');
 
   // --- pelvis mass
   b.bone = ROOT;
   ellipsoid(b, { c: [0, 0.64, 0], r: [0.29, 0.2, 0.28], seg: 10, rings: 5, color: (n, lat) => chitinShade(n, lat, ANATOMY.flesh) });
+  hotSpots(b, [0, 0.64, 0], [0.29, 0.2, 0.28], 0, [[0.62, 1.4, 0.04], [0.6, -1.5, 0.04], [0.66, 2.6, 0.035], [0.64, -2.5, 0.035]], false);
 
   // --- four stocky legs with splayed fleshy feet
   const legs: LegDef[] = [];
@@ -435,7 +458,8 @@ function buildSporeling(): EnemyModelDef {
   b.bone = JAW;
   limb(b, [0, 1.41, 0.55], [0, 1.39, 0.72], 0.085, 0.1, 8, ANATOMY.flesh, ANATOMY.fleshLight, false);
   limb(b, [0, 1.39, 0.72], [0, 1.389, 0.745], 0.105, 0.085, 8, rgb('#b8e65a', 0.45));
-  limb(b, [0, 1.389, 0.745], [0, 1.39, 0.7], 0.07, 0.05, 6, rgb('#20160f', 0.0));
+  // Glowing maw (chunk 16c): the spitter tube's throat burns orange.
+  limb(b, [0, 1.389, 0.745], [0, 1.39, 0.7], 0.07, 0.05, 6, HOT_MAW);
 
   // --- mushroom cap (chitin-dark top with pale speckles, warm gilled underside), tilted back
   b.bone = CAP;
@@ -515,6 +539,8 @@ function buildLeaper(): EnemyModelDef {
   // spore vents on the haunch
   orb(b, [0.1, Y + 0.2, -0.6], 0.035, crestDim, 5, 3);
   orb(b, [-0.1, Y + 0.2, -0.6], 0.035, crestDim, 5, 3);
+  // Chunk 16c: glowing orange-yellow spots along the haunch plates.
+  hotSpots(b, [0, Y + 0.1, -0.4], [0.29, 0.2, 0.3], 0.3, [[0.82, 0.6, 0.032], [0.82, -0.6, 0.032], [0.72, 1.4, 0.028], [0.72, -1.4, 0.028], [0.9, 2.8, 0.026]], false);
 
   // --- spring thorax: stacked chitin rings (the "coil")
   const SPINE = bone('spine', ROOT, [0, Y + 0.04, -0.1]);
@@ -539,6 +565,8 @@ function buildLeaper(): EnemyModelDef {
   orb(b, [-0.075, Y + 0.22, 0.74], 0.033, eye);
   orb(b, [0.11, Y + 0.19, 0.69], 0.022, eye, 5, 3);
   orb(b, [-0.11, Y + 0.19, 0.69], 0.022, eye, 5, 3);
+  // glowing maw between the needle mandibles (chunk 16c)
+  ellipsoid(b, { c: [0, Y + 0.12, 0.76], r: [0.06, 0.045, 0.04], seg: 7, rings: 3, color: (_n, lat) => (lat > 0.2 && lat < 0.8 ? HOT_MAW : ANATOMY.fleshDeep) });
   // needle mandibles
   claw(b, [0.04, Y + 0.12, 0.76], [0.1, -0.4, 1], [0, 1, 0], 0.16, 0.022, ANATOMY.bone, ANATOMY.chitinDark, -0.35, 2);
   claw(b, [-0.04, Y + 0.12, 0.76], [-0.1, -0.4, 1], [0, 1, 0], 0.16, 0.022, ANATOMY.bone, ANATOMY.chitinDark, 0.35, 2);
@@ -637,6 +665,8 @@ function buildBulwark(): EnemyModelDef {
   b.bone = ROOT;
   ellipsoid(b, { c: [0, Y, 0], r: [0.72, 0.4, 0.95], seg: 14, rings: 7, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep) });
   ellipsoid(b, { c: [0, Y + 0.05, -0.72], r: [0.6, 0.42, 0.42], seg: 12, rings: 7, color: (n, lat) => (n[2] < -0.2 ? (Math.floor(lat * 14) % 2 === 0 ? ANATOMY.flesh : ANATOMY.fleshLight) : chitinShade(n, lat, ANATOMY.flesh)) });
+  // Chunk 16c: glowing orange-yellow spots on the soft rear (reads "unarmoured" from behind).
+  hotSpots(b, [0, Y + 0.05, -0.72], [0.6, 0.42, 0.42], 0, [[0.5, Math.PI - 0.35, 0.05], [0.5, Math.PI + 0.35, 0.05], [0.66, Math.PI, 0.045], [0.35, Math.PI - 0.8, 0.04], [0.35, Math.PI + 0.8, 0.04], [0.58, Math.PI - 1.2, 0.04], [0.58, Math.PI + 1.2, 0.04]], false);
   // side seams (always-glowing lines where shell meets body)
   for (const side of [1, -1]) {
     const pts: P3[] = [];
@@ -677,6 +707,8 @@ function buildBulwark(): EnemyModelDef {
   claw(b, [0, Y + 0.08, 1.2], [0, 0.6, 1], [1, 0, 0], 0.34, 0.07, ivory, ivoryDark, -0.35, 3);
   claw(b, [0.26, Y - 0.04, 1.14], [0.6, -0.1, 1], [0, 1, 0], 0.2, 0.05, ivory, ivoryDark, -0.4, 2);
   claw(b, [-0.26, Y - 0.04, 1.14], [-0.6, -0.1, 1], [0, 1, 0], 0.2, 0.05, ivory, ivoryDark, 0.4, 2);
+  // glowing maw under the plough (chunk 16c)
+  ellipsoid(b, { c: [0, Y - 0.16, 1.2], r: [0.16, 0.06, 0.07], seg: 8, rings: 3, color: (_n, lat) => (lat > 0.25 && lat < 0.75 ? HOT_MAW : ANATOMY.fleshDeep) });
   const eyeC = rgb('#b6fff0', 1);
   orb(b, [0.16, Y - 0.06, 1.2], 0.035, eyeC, 5, 3);
   orb(b, [-0.16, Y - 0.06, 1.2], 0.035, eyeC, 5, 3);
@@ -735,6 +767,8 @@ function buildNodekeeper(): EnemyModelDef {
   // --- base node (bulb the roots spring from)
   b.bone = ROOT;
   ellipsoid(b, { c: [0, 0.85, 0], r: [0.7, 0.45, 0.7], seg: 14, rings: 6, color: (n, lat) => chitinShade(n, lat, ANATOMY.fleshDeep, bark) });
+  // Chunk 16c: glowing orange-yellow spots on the node bulb (between the root legs).
+  hotSpots(b, [0, 0.85, 0], [0.7, 0.45, 0.7], 0, [0, 1, 2, 3, 4, 5].map((i) => [0.72, (i / 6) * Math.PI * 2, 0.06] as const), false);
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2;
     strand(b, [[Math.sin(a) * 0.55, 1.05, Math.cos(a) * 0.55], [Math.sin(a) * 0.68, 0.85, Math.cos(a) * 0.68], [Math.sin(a) * 0.6, 0.6, Math.cos(a) * 0.6]], 0.02, 0.012, ANATOMY.mycelium);

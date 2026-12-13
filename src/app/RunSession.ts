@@ -226,7 +226,9 @@ export class RunSession {
 
     const planet = this.world.planet;
     this.player = new PlayerController({ id: planet.spec.id, collision: planet.collision });
-    this.player.spawn(this.world.spawnFoot(), planet.layout.spawn.forward, -0.08);
+    // Chunk 16c: a slightly lower first-view pitch (−6.9°, was −4.6°) puts more of the dressed
+    // ground in frame like the target image; framed worlds (top ≤ 24°) stay inside the 65° FOV.
+    this.player.spawn(this.world.spawnFoot(), planet.layout.spawn.forward, -0.12);
     this.player.listener = {
       onLand: (speed) => {
         this.world.camera.landingImpulse(speed);

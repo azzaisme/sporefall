@@ -91,8 +91,8 @@ export interface Biome {
 
 /** Chunk 16a: magenta caps over orange-lit gills on pink translucent stalks, plus one hot-orange family. */
 const BASALT_FUNGI = [
-  ['#9c2476', '#f05ab8', '#ff8a2c', '#e8a0d6'],
-  ['#7e2a8a', '#dc56c0', '#ffa040', '#dca8e6'],
+  ['#9c2476', '#f05ab8', '#ff8a2c', '#c86ab0'],
+  ['#7e2a8a', '#dc56c0', '#ffa040', '#b880cc'],
   ['#b74a31', '#ff9855', '#ffd27a', '#f0b8a0'],
 ] as const;
 
@@ -101,7 +101,7 @@ export const BIOMES: Readonly<Record<string, Biome>> = {
   S: {
     key: 'S',
     terrain: { amplitude: 1.0, frequency: 1.3, octaves: 3, ridgeAmplitude: 1.6, ridgeFrequency: 1.2, ridgeWidth: 0.6, ridgeRarity: 0.5, ridgeMax: 2.2, terrace: 0.3, terraceStep: 0.42 },
-    strata: { low: '#211d33', high: '#5f5c88', band: '#33304e', cliff: '#151322', fleck: '#59e6e0', moss: '#4a2150' },
+    strata: { low: '#33294f', high: '#71619f', band: '#443762', cliff: '#1f1830', fleck: '#59e6e0', moss: '#5a2866' },
     props: {
       rngKey: '#1d9fb0,#97ffff,#2ad9e7|#353e4b,#5c6779',
       crystal: ['#08b4c8', '#b0ffff', '#2ef0f0'],

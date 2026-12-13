@@ -16,6 +16,7 @@ import { buildPlanetGeometrySteps, geodesicTriangleCount, highLodFrequency, PLAN
 import type { PlanetData } from './Planet';
 import type { PropInstance } from './Placement';
 import { floraEchoes } from './FloraScatter';
+import { buildDressingMeshesSteps, planDressing, type DressingMesh } from './SetDressing';
 
 export interface PlanetViewStats {
   readonly terrainTrianglesHigh: number;
@@ -40,6 +41,11 @@ export class PlanetView {
   private lodHigh = true;
   /** Instanced draws carrying flora echoes after their placed props (chunk 16a density). */
   private readonly echoGroups: { mi: MeshInstance; full: number; base: number }[] = [];
+  /** Merged visual-only set dressing (chunk 16c): one draw per material class; Low = essential range. */
+  private readonly dressing: { mi: MeshInstance; full: number; low: number }[] = [];
+  /** Triangles of the merged set dressing (full / Low). */
+  dressingTriangles = 0;
+  dressingTrianglesLow = 0;
 
   /**
    * @param separateDeposits when true, deposits are NOT instanced here: `DepositView` renders each
@@ -88,6 +94,15 @@ export class PlanetView {
         groupCount++;
       }
     }
+    // Set dressing (chunk 16c): merged planet-local meshes, no shadows (cost: ≤ 3 draws).
+    for (const [cls, d] of parts.dressing) {
+      const mesh = createMesh(device, d.data, scope);
+      const mi = new MeshInstance(mesh, this.materials.byClass[cls]);
+      meshInstances.push(mi);
+      this.dressing.push({ mi, full: d.data.indices.length, low: d.lowIndexCount });
+      this.dressingTriangles += d.triangles;
+      this.dressingTrianglesLow += d.lowIndexCount / 3;
+    }
     // One entity holds every instanced group, so the entity count is independent of the seed.
     this.props.addComponent('render', { meshInstances, castShadows: false, receiveShadows: true });
     for (const mi of casters) mi.castShadow = true;
@@ -132,6 +147,11 @@ export class PlanetView {
   /** Low quality draws only the placed props (no visual flora echoes). */
   setFloraDensity(full: boolean): void {
     for (const g of this.echoGroups) g.mi.instancingCount = full ? g.full : g.base;
+    for (const d of this.dressing) {
+      const prim = d.mi.mesh?.primitive[0];
+      if (prim) prim.count = full ? d.full : d.low;
+      d.mi.visible = full || d.low > 0;
+    }
   }
 
   /** Visual-only flora echo instances on this view (diagnostics / tests). */
@@ -172,6 +192,8 @@ export interface PlanetViewParts {
   readonly low: MeshData | null;
   readonly groups: readonly { model: string; count: number; baseCount: number; matrices: Float32Array; castsShadow: boolean; meshes: (readonly [MaterialClass, MeshData])[] }[];
   readonly terminal: { matte: MeshData; glow: MeshData; triangleCount: number } | null;
+  /** Merged visual-only set dressing per material class (active-world views only). */
+  readonly dressing: readonly (readonly [MaterialClass, DressingMesh])[];
 }
 
 export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: boolean, lowLod: boolean): Generator<void, PlanetViewParts> {
@@ -215,6 +237,13 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
     }
     groups.push({ model, count: items.length, baseCount: baseCounts.get(model) ?? items.length, matrices, castsShadow: def.shapes.length > 0 || def.height > 0.5, meshes });
   }
+  const dressing: [MaterialClass, DressingMesh][] = [];
+  if (separateDeposits) {
+    yield;
+    const plan = planDressing({ layout, sampler, biome, seed: spec.seed, start: !!spec.viewDir });
+    yield;
+    for (const e of yield* buildDressingMeshesSteps(plan, biome)) dressing.push(e);
+  }
   let terminal: PlanetViewParts['terminal'] = null;
   if (planet.terminal) {
     yield;
@@ -222,7 +251,7 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
     terminal = { matte: t.matte.build(), glow: t.glow.build(), triangleCount: t.triangleCount };
   }
   yield;
-  return { fHigh, high, low, groups, terminal };
+  return { fHigh, high, low, groups, terminal, dressing };
 }
 
 function drainParts(gen: Generator<void, PlanetViewParts>): PlanetViewParts {

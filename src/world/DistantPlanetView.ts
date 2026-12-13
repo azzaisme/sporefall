@@ -15,6 +15,7 @@ import type { MaterialClass } from '../art/ProceduralModels';
 import { buildPlanetGeometrySteps, geodesicTriangleCount } from './PlanetGeometry';
 import type { PlanetData } from './Planet';
 import { distantLodFrequency, mergeLandmarks, midLodFrequency, MID_LOD_DISTANCE } from './LandmarkMerge';
+import { buildDressingMeshesSteps, planDressing } from './SetDressing';
 
 export class DistantPlanetView {
   readonly root: Entity;
@@ -107,13 +108,39 @@ function* buildDistantParts(planet: PlanetData): Generator<void, DistantParts> {
   yield;
   const mid = yield* buildPlanetGeometrySteps(sampler, biome.strata, fm);
   const landmarks: [MaterialClass, MeshData][] = [];
+  // Chunk 16c: the tall set dressing (groves, crystal outcrops) crowns distant worlds too, merged
+  // into the same per-class meshes (far LOD, no extra draws).
+  yield;
+  const plan = planDressing({ layout: planet.layout, sampler, biome, seed: spec.seed, start: !!spec.viewDir });
+  const dressing = yield* buildDressingMeshesSteps(plan, biome, 'far', (p) => !p.model.startsWith('dress.rocks.'));
   for (const cls of ['matte', 'waxy', 'glow'] as MaterialClass[]) {
     yield;
     const data = mergeLandmarks(planet, cls);
-    if (data) landmarks.push([cls, data]);
+    const extra = dressing.get(cls)?.data ?? null;
+    const merged = data && extra ? concatMesh(data, extra) : data ?? extra;
+    if (merged) landmarks.push([cls, merged]);
   }
   yield;
   return { f, fm, low, mid, landmarks };
+}
+
+/** Concatenate two planet-local meshes (same vertex layout). */
+export function concatMesh(a: MeshData, b: MeshData): MeshData {
+  const va = a.positions.length / 3;
+  const vc = va + b.positions.length / 3;
+  const positions = new Float32Array(a.positions.length + b.positions.length);
+  positions.set(a.positions);
+  positions.set(b.positions, a.positions.length);
+  const normals = new Float32Array(a.normals.length + b.normals.length);
+  normals.set(a.normals);
+  normals.set(b.normals, a.normals.length);
+  const colors = new Uint8Array(a.colors.length + b.colors.length);
+  colors.set(a.colors);
+  colors.set(b.colors, a.colors.length);
+  const indices = vc > 65535 ? new Uint32Array(a.indices.length + b.indices.length) : new Uint16Array(a.indices.length + b.indices.length);
+  indices.set(a.indices);
+  for (let i = 0; i < b.indices.length; i++) indices[a.indices.length + i] = (b.indices[i] as number) + va;
+  return { positions, normals, colors, indices };
 }
 
 function drain<T>(gen: Generator<void, T>): T {

@@ -1,11 +1,16 @@
 /**
- * Lighting rig for the active world (spec §12.2): one warm shadow-casting directional sun with
+ * Lighting rig for the active world (spec §12.2): one warm shadow-casting directional KEY with
  * tight shadow distance around the camera (quality preset: resolution / cascades / distance), a
- * cool non-shadowing "sky fill" and a cool ambient term. The sky fill follows the player: it
- * shines down the local up (tilted away from the sun) and strengthens on the night hemisphere of a
- * tiny planet, so night-side landing circles and heart arenas stay legible on dark monitors while
- * the day side keeps its warm key / cool shadow contrast. Scene ambient is global engine state, so
- * it is applied while the run camera is active and restored after.
+ * violet non-shadowing "sky fill", a warm RIM from the visible sun and a violet ambient term. The
+ * sky fill follows the player: it shines down the local up (tilted away from the key) and
+ * strengthens on the night hemisphere of a tiny planet, so night-side landing circles and heart
+ * arenas stay legible on dark monitors. Scene ambient is global engine state, so it is applied
+ * while the run camera is active and restored after.
+ *
+ * Chunk 16c: the key is decoupled from the sun disc. The sun stays visible in the first view
+ * (`sunDir`, sky disc + rim light that outlines silhouettes facing it), while the key comes from
+ * behind / beside the spawn camera (`keyDir`), so the spawn ground, creatures and neighbour worlds
+ * read front-lit and warm instead of backlit (the owner's target image is lit the same way).
  */
 import { Color, Entity, Mat4, Quat, SHADOW_PCF3_32F, type AppBase } from 'playcanvas';
 import type { QualityProfile } from '../scene/RenderQuality';
@@ -15,8 +20,10 @@ import { smoothstep } from '../math/noise';
 import { hexColor } from '../scene/materials';
 
 export interface LightingOptions {
-  /** Unit direction TOWARD the sun (world). */
+  /** Unit direction TOWARD the visible sun (world): rim light. */
   readonly sunDir: ReadonlyV3;
+  /** Unit direction TOWARD the key light (world): shadows. Defaults to `sunDir`. */
+  readonly keyDir?: ReadonlyV3;
   readonly sunColor?: string;
   readonly fillColor?: string;
   readonly ambient?: string;
@@ -53,7 +60,10 @@ export function sunDirectionForSpawn(up: ReadonlyV3, forward: ReadonlyV3, out: V
 
 export class Lighting {
   readonly root: Entity;
+  /** The shadow-casting key light (chunk 16c: behind / beside the spawn camera). */
   readonly sun: Entity;
+  /** Warm rim from the visible sun (no shadows). */
+  readonly rim: Entity;
   readonly fill: Entity;
   readonly head: Entity;
   private readonly ambient: Color;
@@ -61,11 +71,12 @@ export class Lighting {
 
   constructor(private readonly app: AppBase, scope: ResourceScope, o: LightingOptions) {
     this.root = scope.own(new Entity('lighting'));
+    const key = o.keyDir ?? o.sunDir;
     this.sun = new Entity('sun');
     this.sun.addComponent('light', {
       type: 'directional',
-      color: hexColor(o.sunColor ?? '#ffd6aa'),
-      intensity: 2.3,
+      color: hexColor(o.sunColor ?? '#ffd2a0'),
+      intensity: 1.85,
       castShadows: true,
       shadowDistance: 42,
       shadowResolution: 2048,
@@ -76,20 +87,25 @@ export class Lighting {
       shadowType: SHADOW_PCF3_32F,
       shadowIntensity: 0.85,
     });
-    this.sun.setRotation(rotationWithUp(o.sunDir));
+    this.sun.setRotation(rotationWithUp(key));
     this.root.addChild(this.sun);
+    // Rim from the visible sun: outlines silhouettes facing it (orange-gold edge light).
+    this.rim = new Entity('sun-rim');
+    this.rim.addComponent('light', { type: 'directional', color: hexColor('#ff9a4a'), intensity: 0.85, castShadows: false });
+    this.rim.setRotation(rotationWithUp(o.sunDir));
+    this.root.addChild(this.rim);
 
     this.fill = new Entity('fill');
-    this.fill.addComponent('light', { type: 'directional', color: hexColor(o.fillColor ?? '#9c88cc'), intensity: 0.6, castShadows: false, affectSpecularity: false });
-    this.fill.setRotation(rotationWithUp(v3(-o.sunDir.x, -o.sunDir.y, -o.sunDir.z)));
+    this.fill.addComponent('light', { type: 'directional', color: hexColor(o.fillColor ?? '#a68ae0'), intensity: 0.8, castShadows: false, affectSpecularity: false });
+    this.fill.setRotation(rotationWithUp(v3(-key.x, -key.y, -key.z)));
     this.root.addChild(this.fill);
     // Faint camera-aligned fill (no specular): faces turned toward the viewer never drop to pure
     // black — neighbouring worlds seen from their night side, threats in shadow (§12.1).
     this.head = new Entity('view-fill');
-    this.head.addComponent('light', { type: 'directional', color: hexColor('#a898cc'), intensity: 0.28, castShadows: false, affectSpecularity: false });
+    this.head.addComponent('light', { type: 'directional', color: hexColor('#b09ad8'), intensity: 0.3, castShadows: false, affectSpecularity: false });
     this.root.addChild(this.head);
-    this.ambient = hexColor(o.ambient ?? '#4e4072');
-    this.sunDir = v3(o.sunDir.x, o.sunDir.y, o.sunDir.z);
+    this.ambient = hexColor(o.ambient ?? '#6a58a0');
+    this.sunDir = v3(key.x, key.y, key.z);
   }
 
   private readonly sunDir: V3;
@@ -111,9 +127,9 @@ export class Lighting {
     normalize(this.fillDir, this.fillDir);
     this.fill.setRotation(rotationWithUp(this.fillDir));
     const l = this.fill.light;
-    if (l) l.intensity = 0.55 + this.night * 0.9;
+    if (l) l.intensity = 0.75 + this.night * 0.9;
     const h = this.head.light;
-    if (h) h.intensity = 0.24 + this.night * 0.2;
+    if (h) h.intensity = 0.26 + this.night * 0.2;
   }
 
   applyQuality(p: QualityProfile): void {

@@ -17,10 +17,12 @@
  */
 import {
   BoundingBox, Color, Entity, GraphNode, Mat4, MeshInstance, SEMANTIC_BLENDINDICES, SEMANTIC_BLENDWEIGHT, Skin, SkinInstance,
+  SHADERLANGUAGE_GLSL,
+  SHADERLANGUAGE_WGSL,
   StandardMaterial, TYPE_UINT8, Vec3, type AppBase, type Mesh,
 } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
-import { enemyModel, type EnemyModelDef, type LegDef } from '../art/EnemyModels';
+import { enemyModel, HOT_MAX, HOT_MIN, type EnemyModelDef, type LegDef } from '../art/EnemyModels';
 import { createMesh } from '../art/MeshFactory';
 import type { Enemy } from '../combat/Enemy';
 import type { EnemyId } from '../config/enemies';
@@ -53,6 +55,34 @@ interface View {
 }
 
 const DOWN = { x: 0, y: -1, z: 0 };
+/**
+ * Chunk 16c: species glow × vertex alpha as before, except for vertices whose alpha sits in the
+ * HOT band (`EnemyModels.HOT_ALPHA`): those emit their own vertex colour (orange-yellow spots,
+ * glowing maws) so every species carries the hot spots while keeping its signature glow colour.
+ */
+const HOT_EMISSIVE_GLSL = `
+uniform vec3 material_emissive;
+uniform float material_emissiveIntensity;
+void getEmission() {
+    float a = saturate(vVertexColor.a);
+    float hotMask = step(${HOT_MIN.toFixed(3)}, a) * step(a, ${HOT_MAX.toFixed(3)});
+    dEmission = mix(material_emissive * a, vVertexColor.rgb * 0.85, hotMask) * material_emissiveIntensity;
+}
+`;
+const HOT_EMISSIVE_WGSL = `
+uniform material_emissive: vec3f;
+uniform material_emissiveIntensity: f32;
+fn getEmission() {
+    let a = saturate(vVertexColor.a);
+    let hotMask = step(${HOT_MIN.toFixed(3)}, a) * step(a, ${HOT_MAX.toFixed(3)});
+    dEmission = mix(uniform.material_emissive * a, vVertexColor.rgb * 0.85, hotMask) * uniform.material_emissiveIntensity;
+}
+`;
+function hotSpotEmission(m: StandardMaterial): void {
+  m.getShaderChunks(SHADERLANGUAGE_GLSL).set('emissivePS', HOT_EMISSIVE_GLSL);
+  m.getShaderChunks(SHADERLANGUAGE_WGSL).set('emissivePS', HOT_EMISSIVE_WGSL);
+}
+
 const BASE_GLOW: Readonly<Record<EnemyId, number>> = { skitter: 1.4, sporeling: 1.25, leaper: 1.5, bulwark: 1.2, nodekeeper: 1.6 };
 const boneIndexCache = new WeakMap<EnemyModelDef, Map<string, number>>();
 /** Bone index by name (cached per model). */
@@ -71,6 +101,11 @@ export class EnemyView {
   private readonly byEnemy = new Map<string, View>();
   private readonly root: Entity;
   reducedMotion = false;
+  /**
+   * High-contrast setting (chunk 16c): creatures render brighter (diffuse lift) with stronger
+   * organ / hot-spot glow, so they separate from magenta mushrooms and the purple ground.
+   */
+  highContrast = false;
   /** Diagnostics. */
   visibleCount = 0;
   // scratch
@@ -168,6 +203,7 @@ export class EnemyView {
     material.emissiveVertexColor = true;
     material.emissiveVertexColorChannel = 'a';
     material.emissiveIntensity = BASE_GLOW[species];
+    hotSpotEmission(material);
     material.update();
     this.scope.own(material);
     const mi = new MeshInstance(asset.mesh, material);
@@ -282,9 +318,9 @@ export class EnemyView {
     const flashAge = time - e.lastHitAt;
     const flash = flashAge >= 0 && flashAge < 0.075 && !dying;
     const m = v.material;
-    const baseGlow = BASE_GLOW[v.species] * (e.enraged ? 1.7 + Math.sin(time * 9) * 0.25 : 1);
+    const baseGlow = BASE_GLOW[v.species] * (e.enraged ? 1.7 + Math.sin(time * 9) * 0.25 : 1) * (this.highContrast ? 1.6 : 1);
     const fade = dying ? 1 - deathT : 1;
-    const d = flash ? 2.8 : dying ? 1 - deathT * 0.55 : 1;
+    const d = flash ? 2.8 : (dying ? 1 - deathT * 0.55 : 1) * (this.highContrast ? 1.3 : 1);
     m.diffuse.set(d, d * (dying ? 0.95 : 1), d * (dying ? 0.9 : 1));
     const exposedGlow = e.exposed > 0 ? 1.6 + Math.sin(time * 14) * 0.5 : 0;
     m.emissiveIntensity = (baseGlow + e.telegraph * 3.2 + exposedGlow + (flash ? 2 : 0)) * fade;

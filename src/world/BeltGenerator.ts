@@ -313,7 +313,7 @@ function initialPositions(edges: EdgeList, radii: Map<WorldId, number>, rng: Rng
 // ------------------------------------------------------------------ spawn view
 
 const DEG = Math.PI / 180;
-/** First-view framing limits (vertical FOV 65°, spawn pitch ≈ −4.6°, 16:9). */
+/** First-view framing limits (vertical FOV 65°, spawn pitch ≈ −6.9° since chunk 16c, 16:9). */
 export const SPAWN_VIEW = { minElevationDeg: 5, maxTopDeg: 24, maxAzimuthDeg: 40, eyeHeight: 1.65 } as const;
 
 /** Elevation/azimuth of every other world from an eye on S with radial `up` and tangent `forward`. */
