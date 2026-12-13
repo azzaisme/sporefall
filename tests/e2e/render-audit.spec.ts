@@ -45,6 +45,19 @@ async function waitFor(page: Page, pred: (x: Any) => boolean, timeout: number, w
 }
 
 // Merged with an existing stats.json so partial reruns (RA_ONLY) keep earlier scenes.
+/** Wait until no enemy is alive / visible (death animations finish at any frame rate). */
+async function waitGone(page: Page): Promise<void> {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8000) {
+    const x = await s(page);
+    const n: number | null = Array.isArray(x.gameplay?.enemies) ? x.gameplay.enemies.length : null;
+    if (n === 0) break;
+    if (n === null) { await page.waitForTimeout(1500); break; }
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(300);
+}
+
 const stats: Record<string, unknown> = existsSync(`${OUT}/stats.json`) ? JSON.parse(readFileSync(`${OUT}/stats.json`, 'utf8')) : {};
 async function frameMs(page: Page, frames = 24): Promise<number> {
   return page.evaluate((n) => new Promise<number>((resolve) => {
@@ -134,8 +147,9 @@ for (const quality of QUALITIES) {
     }
     for (const [sp, d, az, h] of [['skitter', 2.4, 35, 0.9], ['bulwark', 3.6, 30, 1.4], ['sporeling', 3.4, 30, 1.3]] as const) {
       const id = await api<string>(page, 'spawnEnemy', sp, 7, { emerge: false, aggro: false });
-      await page.waitForTimeout(500);
+      // Freeze at once: wandering for a wall-clock wait made the pose depend on SwiftShader speed.
       await api(page, 'freezeEnemies', true);
+      await page.waitForTimeout(500);
       await api(page, 'frameEnemy', id, d, az, h);
       await page.waitForTimeout(400);
       await capture(page, quality, sp);
@@ -145,12 +159,12 @@ for (const quality of QUALITIES) {
       await api(page, 'frameEnemy', null);
       await api(page, 'damageEnemy', id, 99999);
       await api(page, 'freezeEnemies', false);
-      await page.waitForTimeout(1300);
+      await waitGone(page);
     }
     {
       const id = await api<string>(page, 'spawnEnemy', 'bulwark', 7, { emerge: false, aggro: false });
-      await page.waitForTimeout(400);
       await api(page, 'freezeEnemies', true);
+      await page.waitForTimeout(400);
       await api(page, 'aimAtEnemy', id, false);
       await page.waitForTimeout(250);
       await api(page, 'holdAction', 'fire', true);
