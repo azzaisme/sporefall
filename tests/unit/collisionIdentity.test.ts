@@ -39,11 +39,11 @@ function modelShapes(level: DetailLevel): string {
     const pal = biome.props;
     for (const key of allModelKeys()) {
       const m = buildModel(key, pal);
-      out.push([biome.id, key, m.shapes, m.footprint, m.height]);
+      out.push([null, key, m.shapes, m.footprint, m.height]);
     }
     for (const key of allBiomeModelKeys()) {
       const m = buildBiomeModel(key, pal);
-      if (m) out.push([biome.id, key, m.shapes, m.footprint, m.height]);
+      if (m) out.push([null, key, m.shapes, m.footprint, m.height]);
     }
   }
   return digest(out);
