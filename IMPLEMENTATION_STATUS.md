@@ -1543,8 +1543,16 @@ Final gates: see §33.7.
 - **Weapon**: the carbine is retinted, not remodelled; the readout shows a gauge, not "24/120".
 - **Verification**: judged from headless SwiftShader captures only; bloom and colour on real GPUs/monitors are unverified.
 
-### 33.7 Final gates (idle machine)
-Filled in at the end of the chunk; see the commit "16a: final gates".
+### 33.7 Final gates (2026-12-13, idle machine, no bots or other load)
+| Command | Result |
+|---|---|
+| `npm ci` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | 45 files passed, 1 skipped; 411 tests passed, 1 skipped (adds `worldLook.test.ts`: rngKey pins geometry/collision, vein masks, flora echo rules, creature budgets) |
+| `npm run build` | exit 0 (single-chunk size warning as before) |
+| `npm run test:e2e -- --trace off` (suite default Low) | 58 passed, 9 skipped (opt-in QA-station + qa-art), 25.4 min; `quality.spec` Low 170 / Medium 214 / High 329 draw calls |
+| `npm run package` | exit 0; `release/sporefall-itch.zip` 854.9 KiB zipped (3,046.1 KiB raw) |
+- The Low suite rewrites `qa/screenshots/`; the committed set is the Medium recapture (§33.5), restored from git after the gate run.
 
 ### 33.8 Hand-off notes for chunk 16b (HUD restyle)
 - The reference HUD: a top-left wordmark with an OBJECTIVES checklist panel; a centred "FUNGAL HOSTILITY" segmented magenta bar with an icon; top-right resource panel (icon + label + value rows); bottom-left chunky health (green) and stamina (segmented cyan) bars; bottom-centre weapon slots with weapon silhouettes and counts; contextual key-cap prompts ("E Mine Mycelite", "U Upgrade Shop") in rounded dark panels with a light key cap; italic, heavy damage numbers (white / yellow crit — already done here in CSS).
