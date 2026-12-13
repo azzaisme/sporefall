@@ -239,6 +239,12 @@ test('render audit: first-use hitches', async ({ page }) => {
   await page.waitForTimeout(800);
   out['second-fire'] = await worst(async () => { await api(page, 'holdAction', 'fire', true); }, 1200, 'second-fire');
   await api(page, 'holdAction', 'fire', false);
+  // First travel to another world (accelerated real depart / arrive path) and the way back.
+  const worlds: string[] = (await s(page)).belt.worlds.map((w: Any) => w.id);
+  const startId: string = (await s(page)).travel.activeWorldId;
+  const other = worlds.find((w) => w !== startId)!;
+  out['first-warp'] = await worst(async () => { await api(page, 'warpTo', other); }, 2500, 'first-warp');
+  out['return-warp'] = await worst(async () => { await api(page, 'warpTo', startId); }, 2500, 'return-warp');
   stats[`hitch-${quality}`] = out;
   console.log(`audit hitch-${quality} ${JSON.stringify(out)}`);
   writeFileSync(`${OUT}/stats.json`, JSON.stringify(stats, null, 1));

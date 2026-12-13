@@ -64,6 +64,8 @@ export class FxSystem {
   readonly world: FxBatch;
   /** One muzzle flash per weapon, parented to that weapon's muzzle mount. */
   private readonly flashEntities = new Map<WeaponId, Entity>();
+  /** Chunk 17 shader warm-up frames left (muzzle-flash programs compile before the first shot). */
+  warmFrames = 0;
   private readonly flashMat: StandardMaterial;
   private flash = 0;
   private flashWeapon: WeaponId = 'rivetCarbine';
@@ -200,7 +202,11 @@ export class FxSystem {
 
     // Muzzle flash: shown for the frame after a shot (even at low frame rates), then decays.
     for (const [id, fe] of this.flashEntities) {
-      if (this.flash > 0 && id === this.flashWeapon) {
+      if (this.warmFrames > 0) {
+        // Chunk 17 shader warm-up: every flash drawn as a sub-pixel speck for a few frames.
+        fe.enabled = true;
+        fe.setLocalScale(0.001, 0.001, 0.001);
+      } else if (this.flash > 0 && id === this.flashWeapon) {
         const f = this.flash;
         fe.enabled = this.viewmodel.visible;
         const s = 0.65 + f * 0.6;
@@ -208,6 +214,7 @@ export class FxSystem {
         fe.setLocalEulerAngles(0, 0, this.flashRoll);
       } else fe.enabled = false;
     }
+    if (this.warmFrames > 0) this.warmFrames--;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - Math.min(dt, 0.05) * (this.flashWeapon === 'scatterDrill' ? 16 : 22));
 
     this.updateBeam(dt, gameplay);

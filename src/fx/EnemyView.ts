@@ -237,8 +237,39 @@ export class EnemyView {
     return t;
   }
 
+  private readonly warming: View[] = [];
+  private warmFrames = 0;
+
+  /**
+   * Chunk 17 shader warm-up (GPU_QA §3.3: first contact stalled 0.3–0.9 s on real GPUs). Creates
+   * the pooled view + material of every species now and draws it for a few frames, scaled to a
+   * sub-pixel speck at `at` (in front of the camera, inside the shadow range), so the forward and
+   * shadow programs compile behind the deploy instead of at the first enemy. The views go back to
+   * the pool afterwards (a real spawn may take one over meanwhile).
+   */
+  warmUp(at: V3, frames = 3): void {
+    for (const species of ['skitter', 'sporeling', 'leaper', 'bulwark', 'nodekeeper'] as const) {
+      const v = this.acquire(species);
+      v.entity.setPosition(at.x, at.y, at.z);
+      v.entity.setLocalScale(0.002, 0.002, 0.002);
+      v.entity.enabled = true;
+      this.warming.push(v);
+    }
+    this.warmFrames = frames;
+  }
+
+  private tickWarm(): void {
+    if (this.warming.length === 0 || --this.warmFrames > 0) return;
+    for (const v of this.warming) {
+      v.entity.setLocalScale(1, 1, 1);
+      if (!v.enemyId) v.entity.enabled = false;
+    }
+    this.warming.length = 0;
+  }
+
   /** Bind views to the live enemies and animate them for this frame. */
   update(enemies: readonly Enemy[], alpha: number, dt: number, simTime: number, cam: V3, fx: FxBatch | null): void {
+    this.tickWarm();
     // Release views whose enemy is gone.
     for (const v of this.pool) {
       if (!v.enemyId) continue;

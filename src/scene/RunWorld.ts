@@ -429,7 +429,11 @@ export class RunWorld {
     this.transferFx.reducedMotion = this.reducedMotion;
     this.deposits.reducedMotion = this.reducedMotion;
     this.fx.reducedMotion = this.reducedMotion;
+    this.pendingWarm = true;
   }
+
+  /** Chunk 17: shader warm-up pending (runs on the first FX frame after gameplay attaches). */
+  private pendingWarm = false;
 
   /** Build the contract visuals (hearts / beacon / shuttle) for every generated world. */
   attachContract(_contract: Contract): void {
@@ -595,6 +599,15 @@ export class RunWorld {
 
   /** Per-frame VFX + deposit reactions (after `render`, so mounts use this frame's camera). */
   renderFx(dt: number, events: readonly FeedbackEvent[], gameplay: Gameplay, alpha = 1): void {
+    if (this.pendingWarm && this.enemyView && this.fx) {
+      // Shader warm-up (GPU_QA §3.3): creature forward + shadow programs and the muzzle flashes
+      // compile now, as sub-pixel specks 1.2 m ahead of the camera, not at first contact / shot.
+      this.pendingWarm = false;
+      const p = this.camera.worldPosition;
+      const f = this.camera.entity.forward;
+      this.enemyView.warmUp(v3(p.x + f.x * 1.2, p.y + f.y * 1.2, p.z + f.z * 1.2));
+      this.fx.warmFrames = 3;
+    }
     this.deposits?.update(dt);
     if (!gameplay.detached) this.environment?.update(dt, gameplay.worldStates.get(gameplay.planet.spec.id).alarm, gameplay.globalTier);
     if (this.network) this.network.targetTier = gameplay.globalTier;
