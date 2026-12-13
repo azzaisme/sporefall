@@ -22,6 +22,7 @@ import { Lighting, sunDirectionForSpawn } from '../art/Lighting';
 import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrary';
 import { NetworkVisuals } from '../art/NetworkVisuals';
 import { Sky } from '../art/Sky';
+import { Debris } from '../art/Debris';
 import { PLAYER } from '../config/player';
 import type { WorldId } from '../config/world';
 import { deriveSeed } from '../math/seededRandom';
@@ -58,8 +59,8 @@ const now = (): number => (typeof performance !== 'undefined' ? performance.now(
 const BELT_HAZE = { color: '#140c28', start: 90, end: 1100 } as const;
 
 /** Sun placement relative to the Safehaven first view (degrees). */
-const SUN_AZIMUTH_DEG = 100;
-const SUN_ELEVATION_DEG = 30;
+const SUN_AZIMUTH_DEG = 50;
+const SUN_ELEVATION_DEG = 27;
 
 /** One belt world as rendered: distant view always (once generated), full view when active. */
 export interface WorldBody {
@@ -78,6 +79,8 @@ export const PREPARE_FRAME_BUDGET_MS = 6;
 export class RunWorld {
   readonly root: Entity;
   readonly sky: Sky;
+  /** Drifting asteroid rubble around the belt (chunk 16a). */
+  readonly debris: Debris;
   readonly lighting: Lighting;
   readonly camera: RadialCamera;
   readonly viewmodel: Viewmodel;
@@ -138,6 +141,14 @@ export class RunWorld {
     this.root.addChild(this.lighting.root);
     this.sky = new Sky(app, scope, { seed: deriveSeed(runSeed, 'sky'), sunDir: this.sunDir, zenith: biome.sky[0], haze: biome.sky[1] });
     this.root.addChild(this.sky.root);
+    {
+      const cen = v3();
+      for (const w of belt.worlds) addScaled(cen, cen, w.center, 1 / belt.worlds.length);
+      let span = 0;
+      for (const w of belt.worlds) span = Math.max(span, Math.hypot(w.center.x - cen.x, w.center.y - cen.y, w.center.z - cen.z) + w.radius);
+      this.debris = new Debris(app, scope, { seed: deriveSeed(runSeed, 'debris'), center: cen, span, sunDir: this.sunDir });
+      this.root.addChild(this.debris.root);
+    }
 
     this.camera = new RadialCamera(app, scope, this.root, new Color(0.027, 0.016, 0.059), this.sunDir);
     // Aerial perspective for the belt (spec §12.1 "depth"): a faint navy haze that starts beyond
@@ -157,11 +168,16 @@ export class RunWorld {
   /** HDR post (bloom / SSAO) on the run camera; created lazily by `applyQuality`. */
   readonly postFx: PostFx;
   private readonly lightUp = v3();
+  /** Visual flora echoes drawn (Medium/High); Low draws placed props only. */
+  private floraFull = true;
   private readonly lightView = v3();
 
   /** Quality preset → shadows + post (spec §14.6). Safe mid-run; never rebuilds the world. */
   applyQuality(p: QualityProfile): void {
     this.lighting.applyQuality(p);
+    this.debris.setLow(p.level === 'low');
+    this.floraFull = p.level !== 'low';
+    for (const b of this.bodies.values()) b.near?.setFloraDensity(this.floraFull);
     this.postFx.apply(p);
   }
 
@@ -232,6 +248,7 @@ export class RunWorld {
     const t0 = now();
     body.nearScope = this.scope.child(`world-${id}`);
     body.near = new PlanetView(this.app, body.nearScope, body.planet, true, false);
+    body.near.setFloraDensity(this.floraFull);
     body.near.root.enabled = false;
     this.root.addChild(body.near.root);
     this.lastPrepareMs = now() - t0;
@@ -279,6 +296,7 @@ export class RunWorld {
     const body = this.bodies.get(job.id) as WorldBody;
     body.nearScope = job.scope;
     body.near = r.value;
+    body.near.setFloraDensity(this.floraFull);
     body.near.root.enabled = false;
     this.root.addChild(body.near.root);
     this.lastPrepareMs = job.busyMs;
@@ -601,6 +619,7 @@ export class RunWorld {
     this.camera.setFx(fx);
     this.viewmodel.reducedMotion = fx.reducedMotion;
     this.reducedMotion = fx.reducedMotion;
+    this.debris.reducedMotion = fx.reducedMotion;
     if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
     if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
     if (this.enemyView) this.enemyView.reducedMotion = fx.reducedMotion;
@@ -627,6 +646,7 @@ export class RunWorld {
     }, PLAYER.walkSpeed);
     const p = this.camera.worldPosition;
     this.sky.follow(p);
+    this.debris.update(dt > 0 ? dt : ambientDt);
     const c = (this.bodies.get(this.activeId) as WorldBody).def.center;
     const lu = this.lightUp;
     lu.x = p.x - c.x; lu.y = p.y - c.y; lu.z = p.z - c.z;

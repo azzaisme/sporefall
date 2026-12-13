@@ -14,6 +14,8 @@ import { createWorldMaterials, type WorldMaterials } from '../art/MaterialLibrar
 import type { MaterialClass } from '../art/ProceduralModels';
 import { buildPlanetGeometrySteps, geodesicTriangleCount, highLodFrequency, PLANET_LOD_LOW, type MeshData } from './PlanetGeometry';
 import type { PlanetData } from './Planet';
+import type { PropInstance } from './Placement';
+import { floraEchoes } from './FloraScatter';
 
 export interface PlanetViewStats {
   readonly terrainTrianglesHigh: number;
@@ -36,6 +38,8 @@ export class PlanetView {
   /** The VANTA supply station (worlds with a terminal site), or null. */
   terminalEntity: Entity | null = null;
   private lodHigh = true;
+  /** Instanced draws carrying flora echoes after their placed props (chunk 16a density). */
+  private readonly echoGroups: { mi: MeshInstance; full: number; base: number }[] = [];
 
   /**
    * @param separateDeposits when true, deposits are NOT instanced here: `DepositView` renders each
@@ -78,6 +82,7 @@ export class PlanetView {
       for (const [cls, data] of g.meshes) {
         const mi = createInstanced(device, createMesh(device, data, scope), this.materials.byClass[cls], g.matrices, scope);
         meshInstances.push(mi);
+        if (g.baseCount < g.count) this.echoGroups.push({ mi, full: g.count, base: g.baseCount });
         if (g.castsShadow) casters.push(mi);
         propTris += (def.parts[cls]?.triangleCount ?? 0) * g.count;
         groupCount++;
@@ -124,6 +129,18 @@ export class PlanetView {
     return new PlanetView(app, scope, planet, separateDeposits, lowLod, parts);
   }
 
+  /** Low quality draws only the placed props (no visual flora echoes). */
+  setFloraDensity(full: boolean): void {
+    for (const g of this.echoGroups) g.mi.instancingCount = full ? g.full : g.base;
+  }
+
+  /** Visual-only flora echo instances on this view (diagnostics / tests). */
+  get floraEchoCount(): number {
+    let n = 0;
+    for (const g of this.echoGroups) n += g.full - g.base;
+    return n;
+  }
+
   get usingHighLod(): boolean {
     return this.lodHigh;
   }
@@ -153,7 +170,7 @@ export interface PlanetViewParts {
   readonly fHigh: number;
   readonly high: MeshData;
   readonly low: MeshData | null;
-  readonly groups: readonly { model: string; count: number; matrices: Float32Array; castsShadow: boolean; meshes: (readonly [MaterialClass, MeshData])[] }[];
+  readonly groups: readonly { model: string; count: number; baseCount: number; matrices: Float32Array; castsShadow: boolean; meshes: (readonly [MaterialClass, MeshData])[] }[];
   readonly terminal: { matte: MeshData; glow: MeshData; triangleCount: number } | null;
 }
 
@@ -163,22 +180,28 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
   const high = yield* buildPlanetGeometrySteps(sampler, biome.strata, fHigh);
   yield;
   const low = lowLod ? yield* buildPlanetGeometrySteps(sampler, biome.strata, PLANET_LOD_LOW) : null;
-  // Group prop instances by model and build per-material-class instanced draws.
-  const byModel = new Map<string, number[]>();
-  layout.props.forEach((p, i) => {
+  // Group prop instances by model and build per-material-class instanced draws. Visual-only
+  // flora echoes (chunk 16a, `FloraScatter`) are appended AFTER each group's placed props, so
+  // Low quality can draw just the placed ones (`instancingCount`) without a rebuild.
+  type Item = { readonly position: { x: number; y: number; z: number }; readonly frame: PropInstance['frame']; readonly scale: number };
+  const byModel = new Map<string, Item[]>();
+  const baseCounts = new Map<string, number>();
+  layout.props.forEach((p) => {
     if (separateDeposits && p.category === 'deposit') return;
     let g = byModel.get(p.model);
     if (!g) byModel.set(p.model, (g = []));
-    g.push(i);
+    g.push(p);
   });
+  for (const [m, g] of byModel) baseCounts.set(m, g.length);
+  yield;
+  if (separateDeposits) for (const e of floraEchoes(layout, sampler, spec.seed)) byModel.get(e.model)?.push(e);
   const groups: PlanetViewParts['groups'][number][] = [];
-  for (const [model, indices] of byModel) {
+  for (const [model, items] of byModel) {
     const def = catalog.get(model);
     if (!def) continue;
     yield;
-    const matrices = new Float32Array(indices.length * 16);
-    indices.forEach((pi, k) => {
-      const p = layout.props[pi]!;
+    const matrices = new Float32Array(items.length * 16);
+    items.forEach((p, k) => {
       const f = p.frame;
       const s = p.scale;
       // Column-major: columns are right, up, forward (scaled) and translation (planet-local).
@@ -190,7 +213,7 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
       if (!b || b.triangleCount === 0) continue;
       meshes.push([cls, b.build()]);
     }
-    groups.push({ model, count: indices.length, matrices, castsShadow: def.shapes.length > 0 || def.height > 0.5, meshes });
+    groups.push({ model, count: items.length, baseCount: baseCounts.get(model) ?? items.length, matrices, castsShadow: def.shapes.length > 0 || def.height > 0.5, meshes });
   }
   let terminal: PlanetViewParts['terminal'] = null;
   if (planet.terminal) {

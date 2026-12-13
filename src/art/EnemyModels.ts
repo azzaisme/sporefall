@@ -8,7 +8,7 @@
  * (ground-aligned IK legs, crouch, strike pose, death collapse) and renders each creature in ONE
  * skinned draw call. Model frame: +Y up, +Z forward (facing), +X = up × forward; metres.
  *
- * Budgets (§12.3, 1k–4k): Skitter ≈ 2.7k triangles, Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
+ * Budgets (§12.3, 1k–4k): Skitter ≈ 3.8k triangles (pustules + fanged maw, chunk 16a), Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
  * Nodekeeper ≈ 3.8k (elite).
  */
 import type { EnemyId } from '../config/enemies';
@@ -52,13 +52,15 @@ export interface EnemyModelDef {
 
 // ---------------------------------------------------------------- shared palette
 
+// Chunk 16a: purple-magenta carapaces with a bright pink rim toward the silhouette (keeps the
+// outline readable against the dusky ground), magenta-rose undersides.
 export const ANATOMY = {
-  chitinDark: rgb('#1c1922'),
-  chitin: rgb('#2f2938'),
-  chitinRim: rgb('#5a5068'),
-  flesh: rgb('#b8735a'),
-  fleshLight: rgb('#dd9f7c'),
-  fleshDeep: rgb('#7d4538'),
+  chitinDark: rgb('#2a1230'),
+  chitin: rgb('#55225c'),
+  chitinRim: rgb('#d064b8'),
+  flesh: rgb('#b04a6a'),
+  fleshLight: rgb('#e88aa8'),
+  fleshDeep: rgb('#6a2244'),
   mycelium: rgb('#e6dfcf', 0.12),
   myceliumDim: rgb('#bdb3a0', 0.05),
   bone: rgb('#d4c8b2'),
@@ -213,7 +215,7 @@ export function orb(b: GeoBuilder, c: P3, r: number, col: RGBA, seg = 6, rings =
 
 // ---------------------------------------------------------------- skitter
 
-const SKITTER_GLOW: [number, number, number] = [1.0, 0.45, 0.12];
+const SKITTER_GLOW: [number, number, number] = [1.0, 0.58, 0.12];
 
 function chitinShade(n: P3, lat: number, under: RGBA, top: RGBA = ANATOMY.chitin): RGBA {
   // Underside flesh, chitin above with a cool rim toward the silhouette.
@@ -237,7 +239,25 @@ function buildSkitter(): EnemyModelDef {
   const ABD = bone('abdomen', ROOT, [0, Y + 0.04, -0.26]);
   const glowEye = rgb('#ffb15a', 1);
   const glowDim = rgb('#ff7a2a', 0.55);
-  const plateEdge = rgb('#7a6b8c');
+  const plateEdge = rgb('#a04a96');
+  const pustule = rgb('#ffc24a', 1);
+  const pustuleRim = rgb('#ff7a2a', 0.5);
+  /** Glowing orange-yellow pustules on the upper surface of an (optionally X-tilted) ellipsoid. */
+  const pustules = (c: P3, r: P3, tiltX: number, spots: readonly (readonly [number, number, number])[]) => {
+    for (const [lat, lon, size] of spots) {
+      const th = Math.PI * (lat - 0.5);
+      const sp: V = [Math.cos(th) * Math.sin(lon), Math.sin(th), Math.cos(th) * Math.cos(lon)];
+      let pt: V = [sp[0] * r[0], sp[1] * r[1], sp[2] * r[2]];
+      let nn: V = norm([sp[0] / r[0], sp[1] / r[1], sp[2] / r[2]]);
+      if (tiltX) {
+        pt = rot(pt, [1, 0, 0], -tiltX);
+        nn = rot(nn, [1, 0, 0], -tiltX);
+      }
+      const at = add(add(pt, c), mul(nn, size * 0.35));
+      orb(b, add(at, mul(nn, -size * 0.25)), size * 1.25, pustuleRim, 5, 2, [1, 0.55, 1]);
+      orb(b, at, size, pustule, 6, 3, [1, 0.8, 1]);
+    }
+  };
 
   /** Chitin plate band: dark shell with a lighter rim band along its lower edge. */
   const plate = (c: P3, r: P3, tiltX: number, base: RGBA) =>
@@ -248,6 +268,8 @@ function buildSkitter(): EnemyModelDef {
   ellipsoid(b, { c: [0, Y, 0], r: [0.29, 0.16, 0.32], seg: 10, rings: 6, color: (n, lat) => chitinShade(n, lat, ANATOMY.flesh) });
   plate([0, Y + 0.04, 0.12], [0.33, 0.18, 0.24], 0.12, ANATOMY.chitinDark);
   plate([0, Y + 0.06, -0.1], [0.32, 0.19, 0.22], -0.08, ANATOMY.chitin);
+  pustules([0, Y + 0.04, 0.12], [0.33, 0.18, 0.24], 0.12, [[0.78, 0.9, 0.035], [0.75, -1.0, 0.03], [0.86, 0.1, 0.028]]);
+  pustules([0, Y + 0.06, -0.1], [0.32, 0.19, 0.22], -0.08, [[0.8, 1.6, 0.032], [0.78, -1.7, 0.034], [0.72, 2.6, 0.026], [0.72, -2.5, 0.028]]);
   // dorsal thorns + pale mycelium seam along the spine (silhouette and readability)
   claw(b, [0.09, Y + 0.22, 0.04], [0.25, 1, -0.45], [1, 0, 0], 0.15, 0.034, ANATOMY.chitinDark, ANATOMY.bone, -0.35, 2);
   claw(b, [-0.09, Y + 0.22, 0.04], [-0.25, 1, -0.45], [1, 0, 0], 0.15, 0.034, ANATOMY.chitinDark, ANATOMY.bone, -0.35, 2);
@@ -263,7 +285,13 @@ function buildSkitter(): EnemyModelDef {
   orb(b, [-0.075, Y + 0.03, 0.6], 0.05, glowEye);
   orb(b, [0.15, Y - 0.005, 0.555], 0.032, glowEye, 5, 3);
   orb(b, [-0.15, Y - 0.005, 0.555], 0.032, glowEye, 5, 3);
-  ellipsoid(b, { c: [0, Y - 0.1, 0.54], r: [0.09, 0.055, 0.07], seg: 8, rings: 4, color: () => ANATOMY.fleshDeep });
+  // Fanged glowing maw (chunk 16a): a hot orange throat ringed by pale fangs.
+  ellipsoid(b, { c: [0, Y - 0.1, 0.55], r: [0.11, 0.075, 0.07], seg: 8, rings: 4, color: (_n, lat) => (lat > 0.25 && lat < 0.75 ? rgb('#ffd27a', 1) : ANATOMY.fleshDeep) });
+  for (let i = 0; i < 4; i++) {
+    const x = -0.075 + i * 0.05;
+    claw(b, [x, Y - 0.04, 0.6], [x * 0.6, -1, 0.35], [1, 0, 0], 0.08 - Math.abs(x) * 0.25, 0.016, ANATOMY.bone, rgb('#fff6ea'), 0.2, 2);
+    claw(b, [x * 0.9, Y - 0.165, 0.595], [x * 0.6, 1, 0.35], [1, 0, 0], 0.06 - Math.abs(x) * 0.2, 0.014, ANATOMY.bone, rgb('#fff6ea'), -0.2, 2);
+  }
   // sensory feelers
   strand(b, [[0.05, Y + 0.08, 0.57], [0.13, Y + 0.17, 0.72], [0.22, Y + 0.18, 0.84]], 0.013, 0.005, ANATOMY.myceliumDim);
   strand(b, [[-0.05, Y + 0.08, 0.57], [-0.13, Y + 0.17, 0.72], [-0.22, Y + 0.18, 0.84]], 0.013, 0.005, ANATOMY.myceliumDim);
@@ -284,6 +312,10 @@ function buildSkitter(): EnemyModelDef {
   for (let k = 0; k < 3; k++) {
     const z = -0.32 - k * 0.2;
     plate([0, AY + 0.04 + k * 0.01, z], [0.32 - k * 0.02, 0.25 - k * 0.02, 0.13], 0.25, k % 2 ? ANATOMY.chitin : ANATOMY.chitinDark);
+  }
+  for (let k = 0; k < 3; k++) {
+    const z = -0.32 - k * 0.2;
+    pustules([0, AY + 0.04 + k * 0.01, z], [0.32 - k * 0.02, 0.25 - k * 0.02, 0.13], 0.25, k === 0 ? [[0.8, 0.7, 0.045], [0.8, -0.8, 0.04], [0.62, 1.9, 0.034], [0.6, -1.9, 0.036]] : k === 1 ? [[0.86, 0.1, 0.05], [0.7, 1.3, 0.04], [0.7, -1.4, 0.042]] : [[0.75, 0.6, 0.038], [0.72, -0.5, 0.034]]);
   }
   strand(b, [[0, AY + 0.27, -0.32], [0.08, AY + 0.29, -0.5], [0.16, AY + 0.23, -0.7], [0.2, AY + 0.11, -0.82]], 0.018, 0.008, ANATOMY.mycelium);
   strand(b, [[0, AY + 0.27, -0.32], [-0.1, AY + 0.28, -0.52], [-0.17, AY + 0.21, -0.72]], 0.018, 0.008, ANATOMY.mycelium);
@@ -593,9 +625,11 @@ function buildBulwark(): EnemyModelDef {
   };
   const Y = 0.62;
   const ROOT = bone('root', -1, [0, Y, 0]);
-  const ivory = rgb('#e9dcc0');
-  const ivoryDark = rgb('#b9a98a');
-  const ivoryPore = rgb('#8c7c62');
+  // Pale mauve armour plates (chunk 16a): still much lighter than the body so the armoured front
+  // reads apart from the soft rear.
+  const ivory = rgb('#ecd2e4');
+  const ivoryDark = rgb('#bc98b8');
+  const ivoryPore = rgb('#86607e');
   const seam = rgb('#7dffe0', 1);
   const seamDim = rgb('#3fc9a8', 0.7);
 

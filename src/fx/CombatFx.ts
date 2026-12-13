@@ -259,6 +259,16 @@ export class CombatFx {
           this.batch.spawn({ x: ev.position.x, y: ev.position.y, z: ev.position.z, vx: r.range(-1.5, 1.5) + up.x * 2, vy: r.range(-1.5, 1.5) + up.y * 2, vz: r.range(-1.5, 1.5) + up.z * 2, life: r.range(0.3, 0.5), size: r.range(0.04, 0.06), grow: 1, r: CHIP[0], g: CHIP[1], b: CHIP[2], gravity: 12, drag: 0.5 });
         }
         this.batch.spawn({ x: ev.position.x, y: ev.position.y, z: ev.position.z, life: ev.crit ? 0.14 : 0.09, size: ev.crit ? 0.7 : 0.42, grow: 1.5, r: ev.crit ? 1 : c[0], g: ev.crit ? 0.9 : c[1], b: ev.crit ? 0.5 : c[2] });
+        if (!ev.armoured) {
+          // Chunk 16a: hot orange impact star + sparks on flesh hits (ichor above keeps the species tint).
+          this.batch.spawn({ x: ev.position.x, y: ev.position.y, z: ev.position.z, life: 0.07, size: ev.crit ? 0.8 : 0.55, grow: 1.9, r: 1, g: 0.62, b: 0.2 });
+          for (let i = 0; i < (ev.crit ? 8 : 5); i++) {
+            const vx = r.range(-1, 1) + up.x, vy = r.range(-1, 1) + up.y, vz = r.range(-1, 1) + up.z;
+            const l = Math.hypot(vx, vy, vz) || 1;
+            const s = r.range(3, 6.5);
+            this.batch.spawn({ x: ev.position.x, y: ev.position.y, z: ev.position.z, vx: (vx / l) * s, vy: (vy / l) * s, vz: (vz / l) * s, life: r.range(0.12, 0.22), size: r.range(0.03, 0.05), grow: 0.3, r: 1, g: 0.58, b: 0.16, gravity: 8, drag: 1.2 });
+          }
+        }
         if (ev.armoured) {
           // Deflect: hard ivory sparks glancing off the shell (distinct from the ichor splash).
           for (let i = 0; i < 7; i++) this.batch.spawn({ x: ev.position.x, y: ev.position.y, z: ev.position.z, vx: r.range(-3, 3) + up.x * 2, vy: r.range(-3, 3) + up.y * 2, vz: r.range(-3, 3) + up.z * 2, life: r.range(0.12, 0.25), size: r.range(0.03, 0.06), grow: 0.4, r: IVORY[0], g: IVORY[1], b: IVORY[2], gravity: 8, drag: 0.8 });

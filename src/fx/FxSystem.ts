@@ -474,14 +474,15 @@ export class FxSystem {
 
   private impact(p: V3, n: V3, layer: number, crystal: boolean): void {
     this.impacts++;
-    this.world.spawn({ x: p.x + n.x * 0.03, y: p.y + n.y * 0.03, z: p.z + n.z * 0.03, life: 0.07, size: 0.42, grow: 1.6, r: 1, g: 0.85, b: 0.6 });
+    // Chunk 16a: hotter orange flash + sparks (cyan stays reserved for Mycelite hits).
+    this.world.spawn({ x: p.x + n.x * 0.03, y: p.y + n.y * 0.03, z: p.z + n.z * 0.03, life: 0.08, size: 0.5, grow: 1.7, r: 1, g: 0.66, b: 0.26 });
     if (crystal) {
       this.sparks(p, n, 8, CYAN, 4.5, 0.35, 0.065);
     } else if (layer === CollisionLayer.TERRAIN) {
-      this.sparks(p, n, 4, [1, 0.62, 0.3], 4.0, 0.22, 0.05);
+      this.sparks(p, n, 6, [1, 0.5, 0.12], 4.5, 0.24, 0.05);
       this.dust(p, n, 4);
     } else {
-      this.sparks(p, n, 7, [1, 0.66, 0.32], 5.0, 0.28, 0.055);
+      this.sparks(p, n, 8, [1, 0.55, 0.14], 5.2, 0.3, 0.055);
       this.dust(p, n, 2);
     }
   }
@@ -865,11 +866,21 @@ function buildFlash(id: WeaponId): GeoBuilder {
     }
     quadUV(fb, [-0.012, 0, 0.004], [0.012, 0, 0.004], [0.012, 0, -0.12], [-0.012, 0, -0.12], core);
   } else {
-    const warm = rgb('#ffcf8a');
-    const hot = rgb('#fff4dc');
+    // Chunk 16a: a hotter orange star — white-gold core, orange halo, eight radial spikes and
+    // forward crossed blades.
+    const warm = rgb('#ff8a26');
+    const hot = rgb('#fff2c4');
+    const halo = rgb('#c4500e');
+    quadUV(fb, [-0.1, -0.1, 0.002], [0.1, -0.1, 0.002], [0.1, 0.1, 0.002], [-0.1, 0.1, 0.002], halo);
     quadUV(fb, [-0.05, -0.05, 0], [0.05, -0.05, 0], [0.05, 0.05, 0], [-0.05, 0.05, 0], hot);
-    quadUV(fb, [-0.025, 0, 0.005], [0.025, 0, 0.005], [0.025, 0, -0.16], [-0.025, 0, -0.16], warm);
-    quadUV(fb, [0, -0.025, 0.005], [0, 0.025, 0.005], [0, 0.025, -0.16], [0, -0.025, -0.16], warm);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const len = i % 2 === 0 ? 0.15 : 0.09;
+      const c = Math.cos(a), s = Math.sin(a), w = 0.012;
+      quadUV(fb, [-s * w, c * w, 0.001], [s * w, -c * w, 0.001], [s * w + c * len, -c * w + s * len, -0.02], [-s * w + c * len, c * w + s * len, -0.02], warm);
+    }
+    quadUV(fb, [-0.028, 0, 0.005], [0.028, 0, 0.005], [0.028, 0, -0.18], [-0.028, 0, -0.18], warm);
+    quadUV(fb, [0, -0.028, 0.005], [0, 0.028, 0.005], [0, 0.028, -0.18], [0, -0.028, -0.18], warm);
   }
   return fb;
 }

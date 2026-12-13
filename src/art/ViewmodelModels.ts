@@ -1,6 +1,6 @@
 /**
  * Procedural first-person viewmodel geometry (spec §12.2–12.4): the Rivet Carbine — chunky
- * bevelled industrial hardware in brushed dark alloy with hazard-yellow details and cyan power
+ * bevelled industrial hardware in chunky orange / off-white / charcoal panels (chunk 16a) with cyan power
  * lines — held by gloved hands with suit sleeves. Pure (GPU-free): returns `GeoBuilder` parts per
  * material class so `Viewmodel` can upload them and animate the moving pieces separately.
  *
@@ -78,6 +78,11 @@ const SUIT = rgb('#4f5a68');
 const SUIT_DARK = rgb('#3d4652');
 const SUIT_RIB = rgb('#66727f');
 const SUIT_ACCENT = rgb('#c9692b');
+// Rivet Carbine panels (chunk 16a): chunky orange / off-white / charcoal with cyan light strips.
+const CB_ORANGE = rgb('#e8701c');
+const CB_WHITE = rgb('#dcd8d2');
+const CB_CHAR = rgb('#2c2a30');
+const SCREEN = rgb('#0f6a78');
 
 // ---------------------------------------------------------------- convex primitive helpers
 
@@ -284,13 +289,13 @@ export function buildRivetCarbine(): RivetCarbineModel {
   const G = body.mesh.glow;
 
   // Receiver: stacked bevelled blocks (lower receiver, upper, side plates).
-  put(M, bevelBox(0.031, 0.038, 0.13, 0.008, ALLOY), [0, -0.004, -0.15]);
-  put(M, bevelBox(0.028, 0.014, 0.16, 0.006, ALLOY_LIGHT), [0, 0.045, -0.185]);
-  put(M, bevelBox(0.034, 0.026, 0.07, 0.006, ALLOY_DARK), [0, -0.012, -0.12]);
+  put(M, bevelBox(0.031, 0.038, 0.13, 0.008, CB_CHAR), [0, -0.004, -0.15]);
+  put(M, bevelBox(0.028, 0.014, 0.16, 0.006, CB_WHITE), [0, 0.045, -0.185]);
+  put(M, bevelBox(0.034, 0.026, 0.07, 0.006, CB_ORANGE), [0, -0.012, -0.12]);
   // Side armour plates with recessed panel lines.
   for (const s of [-1, 1]) {
-    put(M, bevelBox(0.004, 0.02, 0.05, 0.003, ALLOY_LIGHT), [s * 0.034, 0.008, -0.2]);
-    put(M, bevelBox(0.004, 0.014, 0.024, 0.003, ALLOY_DARK), [s * 0.0335, 0.008, -0.255]);
+    put(M, bevelBox(0.004, 0.02, 0.05, 0.003, CB_ORANGE), [s * 0.034, 0.008, -0.2]);
+    put(M, bevelBox(0.004, 0.014, 0.024, 0.003, CB_WHITE), [s * 0.0335, 0.008, -0.255]);
     // Cyan power line along the receiver and its end nodes.
     put(G, bevelBox(0.0022, 0.0032, 0.105, 0.0012, CYAN), [s * 0.0345, 0.03, -0.19]);
     put(G, bevelBox(0.003, 0.006, 0.006, 0.0015, CYAN_HI), [s * 0.035, 0.03, -0.3]);
@@ -310,25 +315,25 @@ export function buildRivetCarbine(): RivetCarbineModel {
   put(G, bevelBox(0.0022, 0.0022, 0.0022, 0.0008, CYAN_HI), [0, 0.099, -0.33]);
 
   // Barrel shroud (vented) with hazard band, barrel, muzzle brake.
-  put(M, bevelBox(0.026, 0.027, 0.075, 0.008, ALLOY), [0, 0.022, -0.34]);
+  put(M, bevelBox(0.026, 0.027, 0.075, 0.008, CB_WHITE), [0, 0.022, -0.34]);
   for (let i = 0; i < 4; i++) {
     for (const s of [-1, 1]) put(M, bevelBox(0.0025, 0.016, 0.006, 0.001, ALLOY_DARK), [s * 0.0262, 0.024, -0.3 - i * 0.022]);
   }
-  put(M, bevelBox(0.0275, 0.0285, 0.01, 0.004, HAZARD), [0, 0.022, -0.285]);
+  put(M, bevelBox(0.0275, 0.0285, 0.01, 0.004, CB_ORANGE), [0, 0.022, -0.285]);
   for (let i = 0; i < 3; i++) put(M, bevelBox(0.0278, 0.004, 0.0035, 0.001, HAZARD_DARK), [0, 0.022 + (i - 1) * 0.016, -0.285]);
   put(M, prism(0.013, 0.012, -0.41, -0.53, 8, ALLOY_DARK, ALLOY), [0, 0.022, 0]);
-  put(M, bevelBox(0.021, 0.021, 0.028, 0.006, ALLOY), [0, 0.022, -0.55]);
+  put(M, bevelBox(0.021, 0.021, 0.028, 0.006, CB_CHAR), [0, 0.022, -0.55]);
   for (const s of [-1, 1]) put(M, bevelBox(0.0025, 0.012, 0.018, 0.001, ALLOY_DARK), [s * 0.021, 0.022, -0.55]);
-  put(M, bevelBox(0.022, 0.006, 0.006, 0.002, HAZARD), [0, 0.046, -0.55]);
+  put(M, bevelBox(0.022, 0.006, 0.006, 0.002, CB_ORANGE), [0, 0.046, -0.55]);
 
   // Energy cell on the left side (cyan core window).
   put(M, prism(0.018, 0.018, -0.04, 0.04, 8, ALLOY_DARK, ALLOY), [-0.046, 0.0, -0.17]);
   put(G, prism(0.0105, 0.0105, -0.025, 0.025, 8, CYAN), [-0.046, 0.0, -0.17]);
   for (const z of [-0.205, -0.135]) put(M, prism(0.02, 0.02, -0.004, 0.004, 8, HAZARD), [-0.046, 0.0, z]);
-  put(M, bevelBox(0.012, 0.006, 0.03, 0.002, ALLOY), [-0.036, 0.022, -0.17]);
+  put(M, bevelBox(0.012, 0.006, 0.03, 0.002, CB_WHITE), [-0.036, 0.022, -0.17]);
 
   // Stock stub, pistol grip, trigger guard.
-  put(M, bevelBox(0.027, 0.034, 0.045, 0.008, ALLOY_DARK), [0, -0.005, -0.005]);
+  put(M, bevelBox(0.027, 0.034, 0.045, 0.008, CB_ORANGE), [0, -0.005, -0.005]);
   put(R, bevelBox(0.022, 0.026, 0.02, 0.006, RUBBER), [0, -0.004, 0.035]);
   put(R, bevelBox(0.019, 0.052, 0.024, 0.006, RUBBER), [0, -0.075, -0.06], 0, 0.28);
   for (let i = 0; i < 4; i++) put(R, bevelBox(0.0195, 0.003, 0.025, 0.001, ALLOY_DARK), [0, -0.05 - i * 0.017, -0.055 + i * 0.0048], 0, 0.28);
@@ -337,12 +342,22 @@ export function buildRivetCarbine(): RivetCarbineModel {
   put(M, bevelBox(0.003, 0.012, 0.004, 0.001, HAZARD), [0, -0.036, -0.1]); // trigger
 
   // Foregrip block under the shroud (left hand rests here).
-  put(M, bevelBox(0.024, 0.016, 0.05, 0.006, ALLOY_DARK), [0, -0.022, -0.3]);
+  put(M, bevelBox(0.024, 0.016, 0.05, 0.006, CB_CHAR), [0, -0.022, -0.3]);
+
+  // Chunk 16a: cyan light strips on the white shroud and a readout screen on the left flank
+  // (the side the player sees): dark bezel, glowing cyan screen with a segmented gauge.
+  for (const s of [-1, 1]) put(G, bevelBox(0.0018, 0.004, 0.05, 0.001, CYAN_HI), [s * 0.0268, 0.034, -0.345]);
+  put(G, bevelBox(0.012, 0.002, 0.06, 0.001, CYAN), [0, 0.0595, -0.215]);
+  put(M, bevelBox(0.006, 0.026, 0.034, 0.003, CB_CHAR), [-0.036, 0.012, -0.062], 0, 0, -0.35);
+  put(G, bevelBox(0.0015, 0.019, 0.026, 0.001, SCREEN), [-0.0418, 0.0141, -0.062], 0, 0, -0.35);
+  for (let i = 0; i < 5; i++) put(G, bevelBox(0.0012, 0.0024, 0.0035, 0.0005, CYAN_HI), [-0.0432, 0.022 - i * 0.0062 * 0.94, -0.072 - i * 0.0022 * 0], 0, 0, -0.35);
+  put(G, bevelBox(0.0012, 0.0024, 0.009, 0.0005, CYAN_HI), [-0.0432 + 0.003, 0.02, -0.052], 0, 0, -0.35);
+  put(G, bevelBox(0.0012, 0.0024, 0.009, 0.0005, CYAN_HI), [-0.0432 + 0.002, 0.012, -0.052], 0, 0, -0.35);
 
   // Magazine: hazard-striped rivet box, pivot at its top.
   const magazine = newPart('magazine', [0, -0.04, -0.2]);
   for (let i = 0; i < 4; i++) {
-    put(magazine.mesh.metal, bevelBox(0.02, 0.011, 0.03, 0.004, i % 2 === 0 ? HAZARD : HAZARD_DARK), [0, -0.012 - i * 0.021, -0.003 * i], 0, 0.14);
+    put(magazine.mesh.metal, bevelBox(0.02, 0.011, 0.03, 0.004, i % 2 === 0 ? CB_ORANGE : CB_CHAR), [0, -0.012 - i * 0.021, -0.003 * i], 0, 0.14);
   }
   put(magazine.mesh.metal, bevelBox(0.022, 0.006, 0.032, 0.003, ALLOY), [0, -0.094, -0.013], 0, 0.14);
   for (let i = 0; i < 3; i++) put(magazine.mesh.metal, prism(0.0055, 0.0055, 0, 0.006, 6, COPPER), [0, 0.002, -0.016 + i * 0.016], 0, -Math.PI / 2);
@@ -351,12 +366,12 @@ export function buildRivetCarbine(): RivetCarbineModel {
   // Bolt / charging handle on the right.
   const bolt = newPart('bolt', [0.036, 0.03, -0.12]);
   put(bolt.mesh.metal, bevelBox(0.008, 0.007, 0.024, 0.003, ALLOY_LIGHT), [0.004, 0, 0]);
-  put(bolt.mesh.metal, bevelBox(0.012, 0.008, 0.008, 0.003, HAZARD), [0.018, 0, 0.012]);
+  put(bolt.mesh.metal, bevelBox(0.012, 0.008, 0.008, 0.003, CB_ORANGE), [0.018, 0, 0.012]);
 
   // Mining emitter under the barrel: housing, fins, lens (separate), mount at the tip.
   const emitter = newPart('emitter', [0, -0.042, -0.36]);
   put(emitter.mesh.metal, prism(0.018, 0.016, 0.05, -0.06, 10, ALLOY, ALLOY_DARK), [0, 0, 0]);
-  put(emitter.mesh.metal, prism(0.0215, 0.0215, -0.06, -0.072, 10, HAZARD), [0, 0, 0]);
+  put(emitter.mesh.metal, prism(0.0215, 0.0215, -0.06, -0.072, 10, CB_ORANGE), [0, 0, 0]);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
     put(emitter.mesh.metal, bevelBox(0.003, 0.012, 0.028, 0.0012, ALLOY_DARK), [Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.03], 0, 0, a - Math.PI / 2);
