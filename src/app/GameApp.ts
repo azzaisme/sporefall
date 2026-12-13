@@ -23,7 +23,9 @@ import { ResourceScope, scopeStats } from './ResourceScope';
 import { RunSession, runSessionStats, type RunConfig } from './RunSession';
 import { ScoreStore } from './ScoreStore';
 import { SettingsStore, type Settings } from './SettingsStore';
-import { backbufferPixelRatio, effectivePixelRatio, QUALITY_PROFILES, setUserRenderScale } from '../scene/RenderQuality';
+import { backbufferPixelRatio, effectivePixelRatio, QUALITY_PROFILES, renderDebug, setUserRenderScale } from '../scene/RenderQuality';
+import { setGeoAudit } from '../art/Detail';
+import { DynamicResolution } from '../scene/DynamicResolution';
 import { FxBatch } from '../fx/FxBatch';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
@@ -268,6 +270,8 @@ export class GameApp {
 
   private createApplication(): void {
     if (this.app) return;
+    // QA A/B (test build only): per-cause geometry switches for the chunk 17 audit.
+    setGeoAudit(renderDebug().geo);
     const app = new Application(this.canvas, {
       // Chunk 17: no multisampled backbuffer. Every preset renders through the HDR CameraFrame with
       // SMAA (RenderQuality.ts); the MSAA backbuffer only cost resolve bandwidth (and on the Low
@@ -309,6 +313,7 @@ export class GameApp {
 
   private onUpdate(realDt: number): void {
     try {
+      this.updateDynamicResolution(realDt);
       if (this.phase === 'briefing') {
         this.briefingRemaining -= realDt;
         if (this.briefingRemaining <= 0) this.beginPlaying(false);
@@ -688,6 +693,8 @@ export class GameApp {
     if (app && (changed.includes('quality') || changed.includes('renderScale'))) this.syncPixelRatio();
     if (changed.includes('renderScale') && !changed.includes('quality')) this.backdrop?.applyQuality(QUALITY_PROFILES[s.quality]);
     if (changed.includes('quality')) {
+      this.dynRes.reset();
+      this.session?.world.postFx.setDynamicScale(1);
       const profile = QUALITY_PROFILES[s.quality];
       FxBatch.budgetScale = profile.fxBudget;
       this.backdrop?.applyQuality(profile);
@@ -698,6 +705,27 @@ export class GameApp {
     this.audio.setVolumes(s.muted ? 0 : s.masterVolume, s.musicVolume, s.sfxVolume);
     this.session?.applySettings(s);
     this.view?.sync();
+  }
+
+  private readonly dynRes = new DynamicResolution();
+
+  /**
+   * Dynamic resolution (chunk 17) on Medium / High during active play: lowers the 3D scale below
+   * the preset only under sustained slow frames (integrated GPUs) and recovers. Off on Low, while
+   * paused / in menus, and in the deterministic test build unless a QA override enables it.
+   */
+  private updateDynamicResolution(dt: number): void {
+    const q = this.settings.values.quality;
+    const allowed = q !== 'low' && (!__SPOREFALL_TEST_HOOKS__ || renderDebug().dynamicResolution === true);
+    if (!allowed || !this.session || !this.simulating) {
+      if (!allowed && this.dynRes.scale !== 1) {
+        this.dynRes.reset();
+        this.session?.world.postFx.setDynamicScale(1);
+      }
+      return;
+    }
+    this.dynRes.update(dt);
+    this.session.world.postFx.setDynamicScale(this.dynRes.scale); // no-op unless it changed
   }
 
   /** Backbuffer pixel ratio = min(devicePixelRatio, preset cap); resize the canvas to CSS × that. */
@@ -742,7 +770,7 @@ export class GameApp {
   // ---------------------------------------------------------------- introspection
 
   /** Render settings in effect (diagnostics / tests / chunk 13 settings UI). */
-  renderState(): { quality: string; pixelRatio: number; backbufferRatio: number; sceneScale: number; aa: string; post: boolean; bloom: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number; telegraphContrast: string } {
+  renderState(): { quality: string; pixelRatio: number; backbufferRatio: number; sceneScale: number; dynamicScale: number; aa: string; post: boolean; bloom: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number; telegraphContrast: string } {
     const w = this.session?.world;
     const sun = w?.lighting.sun.light;
     const st = this.app?.stats;
@@ -755,6 +783,7 @@ export class GameApp {
       pixelRatio: effectivePixelRatio(this.settings.values.quality, this.settings.values.renderScale, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1),
       backbufferRatio: this.app?.graphicsDevice.maxPixelRatio ?? 0,
       sceneScale: (w?.postFx ?? this.backdrop?.postFx)?.sceneScale ?? 1,
+      dynamicScale: this.dynRes.scale,
       aa: (w?.postFx ?? this.backdrop?.postFx)?.aa ?? 'none',
       // `post` = bloom chain on (Medium / High); the HDR frame (AA, tone mapping) runs on every preset.
       post: w ? w.postFx.bloom : false,
