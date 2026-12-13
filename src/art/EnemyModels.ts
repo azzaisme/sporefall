@@ -11,6 +11,7 @@
  * Budgets (§12.3, 1k–4k): Skitter ≈ 3.8k triangles (pustules + fanged maw, chunk 16a), Sporeling ≈ 2.5k, Leaper ≈ 1.7k, Bulwark ≈ 2.7k,
  * Nodekeeper ≈ 3.8k (elite).
  */
+import { DETAIL, more } from './Detail';
 import type { EnemyId } from '../config/enemies';
 import { mulberry32 } from '../math/seededRandom';
 import type { MeshData } from '../world/PlanetGeometry';
@@ -127,7 +128,11 @@ interface EllipsoidOpts {
 }
 
 /** Ellipsoid (or a latitude band of one): smooth or flat-faceted. */
-export function ellipsoid(b: GeoBuilder, o: EllipsoidOpts): void {
+export function ellipsoid(b: GeoBuilder, o0: EllipsoidOpts): void {
+  // Detail pass: segments / rings × DETAIL.body; the colour callback still sees the ORIGINAL
+  // segment index so striped / veined patterns keep their count.
+  const k = DETAIL.body;
+  const o: EllipsoidOpts = { ...o0, seg: more(o0.seg, k), rings: more(o0.rings, k), color: (n, lat, si) => o0.color(n, lat, Math.floor(si / k)) };
   const latMin = o.latMin ?? 0;
   const latMax = o.latMax ?? 1;
   const rnd = mulberry32(o.seed ?? 7);
@@ -178,7 +183,8 @@ export function ellipsoid(b: GeoBuilder, o: EllipsoidOpts): void {
 }
 
 /** Tapered prism limb from a to c (flat facets), closed ends. */
-export function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides: number, col0: RGBA, col1: RGBA = col0, flat = true): void {
+export function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides0: number, col0: RGBA, col1: RGBA = col0, flat = true): void {
+  const sides = more(sides0, DETAIL.limb);
   const d = norm(sub(c, a));
   const u = perp(d);
   const w = cross(d, u);

@@ -257,8 +257,9 @@ describe('procedural models', () => {
         expect(d.colors.length).toBe(vc * 4);
       }
       expect(tris, key).toBeGreaterThan(20);
-      if (key.startsWith('crystal.')) expect(tris, key).toBeLessThanOrEqual(600);
-      if (key.startsWith('decor.')) expect(tris, key).toBeLessThanOrEqual(400);
+      // Detail pass budgets (owner request): crystals ≤ 900, decor ≤ 2000 (instanced).
+      if (key.startsWith('crystal.')) expect(tris, key).toBeLessThanOrEqual(900);
+      if (key.startsWith('decor.')) expect(tris, key).toBeLessThanOrEqual(2000);
       expect(JSON.stringify(Array.from(b.get(key)!.parts.matte!.build().positions))).toBe(JSON.stringify(Array.from(m.parts.matte!.build().positions)));
       // Solid models declare collision; decor does not.
       expect(m.shapes.length > 0).toBe(!key.startsWith('decor.') && !key.startsWith('fungi.small') && key !== 'springcap');

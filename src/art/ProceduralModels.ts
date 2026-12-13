@@ -12,6 +12,7 @@
  *  - `glow`:  crystal shells, gills, sprout tips, springcap rings (vertex colour also drives emission).
  * Collision shapes are declared alongside each model in the same model space.
  */
+import { DETAIL, more } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
@@ -75,20 +76,35 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     mid.set(k, verts.length - 1);
     return verts.length - 1;
   };
-  if (!o.coarse) {
+  // Level 1 vertices get the coarse jitter (the boulder's shape, as before); later levels inherit
+  // their parents' radius plus a little fine relief (chunk 16b detail pass).
+  const levels = o.coarse ? 0 : DETAIL.boulderLevels;
+  const jitter = o.jitter ?? 0.22;
+  const kOf: number[] = [];
+  const parents = new Map<number, [number, number]>();
+  for (let lv = 0; lv < levels; lv++) {
+    if (lv === 1) {
+      for (let i = 0; i < verts.length; i++) kOf[i] = 1 + rng.range(-jitter, jitter);
+    }
+    const before = verts.length;
     const next: number[][] = [];
     for (const [a, c, d] of faces) {
       const ab = midpoint(a!, c!), bc = midpoint(c!, d!), ca = midpoint(d!, a!);
       next.push([a!, ab, ca], [c!, bc, ab], [d!, ca, bc], [ab, bc, ca]);
     }
+    if (lv >= 1) for (const [k, i] of mid) if (i >= before) { const [x, y] = k.split('_').map(Number); parents.set(i, [x!, y!]); }
     faces = next;
   }
-  const jitter = o.jitter ?? 0.22;
+  if (kOf.length === 0) for (let i = 0; i < verts.length; i++) kOf[i] = 1 + rng.range(-jitter, jitter);
+  for (let i = kOf.length; i < verts.length; i++) {
+    const pr = parents.get(i);
+    kOf[i] = pr ? (kOf[pr[0]]! + kOf[pr[1]]!) / 2 + rng.range(-jitter, jitter) * 0.22 : 1 + rng.range(-jitter, jitter);
+  }
   const yaw = o.yaw ?? 0;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const at = o.at ?? [0, 0, 0];
-  const pts: P3[] = verts.map((v) => {
-    const k = 1 + rng.range(-jitter, jitter);
+  const pts: P3[] = verts.map((v, vi) => {
+    const k = kOf[vi]!;
     // Flatten bottom more than top; squash vertically.
     const y = v[1]! * o.flat * (v[1]! < 0 ? 0.55 : 1);
     const x = v[0]! * k * o.r;
@@ -121,7 +137,7 @@ export function crystalPrism(b: GeoBuilder, rng: Rng, o: { base: P3; dir: P3; r:
   const ul = Math.hypot(ux, uy, uz);
   ux /= ul; uy /= ul; uz /= ul;
   const vx = ax[1] * uz - ax[2] * uy, vy = ax[2] * ux - ax[0] * uz, vz = ax[0] * uy - ax[1] * ux;
-  const n = o.sides;
+  const n = o.sides + 1;
   const rad: number[] = [];
   for (let i = 0; i < n; i++) rad.push(o.r * rng.range(0.8, 1.15));
   const ring = (t: number, scale: number): P3[] => {
@@ -153,12 +169,49 @@ export function crystalPrism(b: GeoBuilder, rng: Rng, o: { base: P3; dir: P3; r:
   }
 }
 
+/**
+ * Subdivide a lathe profile: each span gets `sub` extra rows on a Catmull-Rom spline (radius
+ * clamped ≥ 0, y kept monotonic between its ends), colours lerped. Smooth, rounded silhouettes.
+ */
+function refineProfile(profile: readonly (readonly [number, number])[], colors: readonly RGBA[], sub: number): { profile: [number, number][]; colors: RGBA[] } {
+  const n = profile.length;
+  if (sub <= 0 || n < 3) return { profile: profile.map((p) => [p[0], p[1]]), colors: colors.slice() };
+  const P = (i: number) => profile[Math.max(0, Math.min(n - 1, i))]!;
+  const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  const out: [number, number][] = [];
+  const cols: RGBA[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    const c1 = colors[i] as RGBA, c2 = colors[i + 1] as RGBA;
+    for (let k = 0; k <= sub; k++) {
+      const t = k / (sub + 1);
+      const r = Math.max(0.0005, cr(p0[0], p1[0], p2[0], p3[0], t));
+      let y = cr(p0[1], p1[1], p2[1], p3[1], t);
+      const lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]);
+      y = Math.max(lo - 0.25 * (hi - lo), Math.min(hi + 0.25 * (hi - lo), y));
+      out.push([r, y]);
+      cols.push(k === 0 ? c1 : mixColor(c1, c2, t));
+    }
+  }
+  out.push([P(n - 1)[0], P(n - 1)[1]]);
+  cols.push(colors[n - 1] as RGBA);
+  return { profile: out, colors: cols };
+}
+
 /** Lathe a radial profile [radius, y] around +Y. `colors[k]` per profile point. Smooth normals. */
-export function lathe(b: GeoBuilder, o: { profile: readonly (readonly [number, number])[]; colors: readonly RGBA[]; seg: number; at?: P3; bend?: P3; wobble?: number; rng?: Rng; flipNormals?: boolean }): void {
+export function lathe(b: GeoBuilder, o: {
+  profile: readonly (readonly [number, number])[]; colors: readonly RGBA[]; seg: number; at?: P3; bend?: P3; wobble?: number; rng?: Rng; flipNormals?: boolean;
+  /** Radial ruffle: `n` waves around, amplitude `amp` (fraction of radius) at row 0 fading to 0 at the last row. */
+  ruffle?: { n: number; amp: number };
+  /** Rib shading: `n` dark/light ribs around (colour × 1−k … 1), e.g. gills. */
+  ribs?: { n: number; k: number };
+  /** Knobbly relief: per-vertex radial noise (fraction of radius), varies along rows too. */
+  knobs?: number;
+}): void {
   const at = o.at ?? [0, 0, 0];
-  const prof = o.profile;
+  const { profile: prof, colors } = refineProfile(o.profile, o.colors, DETAIL.latheSub);
   const rows = prof.length;
-  const seg = o.seg;
+  const seg = more(o.seg, DETAIL.latheSeg);
   const base = b.vertexCount;
   const wob: number[] = [];
   for (let s = 0; s < seg; s++) wob.push(1 + (o.rng ? o.rng.range(-(o.wobble ?? 0), o.wobble ?? 0) : 0));
@@ -178,11 +231,21 @@ export function lathe(b: GeoBuilder, o: { profile: readonly (readonly [number, n
     const k = maxY > 0 ? y / maxY : 0;
     const bend = o.bend ?? [0, 0, 0];
     const bx = bend[0] * k * k, bz = bend[2] * k * k;
+    const fall = rows > 1 ? (1 - r / (rows - 1)) ** 2 : 0;
     for (let s = 0; s < seg; s++) {
       const a = (s / seg) * Math.PI * 2;
       const c = Math.cos(a), sn = Math.sin(a);
-      const rr = rad * (wob[s] as number);
-      b.vertex([at[0] + c * rr + bx, at[1] + y, at[2] + sn * rr + bz], [c * nr, ny, sn * nr], o.colors[r] as RGBA);
+      let rr = rad * (wob[s] as number);
+      let yy = y;
+      if (o.ruffle) {
+        const w = Math.sin(a * o.ruffle.n + r * 0.4);
+        rr *= 1 + o.ruffle.amp * fall * w;
+        yy += rad * o.ruffle.amp * 0.6 * fall * Math.sin(a * o.ruffle.n * 0.5 + 1.3);
+      }
+      if (o.knobs) rr *= 1 + o.knobs * (Math.sin(a * 5 + r * 1.7) * 0.5 + Math.sin(a * 11 - r * 2.3) * 0.35 + Math.sin(r * 3.1 + a * 2) * 0.3);
+      let col = colors[r] as RGBA;
+      if (o.ribs) col = shade(col, 1 - o.ribs.k * (0.5 + 0.5 * Math.cos(a * o.ribs.n)));
+      b.vertex([at[0] + c * rr + bx, at[1] + yy, at[2] + sn * rr + bz], [c * nr, ny, sn * nr], col);
     }
   }
   for (let r = 0; r < rows - 1; r++) {
@@ -245,7 +308,7 @@ export function column(b: GeoBuilder, rng: Rng, o: { at: P3; r: number; h: numbe
 
 /** Irregular polygon slab layer (stacked strata). */
 export function slabLayer(b: GeoBuilder, rng: Rng, o: { at: P3; r: number; thick: number; sides: number; base: RGBA; top: RGBA; stretch: number }): void {
-  const n = o.sides;
+  const n = o.sides + 1;
   const rad: number[] = [];
   for (let i = 0; i < n; i++) rad.push(o.r * rng.range(0.75, 1.15));
   const pt = (i: number, y: number, s: number): P3 => {
@@ -522,6 +585,8 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
     seg: Math.max(6, o.seg - 4),
     at,
     bend,
+    knobs: 0.07,
+    ribs: { n: 9, k: 0.12 },
   });
   const top: P3 = [at[0] + bend[0], at[1] + sh, at[2] + bend[2]];
   const R = o.capR;
@@ -535,7 +600,7 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
     const t = i / (profile.length - 1);
     return withA(mixColor(cap, capLight, t * 0.8), i === 0 ? 0.32 : i === 1 ? 0.12 : 0.03 + t * 0.04);
   });
-  lathe(p.waxy, { profile, colors: capCols, seg: o.seg, at: top, rng, wobble: 0.05 });
+  lathe(p.waxy, { profile, colors: capCols, seg: o.seg, at: top, rng, wobble: 0.03, ruffle: { n: o.family === 1 ? 9 : 7, amp: o.family === 1 ? 0.07 : 0.05 } });
   // Underside gills: emissive ring from rim to stem.
   const rim = profile[0] as [number, number];
   lathe(p.glow, {
@@ -544,6 +609,8 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
     seg: o.seg,
     at: top,
     flipNormals: true,
+    ribs: { n: Math.max(12, Math.round(o.seg * 1.5)), k: 0.45 },
+    ruffle: { n: o.family === 1 ? 9 : 7, amp: o.family === 1 ? 0.07 : 0.05 },
   });
   // Spots on bell/dome caps.
   if (o.family !== 1) {

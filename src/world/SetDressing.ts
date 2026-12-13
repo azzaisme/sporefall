@@ -383,10 +383,31 @@ export function* buildDressingMeshesSteps(plan: DressingPlan, biome: Biome, lod:
     const [a, b] = tiers[cls];
     if (a.triangleCount + b.triangleCount === 0) continue;
     const lowIndexCount = a.triangleCount * 3;
-    a.append(b, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
-    out.set(cls, { data: a.build(), lowIndexCount, triangles: a.triangleCount });
+    // Detail pass: the merged meshes are ~2× larger — build each tier in its own step and join
+    // the typed arrays (essential range first) instead of re-appending vertex by vertex.
+    const da = a.build();
+    yield;
+    const db = b.build();
+    yield;
+    out.set(cls, { data: concatMesh(da, db), lowIndexCount, triangles: a.triangleCount + b.triangleCount });
   }
   return out;
+}
+
+function concatMesh(a: MeshData, b: MeshData): MeshData {
+  const va = a.positions.length / 3;
+  const vc = va + b.positions.length / 3;
+  const positions = new Float32Array(a.positions.length + b.positions.length);
+  positions.set(a.positions); positions.set(b.positions, a.positions.length);
+  const normals = new Float32Array(a.normals.length + b.normals.length);
+  normals.set(a.normals); normals.set(b.normals, a.normals.length);
+  const colors = new Uint8Array(a.colors.length + b.colors.length);
+  colors.set(a.colors); colors.set(b.colors, a.colors.length);
+  const n = a.indices.length + b.indices.length;
+  const indices = vc > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+  indices.set(a.indices);
+  for (let i = 0; i < b.indices.length; i++) indices[a.indices.length + i] = (b.indices[i] as number) + va;
+  return { positions, normals, colors, indices };
 }
 
 /** Flat glowing ribbon along a vein polyline, facing the local up, with a hot centre line. */

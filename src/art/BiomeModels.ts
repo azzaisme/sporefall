@@ -11,6 +11,7 @@
  * below 0, material classes matte / waxy / glow, deterministic per key + palette, collision
  * shapes declared in model space.
  */
+import { DETAIL, more } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import type { Rng } from '../math/seededRandom';
 import { affine, GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
@@ -20,7 +21,8 @@ import { boulder, lathe, mushroomGeometry, parts, rngFor, slabLayer, type ModelD
  * Tapered tube along a polyline (parallel-transported ring frames, smooth radial normals).
  * `radii`/`colors` per point; a final radius ≤ 0.001 closes to a point.
  */
-export function tube(b: GeoBuilder, o: { pts: readonly P3[]; radii: readonly number[]; colors: readonly RGBA[]; seg: number }): void {
+export function tube(b: GeoBuilder, o0: { pts: readonly P3[]; radii: readonly number[]; colors: readonly RGBA[]; seg: number }): void {
+  const o = { ...o0, seg: more(o0.seg, DETAIL.latheSeg) };
   const n = o.pts.length;
   if (n < 2) return;
   const tangent = (i: number): P3 => {

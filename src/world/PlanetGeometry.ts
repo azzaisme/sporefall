@@ -28,12 +28,22 @@ export interface MeshData {
   readonly indices: Uint16Array | Uint32Array;
 }
 
-/** Geodesic frequency of the active (high) LOD for an 18 m planet. */
-export const PLANET_LOD_HIGH = 32;
-/** Geodesic frequency of the distant (low) LOD. */
-export const PLANET_LOD_LOW = 11;
+/** Amplitude (m) of the visual-only fine relief on planet meshes (detail pass). */
+export const MICRO_RELIEF = 0.07;
 
-/** High-LOD frequency for a planet radius: keeps ~0.7 m edges so ground error stays ≤ 0.12 m. */
+function microRelief(n: SimplexNoise3, d: ReadonlyV3, radius: number): number {
+  const f = radius * 0.55;
+  const a = n.noise(d.x * f, d.y * f, d.z * f);
+  const b = n.noise(d.x * f * 2.3 + 7.1, d.y * f * 2.3 - 3.3, d.z * f * 2.3 + 1.9);
+  return MICRO_RELIEF * (a * 0.65 + b * 0.35);
+}
+
+/** Geodesic frequency of the active (high) LOD for an 18 m planet. */
+export const PLANET_LOD_HIGH = 64;
+/** Geodesic frequency of the distant (low) LOD. */
+export const PLANET_LOD_LOW = 20;
+
+/** High-LOD frequency for a planet radius: ~0.35 m edges (detail pass: was 32 / ~0.7 m). */
 export function highLodFrequency(radius: number): number {
   return Math.max(PLANET_LOD_HIGH, Math.ceil((PLANET_LOD_HIGH * radius) / 18));
 }
@@ -301,13 +311,16 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   const vPos = new Float32Array(count * 3);
   const vNrm = new Float32Array(count * 3);
   const colorizer = new StrataColorizer(palette, sampler.seed, sampler);
+  const micro = new SimplexNoise3(deriveSeed(sampler.seed, 'micro-relief'));
   const dir = v3();
   const nrm = v3();
   for (let i = 0; i < count; i++) {
     if (i > 0 && i % chunk === 0) yield;
     set(dir, dirs[i * 3] as number, dirs[i * 3 + 1] as number, dirs[i * 3 + 2] as number);
     normalize(dir, dir);
-    const r = sampler.surfaceRadius(dir);
+    // Detail pass: fine visual-only relief (≤ ±MICRO_RELIEF m) so the denser mesh shows grain and
+    // pebbly bumps; collision / placement still use the analytic height (feet sink ≤ 7 cm).
+    const r = sampler.surfaceRadius(dir) + microRelief(micro, dir, sampler.radius);
     vPos[i * 3] = dir.x * r;
     vPos[i * 3 + 1] = dir.y * r;
     vPos[i * 3 + 2] = dir.z * r;
@@ -352,7 +365,7 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   const colors = new Uint8Array(outCount * 4);
   const outIdx = outCount > 65535 ? new Uint32Array(outCount) : new Uint16Array(outCount);
   const fc = new Uint8Array(4);
-  const FACET = 0.32;
+  const FACET = 0.55;
   for (let t = 0; t < triCount; t++) {
     if (t > 0 && t % chunk === 0) yield;
     const ia = indices[t * 3] as number;

@@ -196,6 +196,9 @@ export interface PlanetViewParts {
   readonly dressing: readonly (readonly [MaterialClass, DressingMesh])[];
 }
 
+/** Terminal meshes are identical on every world (read-only MeshData): built once (detail pass). */
+let terminalParts: PlanetViewParts['terminal'] = null;
+
 export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: boolean, lowLod: boolean): Generator<void, PlanetViewParts> {
   const { spec, sampler, biome, layout, catalog } = planet;
   const fHigh = highLodFrequency(spec.radius);
@@ -247,8 +250,10 @@ export function* buildPlanetViewParts(planet: PlanetData, separateDeposits: bool
   let terminal: PlanetViewParts['terminal'] = null;
   if (planet.terminal) {
     yield;
-    const t = buildTerminalModel();
-    terminal = { matte: t.matte.build(), glow: t.glow.build(), triangleCount: t.triangleCount };
+    terminal = terminalParts ??= (() => {
+      const t = buildTerminalModel();
+      return { matte: t.matte.build(), glow: t.glow.build(), triangleCount: t.triangleCount };
+    })();
   }
   yield;
   return { fHigh, high, low, groups, terminal, dressing };

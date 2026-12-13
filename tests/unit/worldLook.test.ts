@@ -72,7 +72,7 @@ describe('world look (chunk 16a)', () => {
     for (const s of ['skitter', 'sporeling', 'leaper', 'bulwark', 'nodekeeper'] as const) {
       const t = enemyModel(s).triangles;
       expect(t).toBeGreaterThan(1000);
-      expect(t).toBeLessThan(4000);
+      expect(t).toBeLessThan(16_000); // detail pass (owner request; was the §12.3 4k budget)
     }
   });
 });
@@ -107,7 +107,7 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
         low += m.lowIndexCount / 3;
         expect(m.lowIndexCount).toBeLessThanOrEqual(m.data.indices.length);
       }
-      expect(tris, p.spec.id).toBeLessThan(60_000);
+      expect(tris, p.spec.id).toBeLessThan(300_000); // detail pass (was 60k)
       expect(low, p.spec.id).toBeLessThan(tris);
     }
   });
@@ -188,7 +188,7 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
       }
       expect(hotV, s).toBeGreaterThan(30);
       expect(orange / hotV, s).toBeGreaterThan(0.6);
-      expect(m.triangles, s).toBeLessThan(4000);
+      expect(m.triangles, s).toBeLessThan(16_000); // detail pass (was 4k)
     }
   });
 });

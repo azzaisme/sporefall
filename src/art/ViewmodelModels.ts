@@ -8,6 +8,7 @@
  * relative to its own `pivot` (given in weapon space), so recoil / reload / swap / mining animation
  * can transform the pieces independently.
  */
+import { DETAIL, more } from './Detail';
 import { GeoBuilder, affine, mixColor, rgb, shade, type Affine, type P3, type RGBA } from './GeoBuilder';
 import type { WeaponId } from '../config/weapons';
 
@@ -157,7 +158,9 @@ export function bevelBox(hx: number, hy: number, hz: number, bv: number, color: 
  * Faceted prism along Z from z0 to z1 with radii r0 → r1 (taper) and `sides` sides, with
  * chamfered caps. `rot` rotates the polygon about Z (radians).
  */
-export function prism(r0: number, r1: number, z0: number, z1: number, sides: number, color: RGBA, capColor: RGBA = color, rot = 0, chamfer = 0.2): GeoBuilder {
+export function prism(r0: number, r1: number, z0: number, z1: number, sides0: number, color: RGBA, capColor: RGBA = color, rot = 0, chamfer = 0.2): GeoBuilder {
+  // Detail pass: round parts (≥ 7 sides) get DETAIL.prism × the sides; hex / square stock stays crisp.
+  const sides = sides0 >= 7 ? more(sides0, DETAIL.prism) : sides0;
   const b = new GeoBuilder();
   const centre: P3 = [0, 0, (z0 + z1) / 2];
   const ring = (r: number, z: number): P3[] => {
@@ -216,7 +219,9 @@ function segmentAffine(a: P3, b: P3): { m: Affine; length: number } {
 }
 
 /** A tapered limb/sleeve between two points. */
-function limb(target: GeoBuilder, a: P3, b: P3, r0: number, r1: number, sides: number, color: RGBA, cap: RGBA = color): void {
+function limb(target: GeoBuilder, a: P3, b: P3, r0: number, r1: number, sides0: number, color: RGBA, cap: RGBA = color): void {
+  // Round limbs (≥ 6 sides) are doubled once by `prism` (bumped to 7 so 6-sided sleeves count).
+  const sides = sides0 === 6 ? 7 : sides0;
   const { m, length } = segmentAffine(a, b);
   target.append(prism(r0, r1, 0, length, sides, color, cap, Math.PI / sides), m);
 }
