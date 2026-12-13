@@ -19,7 +19,11 @@ export function distantLodFrequency(radius: number): number {
  * active world, < `MID_LOD_DISTANCE`): ~7–9k triangles so a 20° disc does not read as coarse facets.
  */
 export function midLodFrequency(radius: number): number {
-  return Math.round(19 * Math.max(1, radius / 20));
+  // Chunk 17: never coarser than the far LOD. On High the far LOD is f = 20 while this was a fixed
+  // 19, so a neighbour world got COARSER as the camera approached it; the mid LOD now keeps the
+  // base ratio (19 : 11) to the detail level's far frequency (base 19, High 35).
+  const f = Math.max(19, Math.round(planetLodLow() * (19 / 11)));
+  return Math.round(f * Math.max(1, radius / 20));
 }
 
 /** Camera–centre distance below which a distant world uses its mid LOD (metres). */
