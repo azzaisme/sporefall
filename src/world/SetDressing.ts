@@ -23,7 +23,7 @@
  * with mushrooms and crystals. Own seeded RNG (`dressing`): no other generator is disturbed.
  */
 import type { Biome } from '../config/biomes';
-import { DRESSING_KEYS, GROVE_VARIANTS, OUTCROP_VARIANTS, ROCK_VARIANTS, dressingModel, type DressingLod } from '../art/DressingModels';
+import { BUTTON_VARIANTS, DRESSING_KEYS, GROVE_VARIANTS, OUTCROP_VARIANTS, ROCK_VARIANTS, RUBBLE_VARIANTS, SHARD_VARIANTS, dressingModel, type DressingLod } from '../art/DressingModels';
 import { GeoBuilder, mixColor, rgb, shade, type RGBA } from '../art/GeoBuilder';
 import type { MaterialClass } from '../art/ProceduralModels';
 import { deriveSeed, Rng } from '../math/seededRandom';
@@ -33,7 +33,13 @@ import type { PlanetLayout, PropInstance } from './Placement';
 import type { MeshData } from './PlanetGeometry';
 import type { TerrainSampler } from './TerrainSampler';
 
-export type DressingRole = 'anchored' | 'framing';
+/**
+ * `vista` (chunk 18): low walk-over pieces (≤ `VISTA_MAX_HEIGHT`) framing the arrival views —
+ * dark rubble in the lower corners of the first view, a rim of rubble / amethyst / button
+ * mushrooms along the horizon — plus a glowing pod growth rooted inside a solid cluster. Planned
+ * LAST from their own RNG, so every 16c piece, vein and framing collider is unchanged.
+ */
+export type DressingRole = 'anchored' | 'framing' | 'vista';
 
 export interface DressingPiece {
   readonly model: string;
@@ -90,7 +96,23 @@ export const DRESSING_RULES = {
   veinDeposit: 0.8,
   /** Anchored pieces never spread more than this past their cluster's footprint. */
   anchorSpill: 0.5,
+  /** Vista pieces (chunk 18): nearest distance to the arrival centre (the player's spawn). */
+  vistaSpawn: 2.5,
+  /** Vista pieces: beyond other reserved circles' radius + this. */
+  vistaReserved: 0.3,
+  /** Vista pieces: half-width kept clear along the walking corridors. */
+  vistaCorridor: 0.7,
+  /** Vista pieces (low): beyond a deposit's footprint + this (+ the piece radius). */
+  vistaDeposit: 1.1,
+  /** Start world: no vista piece within this bearing (deg) of a deposit, nearer than it + 1 m. */
+  vistaDepositSightDeg: 9,
 } as const;
+
+/** QA A/B switches (test build only; set from `renderDebug()` by GameApp). */
+export const DRESSING_DEBUG = { vista: true };
+
+/** Footprint radius (scale 1) of the vista models. */
+export const VISTA_RADIUS = { rubble: 0.95, shards: 0.5, buttons: 0.5 } as const;
 
 /** Model-space footprint radii (scale 1) used for the spill rule. */
 const PIECE_RADIUS = { grove: 0.9, outcrop: 1.4, rocks: 1.9 } as const;
@@ -309,7 +331,129 @@ export function planDressing(input: DressingInput): DressingPlan {
       if (br.points.length >= 2) veins.push({ ...br, color: col, essential: sd.essential });
     }
   }
+  if (DRESSING_DEBUG.vista) planVista(input, pieces, corridors);
   return { pieces, veins };
+}
+
+/**
+ * Chunk 18 composition (see `DressingRole` 'vista'). Start world: dark rubble in the lower corners
+ * of the first view, a broken rim of low silhouettes along the horizon arc (the bald dome edge),
+ * and a glowing pod growth on the nearest solid rock cluster in view as a mid-ground feature.
+ * Every world: a sparse rim around each landing circle. Own RNG; appends to `pieces`.
+ */
+function planVista(input: DressingInput, pieces: DressingPiece[], corridors: readonly [V3, V3][]): void {
+  const { layout, sampler, start } = input;
+  const R = sampler.radius;
+  const rng = new Rng(deriveSeed(input.seed, 'dressing-vista'));
+  const geo = (a: ReadonlyV3, b: ReadonlyV3): number => angleBetween(a, b) * R;
+  const deposits = layout.props.filter((p) => p.category === 'deposit');
+  const solidsAll = layout.props.filter((p) => p.solid);
+  const arrival = layout.reserved.find((c) => c.kind === 'arrival');
+  // `paths: false` (first-view foreground only): every corridor radiates from the spawn, so near
+  // it they cover all bearings; low walk-over rubble there is kept off the bearings of the key
+  // sites instead (`viewOk`).
+  const ok = (d: ReadonlyV3, r: number, paths = true): boolean => {
+    for (const c of layout.reserved) {
+      if (c.kind === 'arrival') { if (geo(c.dir, d) < DRESSING_RULES.vistaSpawn + r * 0.5) return false; }
+      else if (geo(c.dir, d) < c.radius + DRESSING_RULES.vistaReserved + r) return false;
+    }
+    for (const p of deposits) if (geo(p.dir, d) < p.footprint + DRESSING_RULES.vistaDeposit + r) return false;
+    for (const a of layout.anchors) if (geo(a.dir, d) < DRESSING_RULES.anchorMargin + r) return false;
+    for (const p of solidsAll) if (geo(p.dir, d) < p.footprint + 0.3 + r) return false;
+    if (paths) for (const [a, b] of corridors) if (arcDistance(d, a, b, R) < DRESSING_RULES.vistaCorridor + r * 0.5) return false;
+    for (const q of pieces) if (geo(q.dir, d) < (q.role === 'vista' ? 1.1 : 1.3) + r) return false;
+    return sampler.slopeDeg(d, v3()) <= 32;
+  };
+  const kinds = ['rubble', 'shards', 'buttons'] as const;
+  type Kind = (typeof kinds)[number];
+  const modelOf = (k: Kind): string => k === 'rubble' ? DRESSING_KEYS.rubble(rng.int(0, RUBBLE_VARIANTS - 1)) : k === 'shards' ? DRESSING_KEYS.shards(rng.int(0, SHARD_VARIANTS - 1)) : DRESSING_KEYS.buttons(rng.int(0, BUTTON_VARIANTS - 1));
+  const add = (k: Kind, d: V3, scale: number, essential: boolean): void => {
+    pieces.push({ model: modelOf(k), role: 'vista', dir: d, position: surfacePos(sampler, d, 0.05 * scale), frame: frameFromUpYaw(d, rng.range(0, 6.28), { right: v3(), up: v3(), forward: v3() }), scale, essential });
+  };
+
+  const firstView: { ok: ((d: ReadonlyV3) => boolean) | null } = { ok: null };
+  if (start && arrival) {
+    const up = layout.spawn.dir;
+    const fw = layout.spawn.forward;
+    const right = normalize(v3(), cross(v3(), fw, up));
+    const bearing = (d: ReadonlyV3): number => (Math.atan2(dot(d, right), dot(d, fw)) * 180) / Math.PI;
+    const at = (az: number, dist: number): V3 => {
+      const a = (az * Math.PI) / 180;
+      const t = v3(fw.x * Math.cos(a) + right.x * Math.sin(a), fw.y * Math.cos(a) + right.y * Math.sin(a), fw.z * Math.cos(a) + right.z * Math.sin(a));
+      return offsetDirection(up, t, dist, R, v3());
+    };
+    const term = layout.reserved.find((c) => c.kind === 'terminal');
+    const termAz = term ? bearing(term.dir) : null;
+    const termDist = term ? geo(up, term.dir) : 0;
+    // Deposits visible from the spawn (the horizon of a small world is 7–8 m away).
+    const sights = deposits.map((p) => ({ az: bearing(p.dir), dist: geo(up, p.dir) })).filter((x) => x.dist < 14);
+    // Bearings of the first-minute targets (deposits and the terminal within 14 m).
+    const keyBearings = [...deposits.map((p) => p.dir), ...(term ? [term.dir] : [])]
+      .filter((d) => geo(up, d) < 14)
+      .map((d) => bearing(d));
+    const viewOk = (d: ReadonlyV3): boolean => {
+      const az = bearing(d), dist = geo(up, d);
+      if (Math.abs(az) < 10 && dist < 8) return false;
+      if (termAz !== null && Math.abs(az - termAz) < DRESSING_RULES.terminalWedgeDeg && dist < termDist + 3) return false;
+      for (const s of sights) if (Math.abs(az - s.az) < DRESSING_RULES.vistaDepositSightDeg && dist < s.dist + 1) return false;
+      return true;
+    };
+    // Lower corners of the first view: dark chunky rubble (with a crystal or button cluster).
+    for (const side of [-1, 1]) {
+      let placed = 0;
+      for (let i = 0; i < 40 && placed < 2; i++) {
+        const az = side * (24 + ((i * 7) % 11) * 3);
+        const dist = 2.9 + ((i * 5) % 9) * 0.3;
+        const d = at(az, dist);
+        const kind: Kind = placed === 0 ? 'rubble' : side > 0 ? 'shards' : 'buttons';
+        const sc = kind === 'rubble' ? rng.range(1.0, 1.25) : rng.range(0.85, 1.0);
+        if (keyBearings.some((b) => Math.abs(az - b) < 11)) continue;
+        if (!viewOk(d) || !ok(d, VISTA_RADIUS[kind] * sc, false)) continue;
+        add(kind, d, sc, true);
+        placed++;
+      }
+    }
+    // The horizon rim (~8–11 m: just past the 7–8 m horizon of a small world) gets broken
+    // silhouettes across the whole view.
+    for (let az = -54; az <= 54; az += 7) {
+      for (let k = 0; k < 6; k++) {
+        const d = at(az + rng.range(-2.5, 2.5), rng.range(7.5, 11));
+        const kind: Kind = kinds[rng.int(0, 2)]!;
+        const sc = rng.range(0.85, 1.1);
+        if (!viewOk(d) || !ok(d, VISTA_RADIUS[kind] * sc)) continue;
+        add(kind, d, sc, true);
+        break;
+      }
+    }
+    // Mid-ground feature: a glowing pod growth inside the nearest solid rock cluster in view.
+    const host = solidsAll
+      .filter((p) => p.category === 'cluster' && p.model.startsWith('rock.'))
+      .map((p) => ({ p, az: bearing(p.dir), dist: geo(up, p.dir) }))
+      .filter((x) => Math.abs(x.az) <= 50 && x.dist >= 6 && x.dist <= 16)
+      .sort((a, b) => a.dist - b.dist)[0];
+    if (host) {
+      const tang = normalize(v3(), cross(v3(), host.p.dir, cross(v3(), up, host.p.dir)));
+      // Toward the camera side of the cluster, inside its footprint.
+      const off = host.p.footprint * 0.15;
+      const d = offsetDirection(host.p.dir, v3(-tang.x, -tang.y, -tang.z), off, R, v3());
+      const sc = Math.min(1.0, (host.p.footprint + DRESSING_RULES.anchorSpill - off) / 1.4);
+      if (sc >= 0.5 && deposits.every((q) => geo(q.dir, d) >= q.footprint + DRESSING_RULES.depositMargin)) {
+        pieces.push({ model: DRESSING_KEYS.pod(0), role: 'vista', dir: d, position: surfacePos(sampler, d, 0.1 * sc), frame: frameFromUpYaw(d, rng.range(0, 6.28), { right: v3(), up: v3(), forward: v3() }), scale: sc, essential: true, anchorId: host.p.id });
+      }
+    }
+  }
+  // Every world: a sparse low rim around each landing circle (arrival views from the pads).
+  for (const c of layout.reserved.filter((x) => x.kind === 'landing')) {
+    let placed = 0;
+    for (let i = 0; i < 30 && placed < 5; i++) {
+      const d = offsetDirection(c.dir, tangentAt(c.dir, rng.range(0, Math.PI * 2)), c.radius + rng.range(4, 9), R, v3());
+      const kind: Kind = kinds[rng.int(0, 2)]!;
+      const sc = rng.range(0.85, 1.1);
+      if (!ok(d, VISTA_RADIUS[kind] * sc) || (firstView.ok && !firstView.ok(d))) continue;
+      add(kind, d, sc, placed % 2 === 0);
+      placed++;
+    }
+  }
 }
 
 function tangentAt(d: ReadonlyV3, a: number): V3 {

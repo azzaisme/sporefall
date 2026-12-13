@@ -136,7 +136,9 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
       const deposits = p.layout.props.filter((q) => q.category === 'deposit');
       for (const q of plan.pieces) {
         for (const d of deposits) {
-          const min = d.footprint + (q.model.startsWith('dress.outcrop.') ? DRESSING_RULES.outcropDeposit : DRESSING_RULES.depositMargin) - 1e-6;
+          // Chunk 18 vista pieces are low walk-over decor: their own (smaller) deposit margin.
+          const vista = q.role === 'vista' && !q.anchorId;
+          const min = d.footprint + (vista ? DRESSING_RULES.vistaDeposit : q.model.startsWith('dress.outcrop.') ? DRESSING_RULES.outcropDeposit : DRESSING_RULES.depositMargin) - 1e-6;
           if (!(angleBetween(d.dir, q.dir) * R >= min)) bad.push(`${p.spec.id} ${q.model} near deposit`);
         }
         if (q.role === 'framing' && !q.anchorId) for (const c of p.layout.reserved) if (!(angleBetween(c.dir, q.dir) * R > c.radius + DRESSING_RULES.reservedMargin)) bad.push(`${p.spec.id} ${q.model} in reserved ${c.kind}`);
@@ -173,8 +175,10 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
     expect(arcDistance(v3(0, 0, 1), a, b, 10)).toBeCloseTo((Math.PI / 2) * 10, 6);
   });
 
-  it('decorative crystals are frost-blue, never deposit cyan', () => {
+  it('decorative crystals are violet-blue amethyst, never deposit cyan', () => {
     const deco = rgb(DECOR_CRYSTAL.shell);
+    // Violet: red clearly above green (deposit cyan has red far below green).
+    expect(deco[0]).toBeGreaterThan(deco[1] * 1.3);
     for (const biome of Object.values(BIOMES)) {
       const cyan = rgb(biome.props.crystal[0]);
       // Blue dominates green on the decor shell; deposit cyan has green ≥ blue·0.8.

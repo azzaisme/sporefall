@@ -6,7 +6,7 @@
  * Chunk 03: the run owns the generated Safehaven (`RunWorld`), the radial `PlayerController`
  * (authoritative movement), `PlayerVitals` (health/shield) and the first-person camera/viewmodel.
  */
-import { QUALITY_PROFILES } from '../scene/RenderQuality';
+import { QUALITY_PROFILES, renderDebug } from '../scene/RenderQuality';
 import type { AppBase } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId, type DifficultyTuning, type RunRules } from '../config/difficulty';
 import { TerminalSystem } from './TerminalSystem';
@@ -143,6 +143,9 @@ export const runSessionStats = {
   },
 };
 
+/** First-view pitch (rad) at the start of a contract (chunk 18: was −0.12). */
+export const SPAWN_PITCH = -0.2;
+
 export class RunSession {
   readonly id: number;
   readonly scope: ResourceScope;
@@ -227,8 +230,11 @@ export class RunSession {
     const planet = this.world.planet;
     this.player = new PlayerController({ id: planet.spec.id, collision: planet.collision });
     // Chunk 16c: a slightly lower first-view pitch (−6.9°, was −4.6°) puts more of the dressed
-    // ground in frame like the target image; framed worlds (top ≤ 24°) stay inside the 65° FOV.
-    this.player.spawn(this.world.spawnFoot(), planet.layout.spawn.forward, -0.12);
+    // ground in frame like the target image. Chunk 18: −11.5° — on an 18 m world the horizon dips
+    // 23.6° below eye level, so the old pitch left the ground a thin band under a mostly empty
+    // sky; the lower pitch shows the dressed foreground, the rim and the onboarding deposit
+    // while the framed worlds (centres ≤ ~20°) stay in the 65° FOV. Eye height / FOV unchanged.
+    this.player.spawn(this.world.spawnFoot(), planet.layout.spawn.forward, renderDebug().spawnPitch ?? SPAWN_PITCH);
     this.player.listener = {
       onLand: (speed) => {
         this.world.camera.landingImpulse(speed);
