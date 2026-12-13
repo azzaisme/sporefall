@@ -1,0 +1,92 @@
+{
+ "medium-fp": {
+  "drawCalls": 220,
+  "triangles": 495199,
+  "meshInstances": 159,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 300.09999999999854
+ },
+ "medium-horizon": {
+  "drawCalls": 228,
+  "triangles": 495207,
+  "meshInstances": 159,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 283.3000000000029
+ },
+ "medium-deposit": {
+  "drawCalls": 183,
+  "triangles": 495213,
+  "meshInstances": 159,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 283.3000000000029
+ },
+ "medium-skitter": {
+  "drawCalls": 182,
+  "triangles": 490479,
+  "meshInstances": 144,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 266.6999999999971
+ },
+ "medium-skitter-far": {
+  "drawCalls": 189,
+  "triangles": 490483,
+  "meshInstances": 144,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 266.8000000000029
+ },
+ "medium-world": {
+  "drawCalls": 72,
+  "triangles": 323297,
+  "meshInstances": 100,
+  "canvas": {
+   "width": 1280,
+   "height": 720,
+   "cssWidth": 1280,
+   "cssHeight": 720,
+   "dpr": 1
+  },
+  "pixelRatio": 0.9,
+  "post": true,
+  "medianFrameMs": 249.90000000000873
+ }
+}
