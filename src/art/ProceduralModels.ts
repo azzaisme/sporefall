@@ -533,7 +533,7 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   // masked glow so caps keep a luminous edge against the dark sky.
   const capCols = profile.map((_, i) => {
     const t = i / (profile.length - 1);
-    return withA(mixColor(cap, capLight, t * 0.85), i === 0 ? 0.42 : i === 1 ? 0.18 : 0.04 + t * 0.06);
+    return withA(mixColor(cap, capLight, t * 0.8), i === 0 ? 0.32 : i === 1 ? 0.12 : 0.03 + t * 0.04);
   });
   lathe(p.waxy, { profile, colors: capCols, seg: o.seg, at: top, rng, wobble: 0.05 });
   // Underside gills: emissive ring from rim to stem.
