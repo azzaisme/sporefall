@@ -6,7 +6,7 @@ This report covers the evidence collected before the owner's playtest. **Read th
 - **Every browser measurement ran in headless Chromium with SwiftShader** (software OpenGL) in a 4-vCPU Linux container. SwiftShader is not a GPU, so its frame rates say nothing about real hardware. The report gives draw-call counts and CPU-side timings (milliseconds of JavaScript per frame), which carry over to a real machine of a similar CPU class. **No real-GPU measurement was possible.**
 - **Balance numbers come from bots, not people.** The bot plays with real inputs through the real systems, limited by a human model (aim rate, aim error, reaction time, awareness cone, dwell times). It is still steadier than a person, never gets lost and has perfect map knowledge.
 
-Detailed per-chunk evidence is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). The final matrix is in §3 and the release evidence in §31.
+Detailed per-chunk evidence is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). A real-GPU pass (RTX 4060 Laptop + Iris Xe) was done on the 16c build: [`qa/GPU_QA.md`](qa/GPU_QA.md); the chunk 17 render audit (§37) used it to set budgets but was itself validated in SwiftShader only. The final matrix is in §3 and the release evidence in §31.
 
 ## 1. Environment
 | | |
@@ -26,6 +26,8 @@ Detailed per-chunk evidence is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STAT
 | `npm run test:e2e -- --trace off` | **58 passed, 0 failed, 9 skipped** (opt-in QA captures: `qa-art`, `qa-station`), 1 worker, quality Low | 22.5 min (22.6 min including both builds) |
 | `npm run package` | `release/sporefall-itch.zip` written and verified: **850.1 KiB** (870,508 bytes), 3,033 KiB raw, 6 entries | 3 s |
 | `npm run package:smoke` | extracted ZIP: **5 passed** (static, nested path, itch-like iframe, blur, iframe without fullscreen) | 86 s |
+
+**Chunk 17 gate run (2026-12-13, final code):** `npm ci` / typecheck / build exit 0; `npm test` 48 files passed, 1 skipped — 439 tests passed, 1 skipped; `npm run test:e2e -- --trace off` **58 passed, 0 failed, 13 skipped** (28.0 min; earlier runs before the software-rasteriser rule lost 1–3 late-suite timing tests each, all green alone — IMPLEMENTATION_STATUS §37.8); `npm run package` 883.0 KiB. Medium release screenshots recaptured (`E2E_QUALITY=default QA_ART=1`).
 
 Release screenshots (separate run, Medium quality, `E2E_QUALITY=default QA_ART=1`): 64 passed, 2 skipped and 1 failed (a test that assumed the seeded Low state; fixed, and `quality.spec` re-run 3/3 green at Medium). 35.1 min.
 
@@ -90,10 +92,10 @@ Each capture comes from a test that asserts the matching game state, so none is 
 ## 4. Performance (spec §14.6, SwiftShader; see the caveats above)
 | Metric | Result | How measured |
 |---|---|---|
-| Draw calls, Safehaven first view | Low 171 · **Medium 220** (aim ≤ 250) · High 327 (chunk 16c world look 2; 16a 170 / 214 / 329) | `quality.spec.ts` |
+| Draw calls, Safehaven first view | Low 172 · **Medium 220** (aim ≤ 250) · High 360 (chunk 17: HDR frame + SMAA on every preset, High 4096 × 3 cascades; 16c 171 / 220 / 327) | `quality.spec.ts` |
 | Worst belt-generation slice while deploying (45 ms budget) | 55–58 ms (budget + one unit); worst indivisible unit 21–23 ms | `belt.spec.ts` (`belt.longestSliceMs`, `worstUnit`) |
 | Building the destination planet near a launch pad | about 120–150 ms total, spread over frames; worst slice per frame 9–13 ms; 0 ms left at launch | `transfer.spec.ts` |
-| Bundle | 3.0 MB raw; ZIP **850 KiB** | `npm run package` |
+| Bundle | 3.1 MB raw; ZIP **883 KiB** (chunk 17) | `npm run package` |
 | Runtime external requests | none | `watchPage` on every spec, packaging spec |
 | Time to title (test build, headless) | ≈ 0.8–0.9 s | `startRun` profile |
 | Enemy / projectile / particle caps | hard cap of 24 enemies, 64 projectiles, 120 pickups (merged), 64 pooled damage numbers; bots never saw more than 16 enemies alive after tuning | unit soaks, balance bot |

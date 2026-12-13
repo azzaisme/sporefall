@@ -1786,10 +1786,11 @@ Every fix went through shared code (factories, surface table, frame pipeline), n
 | F4 normals | `smoothNormals` after displacement; terrain normals from the displaced High mesh; coherent grain, High facet 0.22 | `m17-normals.jpg` (switch off / on, one build); seam unit test | 0 | 0 |
 | F5 organic + tessellation | `art/Organic.ts` sweeps for limbs / claws / strands; `curvedSegments` floor (multiples of the authored count) | `m17-organic.jpg`, `m17-tessellation.jpg` (switches); creature budgets | see 37.6 | see 37.6 |
 | F6a contact AO | `withContactAO` on every prop / dressing model (RGB only) | `m17-contact-ao.jpg` (switch) | 0 | 0 |
-| F6b shadows | bias per preset; High 4096 × 3 cascades / 60 m | `m17-shadows.jpg` (old bias vs new, one build); no acne in any capture | High +~38 (cascades) | 0 |
+| F6b shadows | bias per preset; High 4096 × 3 cascades / 60 m | `m17-shadows.jpg` (old bias vs new, one build): no acne in any capture, but **no visible gain in these views** either — the key light sits behind the spawn camera, so shadows fall away from the viewer; tighter bias is kept for the sharper High cascades | High +~38 (cascades) | 0 |
 | F7 LOD | mid LOD keeps the 19 : 11 ratio to the far LOD | unit test (mid > far at both levels; base unchanged 19) | 0 | High: neighbour worlds < 175 m 7.2k → 24.5k each |
 | F8 shader warm-up | species views + muzzle flashes drawn sub-pixel for 3 frames once the run camera renders | hitch probe: programs compiled at first creature 2 → 0, first shot 1 → 0, first trip 1 → 1 | 0 | 0 |
 | F9 dynamic resolution | `DynamicResolution` on Medium / High (lowers the 3D scale only under sustained slow frames) | unit tests (holds at 60 fps, drops at 30 fps, recovers, ignores hitches) | 0 | 0 |
+| F10 software rasteriser + briefing clock | SMAA auto-off when `UNMASKED_RENDERER` is a software rasteriser, and Low there skips the HDR frame entirely (QA / audit captures force SMAA and the frame on); briefing countdown on wall-clock time | The Medium QA run slowed past six timeouts (SMAA ≈ 100–250 ms/frame on SwiftShader, measured: Medium first view ~200 ms without vs ~320–480 ms with); after the fix the four reproducible failures pass. The briefing bug was pre-existing: its "auto-advances within 7 s" counted the clamped 0.1 s frame delta, so on a slow device it lasted 20+ s | 0 | 0 |
 | Harness | Windows fixes from GPU_QA §2 (E02 cursor before lock, reduced-motion settle, vitest workers ≤ 4, worldLook single expect) | suites green here; no assertion weakened | — | — |
 
 **Tone mapping evidence** (authored colour × its emissive intensity, linear, through each curve; hue in degrees):
@@ -1829,6 +1830,7 @@ Seams removed in either case: smooth surfaces now get one normal per position (r
 | Backbuffer | CSS × min(DPR, 1) | CSS × min(DPR, 1.25) | CSS × min(DPR, 1.5) |
 | 3D scale (in the HDR frame) | 0.72 | 0.9 (dynamic, ≥ 0.72 of it under load) | 1.0 (dynamic) |
 | Anti-aliasing | SMAA (8 search steps) | SMAA (16) | SMAA (24) |
+| … on a software rasteriser (SwiftShader, llvmpipe) | no HDR frame at all (straight to the non-MSAA backbuffer) | SMAA off, HDR frame + bloom kept | SMAA off, HDR frame + bloom + SSAO kept |
 | Tone mapping | Neutral, exposure 1.5 | same | same |
 | Bloom | off | 0.022 @ 1.6 | 0.026 @ 1.5, HQ |
 | SSAO | — | — | lighting SSAO (unchanged settings) |
@@ -1866,3 +1868,17 @@ Definitive pair `qa/render-audit/08-before` (worktree of the pre-fix commit, onl
 - SSAO on High is unchanged in cost (the prepass); a cheaper half-resolution or combine-type AO was considered but would darken the viewmodel / emissives drawn into the same frame.
 - The first trip to another world still compiles one program (37.6).
 - Everything above was judged in SwiftShader at 1280×720 only; the owner's GPUs have not seen it (QA_REPORT known issue 9).
+
+### 37.8 Commands run and results (2026-12-13, idle machine, final code)
+| Command | Result |
+|---|---|
+| `npm ci` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `npm test` | **48 files passed, 1 skipped; 439 tests passed, 1 skipped** (adds `collisionIdentity.test.ts` 2, `renderAudit.test.ts` 13) — 72 s with ≤ 4 workers |
+| `npm run build` | exit 0 (single-chunk size warning as before) |
+| `npm run test:e2e -- --trace off` (suite default Low) | **58 passed, 0 failed, 13 skipped** (opt-in QA-station, qa-art, render-audit), 28.0 min; `quality.spec` Low 172 / Medium 220 / High 360 draw calls |
+| `npm run package` | exit 0; `release/sporefall-itch.zip` **883.0 KiB** zipped (3,130.2 KiB raw) |
+
+History of the gate runs (honest): before the software-rasteriser rule (F10), three full Low runs each lost 1–3 *different* frame-rate-sensitive late-suite tests (`ui.spec` E13 extraction countdown; `transfer.spec` E05 + `upgrades.spec` E04 speed / reload waits — the trio 16c also hit), every one green when rerun alone; frame-time probes showed no Low regression on SwiftShader (old 133–150 vs new 117–167 ms median), so the late-suite fragility pre-dates this chunk. With Low skipping the HDR frame on software rasterisers, the full run above was green.
+
+Release screenshots: `E2E_QUALITY=default QA_ART=1 npx playwright test --trace off` (Medium) → 59 passed, 6 failed, 6 skipped (53.3 min); the failures were SwiftShader timeouts (SMAA ≈ 100–250 ms/frame on a CPU rasteriser) and led to F10; after it, `adversarial` E-flight, `enemies` damage flow, `packaging` iframe, `run` briefing, `qa-art` heart / extraction / escape and escape-only passed on rerun (escape-only on its second try, the same flake 16b recorded) and rewrote their captures. The committed `qa/screenshots/m0`–`m6` PNGs are that Medium set (qa-art `m6-*` force SMAA on; the specs rerun after F10 render with SMAA auto-off, the rest of the set was captured before F10 with SMAA on). The Low gate runs rewrite `qa/screenshots/`; the Medium set was restored from git after them.
