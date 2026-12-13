@@ -4,7 +4,7 @@ Source of truth: [`docs/SPEC.md`](docs/SPEC.md). This file is updated at the end
 (commands run and their results). Status words: **Done** (gate met with evidence), **Partial** (some evidence,
 remaining work named), **Not started**.
 
-Last updated: 2026-12-13 — chunk 16a (world look toward the owner's target image) on branch `chunk/16a-world-look`, see §33; before that chunk 15 (itch.io deployment workflow); before that chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs). **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
+Last updated: 2026-12-13 — chunk 17 (global rendering and geometry quality audit) on branch `chunk/17-render-audit`, see §37; before that 16b / 16c / detail pass (§34–36), chunk 16a (world look toward the owner's target image), see §33; before that chunk 15 (itch.io deployment workflow); before that chunk 14b (M7 part 2: test-matrix gaps, E14 packaging tests, release ZIP, docs). **Release candidate 1.0.0-rc.1, all milestones Done with evidence; the remaining gates are human ones (owner playtest).** See §31.
 
 ---
 
@@ -29,7 +29,9 @@ Last updated: 2026-12-13 — chunk 16a (world look toward the owner's target ima
 | 14b | M7 | Remaining test-matrix gaps, packaging, README / QA_REPORT / RELEASE_NOTES, release ZIP | **Done** — see §31 |
 | 15 | — | GitHub Actions deploy to itch.io (butler) | **Done** (untested against itch until the first real run) — see §32 |
 | 16a | — | World look toward `docs/reference/target-look.png` (palette, lighting, sky, flora, crystals, fungal growth, creatures, FX, carbine) | **Done** (stylised low-poly cousin; differences listed) — see §33 |
-| 16b | — | HUD restyle toward the reference | Not started — hand-off notes in §33.8 |
+| 16c | — | World look 2 (density, front lighting, creatures) | **Done** — see §34 |
+| 16b | — | HUD restyle toward the reference + High detail level | **Done** — see §35–36 |
+| 17 | — | Global rendering & geometry quality audit (AA, resolution, tone mapping, bloom, materials, normals, organic geometry, tessellation, AO, shadows, LOD, shader warm-up) | **Done** (SwiftShader-validated; real-GPU re-measure on the owner checklist) — see §37 |
 
 ## 2. Milestones and acceptance gates (spec §15)
 
@@ -1729,3 +1731,138 @@ On every level (no triangle cost): ruffled cap rims, ribbed gill undersides and 
 ### 36.3 Honest assessment
 - High is clearly closer than 16b (rounded ribbed caps that glow, darker gritty ground with rubble, denser creatures), but it does not match the reference. The remaining gap is mostly **materials and lighting** (texture detail, subsurface glow, contact shadows, volumetrics) and **composition** (dark foreground boulders and crystal walls in the corners, a lower camera over a wider valley); polygon count is no longer the limiting factor.
 - Costs on High: draw calls unchanged (303–327); triangles roughly 3–4× on the active world and ~500k across the distant worlds. Unmeasured on real GPUs (headless SwiftShader only).
+
+
+## 37. Chunk 17: global rendering and geometry quality audit
+
+Owner request: a global audit of rendering and geometry quality — tessellation, smooth normals and seams, anti-aliasing through the whole pipeline including post, native resolution / DPR, PBR materials, emissive colour, bloom / exposure / tone mapping, AO and contact shadows, organic geometry instead of stretched primitives, LOD — applied through shared factories, material definitions and rendering systems, investigated before fixing, each cause validated on its own. Not "more bloom, more lights". Gameplay, collision, placement and balance unchanged.
+
+Method: a deterministic capture spec (`tests/e2e/render-audit.spec.ts`, `RENDER_AUDIT=1`: seeded run `CONTRACT-7`, scenario hooks, **frozen simulated time** (`freezeTime`), creatures frozen at spawn, fixed framing; writes `qa/render-audit/<tag>/<quality>-<scene>.png` + `stats.json` with draw calls, scene triangles, canvas backbuffer vs CSS size and a SwiftShader frame time), test-build-only per-cause switches (`localStorage['sporefall.renderDebug']`: SMAA, sharpening, scale, tone mapping, exposure, bloom, shadow bias, and geometry `normals` / `organic` / `floor` / `ao`), so one build can be captured with each fix turned off. The raw PNGs are git-ignored; the stats and the comparison sheets (`qa/screenshots/m17-*.jpg`, built by `scripts/render-audit/compose.mjs`) are committed. All captures are headless Chromium + SwiftShader at 1280×720 (no GPU here); see 37.7 for what that does and does not prove.
+
+### 37.1 Audit: the real pipeline, before any fix (commit `8b0dbee`)
+
+**Pipeline as built (traced in the engine source, PlayCanvas 2.24.4):**
+- **Device**: `new Application(canvas, { antialias: true, powerPreference: 'high-performance' })` (`src/app/GameApp.ts:272`) → a 4× multisampled *backbuffer*. `FILLMODE_FILL_WINDOW` + `RESOLUTION_AUTO`; the canvas is `CSS × min(maxPixelRatio, devicePixelRatio)` (`graphics-device.js resizeCanvas`).
+- **Resolution**: `applySettings` set `maxPixelRatio = effectivePixelRatio()` = `min(dpr, cap) × renderScale` (`GameApp.ts:681-683`), so the render scale **shrank the canvas**: 921×518 on Low and 1152×648 on Medium at 1280×720 CSS (measured, `stats.json`), upscaled by the browser compositor — the whole frame, viewmodel included. Only `window.resize` re-sized; a devicePixelRatio change (zoom, other monitor) never re-evaluated the ratio (it was only recomputed when *quality* changed).
+- **Low**: no CameraFrame; the camera tone-maps itself (ACES) straight into the MSAA backbuffer → every mesh rasterised at 4× samples.
+- **Medium / High**: `CameraFrame` with `rendering.samples = 1` (`RenderQuality.ts:77`): scene → single-sample RG11B10F HDR target → bloom → compose (ACES) → backbuffer. **No anti-aliasing of the world at all**; the backbuffer's MSAA only touched the compose quad.
+- **Viewmodel**: a second camera (`RadialCamera.ts:86-100`, priority 1) drew *after* the compose pass directly into the backbuffer with its own ACES: MSAA gun over an aliased world, no bloom on the gun's emissives, two tone-mapping paths.
+- **Tone mapping / exposure**: ACES fit (Narkowicz) everywhere, `scene.exposure = 1`.
+- **Bloom**: Medium 0.022 @ threshold 0.85, High 0.028 @ 0.8. The engine pre-filter uses a soft knee of `threshold × 0.5` (`frame-pass-bloom.js:137-138`) → anything above ~0.43 linear fed bloom.
+- **SSAO** (High): `SSAOTYPE_LIGHTING`, needs the depth **prepass** (≈ 100 extra draws, 0.64 ms on the RTX).
+- **Shadows**: one directional key, PCF3 (PCF5 High), 1024×1 / 2048×2 / 2048×2 cascades, `shadowBias 0.25`, `normalOffsetBias 0.06` (`Lighting.ts:71-82`).
+- **Lights**: key 1.85 (specular), sun **rim 0.85 with specular** (`Lighting.ts:94`), sky fill + view fill (no specular), violet ambient; no environment map (no reflections).
+
+| # | Symptom (seen in `qa/render-audit/00-before/*`) | Root cause (file:line at `8b0dbee`) | Fix | Validation |
+|---|---|---|---|---|
+| A1 | Jagged grass blades, stalks, crystal and cap edges on Medium / High | CameraFrame `rendering.samples = 1` (`RenderQuality.ts:77`): world rendered single-sample, AA lost in the offscreen HDR target | SMAA (engine `SmaaEffect`) on the HDR frame, every preset (F1) | ×3 crops no-AA / SMAA / SMAA+CAS / scale 1 (`m17-aa-isolation.jpg`) |
+| A2 | Gun edges different from the world; gun never blooms; separate tone curve | Viewmodel camera renders after compose straight to the backbuffer (`RadialCamera.ts:86-100`) | `ViewmodelPassEffect`: viewmodel rendered *inside* the HDR frame (post-scene pass, own camera / FOV / lights / depth clear) | viewmodel present and AA'd in every capture; one tone map |
+| A3 | Soft, smeared frame on Low / Medium | Render scale applied to the **canvas** (`GameApp.ts:682`): 921×518 / 1152×648 backbuffer upscaled by the browser | Native backbuffer (`CSS × min(dpr, cap)`); 3D scale as `renderTargetScale` inside the frame | `stats.json` canvas 921 / 1152 → 1280 at 1280 CSS |
+| A4 | Wrong resolution after zoom / monitor change | DPR only re-read when *quality* changed (`GameApp.ts:680`) | `resize` + `matchMedia('(resolution: Ndppx)')` → `syncPixelRatio()` | code path + packaging iframe / fullscreen specs |
+| A5 | Low barely faster than Medium on the Iris Xe; post-off *slower* (GPU_QA §5.2) | `antialias: true` (`GameApp.ts:272`) → Low rasterises every mesh into a 4× MSAA backbuffer | `antialias: false`; Low uses the HDR frame + SMAA, no bloom | SwiftShader Low first view 550 → 233 ms/frame, 13-scene mean 177 → 158 ms (relative only) |
+| T1 | Emissives drift to yellow / white, crystal tops white | ACES fit (`RenderQuality.ts:76`, `RadialCamera.ts:77/97`, `TitleBackdrop.ts:264`) rotates hue as values brighten | `TONEMAP_NEUTRAL` + exposure 1.5 (F2) | hue table below; bright-pixel saturation 0.55 → 0.62, 0 % clipped |
+| T2 | Haze / glow over plain lit caps, stalks, ground | Bloom threshold 0.85 with a 0.5× soft knee (`RenderQuality.ts:42-46`) | thresholds 1.6 (Medium) / 1.5 (High): only emissives bloom | threshold 0.85 / 1.6 / 2.2 A/B (`m17-tonemap-bloom.jpg`) |
+| M1 | "Shiny plastic primitives": wide hot highlights on stalks, caps, creatures; materials told apart by colour only | Each module set its own gloss 0.16–0.8 at full dielectric F0 (`MaterialLibrary.ts:56`, `EnemyView.ts:201`, `ContractView.ts:52`, `TitleBackdrop.ts:44`, `Viewmodel.ts:88`, `FxSystem.ts:154`, `EnvironmentView.ts:82/117`, `Debris.ts:82`, `NetworkVisuals.ts:88`); the rim light added a grazing specular lobe (`Lighting.ts:94`) | One shared table (`art/Surfaces.ts`: gloss + specularity factor per surface class) applied to every lit material; rim light diffuse-only (F3) | before / after crops; materials distinguishable (rock matte, wax sheen, chitin satin, crystal crisp) |
+| N1 | Ruffled cap rims, knobbly stalks and bent stems shade as if smooth and straight | Lathe normals from the *undisplaced* profile; ruffle / knobs / wobble / bend move positions only (`ProceduralModels.ts:202-265`) | `GeoBuilder.smoothNormals` (area-weighted, welded seams) after displacement (F4) | close-up crops; normal unit test |
+| N2 | Creature bodies with jitter shade lumpy-wrong; tapered tubes shade as cylinders | Ellipsoid jitter (`EnemyModels.ts:131-183`) and tube taper (`BiomeModels.ts:24-65`) never updated the normals | same shared recompute | crops |
+| N3 | High ground = salt-and-pepper checkerboard; micro-relief barely shades | per-triangle hash grain (±13 %) and facet blend 0.55 at f = 64; analytic normal ignores the visual micro-relief (`PlanetGeometry.ts:375-401`) | coherent noise grain, facet blend 0.22 on the dense mesh, normals from the displaced mesh (F4) | `high-*` crops |
+| G1 | Creature legs, claws, fangs, mycelium strands = stretched flat-shaded boxes | `limb()` = flat tapered prism; `claw` / `strand` = chains of separately capped prisms (`EnemyModels.ts:186-231`) | shared `art/Organic.ts` sweep: taper, bulge, bow, domed caps, smooth normals, no hidden joint caps (F5) | crops; creature budgets (< 4k base) still met |
+| G2 | Octagonal cap / stalk silhouettes close up | lathe / tube segment counts authored per call, independent of size (8–18) | size-aware segment floor for prominent curved meshes, without changing RNG draws (F5) | triangles per preset |
+| O1 | Props float on the ground; no contact darkening except terrain cavity | AO only baked in terrain colours (`PlanetGeometry.ts:337-363`); SSAO High only | baked contact AO in the shared model finish (`withContactAO`) on every preset (F6) | crops; no extra draws |
+| S1 | No visible contact shadow under creatures / props | `shadowBias 0.25`, `normalOffsetBias 0.06` sized for 1024 texels (`Lighting.ts:78-79`) | bias scaled per preset; High 4096 × 3 cascades (F6) | crops; draw calls |
+| L1 | On High, a distant world's "mid" LOD was coarser than its "far" LOD | `midLodFrequency` fixed at 19 (`LandmarkMerge.ts:21-23`) while High's far LOD is f = 20 | mid LOD follows the detail level (F7) | unit test |
+| C1 | (found while recording) High built different collision than Low / Medium | `boulder()` fine relief and per-face shade, and `lathe()` wobble drew extra values from the model RNG at the high level | extra draws from a local generator (commit `1b9…` "collision identity") | `collisionIdentity.test.ts`: High digests now equal the recorded base digests |
+| H1 | First creature / first shot stall (GPU_QA §3.3) | materials created lazily: the first creature compiles 2 programs (forward + shadow), the first shot 1 (probe) | shader warm-up behind the deploy (F8) | `sceneStats().shaders` per event: before / after |
+
+### 37.2 Fixes, one cause at a time (commit → change → validation)
+Every fix went through shared code (factories, surface table, frame pipeline), never per-object overrides. "Δ draws / Δ tris" are means over the captured scenes (Low / Medium / High), from the capture of that step against the previous one (`node scripts/render-audit/delta.mjs <a> <b>`); triangles are scene content (enabled layers, instanced counts), not a GPU counter.
+
+| Fix (commit) | Change | Validation (same seed, frozen time, framing) | Δ draws L / M / H | Δ scene tris L / M / H |
+|---|---|---|---|---|
+| C1 collision identity (`collisionIdentity.test`) | RNG for `boulder` fine relief and `lathe` wobble drawn per *authored* element / from a local generator | 4 digests (models + every planet collision world of two belts, base + high) recorded from `8b0dbee`; High now equals base | 0 | 0 |
+| F1 AA + resolution | `antialias:false`; native backbuffer; HDR frame + SMAA on every preset; viewmodel inside the frame; DPR media-query resync | `m17-aa-isolation.jpg` (no SMAA / SMAA / SMAA + CAS / scale 1); canvas 921 / 1152 → 1280 px at 1280 CSS | +3 / +2 / −1 | 0 |
+| F2 tone mapping + bloom | Neutral, exposure 1.5, thresholds 1.6 / 1.5 | `m17-tonemap-bloom.jpg`; bright-pixel saturation 0.555 → 0.605 (Medium first view), 0 % clipped; hue table below | +2 / 0 / −3 | 0 |
+| F3 surfaces | `art/Surfaces.ts` for every lit material; rim light diffuse-only | `m17-materials.jpg` | 0 / +1 / 0 | 0 |
+| F4 normals | `smoothNormals` after displacement; terrain normals from the displaced High mesh; coherent grain, High facet 0.22 | `m17-normals.jpg` (switch off / on, one build); seam unit test | 0 | 0 |
+| F5 organic + tessellation | `art/Organic.ts` sweeps for limbs / claws / strands; `curvedSegments` floor (multiples of the authored count) | `m17-organic.jpg`, `m17-tessellation.jpg` (switches); creature budgets | see 37.6 | see 37.6 |
+| F6a contact AO | `withContactAO` on every prop / dressing model (RGB only) | `m17-contact-ao.jpg` (switch) | 0 | 0 |
+| F6b shadows | bias per preset; High 4096 × 3 cascades / 60 m | `m17-shadows.jpg` (old bias vs new, one build); no acne in any capture | High +~38 (cascades) | 0 |
+| F7 LOD | mid LOD keeps the 19 : 11 ratio to the far LOD | unit test (mid > far at both levels; base unchanged 19) | 0 | High: neighbour worlds < 175 m 7.2k → 24.5k each |
+| F8 shader warm-up | species views + muzzle flashes drawn sub-pixel for 3 frames once the run camera renders | hitch probe: programs compiled at first creature 2 → 0, first shot 1 → 0, first trip 1 → 1 | 0 | 0 |
+| F9 dynamic resolution | `DynamicResolution` on Medium / High (lowers the 3D scale only under sustained slow frames) | unit tests (holds at 60 fps, drops at 30 fps, recovers, ignores hitches) | 0 | 0 |
+| Harness | Windows fixes from GPU_QA §2 (E02 cursor before lock, reduced-motion settle, vitest workers ≤ 4, worldLook single expect) | suites green here; no assertion weakened | — | — |
+
+**Tone mapping evidence** (authored colour × its emissive intensity, linear, through each curve; hue in degrees):
+
+| Emissive | Authored hue | ACES fit (before) | Neutral (after) |
+|---|---|---|---|
+| Magenta cap rim `#ff4fc4` × 1.6 | 322 | 306 (−16) | 322 |
+| Gill orange `#ff8a2c` | 27 | 41 (+14) | 26 |
+| Hot spot `#ffc24a` × 2.2 | 40 | 55 (+15) | 37 |
+| Sporeling lime `#b8ff40` × 1.6 | 84 | 67 (−17) | 84 |
+| Crystal cyan `#2ef0f0` | 180 | 180 | 180 (top facets keep their colour instead of washing to white, `m17-tonemap-bloom.jpg`) |
+| Mid-grey 0.18 | — | 0.55 (lifted) | 0.41 at exposure 1 → exposure 1.5 restores the mean frame brightness (Medium first view luminance 50.1 → 46.1 / 255 sRGB) |
+
+**Rejected on evidence**: CAS sharpening (0.35) on the upscaled 0.9× image re-created the stair-steps SMAA removed; MSAA on the HDR target (the engine invalidates the multisampled colour after the scene pass's resolve, so the viewmodel pass could not draw into it, and MSAA misses shading aliasing on this faceted art); `SSAOTYPE_COMBINE` (would darken the viewmodel and emissives, since it multiplies the final colour); bloom threshold 2.2 (no visible gain over 1.6).
+### 37.3 Style decision per asset class (crisp facets vs smooth)
+SPOREFALL stays stylised low-poly. Faceting is kept where it reads as *material*, smoothed where it read as *noise* or as a cheap primitive:
+
+| Asset class | Decision | Why |
+|---|---|---|
+| Rocks, boulders, slabs, arches, debris | **Crisp facets** (flat-shaded `flatTri`, unchanged) | Basalt cleavage is the low-poly identity; facet-orientation colouring + contact AO give depth |
+| Crystals (deposits, decor shards, shelves) | **Crisp facets** | Gem facets carry the highlight (`crystal` surface: the only crisp specular in the world) |
+| Creature armour plates / chitin bands | **Crisp facets** (`ellipsoid(flat: true)`) | Hard shell vs soft body is a readability cue (Bulwark plates vs soft rear) |
+| Creature bodies, heads, abdomens, eyes, orbs | **Smooth** (smooth ellipsoids; normals now follow the jitter) | Organic flesh; the old normals ignored the jitter |
+| Creature legs, claws, fangs, feelers, mycelium strands, vein networks | **Smooth organic sweeps** (new) | They were stretched flat-shaded prisms — the clearest "primitive" tell |
+| Mushroom caps, gills, stalks, springcaps, tube flora, roots | **Smooth**, normals recomputed after ruffle / knobs / bend | Wax / flesh; the displaced rims and knobs now actually shade |
+| Planet terrain | **Base (Low / Medium, f = 32): faceted** (blend 0.32, unchanged) — the facets are large and read as the low-poly ground. **High (f = 64): mostly smooth** (blend 0.55 → 0.22) with coherent grain | At four times the facet count the per-facet normal jitter and per-triangle grain turned into a salt-and-pepper checkerboard |
+| Viewmodel (guns, gloves, sleeves) | Unchanged geometry (chamfered panels are intended hard-surface); materials moved to the shared `paint` / `fabric` / `metal` / `glass` surfaces | Gun panels were not crude; their problem was the separate, aliased, non-post render path (A2) |
+
+Seams removed in either case: smooth surfaces now get one normal per position (ring seams, poles and duplicated rows welded in `smoothNormals`); unit-tested (`renderAudit.test.ts`: max normal angle between co-located vertices < 1° for lathe and jittered ellipsoid; organic sweep topology and outward normals).
+
+### 37.4 Organic geometry (`src/art/Organic.ts`)
+`sweep()` builds one continuous tube along a polyline (parallel-transported frames), with per-point radii (taper), domed caps and smooth normals recomputed from the final surface; `organicLimb()` adds a muscle bulge just above the middle and a slight bow. `limb`, `claw` and `strand` (creatures, veins, feelers, fangs, thorns) all route through it, so every caller changed at once. Because the old chains had a hidden cap at every joint, the sweeps cost about the same: Skitter 3,806 → 3,696 triangles (base), Leaper 1,876 → 1,978, Nodekeeper 3,942 → 3,730; all species < 4k (base, §12.3) and < 16k (High).
+
+### 37.5 Presets after chunk 17
+| | Low | Medium (default) | High |
+|---|---|---|---|
+| Backbuffer | CSS × min(DPR, 1) | CSS × min(DPR, 1.25) | CSS × min(DPR, 1.5) |
+| 3D scale (in the HDR frame) | 0.72 | 0.9 (dynamic, ≥ 0.72 of it under load) | 1.0 (dynamic) |
+| Anti-aliasing | SMAA (8 search steps) | SMAA (16) | SMAA (24) |
+| Tone mapping | Neutral, exposure 1.5 | same | same |
+| Bloom | off | 0.022 @ 1.6 | 0.026 @ 1.5, HQ |
+| SSAO | — | — | lighting SSAO (unchanged settings) |
+| Baked contact AO | yes | yes | yes |
+| Shadows | 1024 × 1, 26 m, bias 0.22 / 0.05 | 2048 × 2, 42 m, bias 0.12 / 0.035 | **4096 × 3, 60 m**, bias 0.07 / 0.025 |
+| Geometry | base (+ organic limbs, normals, AO; tessellation floor only on big low-authored meshes) | same as Low | high + full tessellation floor |
+| Shader warm-up | yes | yes | yes |
+Reduced motion, high contrast (creature diffuse × 1.3, organ glow × 1.6, threat decals) and telegraph colours are unchanged; the warm-up specks are sub-pixel and last 3 frames.
+
+### 37.6 Draw calls, triangles and cost per preset (before = pre-chunk-17 render code, after = this branch)
+Definitive pair `qa/render-audit/08-before` (worktree of the pre-fix commit, only the stats probe added) vs `08-after`, identical spec, 13 scenes per preset (`delta.mjs 08-before 08-after`):
+
+| Preset | Draw calls, first view | Mean draws (13 scenes) | Scene triangles, first view | SwiftShader median frame, mean (CPU rasteriser, relative only) |
+|---|---|---|---|---|
+| Low | 168 → 173 | 127 → 127 | 339k → 366k (+8 %) | 138 → 188 ms; first view 550 → 233 ms in the F1-only capture (MSAA backbuffer gone) |
+| Medium | 218 → 221 | 165 → 168 | 461k → 488k (+6 %) | 219 → 285 ms |
+| High | 320 → 358 | 244 → 278 | 2.14M → 2.82M (+32 %) | 549 → 755 ms |
+
+- **Where the triangles come from**: Low / Medium +27k = organic sweeps in the vein networks and strands (6 instead of 4 triangles per side, more rings) and the few big low-authored lathes; the merged set dressing grew only +2–4 % (the base tessellation floor only touches meshes ≥ ~2 m radius authored with few segments; a first try at +30–40 % was pulled back because Medium must not get heavier on integrated GPUs). High +690k = full tessellation floor on caps / stalks / tubes (multiples of the authored count, capped at 56) and the mid LOD of nearby worlds (24.5k instead of 7.2k each).
+- **Where the draws come from**: +3–5 on every preset = the HDR frame's compose + SMAA's three passes; High +35–40 = the third 4096 shadow cascade (GPU_QA §5.2 measured that change at +0.35 ms and +35 draws on the RTX 4060). High stays inside the ≤ 450 budget (max 367 in the captures); Medium stays under 250 in every captured view (max 228).
+- **SwiftShader frame times are not GPU numbers.** A CPU rasteriser pays per pixel for SMAA's three full-screen passes at native resolution, so Medium / High got slower there, while Low's first view got 2.4× faster because 4× MSAA rasterisation went away. On a GPU, SMAA at 1080p is a fraction of a millisecond and the removed MSAA backbuffer resolve offsets part of it.
+- **Estimated real-GPU cost (from `qa/GPU_QA.md`, not measured here)**: High +0.35 ms (cascades) + SMAA + the triangle increase — well inside the RTX headroom (High ran 261–283 fps at 1080p). Medium on the Iris Xe: SMAA and the native-resolution compose are new costs; the removed MSAA backbuffer and dynamic resolution (drops the 3D scale under sustained > 22 ms frames, never above the preset) are the offsets. **Unverified until the owner re-runs `scripts/perf/fps.mjs`** (note: that probe drives the test build, where dynamic resolution is off — it measures the static cost).
+- **Hitch probe** (`render-audit` `hitch`, Medium, programs compiled during each event): before → after: first creature 2 → 0, first shot 1 → 0, every later species 0 → 0, first trip to another world 1 → 1.
+
+### 37.7 Validation, gates and what still differs
+- **Collision / gameplay**: `collisionIdentity.test.ts` pins digests of every model's collision shapes, footprints and heights (all biomes, base + high) and of every planet collision world + framing collider of two belts, recorded from `8b0dbee`; it fails if any render-geometry change moves collision. It also found and now guards the pre-existing High-vs-base collision difference (C1). No balance value changed.
+- **New unit tests** (`renderAudit.test.ts`, 13): seams < 1° after displacement (lathe, jittered ellipsoid), sweep topology and outward normals, creature budgets (base < 4k, High < 16k), tessellation multiples, contact AO never touches the emissive alpha, every preset anti-aliased and Low light, bloom knee above lit albedo, shadow bias order, native backbuffer ratio, surface classes, LOD order, dynamic resolution behaviour.
+- **Accessibility**: reduced motion and high contrast untouched (the high-contrast creature cue multiplies the creature material after `applySurface`); telegraph decals unchanged; the warm-up specks are sub-pixel for 3 frames. Readability checked in the Medium QA captures (`m4-mixed-telegraphs.png`, `m6-enemy-*-far.png`, `m6-hud-high-contrast-720.png`).
+- **Gates**: see 37.8.
+
+**What still differs from the target (honest)**
+- Still a faceted low-poly cousin of a painterly render: no textures, no subsurface scattering, no GI or volumetrics. The fixes remove the "shiny primitive" tells (aliasing, plastic highlights, stretched boxes, white-clipped emissives, floating props) but do not add painterly material detail.
+- The improvement is clearest close up (creature limbs, crystal colour, caps on High, the High ground); the default Medium first view changes subtly (smoother edges, richer emissive colour, softer highlights, contact darkening).
+- Contact shadows are a bias change + High's sharper cascades, not screen-space contact shadows; with the key light behind the spawn camera many shadows fall away from the viewer and are hard to see in the first view.
+- SSAO on High is unchanged in cost (the prepass); a cheaper half-resolution or combine-type AO was considered but would darken the viewmodel / emissives drawn into the same frame.
+- The first trip to another world still compiles one program (37.6).
+- Everything above was judged in SwiftShader at 1280×720 only; the owner's GPUs have not seen it (QA_REPORT known issue 9).
