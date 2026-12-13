@@ -167,7 +167,7 @@ export class UIManager implements GameView {
       resetTutorial: () => game.tutorial.reset(),
       renderInfo: () => {
         const r = game.renderState();
-        return { pixelRatio: r.pixelRatio, post: r.post || r.titlePost, postFailure: r.postFailure };
+        return { pixelRatio: r.pixelRatio, post: r.post || r.titlePost, postFailure: r.postFailure, aa: r.aa };
       },
       uiCue: (kind) => game.audio.play(kind === 'back' ? 'uiBack' : kind === 'focus' ? 'uiFocus' : 'uiClick', { volume: kind === 'focus' ? 0.45 : 1, ui: true }),
     }, scope);

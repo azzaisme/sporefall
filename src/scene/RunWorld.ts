@@ -172,11 +172,11 @@ export class RunWorld {
     fog.end = BELT_HAZE.end;
     if (this.camera.entity.camera) this.camera.entity.camera.fog = fog;
     this.viewmodel = new Viewmodel(scope, app, this.camera.viewmodelCamera, this.camera.viewmodelLayer.id);
-    this.postFx = new PostFx(app, this.camera.entity.camera!);
+    this.postFx = new PostFx(app, this.camera.entity.camera!, { camera: this.camera.viewmodelCamera.camera!, layer: this.camera.viewmodelLayer });
     scope.add(() => this.postFx.destroy());
   }
 
-  /** HDR post (bloom / SSAO) on the run camera; created lazily by `applyQuality`. */
+  /** HDR frame on the run camera (AA, tone mapping, bloom, SSAO; viewmodel composited inside). */
   readonly postFx: PostFx;
   private readonly lightUp = v3();
   /** Visual flora echoes drawn (Medium/High); Low draws placed props only. */

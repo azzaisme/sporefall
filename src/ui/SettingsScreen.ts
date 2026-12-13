@@ -68,7 +68,7 @@ export interface SettingsHost {
   readonly settings: SettingsStore;
   resetTutorial(): void;
   /** Effective render info for the readout (pixel ratio, bloom availability). */
-  renderInfo(): { pixelRatio: number; post: boolean; postFailure: string | null };
+  renderInfo(): { pixelRatio: number; post: boolean; postFailure: string | null; aa?: string };
   uiCue(kind: 'click' | 'back' | 'focus'): void;
 }
 
@@ -358,7 +358,7 @@ export class SettingsScreen {
     if (this.sprint !== active) this.sprint.value = s.sprintMode;
     this.syncBindings(s);
     const info = this.host.renderInfo();
-    this.renderReadout.textContent = `In effect: pixel ratio ${info.pixelRatio.toFixed(2)} · bloom ${info.postFailure ? 'unavailable on this device' : info.post ? 'on' : 'off'}`;
+    this.renderReadout.textContent = `In effect: pixel ratio ${info.pixelRatio.toFixed(2)} · bloom ${info.postFailure ? 'unavailable on this device' : info.post ? 'on' : 'off'}${info.aa && info.aa !== 'none' ? ` · anti-aliasing ${info.aa.toUpperCase()}` : ''}`;
     this.syncFullscreen();
   }
 

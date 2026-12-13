@@ -7,7 +7,7 @@
  * second requestAnimationFrame loop.
  */
 import { detailForQuality, setDetailLevel } from '../art/Detail';
-import { Application, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, type Entity } from 'playcanvas';
+import { Application, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, type CameraComponent, type Entity } from 'playcanvas';
 import { DIFFICULTIES, type DifficultyId } from '../config/difficulty';
 import { TIMING } from '../config/timing';
 import { FIRST_RUN_SEED_LABEL } from '../config/world';
@@ -23,7 +23,7 @@ import { ResourceScope, scopeStats } from './ResourceScope';
 import { RunSession, runSessionStats, type RunConfig } from './RunSession';
 import { ScoreStore } from './ScoreStore';
 import { SettingsStore, type Settings } from './SettingsStore';
-import { effectivePixelRatio, QUALITY_PROFILES } from '../scene/RenderQuality';
+import { backbufferPixelRatio, effectivePixelRatio, QUALITY_PROFILES, setUserRenderScale } from '../scene/RenderQuality';
 import { FxBatch } from '../fx/FxBatch';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
@@ -269,7 +269,10 @@ export class GameApp {
   private createApplication(): void {
     if (this.app) return;
     const app = new Application(this.canvas, {
-      graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false },
+      // Chunk 17: no multisampled backbuffer. Every preset renders through the HDR CameraFrame with
+      // SMAA (RenderQuality.ts); the MSAA backbuffer only cost resolve bandwidth (and on the Low
+      // path, 4× geometry raster) — slower than the whole bloom chain on integrated GPUs.
+      graphicsDeviceOptions: { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false },
     });
     this.app = app;
     this.scope.add(() => {
@@ -279,7 +282,11 @@ export class GameApp {
     app.maxDeltaTime = TIMING.maxFrameDelta;
     app.setCanvasFillMode(FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(RESOLUTION_AUTO);
-    this.scope.listen(window, 'resize', () => app.resizeCanvas());
+    // Native backbuffer: CSS size × min(devicePixelRatio, preset cap). Re-evaluated on every resize
+    // (fullscreen, itch iframe resize) AND on devicePixelRatio changes (browser zoom, moving the
+    // window to another monitor), which do not always fire 'resize'.
+    this.scope.listen(window, 'resize', () => this.syncPixelRatio());
+    this.watchDevicePixelRatio();
 
     this.input = new InputManager(this.canvas, {
       onCaptureChange: (captured) => this.onCaptureChange(captured),
@@ -677,11 +684,9 @@ export class GameApp {
 
   applySettings(s: Readonly<Settings>, changed: readonly (keyof Settings)[]): void {
     const app = this.app;
-    if (app && (changed.includes('quality') || changed.includes('renderScale'))) {
-      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      app.graphicsDevice.maxPixelRatio = effectivePixelRatio(s.quality, s.renderScale, dpr);
-      app.resizeCanvas();
-    }
+    setUserRenderScale(s.renderScale);
+    if (app && (changed.includes('quality') || changed.includes('renderScale'))) this.syncPixelRatio();
+    if (changed.includes('renderScale') && !changed.includes('quality')) this.backdrop?.applyQuality(QUALITY_PROFILES[s.quality]);
     if (changed.includes('quality')) {
       const profile = QUALITY_PROFILES[s.quality];
       FxBatch.budgetScale = profile.fxBudget;
@@ -693,6 +698,32 @@ export class GameApp {
     this.audio.setVolumes(s.muted ? 0 : s.masterVolume, s.musicVolume, s.sfxVolume);
     this.session?.applySettings(s);
     this.view?.sync();
+  }
+
+  /** Backbuffer pixel ratio = min(devicePixelRatio, preset cap); resize the canvas to CSS × that. */
+  private syncPixelRatio(): void {
+    const app = this.app;
+    if (!app) return;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const ratio = backbufferPixelRatio(this.settings.values.quality, dpr);
+    if (app.graphicsDevice.maxPixelRatio !== ratio) app.graphicsDevice.maxPixelRatio = ratio;
+    app.resizeCanvas();
+  }
+
+  private watchDevicePixelRatio(): void {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    let mq: MediaQueryList | null = null;
+    const onChange = () => {
+      this.syncPixelRatio();
+      arm();
+    };
+    const arm = () => {
+      mq?.removeEventListener('change', onChange);
+      mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      mq.addEventListener('change', onChange, { once: true });
+    };
+    arm();
+    this.scope.add(() => mq?.removeEventListener('change', onChange));
   }
 
   fail(err: unknown): void {
@@ -711,7 +742,7 @@ export class GameApp {
   // ---------------------------------------------------------------- introspection
 
   /** Render settings in effect (diagnostics / tests / chunk 13 settings UI). */
-  renderState(): { quality: string; pixelRatio: number; post: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number; telegraphContrast: string } {
+  renderState(): { quality: string; pixelRatio: number; backbufferRatio: number; sceneScale: number; aa: string; post: boolean; bloom: boolean; postFailure: string | null; titlePost: boolean; fxBudget: number; night: number; shadowResolution: number; cascades: number; drawCalls: number; titleBuildMs: number; titleTriangles: number; telegraphContrast: string } {
     const w = this.session?.world;
     const sun = w?.lighting.sun.light;
     const st = this.app?.stats;
@@ -720,15 +751,59 @@ export class GameApp {
       titleBuildMs: this.backdrop?.buildMs ?? -1,
       titleTriangles: this.backdrop?.triangles ?? 0,
       quality: this.settings.values.quality,
-      pixelRatio: this.app?.graphicsDevice.maxPixelRatio ?? 0,
-      post: w?.postFx.enabled ?? false,
+      // Effective 3D pixel ratio (backbuffer ratio × 3D scale in the HDR frame).
+      pixelRatio: effectivePixelRatio(this.settings.values.quality, this.settings.values.renderScale, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1),
+      backbufferRatio: this.app?.graphicsDevice.maxPixelRatio ?? 0,
+      sceneScale: (w?.postFx ?? this.backdrop?.postFx)?.sceneScale ?? 1,
+      aa: (w?.postFx ?? this.backdrop?.postFx)?.aa ?? 'none',
+      // `post` = bloom chain on (Medium / High); the HDR frame (AA, tone mapping) runs on every preset.
+      post: w ? w.postFx.bloom : false,
+      bloom: w ? w.postFx.bloom : (this.backdrop?.postFx?.bloom ?? false),
       postFailure: w?.postFx.failure ?? this.backdrop?.postFx?.failure ?? null,
-      titlePost: this.backdrop?.postFx?.enabled ?? false,
+      titlePost: this.backdrop?.postFx?.bloom ?? false,
       fxBudget: FxBatch.budgetScale,
       night: w?.lighting.night ?? 0,
       shadowResolution: sun?.shadowResolution ?? 0,
       cascades: sun?.numCascades ?? 0,
       telegraphContrast: w?.telegraphContrast ?? 'none',
+    };
+  }
+
+  /**
+   * Chunk 17 render audit: triangles and mesh instances in enabled layers drawn by enabled cameras
+   * (visible, enabled entities; instanced draws × instance count; index-range draws by count).
+   * Not frustum-culled and without shadow passes: a scene-content metric, not a GPU counter (the
+   * engine's own triangle counter is 0 in non-profiler builds). Plus the canvas backbuffer vs CSS
+   * size and devicePixelRatio (resolution audit).
+   */
+  sceneStats(): { triangles: number; meshInstances: number; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } } {
+    const app = this.app;
+    let triangles = 0;
+    let meshInstances = 0;
+    if (app) {
+      const seen = new Set<unknown>();
+      const camLayers = new Set<number>();
+      for (const cam of app.root.findComponents('camera') as CameraComponent[]) {
+        if (cam.enabled && cam.entity.enabled) for (const id of cam.layers) camLayers.add(id);
+      }
+      for (const layer of app.scene.layers.layerList) {
+        if (!layer.enabled || !camLayers.has(layer.id) || seen.has(layer)) continue;
+        seen.add(layer);
+        for (const mi of layer.meshInstances) {
+          if (!mi.visible || !mi.node || !(mi.node as Entity).enabled) continue;
+          const prim = mi.mesh?.primitive?.[0];
+          if (!prim) continue;
+          const inst = mi.instancingCount > 0 ? mi.instancingCount : mi.instancingData ? 0 : 1;
+          triangles += Math.floor(prim.count / 3) * inst;
+          meshInstances++;
+        }
+      }
+    }
+    const c = this.canvas;
+    return {
+      triangles,
+      meshInstances,
+      canvas: { width: c.width, height: c.height, cssWidth: c.clientWidth, cssHeight: c.clientHeight, dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1 },
     };
   }
 
