@@ -96,10 +96,19 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     faces = next;
   }
   if (kOf.length === 0) for (let i = 0; i < verts.length; i++) kOf[i] = 1 + rng.range(-jitter, jitter);
+  // Chunk 17: every draw beyond the base level comes from a LOCAL generator, so the caller's RNG
+  // advances exactly as at the base level and later collision shapes / footprints in the same
+  // model never depend on the detail level (16b's fine relief drew from `rng` and moved the Glass
+  // Reef shelves' and Marrow Knot spires' collision on High).
+  const fine = new Rng(Math.floor((kOf[0]! + kOf[kOf.length - 1]! * 7) * 1e8) ^ (levels * 977));
   for (let i = kOf.length; i < verts.length; i++) {
     const pr = parents.get(i);
-    kOf[i] = pr ? (kOf[pr[0]]! + kOf[pr[1]]!) / 2 + rng.range(-jitter, jitter) * 0.22 : 1 + rng.range(-jitter, jitter);
+    kOf[i] = pr ? (kOf[pr[0]]! + kOf[pr[1]]!) / 2 + fine.range(-jitter, jitter) * 0.22 : 1 + fine.range(-jitter, jitter);
   }
+  // Facet shade: one draw per BASE face from `rng` (80, as before); finer faces inherit it.
+  const perParent = levels >= 2 ? 4 ** (levels - 1) : 1;
+  const faceShade: number[] = [];
+  for (let i = 0; i < faces.length / perParent; i++) faceShade.push(0.92 + rng.range(0, 0.16));
   const yaw = o.yaw ?? 0;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const at = o.at ?? [0, 0, 0];
@@ -111,7 +120,8 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     const z = v[2]! * k * o.r;
     return [at[0] + x * cy + z * sy, at[1] + y * o.r * k + o.r * o.flat * 0.35, at[2] - x * sy + z * cy];
   });
-  for (const [a, c, d] of faces) {
+  for (let fi = 0; fi < faces.length; fi++) {
+    const [a, c, d] = faces[fi]!;
     const pa = pts[a!]!, pc = pts[c!]!, pd = pts[d!]!;
     // Facet orientation shading.
     const ex = pc[0] - pa[0], ey = pc[1] - pa[1], ez = pc[2] - pa[2];
@@ -121,7 +131,7 @@ export function boulder(b: GeoBuilder, rng: Rng, o: { r: number; flat: number; b
     let col = mixColor(o.base, o.top, Math.max(0, ny1) * 0.9);
     const hMid = (pa[1] + pc[1] + pd[1]) / 3 - at[1];
     if (o.band && Math.sin(hMid * 9.0) > 0.55) col = mixColor(col, o.band, 0.6);
-    col = shade(col, 0.92 + rng.range(0, 0.16));
+    col = shade(col, perParent > 1 ? faceShade[Math.floor(fi / perParent)]! * fine.range(0.96, 1.04) : faceShade[fi]!);
     b.flatTri(pa, pc, pd, col);
   }
 }
@@ -213,8 +223,15 @@ export function lathe(b: GeoBuilder, o: {
   const rows = prof.length;
   const seg = more(o.seg, DETAIL.latheSeg);
   const base = b.vertexCount;
+  // Wobble: one draw per AUTHORED segment (the caller's RNG advances identically at every detail
+  // level / tessellation), interpolated around the ring when there are more segments.
+  const wob0: number[] = [];
+  for (let s = 0; s < o.seg; s++) wob0.push(1 + (o.rng ? o.rng.range(-(o.wobble ?? 0), o.wobble ?? 0) : 0));
   const wob: number[] = [];
-  for (let s = 0; s < seg; s++) wob.push(1 + (o.rng ? o.rng.range(-(o.wobble ?? 0), o.wobble ?? 0) : 0));
+  for (let s = 0; s < seg; s++) {
+    const f = (s * o.seg) / seg, i0 = Math.floor(f), t = f - i0;
+    wob.push((wob0[i0 % o.seg] as number) * (1 - t) + (wob0[(i0 + 1) % o.seg] as number) * t);
+  }
   const maxY = Math.max(...prof.map((p) => p[1]));
   for (let r = 0; r < rows; r++) {
     const [rad, y] = prof[r] as readonly [number, number];
