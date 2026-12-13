@@ -67,7 +67,7 @@ export function detailLevel(): DetailLevel {
 
 /** Quality preset → detail level. */
 export function detailForQuality(quality: string): DetailLevel {
-  return quality === 'high' ? 'high' : 'base';
+  return quality === 'high' || quality === 'ultra' ? 'high' : 'base';
 }
 
 export function more(n: number, k: number): number {

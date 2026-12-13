@@ -9,7 +9,8 @@ import { DEFAULT_BINDING_MAP, REMAPPABLE_ACTIONS, sanitizeBindingMap, type Bindi
 export const SETTINGS_KEY = 'sporefall.settings.v1';
 export const SETTINGS_VERSION = 1;
 
-export type QualityLevel = 'low' | 'medium' | 'high';
+/** Quality presets. `ultra` (chunk 19) is opt-in only: never a default and never auto-selected. */
+export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 export type SprintMode = 'hold' | 'toggle';
 
 export interface Settings {
@@ -55,11 +56,11 @@ export const SETTING_RANGES: Readonly<Record<NumericSettingKey, NumericRange>> =
   renderScale: { min: 0.6, max: 1, step: 0.05 },
 };
 
-export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'medium', 'high'];
+export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'medium', 'high', 'ultra'];
 export const SPRINT_MODES: readonly SprintMode[] = ['hold', 'toggle'];
 
 /** Device-pixel-ratio cap per quality preset (§14.6). */
-export const QUALITY_PIXEL_RATIO_CAP: Readonly<Record<QualityLevel, number>> = { low: 1, medium: 1.25, high: 1.5 };
+export const QUALITY_PIXEL_RATIO_CAP: Readonly<Record<QualityLevel, number>> = { low: 1, medium: 1.25, high: 1.5, ultra: 1.5 };
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   masterVolume: 80,

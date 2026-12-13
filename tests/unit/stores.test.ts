@@ -43,7 +43,7 @@ describe('SettingsStore (U15)', () => {
   });
 
   it('clamps out-of-range numbers and rejects wrong types', () => {
-    const v = sanitizeSettings({ values: { sensitivity: 99, fov: 10, masterVolume: -5, renderScale: 'big', invertY: 'yes', quality: 'ultra', sprintMode: 'toggle', lastDifficulty: 'nightmare' } });
+    const v = sanitizeSettings({ values: { sensitivity: 99, fov: 10, masterVolume: -5, renderScale: 'big', invertY: 'yes', quality: 'insane', sprintMode: 'toggle', lastDifficulty: 'nightmare' } });
     expect(v.sensitivity).toBe(3);
     expect(v.fov).toBe(50);
     expect(v.masterVolume).toBe(0);

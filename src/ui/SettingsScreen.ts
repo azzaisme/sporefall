@@ -62,6 +62,7 @@ const QUALITY_HELP: Readonly<Record<QualityLevel, string>> = {
   low: 'Low — single shadow cascade, no bloom, fewer particles. Best for older laptops.',
   medium: 'Medium — balanced shadows and bloom. Recommended.',
   high: 'High — sharper shadows, ambient occlusion, more particles.',
+  ultra: 'Ultra — native resolution and the richest lighting. Needs a strong GPU; never chosen automatically.',
 };
 
 export interface SettingsHost {

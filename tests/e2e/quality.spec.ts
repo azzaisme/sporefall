@@ -12,7 +12,7 @@ import { gotoTitle, snap, startRun, waitForHooks, watchPage } from './helpers';
 
 type Render = { quality: string; post: boolean; postFailure: string | null; cascades: number; drawCalls: number; fxBudget: number };
 
-async function firstView(page: Page, quality: 'medium' | 'high'): Promise<Render> {
+async function firstView(page: Page, quality: 'medium' | 'high' | 'ultra'): Promise<Render> {
   await page.addInitScript((q) => localStorage.setItem('sporefall.settings.v1', JSON.stringify({ version: 1, values: { quality: q } })), quality);
   await gotoTitle(page);
   await waitForHooks(page);
@@ -55,6 +55,18 @@ test.describe('render quality presets', () => {
     expect(r.post).toBe(true);
     expect(r.drawCalls).toBeGreaterThan(50);
     expect(r.drawCalls).toBeLessThan(400);
+    expect(watch.problems).toEqual([]);
+  });
+
+  test('Ultra (chunk 19, opt-in): full chain on, run starts and renders', async ({ page }) => {
+    test.setTimeout(180_000);
+    const watch = watchPage(page);
+    const r = await firstView(page, 'ultra');
+    expect(r.quality).toBe('ultra');
+    expect(r.postFailure).toBeNull();
+    expect(r.post).toBe(true);
+    expect(r.drawCalls).toBeGreaterThan(50);
+    expect(r.drawCalls).toBeLessThan(450);
     expect(watch.problems).toEqual([]);
   });
 

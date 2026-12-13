@@ -100,6 +100,12 @@ export const QUALITY_PROFILES: Readonly<Record<QualityLevel, QualityProfile>> = 
     post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
     aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 2,
   },
+  ultra: {
+    level: 'ultra', pixelRatioCap: 1.5, renderScale: 1,
+    shadows: { resolution: 4096, cascades: 3, distance: 60, type: SHADOW_PCF5_32F, bias: 0.07, normalBias: 0.025 },
+    post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
+    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 2,
+  },
 };
 
 /**
