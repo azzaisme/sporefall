@@ -185,3 +185,61 @@ test('render audit: title', async ({ page }) => {
   await page.screenshot({ path: `${OUT}/medium-title.png` });
   await api(page, 'freezeTime', false);
 });
+
+/**
+ * First-use hitches (GPU_QA §3.3): the worst frame while each species first appears and the
+ * carbine first fires, vs the same event repeated. SwiftShader compiles shaders on the CPU, so
+ * cold-vs-warm differences show here too (absolute times are not GPU numbers).
+ */
+test('render audit: first-use hitches', async ({ page }) => {
+  test.skip(!want('hitch'));
+  test.setTimeout(600_000);
+  const quality = process.env.RA_HITCH_QUALITY ?? 'medium';
+  await begin(page, quality, '12345');
+  const out: Record<string, number> = {};
+  /** Worst frame (ms) and shader programs compiled while `fn`'s event plays out. */
+  const worst = async (fn: () => Promise<void>, ms: number, key?: string): Promise<number> => {
+    const sh0 = (await api(page, 'sceneStats')).shaders as number;
+    await page.evaluate(() => {
+      const w = window as unknown as { __raT: number[]; __raOn: boolean };
+      w.__raT = [];
+      w.__raOn = true;
+      const step = (t: number) => { if (!w.__raOn) return; w.__raT.push(t); requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+    await fn();
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => {
+      const w = window as unknown as { __raT: number[]; __raOn: boolean };
+      w.__raOn = false;
+      const t = w.__raT;
+      let m = 0;
+      for (let i = 1; i < t.length; i++) m = Math.max(m, t[i]! - t[i - 1]!);
+      return Math.round(m);
+    }).then(async (m) => {
+      if (key) out[`${key}-shaders`] = ((await api(page, 'sceneStats')).shaders as number) - sh0;
+      return m;
+    });
+  };
+  out.idle = await worst(async () => {}, 1500);
+  for (const sp of ['skitter', 'sporeling', 'leaper', 'bulwark', 'nodekeeper']) {
+    let id = '';
+    out[`first-${sp}`] = await worst(async () => { id = await api<string>(page, 'spawnEnemy', sp, 6, { emerge: false, aggro: false }); }, 1500, `first-${sp}`);
+    await api(page, 'damageEnemy', id, 99999);
+    await page.waitForTimeout(1200);
+    out[`second-${sp}`] = await worst(async () => { id = await api<string>(page, 'spawnEnemy', sp, 6, { emerge: false, aggro: false }); }, 1500, `second-${sp}`);
+    await api(page, 'damageEnemy', id, 99999);
+    await page.waitForTimeout(1200);
+  }
+  const target = await api<string>(page, 'spawnEnemy', 'bulwark', 7, { emerge: false, aggro: false });
+  await api(page, 'freezeEnemies', true);
+  await api(page, 'aimAtEnemy', target, false);
+  out['first-fire'] = await worst(async () => { await api(page, 'holdAction', 'fire', true); }, 1200, 'first-fire');
+  await api(page, 'holdAction', 'fire', false);
+  await page.waitForTimeout(800);
+  out['second-fire'] = await worst(async () => { await api(page, 'holdAction', 'fire', true); }, 1200, 'second-fire');
+  await api(page, 'holdAction', 'fire', false);
+  stats[`hitch-${quality}`] = out;
+  console.log(`audit hitch-${quality} ${JSON.stringify(out)}`);
+  writeFileSync(`${OUT}/stats.json`, JSON.stringify(stats, null, 1));
+});

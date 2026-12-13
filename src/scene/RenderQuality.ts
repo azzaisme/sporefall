@@ -36,7 +36,7 @@ import {
   SmaaEffect,
   SSAOTYPE_LIGHTING,
   SSAOTYPE_NONE,
-  TONEMAP_ACES,
+  TONEMAP_NEUTRAL,
   TONEMAP_NONE,
   type AppBase,
   type CameraComponent,
@@ -55,7 +55,12 @@ export interface QualityProfile {
   readonly shadows: { readonly resolution: number; readonly cascades: number; readonly distance: number; readonly type: number };
   /** Bloom on (Medium / High). The HDR frame itself (AA + tone mapping) runs on every preset. */
   readonly post: boolean;
-  /** Bloom intensity (engine range 0–0.1) and threshold (scene-referred). */
+  /**
+   * Bloom intensity (engine range 0–0.1) and threshold (scene-referred linear HDR, before
+   * exposure). The engine's soft knee is threshold × 0.5, so the old 0.85 let anything above
+   * ~0.43 (plain sun-lit caps, stalks, pale ground) bloom; 1.6 / 1.5 starts the knee at ~0.8,
+   * above lit albedo, so only emissives (crystals, glow masks, hot spots, FX, the sun) bloom.
+   */
   readonly bloom: { readonly intensity: number; readonly threshold: number; readonly blurLevel: number; readonly highQuality: boolean };
   /** Post anti-aliasing on the HDR frame. */
   readonly aa: { readonly smaa: boolean; readonly threshold: number; readonly searchSteps: number };
@@ -75,16 +80,28 @@ export const QUALITY_PROFILES: Readonly<Record<QualityLevel, QualityProfile>> = 
   medium: {
     level: 'medium', pixelRatioCap: 1.25, renderScale: 0.9,
     shadows: { resolution: 2048, cascades: 2, distance: 42, type: SHADOW_PCF3_32F },
-    post: true, bloom: { intensity: 0.022, threshold: 0.85, blurLevel: 12, highQuality: false },
+    post: true, bloom: { intensity: 0.022, threshold: 1.6, blurLevel: 12, highQuality: false },
     aa: { smaa: true, threshold: 0.1, searchSteps: 16 }, ssao: false, fxBudget: 1,
   },
   high: {
     level: 'high', pixelRatioCap: 1.5, renderScale: 1,
     shadows: { resolution: 2048, cascades: 2, distance: 52, type: SHADOW_PCF5_32F },
-    post: true, bloom: { intensity: 0.028, threshold: 0.8, blurLevel: 14, highQuality: true },
+    post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
     aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1,
   },
 };
+
+/**
+ * Tone mapping (chunk 17): Khronos PBR NEUTRAL instead of the ACES fit. Measured on the game's own
+ * emissive colours (IMPLEMENTATION_STATUS §37): ACES rotated authored hues by 14–17° as they got
+ * bright (magenta caps 322° → 306°, gill orange 27° → 41°, hot spots 40° → 55°, Sporeling lime
+ * 84° → 67°) and lifted mid-grey to 0.55; Neutral keeps every hue within ~3° and only desaturates
+ * near peak, so emissives keep their colour instead of sliding to yellow-white. Neutral maps
+ * mid-grey lower (0.41), so EXPOSURE restores the overall brightness of the ACES look.
+ * Used by the HDR frame AND the cameras' own fallback path (no CameraFrame).
+ */
+export const TONE_MAPPING = TONEMAP_NEUTRAL;
+export const EXPOSURE = 1.5;
 
 /** Native backbuffer pixel ratio for a preset: min(devicePixelRatio, cap). */
 export function backbufferPixelRatio(level: QualityLevel, devicePixelRatio: number): number {
@@ -197,6 +214,7 @@ export class PostFx {
   constructor(private readonly app: AppBase, private readonly camera: CameraComponent, private readonly overlay: FrameOverlay | null = null) {}
 
   apply(profile: QualityProfile): void {
+    this.app.scene.exposure = renderDebug().exposure ?? EXPOSURE;
     if (this.failure) {
       this.setEnabled(false);
       return;
@@ -214,7 +232,7 @@ export class PostFx {
       const f = this.frame;
       const dbg = renderDebug();
       const scale = dbg.scale ?? sceneRenderScale(profile.level, userRenderScale);
-      f.rendering.toneMapping = dbg.toneMapping ?? TONEMAP_ACES;
+      f.rendering.toneMapping = dbg.toneMapping ?? TONE_MAPPING;
       f.rendering.samples = 1;
       f.rendering.renderTargetScale = scale;
       // No contrast-adaptive sharpening: A/B showed CAS (0.35) re-creating the stair-steps SMAA

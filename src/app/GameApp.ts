@@ -776,7 +776,7 @@ export class GameApp {
    * engine's own triangle counter is 0 in non-profiler builds). Plus the canvas backbuffer vs CSS
    * size and devicePixelRatio (resolution audit).
    */
-  sceneStats(): { triangles: number; meshInstances: number; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } } {
+  sceneStats(): { triangles: number; meshInstances: number; shaders: number; canvas: { width: number; height: number; cssWidth: number; cssHeight: number; dpr: number } } {
     const app = this.app;
     let triangles = 0;
     let meshInstances = 0;
@@ -803,6 +803,8 @@ export class GameApp {
     return {
       triangles,
       meshInstances,
+      // Shader programs created so far (each = a compile + link; first-use hitch probe).
+      shaders: app?.graphicsDevice.shaders.length ?? 0,
       canvas: { width: c.width, height: c.height, cssWidth: c.clientWidth, cssHeight: c.clientHeight, dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1 },
     };
   }

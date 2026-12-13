@@ -10,7 +10,7 @@
  *
  * The left third of the frame is kept dark and quiet for the menu panel (chunk 13 owns the layout).
  */
-import { Color, Entity, LIGHTFALLOFF_LINEAR, MeshInstance, StandardMaterial, TONEMAP_ACES, GAMMA_SRGB, Vec3, type AppBase } from 'playcanvas';
+import { Color, Entity, LIGHTFALLOFF_LINEAR, MeshInstance, StandardMaterial, GAMMA_SRGB, Vec3, type AppBase } from 'playcanvas';
 import { PLAYER } from '../config/player';
 import { BIOMES, type StrataPalette } from '../config/biomes';
 import type { ResourceScope } from '../app/ResourceScope';
@@ -24,7 +24,7 @@ import { Rng } from '../math/seededRandom';
 import { normalize, v3, type V3 } from '../math/vec3';
 import { TerrainSampler } from '../world/TerrainSampler';
 import { buildCubeSphereGeometry } from '../world/PlanetGeometry';
-import { PostFx, type QualityProfile } from './RenderQuality';
+import { PostFx, TONE_MAPPING, type QualityProfile } from './RenderQuality';
 import { hexColor } from './materials';
 
 const SEED = 0x51f0;
@@ -261,7 +261,7 @@ export class TitleBackdrop {
       fov: 50,
       nearClip: 0.1,
       farClip: PLAYER.farClip,
-      toneMapping: TONEMAP_ACES,
+      toneMapping: TONE_MAPPING,
       gammaCorrection: GAMMA_SRGB,
     });
     this.root.addChild(this.camera);

@@ -13,12 +13,13 @@
  * QA framing: `setOverride(pos, target)` detaches the view to a world pose for screenshots
  * (test builds only call it); the viewmodel is hidden while overridden.
  */
-import { Color, Entity, GAMMA_SRGB, Layer, Quat, TONEMAP_ACES, Vec3, type AppBase } from 'playcanvas';
+import { Color, Entity, GAMMA_SRGB, Layer, Quat, Vec3, type AppBase } from 'playcanvas';
 import type { ResourceScope } from '../app/ResourceScope';
 import { CAMERA_FX, PLAYER } from '../config/player';
 import { qFromBasis, qSlerp, quat, type Q } from '../math/quat';
 import { cross, normalize, v3, type ReadonlyV3, type V3 } from '../math/vec3';
 import type { PlayerController } from './PlayerController';
+import { TONE_MAPPING } from '../scene/RenderQuality';
 
 export interface CameraFxSettings {
   reducedMotion: boolean;
@@ -74,7 +75,7 @@ export class RadialCamera {
       fov: PLAYER.defaultFovDeg,
       nearClip: PLAYER.nearClip,
       farClip: PLAYER.farClip,
-      toneMapping: TONEMAP_ACES,
+      toneMapping: TONE_MAPPING,
       gammaCorrection: GAMMA_SRGB,
       priority: 0,
     });
@@ -94,7 +95,7 @@ export class RadialCamera {
       fov: CAMERA_FX.viewmodelFovDeg,
       nearClip: 0.01,
       farClip: 4,
-      toneMapping: TONEMAP_ACES,
+      toneMapping: TONE_MAPPING,
       gammaCorrection: GAMMA_SRGB,
       priority: 1,
     });
