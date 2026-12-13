@@ -6,6 +6,9 @@ test.describe('E02 start contract', () => {
     const watch = watchPage(page);
     await gotoTitle(page);
     await waitForHooks(page);
+    // Park the cursor BEFORE capture: under a real pointer lock (Windows, GPU_QA §2.2) a mouse jump
+    // after locking turns into a large real movementX that outweighs the scripted turn below.
+    await page.mouse.move(700, 380);
     const mode = await startRun(page, { difficulty: 'hard', seed: 'glass reef' });
     test.info().annotations.push({ type: 'capture', description: mode });
     console.log(`[e2e] pointer capture mode: ${mode}`);
@@ -19,7 +22,6 @@ test.describe('E02 start contract', () => {
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(500);
     await page.keyboard.up('KeyW');
-    await page.mouse.move(700, 380);
     await page.evaluate(() => (window as unknown as { __SPOREFALL_TEST__: { mouseMove(x: number, y: number): void } }).__SPOREFALL_TEST__.mouseMove(150, 0));
     await page.waitForTimeout(200);
     const after = await snap(page);

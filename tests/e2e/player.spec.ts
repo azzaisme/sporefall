@@ -200,6 +200,9 @@ test.describe('M1 player controller (real input)', () => {
     await page.getByRole('button', { name: 'RESUME' }).click();
     await ensureCaptured(page);
     await waitForOverlay(page, 'none');
+    // Let the pre-toggle stride finish decaying first (GPU_QA §2.2: on a fast GPU the first sample
+    // came ~60 ms after RESUME, while the earlier walk was still settling).
+    for (let i = 0; i < 50 && (await snap(page)).player!.viewmodel.stride >= 0.02; i++) await page.waitForTimeout(60);
     await page.keyboard.down('KeyW');
     let bob = 0;
     let stride = 0;

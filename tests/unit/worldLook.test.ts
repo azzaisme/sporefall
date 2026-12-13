@@ -127,36 +127,44 @@ describe('world look 2 (chunk 16c): visual-only set dressing', () => {
   });
 
   it('keeps reserved circles, deposits, the terminal sight line and the first-view centre clear', () => {
+    // Chunk 17 (GPU_QA §2.1): plain comparisons collected into one list + a single expect — the
+    // thousands of per-point `expect` calls took 13–15 s on a hybrid Windows CPU (5 s timeout).
+    const bad: string[] = [];
     for (const p of worlds) {
       const R = p.sampler.radius;
       const plan = planDressing({ layout: p.layout, sampler: p.sampler, biome: p.biome, seed: p.spec.seed, start: !!p.spec.viewDir });
       const deposits = p.layout.props.filter((q) => q.category === 'deposit');
       for (const q of plan.pieces) {
-        for (const d of deposits) expect(angleBetween(d.dir, q.dir) * R).toBeGreaterThanOrEqual(d.footprint + (q.model.startsWith('dress.outcrop.') ? DRESSING_RULES.outcropDeposit : DRESSING_RULES.depositMargin) - 1e-6);
-        if (q.role === 'framing' && !q.anchorId) for (const c of p.layout.reserved) expect(angleBetween(c.dir, q.dir) * R).toBeGreaterThan(c.radius + DRESSING_RULES.reservedMargin);
+        for (const d of deposits) {
+          const min = d.footprint + (q.model.startsWith('dress.outcrop.') ? DRESSING_RULES.outcropDeposit : DRESSING_RULES.depositMargin) - 1e-6;
+          if (!(angleBetween(d.dir, q.dir) * R >= min)) bad.push(`${p.spec.id} ${q.model} near deposit`);
+        }
+        if (q.role === 'framing' && !q.anchorId) for (const c of p.layout.reserved) if (!(angleBetween(c.dir, q.dir) * R > c.radius + DRESSING_RULES.reservedMargin)) bad.push(`${p.spec.id} ${q.model} in reserved ${c.kind}`);
       }
+      const d = v3();
       for (const v of plan.veins) {
         for (const pt of v.points) {
-          const d = normalize(v3(), v3(pt.x, pt.y, pt.z));
-          for (const c of p.layout.reserved) expect(angleBetween(c.dir, d) * R).toBeGreaterThanOrEqual(c.radius + (c.kind === 'arrival' ? -1 : 0.3) - 1e-6);
-          for (const dp of deposits) expect(angleBetween(dp.dir, d) * R).toBeGreaterThanOrEqual(dp.footprint + DRESSING_RULES.veinDeposit - 1e-6);
+          normalize(d, v3(pt.x, pt.y, pt.z));
+          for (const c of p.layout.reserved) if (!(angleBetween(c.dir, d) * R >= c.radius + (c.kind === 'arrival' ? -1 : 0.3) - 1e-6)) bad.push(`${p.spec.id} vein in reserved ${c.kind}`);
+          for (const dp of deposits) if (!(angleBetween(dp.dir, d) * R >= dp.footprint + DRESSING_RULES.veinDeposit - 1e-6)) bad.push(`${p.spec.id} vein near deposit`);
         }
       }
       if (!p.spec.viewDir) continue;
       // Start world: the onboarding deposit (≈ 5 m ahead) and the terminal stay unobstructed.
       const up = p.layout.spawn.dir, fw = p.layout.spawn.forward;
       const right = normalize(v3(), cross(v3(), fw, up));
-      const bearing = (d: { x: number; y: number; z: number }) => (Math.atan2(dot(d, right), dot(d, fw)) * 180) / Math.PI;
+      const bearing = (x: { x: number; y: number; z: number }) => (Math.atan2(dot(x, right), dot(x, fw)) * 180) / Math.PI;
       const term = p.layout.reserved.find((c) => c.kind === 'terminal')!;
       const tAz = bearing(term.dir), tDist = angleBetween(up, term.dir) * R;
       const framing = plan.pieces.filter((q) => q.role === 'framing');
-      expect(framing.length).toBeGreaterThanOrEqual(2);
+      if (framing.length < 2) bad.push(`${p.spec.id} only ${framing.length} framing pieces`);
       for (const q of framing.filter((x) => !x.anchorId)) {
         const az = bearing(q.dir), dist = angleBetween(up, q.dir) * R;
-        expect(Math.abs(az) >= DRESSING_RULES.viewCentreDeg || dist >= 18).toBe(true);
-        expect(Math.abs(az - tAz) >= DRESSING_RULES.terminalWedgeDeg || dist >= tDist + 3).toBe(true);
+        if (!(Math.abs(az) >= DRESSING_RULES.viewCentreDeg || dist >= 18)) bad.push(`${p.spec.id} ${q.model} in the view centre`);
+        if (!(Math.abs(az - tAz) >= DRESSING_RULES.terminalWedgeDeg || dist >= tDist + 3)) bad.push(`${p.spec.id} ${q.model} in the terminal wedge`);
       }
     }
+    expect(bad).toEqual([]);
   });
 
   it('arcDistance measures geodesic distance to a great-circle segment', () => {
