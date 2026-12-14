@@ -43,6 +43,12 @@ try {
   };
   await p.getByText("Start contract").waitFor();
   await shot("title");
+  await tap("Settings");
+  assert.equal(
+    await p.getByRole("checkbox", { name: "Sun shafts" }).isChecked(),
+    false,
+  );
+  await tap("Done");
   await tap("Start contract");
   await tap("Begin descent");
   await p.locator("#touchpad").waitFor();

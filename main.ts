@@ -1,3 +1,4 @@
+import { sunDirection } from "./sunlight";
 import { touchControls } from "./touch.ts";
 import { Benchmark, deviceInfo } from "./benchmark.ts";
 import { version } from "./package.json";
@@ -339,6 +340,7 @@ function reset() {
     root = new pc.Entity();
     app.root.addChild(root);
     worlds = universe(seed, root);
+    optics.sunlight.worlds = worlds;
     builtSeed = seed;
   } else {
     for (const world of worlds) world.restart();
@@ -2468,6 +2470,8 @@ function showBenchmark() {
       ["Low", "Medium", "High"][opt.Quality] +
       "  ·  Adaptive resolution " +
       (opt["Adaptive resolution"] ? "on" : "off") +
+      "  ·  Sun shafts " +
+      (opt["Sun shafts"] ? "on" : "off") +
       "  ·  FOV " +
       opt.FOV,
     "Last location   " + names[w.id] + "  ·  " + modes[difficulty],
@@ -2694,6 +2698,7 @@ function apply() {
     opt.Quality,
     opt.FOV,
     opt["Adaptive resolution"],
+    opt["Sun shafts"],
     opt["FPS overlay"],
   ].join("/");
   if (config !== samplingSettings) benchmark.clear();
@@ -4309,6 +4314,7 @@ function filmOpening() {
 let optics: Optics;
 let acc = 0;
 function render(dt: number) {
+  optics.sunlight.enabled = paused && opt["Sun shafts"] && state !== "descent";
   optics.time = opt["Reduced motion"] ? 0 : elapsed;
   let active = state == "play",
     intro = state === "opening",
@@ -4550,7 +4556,7 @@ try {
     nearClip: 0.045,
     farClip: 560,
   });
-  optics = new Optics(app.graphicsDevice, cam);
+  optics = new Optics(app, cam);
   cam.camera!.postEffects.addEffect(optics);
   models = guns.map((_, i) => make("gun", i, cam));
   apply();
@@ -4585,12 +4591,43 @@ if (import.meta.env.DEV && location.search == "?qa") {
     app.autoRender = false;
     app.renderNextFrame = true;
   }
+  let eclipseRock: pc.Entity | undefined;
   Object.assign(window, {
     qa: (cmd: string) => {
       if (!root) reset();
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
+      if (cmd === "sunStats") return optics.sunlight.stats();
+      if (cmd.startsWith("sun:")) {
+        app.timeScale = 0;
+        const [, position, mode] = cmd.split(":");
+        opt["Sun shafts"] = mode !== "off";
+        alt = 8;
+        forward =
+          position === "away"
+            ? Z.clone()
+            : position === "outside"
+              ? unit(v(-1, 0, -0.7))
+              : mul(Z, -1);
+        pitch = 0.025;
+        view();
+        if (!eclipseRock) eclipseRock = make("rock", 0, root);
+        eclipseRock.enabled = Number.isFinite(Number(position));
+        if (eclipseRock.enabled) {
+          const across = unit(cross(sunDirection, up));
+          eclipseRock.setPosition(
+            add(
+              add(add(eye, sunDirection, 17), across, Number(position)),
+              up,
+              -0.64,
+            ),
+          );
+          eclipseRock.setLocalScale(1, 1, 1);
+        }
+        app.renderNextFrame = true;
+        return;
+      }
       if (cmd === "retryAudit") {
         reset();
         const scenery = worlds.map((x) => x.far);

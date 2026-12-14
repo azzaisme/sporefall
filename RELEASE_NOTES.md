@@ -1,3 +1,8 @@
+# SPOREFALL 0.26.0 · Sun shafts
+
+- Flying debris and solid scenery cut shadows through sunlight. A bright crescent appears as a rock crosses the sun.
+- Change Sun shafts in Settings. Phones start with it off. Benchmark reports include the setting.
+
 # SPOREFALL 0.25.0 · Three knocks, then two
 
 - Watch the distress signal at Last Light, follow the ship over Safehaven and land in first person. Press Space, Enter or click to skip. On touchscreens, tap Skip.

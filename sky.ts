@@ -1,3 +1,4 @@
+import { Sunlight, sunDirection, sunRadius, sunTint } from "./sunlight";
 import * as pc from "playcanvas";
 import { random } from "./rules.ts";
 
@@ -24,6 +25,8 @@ const composite = `
 varying vec2 vUv0;
 uniform sampler2D sceneTex;
 uniform sampler2D stars;
+uniform vec3 starDirection;
+uniform vec3 starTint;
 uniform float quality;
  uniform vec3 skyX;
 uniform vec3 skyY;
@@ -51,16 +54,16 @@ vec3 space(vec3 r){
  float s=dot(w,vec3(texture2D(stars,t.zy).b,texture2D(stars,t.xz).b,texture2D(stars,t.xy).b));
  float s2=texture2D(stars,q*.087+.33).b;
  col+=vec3(.62,.76,1.)*s*1.88+vec3(1.,.85,.91)*s2*s2*1.42;
- vec3 sun=normalize(vec3(.541,.197,-1.));
+ vec3 sun=starDirection;
  float d=length(r-sun);
  vec2 local=(r.xy-sun.xy)*21.;
  float a=atan(local.y,local.x);
  float fire=d<.29?cloud(local*3.+motion*.06):.53;
  float corona=exp(-max(0.,d-.067)*12.);
- col+=vec3(1.,.36,.105)*(.11/(d*5.+.32)+corona*(.41+.55*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
+ col+=starTint*(.11/(d*5.+.32)+corona*(.41+.55*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
  if(d<.115){
  float plasma=cloud(local*8.+vec2(fire*2.,motion*.13));
- float edge=.066+.002*sin(a*14.+motion)*plasma+.003*(fire-.55);
+ float edge=${sunRadius}+.002*sin(a*14.+motion)*plasma+.003*(fire-.55);
  for(int j=0;j<4;j++){
  float angle=a+float(j)*1.59+motion*.028;
  float loop=length(vec2(cos(angle)*d-.063,sin(angle)*d*.71));
@@ -134,13 +137,16 @@ export class Optics extends pc.PostEffect {
   private passes: pc.Shader[];
   private targets: pc.RenderTarget[] = [];
   private stars: pc.Texture;
+  readonly sunlight: Sunlight;
   quality = 2;
   time = 0;
   constructor(
-    d: pc.GraphicsDevice,
+    app: pc.Application,
     private cam: pc.Entity,
   ) {
+    const d = app.graphicsDevice;
     super(d);
+    this.sunlight = new Sunlight(app, cam);
     this.passes = [composite, down, finish].map((s, i) =>
       pc.createShaderFromCode(
         d,
@@ -192,11 +198,14 @@ export class Optics extends pc.PostEffect {
     set("skyZ", dir(this.cam.forward, 1));
     set("motion", this.time);
     set("sceneTex", input.colorBuffer);
+    set("starDirection", dir(sunDirection, 1));
+    set("starTint", sunTint);
     set("stars", this.stars);
     set("pixel", [1 / w, 1 / h]);
     set("quality", this.quality);
     if (!this.quality) {
       this.drawQuad(output, this.passes[0], rect);
+      this.sunlight.composite(output);
       return;
     }
     this.drawQuad(full, this.passes[0]);
@@ -213,5 +222,6 @@ export class Optics extends pc.PostEffect {
     set("nearBloom", a.colorBuffer);
     set("wideBloom", b.colorBuffer);
     this.drawQuad(output, this.passes[2], rect);
+    this.sunlight.composite(output);
   }
 }

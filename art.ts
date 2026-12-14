@@ -1,3 +1,4 @@
+import { sunLayer, installSunLayer } from "./sunlight";
 import { shoulder, heights, sizes, exposed } from "./armour.ts";
 import { segments, mineralColors } from "./fracture.ts";
 import * as pc from "playcanvas";
@@ -33,6 +34,7 @@ let app: pc.Application,
   distant: pc.ShaderMaterial;
 export function init(a: pc.Application) {
   app = a;
+  installSunLayer(app);
   mat = new pc.ShaderMaterial({
     uniqueName: "Basalt",
     attributes: {
@@ -46,6 +48,11 @@ export function init(a: pc.Application) {
  uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
+ #ifdef SOLAR_PASS
+ // Ground and drifting spores share the scenery batches. Clip all three
+ // vertices together before rasterisation, keeping the solid scenery.
+ if(surface.x==8.||surface.x==6.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ #endif
  if(surface.x==35.)local.y+=min(0.,local.y)*(.21*sin(crawl*1.9+local.x));
  if(surface.x==7.){
  float lift=smoothstep(.4,2.8,local.y);
@@ -98,6 +105,9 @@ export function init(a: pc.Application) {
  c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
     // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
+ #ifdef SOLAR_PASS
+ void main(){gl_FragColor=vec4(1.);}
+ #else
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
  uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
@@ -260,6 +270,7 @@ ${Array.from(
   result+=vec3(.43,.10,.34)*rim*mist*.39;
  }
  gl_FragColor=vec4(result,1./(1.+dist*.15));}
+ #endif
 `,
   });
   const texture = new pc.Texture(a.graphicsDevice, {
@@ -591,10 +602,24 @@ export class Shape {
     return m;
   }
 }
+const nonOccluding = new Set([
+  "distant",
+  "shot",
+  "ring",
+  "orb",
+  "flake",
+  "loot",
+  "heal",
+  "gun",
+]);
 export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
   let e = new pc.Entity();
   parent.addChild(e);
   e.addComponent("render", {
+    castShadows: false,
+    layers: nonOccluding.has(type)
+      ? [pc.LAYERID_WORLD]
+      : [pc.LAYERID_WORLD, sunLayer.id],
     meshInstances: [
       new pc.MeshInstance(
         mesh,

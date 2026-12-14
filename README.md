@@ -1,4 +1,4 @@
-# SPOREFALL · 0.25.0
+# SPOREFALL · 0.26.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
@@ -119,6 +119,18 @@ Enable **Settings → FPS overlay** to show the frame rate below the mission tim
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. Desktop play uses pointer capture. Touch play requests landscape orientation and rotates the entire game if the browser keeps the screen in portrait. Use Low quality on slower devices.
 
+### Sun shafts
+
+[Clear sky](evidence/release26/sun-clear.png) · [Rock crossing](evidence/release26/sun-edge.png) · [Crescent](evidence/release26/sun-partial.png) · [Covered](evidence/release26/sun-covered.png) · [Same crescent with shafts off](evidence/release26/sun-disabled.png)
+
+Settings → Sun shafts turns on light scattering. It defaults to on for desktop and off for coarse pointers, including phones. Toggle it off to save GPU time. The benchmark report records the setting.
+
+The PlayCanvas sky draws a directional sun. Its position, colour and radius also drive the shafts. A second camera draws the same solid geometry into a quarter-width, quarter-height mask using an unlit shader pass. Scenery and terrain share mesh batches, so the vertex shader clips the ground and airborne spores. The mask excludes distant planets, projectiles, the first-person model and effects. A horizon test skips the entire effect when a world hides the whole disc.
+
+A 64-step march samples the mask toward the sun. The pass adds a highlight where the silhouette cuts the bright disc. The final additive quad draws below the HUD, with reduced intensity around the crosshair. Turning away from the sun or disabling the effect skips all three passes.
+
+With the dev server running on port 5182, run `node sun.mjs` to check the setting, compare sky pixels as a rock passes the sun and verify idle draw counts and resize handling. Use `Q=0` for Low quality. The test stages a rock above Safehaven with the normal game renderer.
+
 ### Touch controls
 
 Drag on the left to move and push farther to sprint. Drag on the right to aim, including while holding Fire or Mine. Hold Mine and tap Fire as the mark crosses gold for a clean cut. Tap Slide in midair to slam. Use Swap to cycle equipment, Route to find your next destination and Map to pick a waypoint. Pause opens settings and the benchmark report when the FPS overlay is enabled.
@@ -129,7 +141,7 @@ After a defeat, [Final hits](evidence/release23/debrief.jpg) shows the last thre
 
 Enable **Settings → FPS overlay**. Play for about a minute, then open **Esc → Benchmark report**. Use **Copy report** or **Download .txt**. If an embedded browser blocks clipboard access, use Ctrl+C or ⌘C on the selected text. You can also open the report from the results screen.
 
-The report covers up to 7,200 recent frame intervals. It excludes menus and pauses. Choose **Reset sample** before a specific fight or flight. Starting a contract or changing FOV, quality, adaptive resolution or the FPS toggle also clears the sample.
+The report covers up to 7,200 recent frame intervals. It excludes menus and pauses. Choose **Reset sample** before a specific fight or flight. Starting a contract or changing FOV, quality, adaptive resolution, sun shafts or the FPS toggle also clears the sample.
 
 Average FPS is the number of intervals divided by their total duration. The 1% low is the reciprocal of the mean duration of the slowest 1% of intervals, available from 100 samples. These are gameplay frame intervals, including browser scheduling. Browser privacy settings can limit renderer, processor and memory information. Review the report before sharing. The game keeps samples in memory and never sends the report automatically.
 
