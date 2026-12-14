@@ -28,6 +28,7 @@ execFileSync("zip", [
   ".elevenlabs/*",
   "*/.elevenlabs/*",
   "release/*",
+  ".agents/*",
   "node_modules/*",
   ".git/*",
   "dist/*",

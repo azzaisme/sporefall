@@ -90,6 +90,7 @@ import {
   defaults,
   prefs as opt,
   clickSound,
+  silenceEffects,
   scoreMusic,
   flourish,
 } from "./audio";
@@ -490,7 +491,7 @@ function damage(
       for (const side of [0, 1])
         if (exposed(before ^ o.broken, side)) shedPlate(o, side, eye, right);
       if (opt.Hints && bonusTime < 0.5) {
-        bonus = "PLATE BROKEN   /   HIT TEAL";
+        bonus = "PLATE BROKEN";
         bonusTime = 0.84;
       }
     }
@@ -511,7 +512,7 @@ function damage(
     boss.wind = boss.follow = 0;
     boss.timer = 2.2;
     boss.exposed = 1.8;
-    reward("CROWN BROKEN   /   CORE OPEN");
+    reward("CROWN BROKEN");
     damage(boss, Math.round(boss.max * 0.13), false, undefined, true);
   } else if (o.t == "ore") {
     mined++;
@@ -601,6 +602,34 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
     )
       continue;
     let t = sphere(a, d, o.pos, o.rad);
+    if (o.t === "trunk") {
+      // Intersect the finite stem along the local surface normal.
+      const rel = sub(a, o.e.getPosition()),
+        h = rel.dot(o.n),
+        s = d.dot(o.n);
+      const A = 1 - s * s,
+        B = rel.dot(d) - h * s,
+        C = rel.lengthSq() - h * h - o.rad * o.rad;
+      const disc = B * B - A * C;
+      t = Infinity;
+      if (A <= 1e-8 && C <= 0) {
+        const y0 = -h / s,
+          y1 = (o.stemHeight * 0.86 - h) / s;
+        if (Math.max(y0, y1) >= 0) t = Math.max(0, Math.min(y0, y1));
+      } else if (disc >= 0 && A > 1e-8) {
+        const enter = (-B - Math.sqrt(disc)) / A,
+          exit = (-B + Math.sqrt(disc)) / A;
+        const top = o.stemHeight * 0.86;
+        if (Math.abs(s) < 1e-6) {
+          if (h >= 0 && h <= top && exit >= 0) t = Math.max(0, enter);
+        } else {
+          const y0 = -h / s,
+            y1 = (top - h) / s,
+            near = Math.max(0, enter, Math.min(y0, y1));
+          if (near <= Math.min(exit, Math.max(y0, y1))) t = near;
+        }
+      }
+    }
     // The moving cap extends above the body. Test it in its animated pose.
     if (o.t === "enemy" && o.i === 1)
       t = Math.min(t, sphere(a, d, capCenter(o), 0.57));
@@ -789,9 +818,31 @@ function spawn(group: string, script = false, opening = false) {
         ),
       );
       if (
-        w.items.every((o) => o.hp <= 0 || o.n.distance(q) * w.r > o.rad + 1.1)
+        w.items.every(
+          (o) =>
+            o.hp <= 0 || o.n.distance(q) * w.r > o.rad + (i === 4 ? 1.58 : 1.1),
+        )
       )
         break;
+    }
+    // Sample a wider arc if the preferred approach is blocked.
+    const clearance = [0.65, 0.79, 0.74, 1.07, 1.52][i];
+    for (
+      let j = 0;
+      j < 48 &&
+      w.items.some(
+        (o) => o.hp > 0 && o.n.distance(q) * w.r < o.rad + clearance,
+      );
+      j++
+    ) {
+      const a = j * 2.39996;
+      q = unit(
+        add(
+          n,
+          add(mul(forward, Math.cos(a)), right, Math.sin(a)),
+          (10 + (j % 8)) / w.r,
+        ),
+      );
     }
     let o = new Item(w, "enemy", q, i);
     o.opening = opening;
@@ -819,7 +870,14 @@ function spawn(group: string, script = false, opening = false) {
   }
   playCue("spawn", 0.72);
 }
-function move(q: Vec, dir: Vec, amount: number, radius: number) {
+function move(
+  q: Vec,
+  dir: Vec,
+  amount: number,
+  radius: number,
+  world = w,
+  clearance = 0,
+) {
   const count = Math.max(
     1,
     Math.ceil((dir.length() * Math.abs(amount)) / 0.32),
@@ -827,15 +885,21 @@ function move(q: Vec, dir: Vec, amount: number, radius: number) {
   let next = q;
   for (let i = 0; i < count; i++) {
     const previous = next;
-    next = unit(add(next, flat(dir, next), amount / (count * w.r)));
-    for (let o of w.items)
-      if (o.hp > 0 && (o.t == "rock" || o.t == "trunk")) {
-        let gap = (radius + o.rad) / w.r;
+    next = unit(add(next, flat(dir, next), amount / (count * world.r)));
+    for (let o of world.items)
+      if (
+        o.hp > 0 &&
+        ((o.t == "rock" && clearance < 2.6) ||
+          (o.t == "trunk" && clearance < o.stemHeight))
+      ) {
+        let gap = (radius + o.rad) / world.r;
         if (next.distance(o.n) < gap) {
           let out = unit(
             flat(next.distance(o.n) < 1e-6 ? previous : next, o.n),
           );
-          next = unit(add(o.n, out, gap));
+          if (!out.lengthSq())
+            out = unit(cross(o.n, Math.abs(o.n.x) > 0.9 ? Z : X));
+          next = unit(add(o.n, out, Math.tan(2 * Math.asin(gap / 2))));
         }
       }
   }
@@ -863,7 +927,7 @@ function attack(o: Item) {
     spit(o, o.goal);
     o.volley = 2;
     o.follow = 0.26;
-    playCue("spit", 0.48);
+    playCue("spit", 0.48, unit(sub(o.pos, eye)).dot(right));
   } else if (i === 4) {
     const rage = o.hp < o.max / 2;
     if (o.turn % 3 === 2) spawn("00", o.script);
@@ -903,7 +967,7 @@ function enemy(o: Item, dt: number) {
       o.volley--;
       o.recovery = 0.34;
       if (o.volley) o.follow = 0.26;
-      playCue("spit", 0.48);
+      playCue("spit", 0.48, unit(sub(o.pos, eye)).dot(right));
     } else if (i === 4) pulse(o);
   }
   if (o.age < 1) {
@@ -965,7 +1029,12 @@ function enemy(o: Item, dt: number) {
           ? add(eye, n, -0.48)
           : n.clone();
     o.wind = windup[i];
-    playCue("warning", 0.52, 0, 1 + i * 0.12);
+    playCue(
+      "warning",
+      0.72 / (1 + 0.038 * d),
+      unit(sub(o.pos, eye)).dot(right),
+      1 + i * 0.12,
+    );
   } else {
     if (o.stun > 0.58)
       o.n = move(o.n, o.vel, (dt * 15 * (o.stun - 0.58)) / 0.2, r);
@@ -993,19 +1062,35 @@ function enemy(o: Item, dt: number) {
         if (a.t != "enemy" && gap < limit + 1.2)
           walk.addScaled(cross(o.n, dir), 1.2);
       }
+    if (o.detour > 0) {
+      o.detour -= dt;
+      walk = add(mul(side, o.flank), dir, 0.38);
+    }
     o.n = move(o.n, walk, (speed * dt) / Math.max(1, walk.length()), r);
-    o.stuck += dt;
+    if (speed > 0 && d > (i === 1 ? 12 : i === 4 ? 10 : 2)) o.stuck += dt;
+    else {
+      o.last.copy(o.n);
+      o.stuck = 0;
+    }
+    if (
+      o.stuck > 1.25 &&
+      o.stuck <= 1.25 + dt &&
+      o.last.distance(o.n) * w.r < 0.85
+    ) {
+      o.detour = 0.85;
+      o.flank *= -1;
+    }
     if (o.stuck > 6) {
-      if (d > 15 && o.last.distance(o.n) * w.r < 1) {
+      if (d > 15 && o.last.distance(o.n) * w.r < 1 && dir.dot(forward) > 0) {
         o.age = 0;
-        o.n = unit(add(n, right, 0.53));
+        o.n = move(unit(add(n, forward, -0.63)), right, o.flank * 2, r);
       }
       o.last = o.n.clone();
       o.stuck = 0;
     }
   }
   // A tripod gait follows distance travelled. Brace before the strike, then spring back.
-  const motion = opt["Reduced motion"] ? 0.24 : 1;
+  const motion = opt["Reduced motion"] ? 0.22 : 1;
   const travel = o.stage ? 0 : Math.min(0.2, before.distance(o.n) * w.r);
   const gait = o.gait;
   gait[0] += travel * 3.4 * (i === 1 && d < 6 ? -1 : 1);
@@ -1013,8 +1098,8 @@ function enemy(o: Item, dt: number) {
   const brace =
     o.wind > 0 ? Math.sin(((1 - o.wind / windup[i]) * Math.PI) / 2) : 0;
   const strike = (Math.sin((o.recovery / 0.34) * Math.PI) * o.recovery) / 0.34;
-  gait[2] = brace + 0.3 * o.recoil;
-  gait[3] = o.recoil * motion * 0.72;
+  gait[2] = (brace + 0.3 * o.recoil) * motion;
+  gait[3] = o.recoil * motion * 0.39;
   const bob =
     (Math.sin(o.age * 3.5) * 0.023 + Math.sin(gait[0] * 2) * 0.05 * gait[1]) *
     motion;
@@ -1090,10 +1175,12 @@ function updateItems(dt: number) {
     if (o.t == "shot") {
       let d = o.vel.length() * dt,
         a = unit(o.vel);
-      if (sphere(o.pos, a, add(eye, n, -0.56), 0.79) <= d) {
+      const body = sphere(o.pos, a, add(eye, n, -0.56), 0.79);
+      const cover = ray(o.pos, a, d, true).dist;
+      if (body <= d && body <= cover) {
         hurt(12 * o.mult, sub(o.pos, o.vel));
         o.kill();
-      } else if (o.age > 3 || ray(o.pos, a, d, true).dist < d) o.kill();
+      } else if (o.age > 3 || cover < d) o.kill();
       else {
         o.pos.addScaled(o.vel, dt);
         o.e.setPosition(o.pos);
@@ -1602,7 +1689,7 @@ function tick(dt: number) {
     vy = 0;
     stride += vel.length() * dt * 1.45;
   }
-  let next = move(n, vel, dt, 0.42),
+  let next = move(n, vel, dt, 0.42, w, alt),
     rot = new pc.Quat().setFromDirections(n, next);
   forward = unit(flat(rot.transformVector(forward), next));
   vel = rot.transformVector(vel);
@@ -1700,10 +1787,16 @@ function tick(dt: number) {
     playCue("escape", 0.72);
   } else if (ready() && hold >= 2.2) complete();
 }
+function safeBest() {
+  const values = read("best", null);
+  return [0, 1, 2].map((i) =>
+    Number.isSafeInteger(values?.[i]) && values[i] >= 0 ? values[i] : 0,
+  );
+}
 let actions: (() => void)[] = [],
   paused = false,
-  record = read("history", []),
-  best = read("best", [0, 0, 0]);
+  record = Array.isArray(read("history", [])) ? read("history", []) : [],
+  best = safeBest();
 function clear() {
   keys.clear();
   fire = mine = trigger = false;
@@ -1712,6 +1805,8 @@ function clear() {
 function screen(id: string, title: string, body: () => string, wide = false) {
   clear();
   if (id !== "results") radioTick(0, false);
+  if (state === "play" && id !== "results") silenceEffects();
+  app.renderNextFrame = true;
   state = id;
   actions = [];
   document.exitPointerLock?.();
@@ -1722,6 +1817,7 @@ function screen(id: string, title: string, body: () => string, wide = false) {
     (title ? "<h2>" + title + "</h2>" : "") +
     body() +
     "</section>";
+  menu.setAttribute("aria-label", title || "SPOREFALL");
   menu.querySelectorAll("button").forEach(
     (b, i) =>
       (b.onclick = () => {
@@ -1761,7 +1857,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.18</footer>",
+      " &nbsp; / &nbsp; V 0.19</footer>",
   );
 }
 function newSeed() {
@@ -1800,7 +1896,8 @@ function brief() {
   );
   if (!read("played", 0)) ($("#seed") as HTMLInputElement).value = "VANTA-07";
 }
-let runs = 0;
+let runs = 0,
+  lockAttempt = 0;
 function startRun() {
   paused = true;
   resume();
@@ -1813,9 +1910,15 @@ function resume() {
     return;
   }
   state = "lock";
+  const attempt = ++lockAttempt;
+  setTimeout(() => {
+    if (state === "lock" && lockAttempt === attempt) denied();
+  }, 4000);
   menu.innerHTML = "<section>Capturing pointer…</section>";
   try {
-    canvas.requestPointerLock()?.catch(denied);
+    canvas.requestPointerLock()?.catch(() => {
+      if (lockAttempt === attempt) denied();
+    });
   } catch {
     denied();
   }
@@ -2005,6 +2108,7 @@ function settings() {
 }
 function apply() {
   save("prefs", opt);
+  if (!opt["Adaptive resolution"]) renderScale = 1;
   document.body.classList.toggle("contrast", opt.Contrast);
   resize();
 }
@@ -2124,6 +2228,9 @@ function routes() {
               Math.round(w.c.distance(worlds[i].c)) +
               " m</b><small>" +
               role(i) +
+              (worlds[i].heart && !worlds[i].done
+                ? "  ·  " + powers[i - 3].detail
+                : "") +
               "</small>",
             () => launch(i),
             i == route[1],
@@ -2296,7 +2403,9 @@ window.onblur = () => {
   if (state == "play") pause();
 };
 document.onvisibilitychange = () => {
+  if (!document.hidden && app) app.renderNextFrame = true;
   if (document.hidden) {
+    silenceEffects();
     scoreMusic(0, -1);
     radioTick(0, false);
   }
@@ -2320,6 +2429,29 @@ window.onkeydown = (e) => {
     } else if (k === "Escape") settings();
     return;
   }
+  if (
+    state !== "play" &&
+    state !== "ending" &&
+    ["ArrowUp", "ArrowDown"].includes(k) &&
+    !(
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLSelectElement
+    )
+  ) {
+    const controls = Array.from(
+      menu.querySelectorAll<HTMLElement>("button:enabled,input,select"),
+    );
+    const index = controls.indexOf(document.activeElement as HTMLElement);
+    const next =
+      k === "ArrowDown"
+        ? index + 1
+        : index < 0
+          ? controls.length - 1
+          : index - 1;
+    controls[(next + controls.length) % controls.length]?.focus();
+    e.preventDefault();
+    return;
+  }
   if (state == "ending" && ending > 1) {
     results(true);
     return;
@@ -2333,6 +2465,14 @@ window.onkeydown = (e) => {
     ) {
       e.preventDefault();
       resume();
+    }
+    if (k === "Escape" && state === "pause") {
+      resume();
+      return;
+    }
+    if (k === "Escape" && state === "lock") {
+      denied();
+      return;
     }
     if (k == "Escape") {
       if (["brief", "credits", "help", "settings"].includes(state)) back();
@@ -2358,7 +2498,7 @@ window.onkeydown = (e) => {
   if (k.startsWith("Digit") && +e.key >= 1 && +e.key <= 3) equip(+e.key - 1);
   if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
-  if (k == "Space" && !flight) jump = dive ? 0.23 : 0.12;
+  if (k == "Space" && !flight) jump = dive ? 0.23 : 0.16;
   if (k === "KeyC") trick();
   const extra =
     worlds[4].done && alt > 0.05 && !airDash && dash > 0 && dashing <= 0;
@@ -2429,9 +2569,43 @@ window.onmousemove = (e) => {
     if (!flight) view();
   }
 };
+let renderScale = 1,
+  slowFrames = 0,
+  fastFrames = 0;
+function adjustResolution(dt: number) {
+  if (!opt["Adaptive resolution"] || dt <= 0 || captureMode) return;
+  slowFrames = dt > 0.038 ? slowFrames + 1 : 0;
+  fastFrames = dt < 0.02 ? fastFrames + 1 : 0;
+  const next =
+    slowFrames >= 12
+      ? Math.max(0.7, renderScale - 0.1)
+      : fastFrames >= 150
+        ? Math.min(1, renderScale + 0.1)
+        : renderScale;
+  if (Math.abs(next - renderScale) < 0.001) return;
+  renderScale = next;
+  slowFrames = fastFrames = 0;
+  resize();
+}
 function resize() {
   optics.quality = opt.Quality;
-  let s = [0.6, 0.8, 1][opt.Quality];
+  app.renderNextFrame = true;
+  const s =
+    (opt["Adaptive resolution"] ? renderScale : 1) *
+    Math.min(
+      [0.6, 0.8, 1][opt.Quality],
+      Math.sqrt(
+        [921600, 1620000, 3686400][opt.Quality] /
+          Math.max(1, innerWidth * innerHeight),
+      ),
+    );
+  if (
+    fx.width === innerWidth &&
+    fx.height === innerHeight &&
+    canvas.width === Math.round(innerWidth * s) &&
+    canvas.height === Math.round(innerHeight * s)
+  )
+    return;
   app.setCanvasResolution(
     pc.RESOLUTION_FIXED,
     Math.round(innerWidth * s),
@@ -2473,13 +2647,13 @@ function marker(a: Item, s: string, c: string) {
   ) {
     let left = d.dot(right) < 0;
     x = left ? 100 : innerWidth - 100;
-    y = innerHeight * (a.t == "pad" ? 0.54 : 0.4);
+    y = innerHeight * (a.t == "pad" ? 0.54 : a.t === "enemy" ? 0.34 : 0.4);
     s = left ? "‹ " + s : s + " ›";
   }
   const text = s.toUpperCase() + "   " + dist + " M";
   ctx.save();
   ctx.translate(x, y);
-  ctx.font = "600 11px Space Grotesk";
+  ctx.font = "600 12px Space Grotesk";
   ctx.textAlign = "center";
   let width = ctx.measureText(text).width / 2 + 10;
   ctx.fillStyle = "rgba(7,6,19,.76)";
@@ -2514,7 +2688,9 @@ function prompt() {
   if (near("terminal", 2.5) && battle < 0) return "E   /   Upgrade station";
   if (near("heart"))
     return w.list("tendril").length
-      ? "Destroy both glowing tendrils"
+      ? w.list("tendril").length === 1
+        ? "Destroy the last tendril"
+        : "Destroy both glowing tendrils"
       : battle < 0
         ? "E   /   Begin extraction"
         : ready()
@@ -2531,12 +2707,16 @@ function prompt() {
   if (!opt.Hints) return "";
   if (!mined && !w.id && !w.list("enemy").length)
     return "RMB to mine   •   Q to smash   •   WASD to move";
-  if (!w.id && !bought && money >= 35)
+  if (!w.id && !bought && money >= 30)
     return "Visit the cyan station   /   E to upgrade";
   if (w.heart && !w.done && battle < 0)
     return w.list("tendril").length
-      ? "Shoot the two pink tendrils"
+      ? w.list("tendril").length === 1
+        ? "Shoot the last pink tendril"
+        : "Shoot the two pink tendrils"
       : "Approach the exposed heart";
+  if (!w.id && mined && money < 30 && !bought && !w.list("enemy").length)
+    return "Mine another crystal for an upgrade   •   Or launch now";
   if (battle < 0 && !w.list("enemy").length)
     return "Gold springcap to travel   •   Tab for belt map";
   return "";
@@ -2851,7 +3031,11 @@ function draw() {
         ctx.fillStyle = color;
         ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windup[a.i]), 3);
         label(ready ? keyText("Q  COUNTER") : warning(a), q.x, q.y - 7, color);
-      } else if (a.stun > 0 || a.exposed || (a.interrupted && a.stage))
+      } else if (
+        a.stun > 0 ||
+        (a.exposed && a.i !== 4) ||
+        (a.interrupted && a.stage)
+      )
         label(
           a.stun
             ? "STUNNED"
@@ -2865,7 +3049,15 @@ function draw() {
       else if (a.volley) label("SPIT ×" + a.volley, q.x, q.y - 7, "#c6ff62");
     }
     let a = w.list("heart")[0] ?? w.list("beacon")[0];
-    if (a) marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
+    if (battle >= 0 && battle < 3) {
+      const left = w.items.filter(
+        (o) => o.hp > 0 && o.t === "enemy" && o.script,
+      );
+      if (left.length === 1 && left[0].pos.distance(eye) > 7)
+        marker(left[0], "Last " + species[left[0].i], "#ffb578");
+    }
+    if (a && (battle < 0 || ready() || battle === 3))
+      marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
     if (battle < 0) {
       marker(w.list("pad")[0], "› Launch", "#ffd081");
       if (!a && w.list("terminal")[0])
@@ -2876,26 +3068,32 @@ function draw() {
       let enemy = obj.t === "enemy",
         ore = obj.t === "ore",
         t =
-          slot >= 0
-            ? species[obj.i] +
-              (exposed(obj.broken, slot)
-                ? "  ·  WEAK SPOT  ×2.25"
-                : "  ·  Plate " +
-                  Math.ceil(plateStrength(obj.i, obj.max) - obj.wear[slot]))
-            : ore
-              ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
-              : obj.t === "crown"
-                ? "Crown   ·   Break to interrupt"
-                : enemy
-                  ? species[obj.i] +
-                    (opt.Hints
-                      ? "   ·   " +
-                        (opening(obj, frontal(obj)) ||
-                          (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
-                            ? "Break gold crown"
-                            : tips[obj.i]))
-                      : "")
-                  : obj.t,
+          enemy &&
+          obj.broken &&
+          elapsed - obj.lastDamage < 0.86 &&
+          slot < 0 &&
+          opt.Hints
+            ? species[obj.i] + "  ·  Aim for exposed core"
+            : slot >= 0
+              ? species[obj.i] +
+                (exposed(obj.broken, slot)
+                  ? "  ·  WEAK SPOT  ×2.25"
+                  : "  ·  Plate " +
+                    Math.ceil(plateStrength(obj.i, obj.max) - obj.wear[slot]))
+              : ore
+                ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
+                : obj.t === "crown"
+                  ? "Crown   ·   Break to interrupt"
+                  : enemy
+                    ? species[obj.i] +
+                      (opt.Hints && !(obj.i === 4 && obj.exposed)
+                        ? "   ·   " +
+                          (opening(obj, frontal(obj)) ||
+                            (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
+                              ? "Break gold crown"
+                              : tips[obj.i]))
+                        : "")
+                    : obj.t,
         accent = exposed(obj.broken, slot)
           ? "#36ffe1"
           : slot >= 0
@@ -2953,7 +3151,8 @@ function draw() {
       ctx.fillStyle = "white";
       ctx.fillRect(x - 67 + 130 * f, y + 28, 4, 16);
     }
-    if (bonusTime > 0) label(bonus, x, y - 50, "#67ffef");
+    if (bonusTime > 0 && !bonus.startsWith("PLATE") && bonus !== "CROWN BROKEN")
+      label(bonus, x, H * 0.26, "#67ffef");
     if (finish > 0 || hit > 0) {
       ctx.save();
       ctx.translate(x, y);
@@ -3204,12 +3403,14 @@ function draw() {
 let optics: Optics;
 let time = 0,
   acc = 0;
+let menuAt = -1;
 function render(dt: number) {
   time += dt;
   optics.time = opt["Reduced motion"] ? 0 : paused ? elapsed : time;
   let active = state == "play",
     cinema = state == "ending";
   if (active && !document.hidden) {
+    adjustResolution(dt);
     acc += Math.min(0.15, dt);
     while (acc >= 1 / 60 && state == "play") {
       tick(1 / 60);
@@ -3232,6 +3433,19 @@ function render(dt: number) {
         : 0,
     speaking() ? 0.42 : 1,
   );
+  // Pause freezes the world. Keep the live title at a cinematic cadence.
+  if (!captureMode) {
+    if (active || cinema) app.renderNextFrame = true;
+    else if (!paused && !opt["Reduced motion"] && time >= menuAt) {
+      app.renderNextFrame = true;
+      menuAt = time + 1 / 24;
+    }
+    if (document.hidden) {
+      app.renderNextFrame = false;
+      return;
+    }
+    if (!app.renderNextFrame) return;
+  }
   ctx.clearRect(0, 0, fx.width, fx.height);
   models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
   cam.camera!.fov = paused
@@ -3362,6 +3576,10 @@ function render(dt: number) {
   );
   if (state == "play") draw();
 }
+const captureMode =
+  import.meta.env.DEV &&
+  location.search === "?qa" &&
+  location.hash === "#capture";
 function error() {
   state = "error";
   menu.className = "";
@@ -3370,9 +3588,10 @@ function error() {
   $("button").onclick = () => location.reload();
 }
 try {
-  if (matchMedia("(pointer:coarse)").matches && innerWidth < 1000)
+  if (matchMedia("(pointer:coarse)").matches && innerWidth < 1000) {
+    menu.className = "";
     menu.innerHTML = "<section>Desktop mouse and keyboard required.</section>";
-  else {
+  } else {
     app = new pc.Application(canvas, {
       graphicsDeviceOptions: { alpha: true, antialias: false },
     });
@@ -3392,7 +3611,20 @@ try {
     reset();
     untouched = true;
     title();
+    app.autoRender = false;
+    app.renderNextFrame = true;
     app.on("update", render);
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      if (state === "play")
+        pause(
+          "Graphics interrupted. Wait for the display to return, then resume.",
+        );
+      app.renderNextFrame = false;
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      app.renderNextFrame = true;
+    });
     app.start();
   }
 } catch (e) {
@@ -3411,6 +3643,28 @@ if (import.meta.env.DEV && location.search == "?qa") {
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
+      if (cmd === "sceneAudit")
+        return worlds.map((world) => ({
+          id: world.id,
+          r: world.r,
+          solids: world.items
+            .filter((o) => o.t === "trunk" || o.t === "rock")
+            .map((o) => ({
+              kind: o.t,
+              n: o.n.toArray(),
+              radius: o.rad,
+              height: o.t === "rock" ? 2.6 : o.stemHeight,
+              offset: o.e.getPosition().distance(world.c) - world.height(o.n),
+              blocked: move(o.n, X, 0.05, 0.42, world).distance(o.n) * world.r,
+            })),
+          anchors: world.items
+            .filter((o) =>
+              ["ore", "pad", "terminal", "tendril", "heart", "beacon"].includes(
+                o.t,
+              ),
+            )
+            .map((o) => ({ n: o.n.toArray(), kind: o.t })),
+        }));
       function info() {
         return {
           state,

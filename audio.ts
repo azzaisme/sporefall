@@ -8,8 +8,11 @@ export const defaults = {
   Sensitivity: 1,
   FOV: 65,
   Quality: 2,
+  "Adaptive resolution": true,
   "Invert Y": false,
-  "Reduced motion": false,
+  "Reduced motion":
+    typeof matchMedia !== "undefined" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches,
   Shake: true,
   Bob: true,
   "Damage numbers": true,
@@ -29,7 +32,31 @@ export function save(k: string, x: any) {
     localStorage.setItem("sporefall-" + k, JSON.stringify(x));
   } catch {}
 }
-export const prefs: typeof defaults = { ...defaults, ...read("prefs", {}) };
+export const prefs: typeof defaults = { ...defaults };
+const saved = read("prefs", null);
+for (const [key, value] of Object.entries(defaults)) {
+  const raw = saved?.[key];
+  if (typeof raw !== typeof value) continue;
+  if (typeof value === "boolean") {
+    Object.assign(prefs, { [key]: raw });
+    continue;
+  }
+  const [min, max] =
+    key === "Quality"
+      ? [0, 2]
+      : key === "FOV"
+        ? [50, 85]
+        : key === "Sensitivity"
+          ? [0.2, 3]
+          : [0, 100];
+  if (
+    Number.isFinite(raw) &&
+    raw >= min &&
+    raw <= max &&
+    (key !== "Quality" || Number.isInteger(raw))
+  )
+    Object.assign(prefs, { [key]: raw });
+}
 let ac: AudioContext;
 export function sound() {
   try {
@@ -51,7 +78,26 @@ export function flourish() {
   playCue("flourish", 0.9, 0, 1, true);
 }
 let bus: DynamicsCompressorNode | undefined;
-let activeCues = 0;
+const playing = new Map<
+  AudioBufferSourceNode,
+  { priority: number; level: GainNode }
+>();
+let linked = false;
+export function linkRadio(channel: HTMLAudioElement) {
+  if (!ac || linked) return;
+  try {
+    ac.createMediaElementSource(channel).connect(output());
+    linked = true;
+  } catch {}
+}
+export function silenceEffects() {
+  if (!ac) return;
+  for (const [src, { level }] of playing) {
+    level.gain.setTargetAtTime(0, ac.currentTime, 0.005);
+    src.stop(ac.currentTime + 0.025);
+  }
+  playing.clear();
+}
 function output() {
   if (!bus) {
     bus = ac.createDynamicsCompressor();
@@ -72,9 +118,29 @@ export function playCue(
   music = false,
 ) {
   const gain = music ? prefs.Music : prefs.Effects;
-  if (!ac || activeCues >= 22 || !prefs.Master || !gain) return;
+  if (!ac || !prefs.Master || !gain) return;
   const buffer = sample(name);
   if (!buffer) return;
+  const priority =
+    music ||
+    ["warning", "shield", "rivet", "arc", "scatter", "win", "loss"].includes(
+      name,
+    )
+      ? 3
+      : volume;
+  if (playing.size >= 22) {
+    let quiet = priority,
+      victim: AudioBufferSourceNode | undefined;
+    for (const [s, item] of playing)
+      if (item.priority < quiet) {
+        victim = s;
+        quiet = item.priority;
+      }
+    if (!victim) return;
+    playing.get(victim)!.level.gain.setTargetAtTime(0, ac.currentTime, 0.004);
+    victim.stop(ac.currentTime + 0.02);
+    playing.delete(victim);
+  }
   const src = ac.createBufferSource(),
     level = ac.createGain(),
     stereo = ac.createStereoPanner();
@@ -87,9 +153,9 @@ export function playCue(
   level.gain.value = (volume * prefs.Master * gain) / 10000;
   stereo.pan.value = Math.max(-0.88, Math.min(0.88, pan));
   src.connect(level).connect(stereo).connect(output());
-  activeCues++;
+  playing.set(src, { priority, level });
   src.onended = () => {
-    activeCues--;
+    playing.delete(src);
     src.disconnect();
     level.disconnect();
     stereo.disconnect();

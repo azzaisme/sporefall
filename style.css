@@ -809,3 +809,14 @@ main:not(.title) button:not(.prime):not(:hover):not(:focus-visible) {
     width: 28vw;
   }
 }
+button:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 3px solid #b3fff2;
+  outline-offset: 2px;
+}
+.contrast .radio {background:#03040c;border:2px solid white}
+@media (prefers-reduced-motion: reduce) {
+  *, *::after, *::before {animation:none!important;transition:none!important}
+}
+@media (max-height:600px) {
+  .radio {font-size:12px;width:32vw;bottom:28%}
+}

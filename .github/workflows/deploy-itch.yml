@@ -56,6 +56,7 @@ jobs:
           export BASE=http://127.0.0.1:5182
           curl -fsS --retry 5 --retry-connrefused "$BASE/" -o /dev/null
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          node audit-world.mjs
           node score.mjs
           node crown.mjs
           node gems.mjs

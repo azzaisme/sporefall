@@ -38,16 +38,19 @@ float cloud(vec2 p){
  return a;
 }
 vec3 space(vec3 r){
- vec2 u=vec2(atan(r.x,-r.z),asin(clamp(r.y,-1.,1.)));
- vec2 q=u*vec2(3.6,5.);
- float haze=cloud(q*1.7);
- float ridges=cloud(q*4.+vec2(haze*3.,haze*1.3));
- float band=exp(-abs(u.y-.36*sin(u.x*2.2)-.08+.33*(haze-.6))*4.);
- vec3 gas=mix(vec3(.28,.035,.20),vec3(.08,.09,.42),.5+.5*sin(q.x*1.2+q.y+2.*haze));
- vec3 col=vec3(.034,.034,.069)+gas*band*(.09+2.3*pow(abs(ridges-.24),3.))*haze;
- float s=texture2D(stars,u*.94).b;
- float s2=texture2D(stars,u*.39+.33).b;
- col+=vec3(.62,.76,1.)*s*1.45+vec3(1.,.85,.91)*s2*s2*1.62;
+ // Sample directions directly. No angular cut at the rear meridian or poles.
+ vec2 q=vec2(r.x+.43*r.z,r.y-.24*r.z)*vec2(5.,6.);
+ float haze=cloud(q*1.62);
+ float ridges=cloud(q*3.8+vec2(haze*3.,haze*1.3));
+ float band=exp(-abs(r.y+.65*r.x*r.z-.09+.32*(haze-.58))*4.4);
+ vec3 gas=mix(vec3(.34,.044,.23),vec3(.09,.12,.52),.5+.5*sin(q.x+q.y+2.*haze));
+ vec3 col=vec3(.025,.023,.058)+gas*band*(.11+1.95*pow(abs(ridges-.23),3.))*haze;
+ // Blend orthogonal fields by projected area to keep pinpoints round at the horizon.
+ vec3 w=r*r; w*=w; w/=dot(w,vec3(1.));
+ vec3 t=r*.96;
+ float s=dot(w,vec3(texture2D(stars,t.zy).b,texture2D(stars,t.xz).b,texture2D(stars,t.xy).b));
+ float s2=texture2D(stars,q*.087+.33).b;
+ col+=vec3(.62,.76,1.)*s*1.88+vec3(1.,.85,.91)*s2*s2*1.42;
  vec3 sun=normalize(vec3(.541,.197,-1.));
  float d=length(r-sun);
  vec2 local=(r.xy-sun.xy)*21.;
@@ -64,7 +67,7 @@ vec3 space(vec3 r){
  col+=vec3(1.,.39,.09)*exp(-abs(loop-.013-.002*fire)*1160.);
  }
  float body=1.-smoothstep(edge-.002,edge+.001,d);
- col=mix(col,vec3(1.4,.58+.55*plasma,.056+1.16*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
+ col=mix(col,vec3(1.4,.54+.54*plasma,.16+1.05*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
  col+=vec3(1.,.45,.08)*smoothstep(.87,1.,plasma)*corona;
  }
  return col;

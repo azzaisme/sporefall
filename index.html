@@ -9,7 +9,28 @@
   <body style="background: #070c1a; color: white; margin: 0">
     <canvas id="game"></canvas><canvas id="fx"></canvas>
     <div id="hud"></div>
-    <main><section>VANTA / Loading engine…</section></main>
+    <main class="boot" role="main"><section aria-live="polite">
+      <strong>SPORE<span>FALL</span></strong>
+      <div role="status">Connecting to Last Light…</div>
+      <button hidden onclick="location.reload()">Retry</button>
+    </section></main>
+    <style>
+      main.boot {position:fixed;inset:0;display:grid;place-items:center start;background:linear-gradient(90deg,#040718f5,transparent),url("/orbit.jpg") center/cover;backdrop-filter:none}
+      main.boot section{margin-left:8vw;background:none;border:0;box-shadow:none;width:auto;padding:0}
+      main.boot strong{font:italic 900 8vw/1 sans-serif;letter-spacing:-.07em}
+      main.boot span{color:#55ffdf}
+      main.boot div{font:600 14px/2.5 sans-serif;letter-spacing:.06em;color:#bdcfeb}
+      main.boot button{margin-top:12px;padding:10px 25px}
+    </style>
+    <script>
+      setTimeout(()=>{
+        const boot=document.querySelector("main.boot");
+        if(boot){
+          boot.querySelector("div").textContent="Still waiting for the game to load. Check your connection.";
+          boot.querySelector("button").hidden=false;
+        }
+      },20000);
+    </script>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

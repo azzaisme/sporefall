@@ -1,6 +1,7 @@
 import * as pc from "playcanvas";
 import {
   Shape,
+  contactMap,
   entity,
   model,
   mushroom,
@@ -58,6 +59,8 @@ export class Item {
   hp: number;
   max: number;
   rad: number;
+  stemHeight = 0;
+  detour = 0;
   age = 0;
   timer = 0;
   wind = 0;
@@ -173,7 +176,8 @@ export class World {
           Math.sin(a) * Math.sin(b),
         );
       };
-    g.kind = low.kind = 1;
+    g.kind = 8;
+    low.kind = 1;
     for (let k = 0; k < 38; k++)
       for (let j = 0; j < 72; j++) {
         let a = pt(j, k),
@@ -214,6 +218,29 @@ export class World {
             0.8 + Math.abs(x.z) * 0.18,
           );
       }
+    g.kind = 1;
+    const shade = new Uint8Array(256 * 256 * 4);
+    const footprint = (q: Vec, radius: number) => {
+      const p = this.point(q).sub(this.c),
+        cx = 128 + (p.x * 256) / 24,
+        cz = 128 + (p.z * 256) / 24,
+        span = radius * 16;
+      for (
+        let z = Math.max(0, Math.floor(cz - span));
+        z <= Math.min(255, cz + span);
+        z++
+      )
+        for (
+          let x = Math.max(0, Math.floor(cx - span));
+          x <= Math.min(255, cx + span);
+          x++
+        ) {
+          const d = ((x + 0.5 - cx) ** 2 + (z + 0.5 - cz) ** 2) / (span * span);
+          if (d >= 1) continue;
+          const i = (z * 256 + x) * 4;
+          shade[i] = Math.min(205, shade[i] + 198 * (1 - d) ** 2);
+        }
+    };
     const local = (x: number, z: number) => unit(v(x, this.r, z));
     new Item(this, "pad", local(5, -6));
     if (!this.heart) new Item(this, "terminal", local(-5, -1));
@@ -274,14 +301,16 @@ export class World {
       [-3.57, -5.38, 4.11],
       [-5.8, -8, 3.2],
       [-2.8, -7.2, 3.07],
-      [-3.01, -3.62, 2.1],
+      [this.heart ? -2.2 : -3.01, -3.62, 2.1],
       [7.4, -8, 3.3],
       [3.6, 13, 5],
       [-3, 14, 3.8],
     ]) {
       let n = local(x, z);
+      footprint(n, 0.18 * h);
       mushroom(g, this.point(n), n, h, caps[id], true);
       let trunk = new Item(this, "trunk", n);
+      trunk.stemHeight = h;
       trunk.rad = 0.09 * h;
       trunk.e.enabled = false;
     }
@@ -293,6 +322,7 @@ export class World {
         xx = side * (1.82 + garden() * 2.9 + Math.abs(z) * 0.27);
       let q = local(xx, z),
         r = 0.14 + garden() ** 2 * (side < 0 ? 0.98 : 0.62);
+      footprint(q, r);
       g.boulder(
         this.point(q, -0.075),
         r,
@@ -304,6 +334,7 @@ export class World {
     for (let j = 0; j < 215; j++) {
       let q = local((garden() - 0.5) * 15, -garden() * 11),
         r = 0.019 + garden() ** 3 * 0.11;
+      footprint(q, r + 0.04);
       g.orb(
         this.point(q, 0.026),
         r,
@@ -580,6 +611,7 @@ export class World {
       }
       if (h > 2.7) {
         let trunk = new Item(this, "trunk", n);
+        trunk.stemHeight = h;
         trunk.rad = h * 0.1;
         trunk.e.enabled = false;
       }
@@ -678,7 +710,13 @@ export class World {
       }
     }
     this.far = entity(low.mesh(), parent);
-    for (const part of g.chunks.values()) entity(part.mesh(), this.root);
+    const shadow = contactMap(shade);
+    this.root.once("destroy", () => shadow.destroy());
+    for (const part of g.chunks.values())
+      entity(part.mesh(), this.root).render!.meshInstances[0].setParameter(
+        "contacts",
+        shadow,
+      );
   }
   get heart() {
     return this.id >= 3 && this.id <= 5;

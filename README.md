@@ -1,4 +1,4 @@
-# SPOREFALL · 0.18.0
+# SPOREFALL · 0.19.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -116,6 +116,12 @@ Settings include quality, field of view, sensitivity, Y inversion, audio levels,
 The game ships with all audio. Playing, testing and deploying it require no ElevenLabs account. The 23 radio messages use Lily, with a single door knock repeated in the opening and ending. The other 49 effects and four music loops are in `public/sound`.
 
 For new takes, install FFmpeg and set `ELEVENLABS_API_KEY` in the shell or ignored local `.env`. Use Node 24.22 or later. Run `npm run audio` for a local plan. The commands `npm run audio -- preview` (Pip’s dash line) and `npm run audio -- all` (all missing takes) spend credits. Raw takes are cached by input hash in `release/takes` on the production machine. A fresh checkout has no raw cache and will regenerate everything if you run the full command. Keep that cache when remixing. The generator validates the encoded clips before replacing the public files.
+
+## Play and scene audits
+
+With Vite running, set BASE to the server origin (default http://localhost:5182). Run `node audit-world.mjs` for landing, cover and objective checks on all seven worlds. Pass `--opengame` to run the additional geometry checks with a local installation of opengame-scene-audit. Those checks use approximate bounds, documented in AUDIT.md. Run `URL=http://localhost:5182/ node audit-play.mjs` for a new Chromium profile, keyboard navigation, settings, frame sampling, mining and screenshots. Set PRODUCTION=1 when pointing at a release server to check that debug commands are absent.
+
+Adaptive resolution lowers the 3D render scale during sustained slow frames and restores it during sustained fast frames. Disable it in Settings for fixed resolution. Menus and subtitles stay at display resolution.
 
 ## Source map
 

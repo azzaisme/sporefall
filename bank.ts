@@ -20,9 +20,21 @@ export function preload(ac: AudioContext) {
       ...tracks.slice(1),
     ].map(async (name) => {
       if (buffers.has(name)) return;
-      const response = await fetch("./sound/" + name + ".mp3");
-      if (!response.ok) throw new Error(name);
-      buffers.set(name, await ac.decodeAudioData(await response.arrayBuffer()));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await fetch("./sound/" + name + ".mp3", {
+            signal: AbortSignal.timeout(18000),
+          });
+          if (!response.ok) throw new Error(name);
+          buffers.set(
+            name,
+            await ac.decodeAudioData(await response.arrayBuffer()),
+          );
+          break;
+        } catch (error) {
+          if (attempt) throw error;
+        }
+      }
       if (name === "click" && playClick) {
         if (performance.now() - clickedAt < 160) playClick();
         playClick = undefined;

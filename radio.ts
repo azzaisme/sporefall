@@ -1,5 +1,5 @@
 import lines from "./dialogue.json";
-import { prefs } from "./audio";
+import { prefs, linkRadio } from "./audio";
 type Cue = keyof typeof lines;
 const story = new Set<Cue>([
   "intro",
@@ -75,6 +75,7 @@ export function radioTick(dt: number, live: boolean) {
     age = 0;
     history.push(active);
     heard.add(active);
+    linkRadio(channel);
     channel.src = "./pip/" + active + ".mp3";
   }
   if (active) {

@@ -1,4 +1,4 @@
-# Implementation status • v0.18.0
+# Implementation status • v0.19.0
 
 This is a playable review build. The full release checklist remains open. The matrix below separates the acceptance targets from the evidence.
 

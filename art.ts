@@ -67,7 +67,7 @@ export function init(a: pc.Application) {
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
  uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
- uniform sampler2D grit;
+ uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
  uniform vec4 flare;uniform vec3 planet;
@@ -78,7 +78,7 @@ export function init(a: pc.Application) {
  vec3 w=pow(abs(n),vec3(5.));w/=max(.001,w.x+w.y+w.z);
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
- bool rock=kind==1.;
+ bool ground=kind==8.;bool rock=kind==1.||ground;
  bool organic=kind==2.;
  float scale=alloy?1.25:.14;
  vec3 t=local*scale;
@@ -91,6 +91,10 @@ export function init(a: pc.Application) {
  float grain=alloy?.93+.12*tex.b:rock?.32+.64*strata+.3*dust.r:.7+.53*tex.r;
  vec3 sun=vec3(1.,.54,.22),rose=vec3(1.,.125,.52);
  float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
+ if(ground && radial.y>.57){
+  vec2 uv=(p.xz-planet.xz)/24.+.5;
+  contact*=1.-texture2D(contacts,uv).r*smoothstep(.57,.76,radial.y);
+ }
  vec3 lightPool=vec3(0.);
  if(dist<23.){
  for(int j=0;j<10;j++){if(float(j)>=lightCount)break;
@@ -106,7 +110,8 @@ export function init(a: pc.Application) {
  float off=length(delta-light*along);
  float shadow=(1.-smoothstep(radius*.32+.001,radius*1.33+.14*along+.003,off))*smoothstep(.1,.7,along);
  occ*=1.-.74*shadow*step(.01,radius);
- lightPool+=glows[j]*(.07+.79*max(0.,dot(N,delta)/max(.01,dis)))/(1.+dis*dis*1.24);
+ float wrap=max(0.,dot(N,delta)/max(.01,dis));
+ lightPool+=glows[j]*(rock?(.13+1.1*wrap):(.07+.79*wrap))/(1.+dis*dis*(rock?.74:1.24));
  }
  vec3 flash=flare.xyz-p;lightPool+=sun*(alloy?.23:1.)*flare.w/(.24+dot(flash,flash));
  }
@@ -116,7 +121,13 @@ export function init(a: pc.Application) {
  tone+=rose*pow(max(0.,dot(N,normalize(vec3(-.9,.18,-.5)))),3.)*(organic?.46:.16);
  tone+=vec3(.06,.14,.31)*pow(max(0.,dot(N,normalize(vec3(.68,.15,.7)))),4.);
  tone+=sun*gloss*(rock?.14+.66*dust.b:alloy?.92:.69)*occ+rim*rimColor*(rock?.41:.84);
- if(rock){tone*=.7+.3*strata;tone+=pow(dust.b,9.)*d*.17*sun;}
+ if(rock){
+  float wet=smoothstep(.39,.69,tex.r+.13*tex.b);
+  tone*=.62+.36*strata;
+  tone+=pow(dust.b,9.)*d*.14*sun;
+  tone+=lightPool*(.046+.106*wet)*(.34+.66*grain);
+  tone+=sun*pow(gloss,2.)*wet*occ*.66;
+ }
  if(organic){tone+=vec3(.63,.11,.36)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.64;}
  if(alloy){tone+=vec3(.46,.54,.68)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.38; tone*=.84+.14*tex.r;}
  vec3 lit=c.rgb*(1.01+.18*beat)*(.8+tex.r*.35)+rim*.22;
@@ -127,7 +138,10 @@ export function init(a: pc.Application) {
  float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
  vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
  vec3 glass=mix(deep,c.rgb,clamp(core*.69+facet*.38,0.,1.));
- glass*=vec3(.54,.95,1.);
+ glass*=vec3(.46,1.06,1.12);
+ float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
+ glass+=vec3(.26,.66,.72)*pow(max(0.,1.-vein*2.),16.)*(.2+facet*.7);
+ glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
  glass+=vec3(.24,.31,.48)*edge+pow(facet,6.)*.23+sparks*.76+gloss*.75;
  lit=glass*(.58+facet*.45+.24*surface.y)+vec3(.46,.75,.95)*pow(surface.y,6.);
  }
@@ -216,9 +230,24 @@ export function init(a: pc.Application) {
   mat.setParameter("fracture", 0);
   mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);
+  mat.setParameter("contacts", texture);
   mat.cull = pc.CULLFACE_NONE;
   mat.setParameter("beat", 0);
   mat.update();
+}
+// Bake static contact footprints once per belt, separate from moving point lights.
+export function contactMap(data: Uint8Array) {
+  const tex = new pc.Texture(app.graphicsDevice, {
+    width: 256,
+    height: 256,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+  });
+  (tex.lock() as Uint8Array).set(data);
+  tex.unlock();
+  return tex;
 }
 export function beat(n: number) {
   mat.setParameter("beat", n);

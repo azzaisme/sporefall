@@ -1,3 +1,11 @@
+# SPOREFALL 0.19.0 · Clear signals
+
+- Find exposed armour through the target readout. Watch the boss meter for core openings. The last distant defender gets a direction marker.
+- Spitters and attack warnings pan with the creature. Priority sounds can replace quiet effects in dense waves.
+- Compare heart powers before launching. The final tendril has its own hint.
+- The belt has richer crystal facets, contact shading and more local light. Stems now block impacts up their length.
+- Use arrow keys to navigate menu buttons. Reduced motion follows the system setting on a fresh profile. Adaptive resolution is optional.
+
 # SPOREFALL 0.18.0 · Last Light is calling
 
 - A distress call turns a salvage contract into a search for 47 missing crew. Each recovered heart reveals more of the transmission.
