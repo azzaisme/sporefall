@@ -1,4 +1,4 @@
-# SPOREFALL · 0.23.0
+# SPOREFALL · 0.23.1
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -114,6 +114,8 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | Tab • Esc | Belt map and pause. Click Resume to recapture the pointer |
 
 Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Marrow Knot in any order. Destroy both glowing tendrils and approach the core. Press E once, clear the defenders, then hold E for 2.2 seconds. Damage interrupts harvesting. At Last Light raise the rescue cradle, defend it through the transfer and hold E at the beacon for one second. There is no deadline after touchdown.
+
+Enable **Settings → FPS overlay** to show the frame rate below the mission timer during play. It defaults to off and saves on this device.
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. The game requires a desktop browser. Use Low quality on slower machines.
 

@@ -9,6 +9,7 @@ export const defaults = {
   FOV: 65,
   Quality: 2,
   "Adaptive resolution": true,
+  "FPS overlay": false,
   "Invert Y": false,
   "Reduced motion":
     typeof matchMedia !== "undefined" &&

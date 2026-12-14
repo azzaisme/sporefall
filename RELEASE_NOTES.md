@@ -1,3 +1,7 @@
+# SPOREFALL 0.23.1 · FPS overlay
+
+- Turn on FPS overlay in Settings to see the current frame rate below the mission timer. The counter resets on resume and stays hidden in menus.
+
 # SPOREFALL 0.23.0 · Three knocks, then two
 
 - The receiver on the orbital menu repeats a pattern Mara left in her private draft. The game builds the selected belt once mouse capture succeeds. If capture fails, retry without losing your seed.

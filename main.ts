@@ -1,3 +1,4 @@
+import { FrameRate } from "./fps.ts";
 import { DamageLog, threats, type Threat } from "./debrief.ts";
 import { Ripple } from "./ripple.ts";
 import { routeSurface, sampleTrail } from "./trail.ts";
@@ -2221,7 +2222,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.23</footer>",
+      " &nbsp; / &nbsp; V 0.23.1</footer>",
   );
 }
 function newSeed() {
@@ -2341,7 +2342,9 @@ function play() {
   }
   enterPlay();
 }
+const frameRate = new FrameRate();
 function enterPlay() {
+  frameRate.reset();
   app.renderNextFrame = true;
   state = "play";
   menu.innerHTML = "";
@@ -3879,7 +3882,13 @@ function draw() {
     names[w.id] +
     " <b>" +
     clock(elapsed) +
-    "</b></div></aside>" +
+    "</b></div>" +
+    (opt["FPS overlay"]
+      ? '<div class="fps">FPS <b>' +
+        frameRate.sample(performance.now()) +
+        "</b></div>"
+      : "") +
+    "</aside>" +
     '<aside class="bl"><div>✚ &nbsp; ' +
     Math.ceil(hp) +
     " <small>/ " +

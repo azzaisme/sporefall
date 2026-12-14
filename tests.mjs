@@ -459,3 +459,15 @@ test("final hits split shields, cap overkill and keep only the last three", () =
     { cause: "pulse", time: 4, shield: 0, hp: 78 },
   ]);
 });
+
+import { FrameRate } from "./fps.ts";
+test("FPS measures real frame intervals and ignores time spent paused", () => {
+  const meter = new FrameRate();
+  for (let i = 0; i < 30; i++) assert.equal(meter.sample((i * 1000) / 60), "—");
+  assert.equal(meter.sample(500), "60");
+  assert.equal(meter.sample(520), "60");
+  assert.equal(meter.sample(1000), "4.0");
+  meter.reset();
+  assert.equal(meter.sample(90000), "—");
+  assert.equal(meter.sample(92000), "0.5");
+});

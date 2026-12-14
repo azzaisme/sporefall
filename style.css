@@ -1082,3 +1082,11 @@ main.comms article p {
     display: none;
   }
 }
+#hud .tr .fps {
+  color: #72fce7;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+#hud .tr:has(.fps) ~ .payout {
+  top: max(20%, calc(1.7% + 6.6em));
+}
