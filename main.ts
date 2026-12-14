@@ -1,3 +1,4 @@
+import { ResolutionBudget } from "./resolution.ts";
 import { Direction } from "./direction.ts";
 import { salvage, recover, letters, loadLetters } from "./salvage.ts";
 import {
@@ -1975,7 +1976,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.20</footer>",
+      " &nbsp; / &nbsp; V 0.21</footer>",
   );
 }
 function newSeed() {
@@ -2246,7 +2247,7 @@ function settings() {
 }
 function apply() {
   save("prefs", opt);
-  if (!opt["Adaptive resolution"]) renderScale = 1;
+  if (!opt["Adaptive resolution"]) budget = new ResolutionBudget();
   document.body.classList.toggle("contrast", opt.Contrast);
   resize();
 }
@@ -2715,29 +2716,15 @@ window.onmousemove = (e) => {
     if (!flight) view();
   }
 };
-let renderScale = 1,
-  slowFrames = 0,
-  fastFrames = 0;
+let budget = new ResolutionBudget();
 function adjustResolution(dt: number) {
-  if (!opt["Adaptive resolution"] || dt <= 0 || captureMode) return;
-  slowFrames = dt > 0.038 ? slowFrames + 1 : 0;
-  fastFrames = dt < 0.02 ? fastFrames + 1 : 0;
-  const next =
-    slowFrames >= 12
-      ? Math.max(0.7, renderScale - 0.1)
-      : fastFrames >= 150
-        ? Math.min(1, renderScale + 0.1)
-        : renderScale;
-  if (Math.abs(next - renderScale) < 0.001) return;
-  renderScale = next;
-  slowFrames = fastFrames = 0;
-  resize();
+  if (opt["Adaptive resolution"] && !captureMode && budget.update(dt)) resize();
 }
 function resize() {
   optics.quality = opt.Quality;
   app.renderNextFrame = true;
   const s =
-    (opt["Adaptive resolution"] ? renderScale : 1) *
+    (opt["Adaptive resolution"] ? budget.scale : 1) *
     Math.min(
       [0.6, 0.8, 1][opt.Quality],
       Math.sqrt(

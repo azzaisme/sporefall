@@ -378,3 +378,19 @@ test("Pip waits for a lull and the encounter score bridges separated volleys", (
   assert.equal(d.score(-1, true), 1);
   assert.equal(d.score(3, false), 3);
 });
+
+import { ResolutionBudget } from "./resolution.ts";
+test("adaptive scale ignores hitches, handles uneven 30fps, stays bounded and recovers gradually", () => {
+  const scale = new ResolutionBudget();
+  assert.equal(scale.update(0.25), false);
+  for (let i = 0; i < 120; i++) scale.update(1 / 60);
+  assert.equal(scale.scale, 1);
+  for (let i = 0; i < 42; i++) scale.update(i % 5 === 0 ? 0.016 : 0.033);
+  assert.equal(scale.scale, 0.9);
+  for (let i = 0; i < 360; i++) scale.update(0.05);
+  assert.equal(scale.scale, 0.7);
+  for (let i = 0; i < 60; i++) scale.update(1 / 60);
+  assert.equal(scale.scale, 0.7);
+  for (let i = 0; i < 1800; i++) scale.update(1 / 60);
+  assert.equal(scale.scale, 1);
+});
