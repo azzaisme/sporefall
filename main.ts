@@ -1,3 +1,4 @@
+import { planetFor } from "./planet.ts";
 import { sunDirection } from "./sunlight";
 import { touchControls } from "./touch.ts";
 import { Benchmark, deviceInfo } from "./benchmark.ts";
@@ -76,6 +77,7 @@ import {
   Shape,
   entity,
   illuminate,
+  planetLight,
   init,
   beat,
   v,
@@ -107,6 +109,7 @@ import {
   shedPlate,
   fractureOre,
   chipCount,
+  prismCount,
 } from "./impacts";
 import {
   playCue,
@@ -339,6 +342,8 @@ function reset() {
     root?.destroy();
     root = new pc.Entity();
     app.root.addChild(root);
+    optics.planet = planetFor(seed);
+    planetLight(optics.planet.direction, optics.planet.tint);
     worlds = universe(seed, root);
     optics.sunlight.worlds = worlds;
     builtSeed = seed;
@@ -5008,6 +5013,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
         const target = cmd === "chip" ? 16 : 0;
         for (let i = 0; i < 90 && ore.hp > target; i++) step();
         mine = false;
+        check(
+          opt["Reduced motion"] ? prismCount() === 0 : prismCount() > 0,
+          "prismatic burst",
+        );
         check(ore.hp === target, "mining damage");
         for (let i = 0; i < (target ? 4 : 11); i++) step();
         check(
@@ -5024,7 +5033,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
       if (cmd === "debris") {
         for (let i = 0; i < 72; i++) step();
         check(
-          chipCount() === 0 && mined === 1 && money === 16,
+          prismCount() === 0 &&
+            chipCount() === 0 &&
+            mined === 1 &&
+            money === 16,
           "fragment cleanup and payout",
         );
       }

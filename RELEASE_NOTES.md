@@ -1,3 +1,9 @@
+# SPOREFALL 0.27.0 · Planetshine
+
+- See through crystal faces while bright edges catch the light. Follow the glowing seams as each deposit cracks.
+- Mining throws off tiny splinters. The final break lights up the ground and scatters shards through a fading ring of light.
+- Look up over Safehaven for a green planet with swirling clouds. Each belt gets its own sky and matching green light.
+
 # SPOREFALL 0.26.0 · Sun shafts
 
 - Flying debris and solid scenery cut shadows through sunlight. A bright crescent appears as a rock crosses the sun.

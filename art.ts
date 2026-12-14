@@ -109,8 +109,8 @@ export function init(a: pc.Application) {
  void main(){gl_FragColor=vec4(1.);}
  #else
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
- uniform vec3 view_position;
- uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform vec3 view_position;uniform vec3 giantDir;uniform vec3 giantTint;
+ uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -133,11 +133,13 @@ export function init(a: pc.Application) {
  float d=max(0.,dot(N,light)),rim=pow(1.-clamp(abs(dot(N,eye)),0.,1.),3.);
  float gloss=pow(max(0.,dot(N,normalize(eye+light))),alloy?39.:organic?34.:16.);
  #ifdef CRYSTAL
+ float opacity=.52;
  vec3 result=vec3(0.);
  if(kind==4.){
  float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
  float core=clamp(surface.y*.56+.2+.38*sin(local.y*4.+dot(local,vec3(2.2,-.5,4.5)))+.24*tex.r,0.,1.);
  float edge=pow(max(0.,1.-abs(dot(n,eye))),2.);
+ opacity=clamp(.225+.18*facet+.54*edge+.24*pow(surface.y,5.)+.085*fracture,.22,.94);
  float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
  vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
  // Internal bands shift in opposite directions on adjacent facets.
@@ -146,6 +148,7 @@ export function init(a: pc.Application) {
  float band=abs(fract(dot(inside,vec3(.93,1.57,-.66))+.12*tex.r)-.5);
  float caustic=1.-smoothstep(.0,.047,band);
  vec3 glass=mix(deep,c.rgb,clamp(core*.52+facet*.26+.22*step(.48,band+facet*.36),0.,1.));
+ opacity=max(opacity,.71*caustic);
  glass+=vec3(.06,.51,.46)*caustic*(.36+.64*edge);
  glass*=vec3(.46,1.06,1.12);
  float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
@@ -153,7 +156,8 @@ export function init(a: pc.Application) {
  glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
  glass+=vec3(.42,.55,.72)*edge+pow(facet,6.)*.19+sparks*.76+gloss*.75;
  glass+=vec3(.28,.5,.45)*pow(abs(dot(refracted,light)),12.);
- result=glass*(.58+facet*.45+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
+ glass+=mix(c.rgb,vec3(1.),.6)*pow(1.-abs(dot(eye,n)),4.)*.64;
+ result=glass*(.76+facet*.47+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
  }
  if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
  if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
@@ -164,8 +168,11 @@ export function init(a: pc.Application) {
  float branch=abs(fract((local.x+.45*local.y+.13*sin(local.y*9.+local.z*3.))*2.2)-.5)*.45;
  float gap=min(distToCut,branch+.18*max(0.,distToCut-fracture*.16));
  float crack=1.-smoothstep(.005,.012+.012*fracture,gap);
+ opacity=mix(opacity,.94,crack);
  result=mix(result,vec3(.016,.008,.09),crack);
- result+=vec3(1.,.74,.3)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
+ float pulse=.5+.5*sin(crawl*1.3-local.y*6.);
+ result+=c.rgb*pow(fracture,2.)*(.4+.7*pulse)*exp(-gap*38.);
+ result+=vec3(1.,.92,.74)*(1.5+.7*pulse)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
  }
  #else
  float grain=alloy?.93+.12*tex.b:rock?.32+.64*strata+.3*dust.r:.7+.53*tex.r;
@@ -269,7 +276,16 @@ ${Array.from(
   result=mix(result,haze,.29*mist);
   result+=vec3(.43,.10,.34)*rim*mist*.39;
  }
- gl_FragColor=vec4(result,1./(1.+dist*.15));}
+ // Broad green bounce and a tighter reflection on edges facing the planet.
+ float fill=max(0.,dot(N,giantDir)*.72+.28);
+ result+=giantTint*(.017+.126*fill*fill+.17*rim*fill)*(.49+.51*c.rgb);
+ #ifdef CRYSTAL
+ result+=giantTint*.34*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
+ gl_FragColor=vec4(result,opacity);
+ #else
+ gl_FragColor=vec4(result,1./(1.+dist*.15));
+ #endif
+ }
  #endif
 `,
   });
@@ -315,6 +331,10 @@ ${Array.from(
   creature.setDefine("CREATURE", true);
   crystal = new pc.ShaderMaterial(mat.shaderDesc!);
   crystal.setDefine("CRYSTAL", true);
+  crystal.blendType = pc.BLEND_NORMAL;
+  crystal.depthWrite = false;
+  // Preserve the opaque depth channel used by contact shading.
+  crystal.alphaWrite = false;
   distant = new pc.ShaderMaterial(mat.shaderDesc!);
   distant.setDefine("DISTANT", true);
   shared = [creature, mat, crystal, distant];
@@ -351,6 +371,12 @@ export function beat(n: number) {
 }
 const lamps = new Float32Array(40),
   glows = new Float32Array(30);
+export function planetLight(direction: number[], tint: number[]) {
+  for (const m of shared) {
+    m.setParameter("giantDir", direction);
+    m.setParameter("giantTint", tint);
+  }
+}
 export function illuminate(
   points: { p: Vec; r: number; c: number[] }[],
   muzzle: Vec,
@@ -902,12 +928,14 @@ export function model(t: string, i = 0) {
           m = rim(b, piece.s, k + 1),
           l = rim(b, piece.s, k);
         const out = sub(u, a);
-        g.tri(u, w, m, out, color, 1, 0.93 + (k % 3) * 0.04);
-        g.tri(u, l, m, out, color, 1);
-        if (piece.tip) g.tri(l, m, tip, out, color, 1);
+        g.tri(u, w, m, out, color, 1, 0.93 + (k % 3) * 0.04, undefined, true);
+        g.tri(u, l, m, out, color, 1, 1, undefined, true);
+        if (piece.tip) g.tri(l, m, tip, out, color, 1, 1, undefined, true);
         g.kind = detached ? 5 : 4;
-        g.tri(a, u, w, mul(dir, -1), color, 1);
-        if (!piece.tip) g.tri(b, m, l, dir, color, 1);
+        if (detached)
+          g.tri(a, u, w, mul(dir, -1), color, 1, 1, undefined, true);
+        if (!piece.tip && (detached || segments[id + 1].stage <= index))
+          g.tri(b, m, l, dir, color, 1, 1, undefined, true);
         g.kind = 4;
       }
       g.tube(add(a, X, 0.11), add(b, X, 0.11), 0.011, 0.006, cyan, 1, 4);

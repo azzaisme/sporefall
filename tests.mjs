@@ -493,3 +493,22 @@ test("long benchmarks retain only the latest 7200 intervals", () => {
   for (let i = 0; i <= 7200; i++) log.frame(500 + i * 20, 800, 450, 2);
   assert.match(log.report()[1], /Average 50.0 FPS.*1% low 50.0 FPS/);
 });
+
+import { planetFor } from "./planet.ts";
+
+test("belt skies repeat on retry, vary by seed and leave the sun clear", () => {
+  const home = planetFor("VANTA-07");
+  assert.deepEqual(planetFor("VANTA-07"), home);
+  for (let i = 0; i < 128; i++) {
+    const { direction, bands, tint } = planetFor("belt-" + i);
+    assert.notDeepEqual(bands, home.bands);
+    assert.notDeepEqual(tint, home.tint);
+    assert.ok(tint[1] > Math.max(tint[0], tint[2]));
+    assert.ok(Math.abs(Math.hypot(...direction) - 1) < 1e-6);
+    const [x, y, z] = direction;
+    const separation = Math.acos(
+      (0.541 * x + 0.197 * y - z) / Math.hypot(0.541, 0.197, 1),
+    );
+    assert.ok(separation > Math.asin(bands[0]) + 0.066);
+  }
+});

@@ -13,6 +13,7 @@ type Burst = {
   color: string;
   scale: number;
   vel: Vec[];
+  prism?: "strike" | "break";
 };
 const bursts: Burst[] = [];
 let lastImpact = -1;
@@ -93,7 +94,36 @@ export function fractureOre(
       unit(sub(o.pos, eye)).dot(right),
       1 + 0.055 * to + 0.065 * o.i,
     );
-    spray(broken ? o.pos : contact, o.n, color, broken ? 1.38 : 0.34);
+    if (prefs["Reduced motion"])
+      spray(broken ? o.pos : contact, o.n, color, 0.34);
+    else {
+      const count =
+        (broken ? 48 : from === to ? 6 : 12) / (prefs.Quality === 0 ? 2 : 1);
+      const vel = Array.from({ length: count }, (_, i) => {
+        const angle = i * 2.4 + Math.random() * 0.35;
+        const out = add(
+          mul(right, Math.cos(angle)),
+          cross(right, unit(sub(o.pos, eye))),
+          Math.sin(angle),
+        );
+        const drift = add(out, unit(sub(eye, o.pos)), Math.random() - 0.45);
+        return add(
+          mul(drift, (broken ? 10 : 5) * (0.25 + Math.random())),
+          o.n,
+          broken ? 2.2 : 0.85,
+        );
+      });
+      if (bursts.length >= 24) bursts.shift();
+      bursts.push({
+        p: (broken ? o.pos : contact).clone(),
+        n: o.n,
+        color,
+        age: 0,
+        scale: broken ? 1.5 : 0.38,
+        vel,
+        prism: broken ? "break" : "strike",
+      });
+    }
   }
   if (from === to || prefs["Reduced motion"]) return;
   const rotation = o.e.getRotation();
@@ -293,11 +323,14 @@ export function clearImpacts() {
   bursts.length = 0;
   lastImpact = -1;
 }
+export const prismCount = () => bursts.filter((b) => b.prism).length;
+const lightTime = (b: Burst) => (b.prism === "break" ? 0.39 : 0.13);
 export function tickImpacts(dt: number) {
   tickChips(dt);
   bodies = bodies.filter((b) => b.update(dt));
   for (let j = bursts.length - 1; j >= 0; j--)
-    if ((bursts[j].age += dt) > 0.32) bursts.splice(j, 1);
+    if ((bursts[j].age += dt) > (bursts[j].prism === "break" ? 1 : 0.32))
+      bursts.splice(j, 1);
 }
 export const impactCounts = () => [
   bodies.length,
@@ -307,15 +340,15 @@ export const impactCounts = () => [
 export function impactLights() {
   if (prefs["Reduced motion"]) return [];
   return bursts
-    .filter((b) => b.age < 0.13)
+    .filter((b) => b.age < lightTime(b))
     .slice(-3)
     .map((b) => {
       const c = parseInt(b.color.slice(1), 16);
       return {
         p: b.p,
-        r: b.scale * (1 - b.age / 0.13) * 1.85,
+        r: b.prism ? 0 : b.scale * (1 - b.age / lightTime(b)) * 1.85,
         c: [c >> 16, (c >> 8) & 255, c & 255].map(
-          (x) => ((1 - b.age / 0.13) * x) / 85,
+          (x) => ((1 - b.age / lightTime(b)) * x) / 85,
         ),
       };
     });
@@ -328,7 +361,12 @@ export function drawImpacts(
 ) {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  for (const { p, n, age, color, scale, vel } of bursts) {
+  for (const b of bursts) {
+    const { p, n, age, color, scale, vel } = b;
+    if (b.prism) {
+      drawPrism(ctx, b, eye, aim, project);
+      continue;
+    }
     const delta = sub(p, eye);
     if (delta.dot(aim) < 0.45) continue;
     const point = project(p),
@@ -378,4 +416,104 @@ export function drawImpacts(
     }
   }
   ctx.restore();
+}
+
+// World-space flight, screen-space glints. No additional meshes or lights
+// per fleck. Older flecks fall back towards the local surface normal.
+function drawPrism(
+  ctx: CanvasRenderingContext2D,
+  b: Burst,
+  eye: Vec,
+  aim: Vec,
+  project: (p: Vec) => Vec,
+) {
+  const { p, n, age: t, color, vel } = b;
+  const depth = sub(p, eye).dot(aim);
+  if (depth < 0.35) return;
+  const big = b.prism === "break";
+  const h = ctx.canvas.height;
+  const unitPx = Math.min(0.46, 0.64 / depth) * h;
+  const { x, y } = project(p);
+  const glow = clamp(1 - t / (big ? 0.5 : 0.14));
+  const accent = color === "#ffb449" ? "#ff507a" : "#9872ff";
+  if (glow > 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const r = unitPx * (big ? 0.52 + 1.2 * t : 0.18 + 0.55 * t);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, "#fffdf2");
+    g.addColorStop(0.2, color);
+    g.addColorStop(0.65, color + "50");
+    g.addColorStop(1, accent + "00");
+    ctx.fillStyle = g;
+    ctx.globalAlpha = 0.84 * glow * glow;
+    ctx.fillRect(-r, -r, 2 * r, 2 * r);
+    if (big) {
+      const wave = unitPx * (0.18 + 1.37 * (1 - glow * glow * glow));
+      for (let i = 0; i < 2; i++) {
+        ctx.globalAlpha = glow * glow;
+        ctx.lineWidth = ((i ? 1 : 3) * h) / 650;
+        ctx.strokeStyle = i ? accent : color;
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          wave * (1 + 0.04 * i),
+          wave * (0.38 + 0.07 * i),
+          -0.28,
+          0,
+          tau,
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = glow;
+    ctx.scale(2.3, 0.055);
+    ctx.fillRect(-r, -r, 2 * r, 2 * r);
+    ctx.restore();
+  }
+  vel.forEach((d, i) => {
+    const life = (big ? 1 : 0.32) * (0.54 + (0.46 * ((i * 17) % 23)) / 22);
+    if (t >= life) return;
+    const fade = 1 - t / life;
+    const at = (s: number) =>
+      add(add(p, d, (1 - Math.exp(-3 * s)) / 3), n, -4 * s * s);
+    const head = at(t + 0.012),
+      tail = at(Math.max(0, t - 0.048 * fade));
+    if (sub(head, eye).dot(aim) < 0.28 || sub(tail, eye).dot(aim) < 0.28)
+      return;
+    const a = project(head),
+      z = project(tail);
+    const twinkle = Math.pow(Math.cos(13 * t + i * 1.7), 8);
+    const r = Math.max(
+      0.7,
+      unitPx * (big ? 0.028 : 0.016) * Math.sqrt(fade) * (0.65 + twinkle),
+    );
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(Math.atan2(z.y - a.y, z.x - a.x));
+    ctx.globalAlpha = fade * 0.69;
+    ctx.fillStyle = i % 4 === 0 ? accent : color;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.65);
+    ctx.lineTo(Math.hypot(z.y - a.y, z.x - a.x), 0);
+    ctx.lineTo(0, r * 0.65);
+    ctx.fill();
+    ctx.rotate(t * 8 + i);
+    ctx.globalAlpha = Math.sqrt(fade);
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.8, 0);
+    ctx.lineTo(0, -r * 0.7);
+    ctx.lineTo(r * 1.8, 0);
+    ctx.lineTo(0, r * 0.7);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(-r, -0.22 * r, 2 * r, 0.44 * r);
+    if (twinkle > 0.35) {
+      ctx.globalAlpha = fade * twinkle;
+      ctx.fillRect(-0.5, -3 * r, 1, 6 * r);
+      ctx.fillRect(-4 * r, -0.5, 8 * r, 1);
+    }
+    ctx.restore();
+  });
 }

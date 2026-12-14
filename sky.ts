@@ -1,3 +1,4 @@
+import { atmosphere, planetFor } from "./planet.ts";
 import { Sunlight, sunDirection, sunRadius, sunTint } from "./sunlight";
 import * as pc from "playcanvas";
 import { random } from "./rules.ts";
@@ -21,17 +22,16 @@ function stellarNoise(device: pc.GraphicsDevice) {
   tex.unlock();
   return tex;
 }
-const composite = `
+const sky = `
 varying vec2 vUv0;
-uniform sampler2D sceneTex;
+
 uniform sampler2D stars;
 uniform vec3 starDirection;
 uniform vec3 starTint;
 uniform float quality;
- uniform vec3 skyX;
+uniform vec3 skyX;
 uniform vec3 skyY;
 uniform vec3 skyZ;
-uniform vec2 pixel;
 uniform float motion;
 float noise(vec2 p){return texture2D(stars,p/1024.).r;}
 float cloud(vec2 p){
@@ -40,6 +40,7 @@ float cloud(vec2 p){
  for(int i=0;i<6;i++){if(quality<.5&&i==3)break; a+=abs(noise(z)-.49)*exp2(-.67*float(i));z=mat2(1.7,1.3,-1.3,1.7)*z+13.;}
  return a;
 }
+${atmosphere}
 vec3 space(vec3 r){
  // Sample directions directly. No angular cut at the rear meridian or poles.
  vec2 q=vec2(r.x+.43*r.z,r.y-.24*r.z)*vec2(5.,6.);
@@ -73,12 +74,21 @@ vec3 space(vec3 r){
  col=mix(col,vec3(1.4,.45+.72*plasma,.07+1.24*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
  col+=vec3(1.,.45,.08)*smoothstep(.87,1.,plasma)*corona;
  }
- return col;
+ return giant(r,col);
 }
+void main(){
+ vec2 p=vUv0*2.-1.;
+ gl_FragColor=vec4(space(normalize(skyZ+p.x*skyX+p.y*skyY)),0.);
+}`;
+const composite = `
+varying vec2 vUv0;
+uniform sampler2D sceneTex;
+uniform float quality;
+uniform vec2 pixel;
 void main(){
  vec4 src=texture2D(sceneTex,vUv0);
  vec2 p=vUv0*2.-1.;
- if(src.a<.002)src.rgb=space(normalize(skyZ+p.x*skyX+p.y*skyY));
+
  if(quality<.5){
  vec3 c=max(vec3(0.),(src.rgb-.15)*1.21+.129);
  gl_FragColor=vec4((1.-exp(-c*1.36))*vec3(1.25,1.24,1.3)*(1.-.12*dot(p,p)),1.);return;
@@ -136,7 +146,8 @@ void main(){
 export class Optics extends pc.PostEffect {
   private passes: pc.Shader[];
   private targets: pc.RenderTarget[] = [];
-  private stars: pc.Texture;
+  private skyMaterial: pc.ShaderMaterial;
+  planet = planetFor("VANTA-07");
   readonly sunlight: Sunlight;
   quality = 2;
   time = 0;
@@ -156,7 +167,59 @@ export class Optics extends pc.PostEffect {
         { aPosition: pc.SEMANTIC_POSITION },
       ),
     );
-    this.stars = stellarNoise(d);
+    // Opaque terrain draws first. The sky fills untouched pixels at far
+    // depth before the transparent world layer draws the mineral faces.
+    const material = (this.skyMaterial = new pc.ShaderMaterial({
+      uniqueName: "OrbitalSky",
+      attributes: { aPosition: pc.SEMANTIC_POSITION },
+      vertexGLSL: `attribute vec3 aPosition;varying vec2 vUv0;
+      void main(){vUv0=aPosition.xy*.5+.5;gl_Position=vec4(aPosition.xy,1.,1.);}`,
+      fragmentGLSL: sky,
+    }));
+    material.depthWrite = false;
+    material.depthFunc = pc.FUNC_LESSEQUAL;
+    material.cull = pc.CULLFACE_NONE;
+    const mesh = new pc.Mesh(d);
+    mesh.setPositions([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+    mesh.update();
+    const node = new pc.Entity("Orbital sky");
+    app.root.addChild(node);
+    const mi = new pc.MeshInstance(mesh, material, node);
+    mi.cull = false;
+    node.addComponent("render", {
+      layers: [pc.LAYERID_SKYBOX],
+      castShadows: false,
+      meshInstances: [mi],
+    });
+    const noise = stellarNoise(d);
+    material.setParameter("stars", noise);
+    material.setParameter("starDirection", [
+      sunDirection.x,
+      sunDirection.y,
+      sunDirection.z,
+    ]);
+    material.setParameter("starTint", sunTint);
+    app.on("prerender", this.updateSky, this);
+    app.once("destroy", () => {
+      noise.destroy();
+      material.destroy();
+    });
+  }
+  private updateSky() {
+    const material = this.skyMaterial;
+    const sy = Math.tan((this.cam.camera!.fov * Math.PI) / 360);
+    const dir = (v: pc.Vec3, s: number) => [v.x * s, v.y * s, v.z * s];
+    material.setParameter(
+      "skyX",
+      dir(this.cam.right, (sy * this.device.width) / this.device.height),
+    );
+    material.setParameter("skyY", dir(this.cam.up, sy));
+    material.setParameter("skyZ", dir(this.cam.forward, 1));
+    material.setParameter("motion", this.time);
+    material.setParameter("quality", this.quality);
+    material.setParameter("giantDir", this.planet.direction);
+    material.setParameter("giantBands", this.planet.bands);
+    material.setParameter("giantTint", this.planet.tint);
   }
   render(input: pc.RenderTarget, output: pc.RenderTarget, rect: pc.Vec4) {
     const w = input.width,
@@ -191,16 +254,7 @@ export class Optics extends pc.PostEffect {
     const [full, a, b] = this.targets;
     const set = (k: string, v: unknown) =>
       this.device.scope.resolve(k).setValue(v);
-    const dir = (v: pc.Vec3, s: number) => [v.x * s, v.y * s, v.z * s];
-    let sy = Math.tan((this.cam.camera!.fov * Math.PI) / 360);
-    set("skyX", dir(this.cam.right, (sy * w) / h));
-    set("skyY", dir(this.cam.up, sy));
-    set("skyZ", dir(this.cam.forward, 1));
-    set("motion", this.time);
     set("sceneTex", input.colorBuffer);
-    set("starDirection", dir(sunDirection, 1));
-    set("starTint", sunTint);
-    set("stars", this.stars);
     set("pixel", [1 / w, 1 / h]);
     set("quality", this.quality);
     if (!this.quality) {

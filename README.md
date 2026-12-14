@@ -1,10 +1,16 @@
-# SPOREFALL · 0.26.0
+# SPOREFALL · 0.27.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first contract after loading the page opens with a ten-second cinematic. Press Space, Enter or click to skip, or tap Skip on mobile. Your mission clock starts at landing. First-time players land on VANTA-07. Later contracts generate a belt automatically. Retry and Restart keep the current map and skip the cinematic. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Planetshine and crystal mining
+
+Each belt has its own [green planet](evidence/release27/planet.jpg). The seed sets its size, position, tilt, cloud patterns and colour. Retry keeps the same sky. The planet casts a soft green light on surfaces facing it.
+
+Look through the [crystal faces](evidence/release27/crystal.jpg) as you mine. [Glowing cracks](evidence/release27/chip.jpg) spread with damage. The [final break](evidence/release27/burst.jpg) sends out a ring of light and a spray of glinting fragments. Reduced motion turns off the moving clouds, pulse, ring and flying shards.
 
 ## Clean cuts and route guidance
 
