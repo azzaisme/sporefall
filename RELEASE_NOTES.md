@@ -1,3 +1,11 @@
+# SPOREFALL 0.22.0 · Clean cut
+
+- Hold right mouse to mine. When the white mark reaches gold, tap left mouse for an instant split, four extra Mycelite and up to eight shield. You get one try per crystal. Keep holding through a miss to finish mining.
+- Press F to light a nine-second path around rocks and mushroom trunks. Press again to cycle through local goals. Reduced motion keeps the arrows still.
+- Pick a world on the belt map to trace a path to the launch pad. The label names the next stop, including intermediate worlds on a longer trip.
+- Escape now returns from the title screen’s crew archive to the title screen. Saved custom controls keep their existing assignments when the route guide is added.
+- Distant planets and glowing crystals skip lighting calculations that do not affect their appearance.
+
 # SPOREFALL 0.21.0 · Return to sender
 
 - Dash into an incoming spore to send it back and refresh your dash. Watch for the Sporeling leading its third shot.

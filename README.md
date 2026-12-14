@@ -1,10 +1,16 @@
-# SPOREFALL · 0.21.0
+# SPOREFALL · 0.22.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Clean cuts and route guidance
+
+For a [clean cut](evidence/release22/precision.jpg), keep the mining beam on a crystal. Tap left mouse as the white mark crosses the gold band. The crystal splits and you immediately gain four bonus Mycelite and up to eight shield. Each crystal gives you one try. If you miss, keep mining for the usual payout.
+
+Press F for a [nine-second trail](evidence/release22/route.jpg). Tap again to cycle through nearby objectives, launch pads, stations and ore. Select a destination on the Tab map to get directions to the launch pad on each leg of the trip.
 
 ## Last Light is calling
 
@@ -97,6 +103,8 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | Mouse • WASD | Look and move around the sphere |
 | Shift • Space • Q | Sprint, jump and dash |
 | C • Space | Slide or slam, then vault or rebound |
+| F | Show a trail or cycle targets |
+| Hold right mouse and tap left in gold | Clean cut |
 | Hold right mouse | Mine crystals within 9 m, then move near loose shards |
 | Left mouse • R | Fire and reload. Click for each Scatter Drill or Arc Driver shot |
 | 1, 2, 3 or mouse wheel | Select an owned weapon |
@@ -109,6 +117,7 @@ Settings include quality, field of view, sensitivity, Y inversion, audio levels,
 
 ## Build and test
 
+- `BASE=http://localhost:5173 node precision.mjs` tests mining inputs, archive navigation, surface routes and map waypoints on a running dev server. Set CAPTURE=1 to save screenshots.
 - `node movement.mjs` exercises the new controls with real keyboard events and checks audio playback and the log. Set FAST=1 to skip screenshots. The slam targets are staged for this test.
 
 - `npm run typecheck` and `npm test` check TypeScript and pure rules.

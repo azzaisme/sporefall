@@ -39,3 +39,16 @@ The same four-pose development benchmark on SwiftShader at 800 × 450 High, fixe
 | Heart arena | 2,372 | 1,440 | 1,608 | +11.6% |
 
 See [the measured frames](evidence/release21/frames.json). The new surface detail carries a rendering cost. No hardware frame rate is implied. Adaptive resolution is excluded from these measurements. During ordinary play it responds to accumulated slow frames, so uneven frame pacing can trigger adjustment. It keeps the HUD at display resolution and gives the renderer a recovery interval before scaling up again.
+
+## 0.22.0 · Lighting cost
+
+High quality, 800 × 450, Chromium with SwiftShader, adaptive resolution off. Eight timed frames per fixed view after warmup, with no route active. Each sample includes waiting for the WebGL fence. The median uses nearest rank. With only eight frames the reported p95 is the slowest sample.
+
+| Scene | 0.21 median ms | 0.22 median ms | Change | Slowest ms, 0.21 → 0.22 |
+| --- | ---: | ---: | ---: | ---: |
+| Safehaven | 1535.8 | 1141.2 | −25.7% | 1766.1 → 1851.4 |
+| First contact | 1279.9 | 968.8 | −24.3% | 1511.7 → 1148.1 |
+| Flight | 340.6 | 291.3 | −14.5% | 389.7 → 471.5 |
+| Heart arena | 1607.8 | 1346.2 | −16.3% | 1796.8 → 1829.3 |
+
+The [previous samples](evidence/release21/frames.json) and [new samples](evidence/release22/frames.json) have matching draw and triangle counts. Distant bodies and emissive crystals now skip local lighting work. The flight screenshots matched pixel for pixel. Differences in Safehaven and the arena were concentrated in the updated HUD text. Three scenes had a slower worst frame. These short software runs show a reduction in median cost, with hardware frame pacing still to verify.
