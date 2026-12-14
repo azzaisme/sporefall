@@ -1,4 +1,11 @@
 import {
+  shoulder,
+  sizes,
+  exposed,
+  armourAfter,
+  plateStrength,
+} from "./armour.ts";
+import {
   actionsByKey,
   defaultKeys,
   parseKeys,
@@ -51,7 +58,7 @@ import {
   tau,
   type Vec,
 } from "./art";
-import { make, universe, Item, World } from "./world";
+import { cachedMesh, make, universe, Item, World } from "./world";
 import { Optics } from "./sky";
 import {
   impact,
@@ -61,6 +68,7 @@ import {
   drawImpacts,
   impactLights,
   impactCounts,
+  shedPlate,
   fractureOre,
   chipCount,
 } from "./impacts";
@@ -386,12 +394,18 @@ function damage(
   crit = false,
   contact?: Vec,
   counter = false,
+  slot = -1,
 ) {
   if (!isFinite(o.hp) || o.hp <= 0) return;
+  const power = d,
+    breach = exposed(o.broken, slot);
   if (o.t == "enemy") {
     const reaction = response(o, frontal(o), crit);
     if (!counter) {
-      d *= reaction.factor * (crit && reaction.factor <= 1 ? 1.5 : 1);
+      if (breach) {
+        d *= 2.25;
+        crit = true;
+      } else d *= reaction.factor * (crit && reaction.factor <= 1 ? 1.5 : 1);
       crit ||= reaction.factor > 1;
       if (reaction.interrupt) {
         o.wind = o.volley = 0;
@@ -445,6 +459,27 @@ function damage(
         0.46,
       );
     impactsThisTick.set(o, { sum: d, label: particles[index] });
+  }
+  if (o.t === "enemy" && o.hp > 0) {
+    const before = o.broken;
+    o.broken = armourAfter(before, o.wear, slot, power, o.hp, o.max, o.i);
+    const hpPerPlate = plateStrength(o.i, o.max);
+    o.e.render!.meshInstances[0].setParameter(
+      "plateWear",
+      o.wear.map((d) => Math.min(1, d / hpPerPlate)),
+    );
+    if (o.broken !== before) {
+      o.e.render!.meshInstances[0].mesh = cachedMesh(
+        "enemy",
+        o.i + 5 * o.broken,
+      );
+      for (const side of [0, 1])
+        if (exposed(before ^ o.broken, side)) shedPlate(o, side, eye, right);
+      if (opt.Hints && bonusTime < 0.5) {
+        bonus = "PLATE BROKEN   /   HIT TEAL";
+        bonusTime = 0.84;
+      }
+    }
   }
   if (o.hp > 0) return;
   if (o.t === "enemy") {
@@ -535,7 +570,8 @@ function capCenter(o: Item) {
   return o.e.getWorldTransform().transformPoint(v(0, 2.44, 0.11));
 }
 function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
-  let dist = range,
+  let slot = -1,
+    dist = range,
     obj: Item | undefined;
   for (let o of w.items) {
     if (
@@ -553,7 +589,26 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
     // The moving cap extends above the body. Test it in its animated pose.
     if (o.t === "enemy" && o.i === 1)
       t = Math.min(t, sphere(a, d, capCenter(o), 0.57));
+    let plate = -1;
+    if (o.t === "enemy") {
+      // Transform the ray into the same pose as the plates, including squash and recoil.
+      const inverse = new pc.Mat4().invert(o.e.getWorldTransform());
+      const start = inverse.transformPoint(a),
+        dir = inverse.transformVector(d);
+      const scale = dir.length();
+      dir.normalize();
+      for (const side of [0, 1]) {
+        const r = sizes[o.i] * (exposed(o.broken, side) ? 0.28 : 0.405);
+        const distance =
+          sphere(start, dir, v(...shoulder(o.i, side)), r) / scale;
+        if (distance < t) {
+          plate = side;
+          t = distance;
+        }
+      }
+    }
     if (t < dist) {
+      slot = plate;
       dist = t;
       obj = o;
     }
@@ -567,7 +622,7 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
         break;
       }
     }
-  return { obj, p: add(a, d, dist), dist };
+  return { obj, p: add(a, d, dist), dist, slot: obj ? slot : -1 };
 }
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
@@ -613,7 +668,7 @@ function shoot() {
   if (mine) {
     if (laser <= 0) {
       laser = drive.active ? 0.05 : 0.1;
-      let { obj, p } = ray(eye, aim, 9);
+      let { obj, p, slot } = ray(eye, aim, 9);
       spark(muzzle, p, "#43ffee");
       tone(142, 0.16, 236, "triangle", 0.13);
       if (obj)
@@ -622,6 +677,8 @@ function shoot() {
           4 * (1 + 0.35 * rank[8]) * (obj.t == "enemy" ? 0.2 : 1),
           false,
           p,
+          false,
+          slot,
         );
     }
     return;
@@ -647,7 +704,7 @@ function shoot() {
     let d = unit(
       add(add(aim, right, s * Math.sin(a)), cross(right, aim), s * Math.cos(a)),
     );
-    let { obj, p, dist } = ray(eye, d, [45, 20, 28][gun]);
+    let { obj, p, dist, slot } = ray(eye, d, [45, 20, 28][gun]);
     spark(
       muzzle,
       p,
@@ -674,8 +731,12 @@ function shoot() {
           : gun
             ? 1
             : 1 - 0.25 * clamp((dist - 30) / 15)),
-      obj.t == "enemy" && sub(p, obj.pos).dot(obj.n) > 0.44 * obj.rad,
+      obj.t == "enemy" &&
+        slot < 0 &&
+        sub(p, obj.pos).dot(obj.n) > 0.44 * obj.rad,
       p,
+      false,
+      slot,
     );
     if (gun == 2 && obj.t == "enemy") {
       let left = 2;
@@ -1498,7 +1559,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.16</footer>",
+      " &nbsp; / &nbsp; V 0.17</footer>",
   );
 }
 function newSeed() {
@@ -1739,12 +1800,14 @@ function bestiary() {
     "help",
     "Wildlife",
     () =>
+      "<p>Focus on either shoulder plate to knock it off. Hit the exposed teal spot for 2.25× damage, even through Bulwark armour.</p>" +
       species
         .map(
           (name, i) =>
             "<p><strong>" + name + "</strong> &nbsp; " + guide[i] + "</p>",
         )
-        .join("") + btn("Field guide", help, true),
+        .join("") +
+      btn("Field guide", help, true),
     true,
   );
 }
@@ -2574,25 +2637,38 @@ function draw() {
       if (!a && w.list("terminal")[0])
         marker(w.list("terminal")[0], "Station", "#62fff9");
     }
-    let { obj, dist } = ray(eye, aim, 45);
+    let { obj, dist, slot } = ray(eye, aim, 45);
     if (obj && isFinite(obj.hp)) {
       let enemy = obj.t === "enemy",
         ore = obj.t === "ore",
-        t = ore
-          ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
-          : obj.t === "crown"
-            ? "Crown   ·   Break to interrupt"
-            : enemy
-              ? species[obj.i] +
-                (opt.Hints
-                  ? "   ·   " +
-                    (opening(obj, frontal(obj)) ||
-                      (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
-                        ? "Break gold crown"
-                        : tips[obj.i]))
-                  : "")
-              : obj.t,
-        accent = ore ? "#51faff" : "#ff6487";
+        t =
+          slot >= 0
+            ? species[obj.i] +
+              (exposed(obj.broken, slot)
+                ? "  ·  WEAK SPOT  ×2.25"
+                : "  ·  Plate " +
+                  Math.ceil(plateStrength(obj.i, obj.max) - obj.wear[slot]))
+            : ore
+              ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
+              : obj.t === "crown"
+                ? "Crown   ·   Break to interrupt"
+                : enemy
+                  ? species[obj.i] +
+                    (opt.Hints
+                      ? "   ·   " +
+                        (opening(obj, frontal(obj)) ||
+                          (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
+                            ? "Break gold crown"
+                            : tips[obj.i]))
+                      : "")
+                  : obj.t,
+        accent = exposed(obj.broken, slot)
+          ? "#36ffe1"
+          : slot >= 0
+            ? "#ffbc74"
+            : ore
+              ? "#51faff"
+              : "#ff6487";
       let value = Math.ceil(obj.hp) + " / " + obj.max;
       ctx.save();
       ctx.font = "500 13px Space Grotesk";
@@ -3149,6 +3225,97 @@ if (import.meta.env.DEV && location.search == "?qa") {
         app.renderNextFrame = true;
       }
       // Controlled timing fixtures use normal key events and fixed simulation steps.
+      if (cmd.startsWith("plate:")) {
+        app.timeScale = 0;
+        for (const a of w.items)
+          if (a.hp > 0 && ["enemy", "ore"].includes(a.t)) a.kill();
+        const kind = Number(cmd.slice(6));
+        const o = new Item(
+          w,
+          "enemy",
+          unit(add(n, forward, (kind >= 3 ? 6 : 4.4) / w.r)),
+          kind,
+        );
+        o.hp = o.max = [42, 65, 78, 180, 450][kind];
+        o.age = 2;
+        o.timer = 10;
+        o.heading = unit(flat(sub(n, o.n), o.n));
+        o.e.lookAt(sub(o.e.getPosition(), o.heading), o.n);
+        o.e.setLocalScale(1.04, 0.94, 1);
+        o.e.rotateLocal(4, 0, 6);
+        clearImpacts();
+        particles = [];
+        bonusTime = 0;
+        point(o.e.getWorldTransform().transformPoint(v(...shoulder(kind, 0))));
+        check(ray(eye, aim, 20).slot === 0, "plate aim " + kind);
+      }
+      if (
+        cmd === "peel" ||
+        cmd === "punish" ||
+        cmd === "reveal" ||
+        cmd === "drift"
+      ) {
+        const o = w.list("enemy")[0];
+        const target = () =>
+          o.e.getWorldTransform().transformPoint(v(...shoulder(o.i, 0)));
+        if (cmd === "peel") {
+          for (let k = 0; k < 8 && !o.broken; k++) {
+            cool = 0;
+            impactsThisTick.clear();
+            trigger = true;
+            shoot();
+          }
+          check(
+            o.broken === 1 && chipCount() === (opt["Reduced motion"] ? 0 : 1),
+            "targeted plate " + o.i,
+          );
+        }
+        if (cmd === "reveal") {
+          for (let k = 0; k < 26; k++) step();
+          point(target());
+          check(ray(eye, aim, 20).slot === 0, "moving socket");
+          check(
+            ray(eye, unit(sub(o.pos, eye)), 20).slot === -1,
+            "body separation",
+          );
+          const far = o.e
+            .getWorldTransform()
+            .transformPoint(v(...shoulder(o.i, 1)));
+          check(
+            ray(eye, unit(sub(far, eye)), 20).slot === 1,
+            "opposite plate intact",
+          );
+        }
+        if (cmd === "punish") {
+          const before = o.hp;
+          cool = 0;
+          impactsThisTick.clear();
+          trigger = true;
+          shoot();
+          check(
+            Math.abs(Math.max(0, before - 31.5) - o.hp) < 0.001,
+            "teal multiplier " + o.i,
+          );
+          for (let k = 0; k < 80; k++) step();
+          check(chipCount() === 0, "shell cleanup");
+        }
+        if (cmd === "drift") for (let k = 0; k < 4; k++) step();
+      }
+      if (cmd === "plateFrame") {
+        for (let k = 0; k < 3; k++) {
+          const o = w.list("enemy")[0];
+          if (o)
+            point(
+              o.e.getWorldTransform().transformPoint(v(...shoulder(o.i, 0))),
+            );
+          fire =
+            (elapsed > 0.15 && elapsed < 0.48) ||
+            (elapsed > 1.06 && elapsed < 1.15);
+          step();
+        }
+        fire = false;
+        app.renderNextFrame = true;
+      }
       if (cmd === "mineFrame") {
         app.timeScale = 0;
         if (!mined) point(w.list("ore")[0].pos);

@@ -38,6 +38,8 @@ export class Item {
   buds: Item[] = [];
   gait = new Float32Array(4);
   recoil = 0;
+  broken = 0;
+  wear = [0, 0];
   trailHP = 0;
   lastDamage = -1;
   recovery = 0;

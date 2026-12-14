@@ -1,3 +1,9 @@
+# SPOREFALL 0.17.0 · Breakable armour
+
+- Aim at either shoulder. Teal cracks spread across the plate before it breaks away with a sharp snap.
+- Track the glowing spot under the missing plate for 2.25× damage. The opposite shoulder keeps its own armour and durability.
+- Check the target bar for plate strength or a weak spot confirmation. Reduced motion keeps the damage visible and skips the flying plates.
+
 # SPOREFALL 0.16.0 · Crystal fracture
 
 - Watch the cracks spread while mining. Tips break free as the beam cuts through each cluster. The final impact sends the remaining pieces bouncing across the surface.

@@ -1,3 +1,4 @@
+import { shoulder, heights, sizes, exposed } from "./armour.ts";
 import { segments, mineralColors } from "./fracture.ts";
 import * as pc from "playcanvas";
 import { random } from "./rules.ts";
@@ -65,7 +66,7 @@ export function init(a: pc.Application) {
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
- uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -153,6 +154,16 @@ export function init(a: pc.Application) {
  float reveal=vulnerable>1.5?smoothstep(2.08,2.34,local.y):.62*rim+.55*c.a;
  result+=vec3(1.,.61,.09)*reveal;
  }
+ if(kind==18.||kind==19.){
+ float wear=kind==18.?plateWear.x:plateWear.y;
+ if(wear>.01){
+ float split=local.y+.36*local.x+.18*local.z+.054*abs(sin(local.x*22.+local.z*19.));
+ float seam=abs(fract(split*3.7)-.5);
+ result*=1.-.4*wear;
+ result+=vec3(.04,1.,.86)*smoothstep(.0,.48,wear)*(1.-smoothstep(.018,.04+wear*.052,seam));
+ }
+ }
+ if(kind==17.)result=c.rgb*(1.15+.32*beat)+vec3(.0,.29,.21)*rim;
  if(rupture>0.){
  float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
  if(seam<0.) discard;
@@ -201,6 +212,7 @@ export function init(a: pc.Application) {
   texture.unlock();
   mat.setParameter("vulnerable", 0);
   mat.setParameter("rupture", 0);
+  mat.setParameter("plateWear", [0, 0]);
   mat.setParameter("fracture", 0);
   mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);
@@ -632,6 +644,46 @@ export function mushroom(
     }
   }
 }
+// Build the same ridged shell at its shoulder and around the debris pivot.
+function carapace(g: Shape, i: number, slot: number, o: Vec) {
+  const r = sizes[i],
+    sign = slot ? 1 : -1,
+    normal = unit(v(sign * 0.62, 0.39, 1)),
+    x = unit(cross(up, normal)),
+    y = cross(normal, x);
+  const point = (a: number, b: number, c: number) =>
+    add(add(add(o, x, a * r), y, b * r), normal, c * r);
+  const shell = [0xbe4677, 0x818e42, 0xb43591, 0xe2a66a, 0xc22a52][i];
+  const ring = Array.from({ length: 8 }, (_, k) => {
+    const angle = (k * tau) / 8;
+    return point(
+      0.43 * Math.cos(angle),
+      0.46 * Math.sin(angle),
+      k % 2 ? 0.015 : -0.055,
+    );
+  });
+  const tip = point(sign * 0.05, 0.06, 0.34),
+    back = point(0, 0, -0.17);
+  for (let k = 0; k < 8; k++) {
+    const a = ring[k],
+      b = ring[(k + 1) % 8];
+    g.tri(a, b, tip, normal, k % 2 ? shell : 0x59213c, 0.08);
+    g.tri(b, a, back, mul(normal, -1), 0x38142e, 0.03);
+    g.tube(a, b, 0.025 * r, 0.025 * r, 0xffbf81, 0.34, 4);
+  }
+  g.sweep(
+    [
+      point(-sign * 0.22, 0.14, 0.16),
+      tip,
+      point(sign * 0.32, 0.46, [0.33, 0.3, 0.5, 0.38, 0.56][i]),
+    ],
+    [0.07 * r, 0.135 * r, 0.004 * r],
+    [shell, 0xffbe81],
+    0.12,
+    6,
+  );
+}
+
 export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
@@ -810,10 +862,14 @@ export function model(t: string, i = 0) {
         cyan,
         1,
       );
+  } else if (t === "carapace") {
+    carapace(g, i % 5, Math.floor(i / 5), v());
   } else if (t == "enemy") {
+    const mask = Math.floor(i / 5);
+    i %= 5;
     let c = [0xff660e, 0x9fe920, 0xfd2a88, 0xff9834, 0xff293b][i],
-      h = [0.62, 1, 0.73, 0.87, 1.36][i],
-      r = [0.59, 0.57, 0.66, 0.99, 1.26][i];
+      h = heights[i],
+      r = sizes[i];
     const body = [0x762054, 0x344636, 0x772263, 0x5f363a, 0x681035][i],
       shell = i === 3 ? 0xeab885 : body;
     const at = (x: number, y: number, z: number) => v(x * r, h + y * r, z * r);
@@ -978,6 +1034,35 @@ export function model(t: string, i = 0) {
           8,
         );
       }
+    }
+    for (const slot of [0, 1]) {
+      const center = v(...shoulder(i, slot));
+      if (!exposed(mask, slot)) {
+        g.kind = 18 + slot;
+        carapace(g, i, slot, center);
+        g.kind = 2;
+        continue;
+      }
+      const normal = unit(v((slot ? 1 : -1) * 0.62, 0.39, 1));
+      g.orb(
+        add(center, normal, -0.13 * r),
+        0.37 * r,
+        0.37 * r,
+        0x260921,
+        0.02,
+        12,
+      );
+      g.kind = 17;
+      g.orb(center, 0.274 * r, 0.274 * r, 0x00f5da, 1, 12);
+      g.orb(
+        add(center, normal, 0.183 * r),
+        0.133 * r,
+        0.133 * r,
+        0xdcffff,
+        1,
+        9,
+      );
+      g.kind = 2;
     }
     if (i == 1) mushroom(g, p(h), up, 1.48, c, true);
     if (i === 4) {

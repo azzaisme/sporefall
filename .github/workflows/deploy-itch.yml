@@ -60,6 +60,8 @@ jobs:
           node crown.mjs
           node gems.mjs
           REDUCED=1 node gems.mjs
+          FAST=1 node armour.mjs
+          REDUCED=1 node armour.mjs
           node endurance.mjs
           node matrix.mjs
 

@@ -179,3 +179,17 @@ test("all 24 crystal pieces detach once across gradual or instant breaks", () =>
     }
   }
 });
+import { exposed, armourAfter, plateStrength } from "./armour.ts";
+test("aimed armour damage persists on one side and never restores a lost plate", () => {
+  for (let i = 0; i < 5; i++) {
+    const wear = [0, 0],
+      power = plateStrength(i, 100);
+    let mask = armourAfter(0, wear, 1, power - 1, 96, 100, i);
+    assert.equal(mask, 0);
+    mask = armourAfter(mask, wear, 1, 1, 90, 100, i);
+    assert.ok(exposed(mask, 1) && !exposed(mask, 0) && !exposed(mask, -1));
+    assert.equal(armourAfter(mask, wear, -1, 9, 60, 100, i), 2);
+    assert.equal(armourAfter(mask, wear, -1, 9, 35, 100, i), 3);
+    assert.equal(armourAfter(0, [0, 0], -1, 50, 50, 100, i), 1);
+  }
+});

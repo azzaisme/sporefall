@@ -1,8 +1,11 @@
-# SPOREFALL 0.16.0 • verification scope
+# SPOREFALL 0.17.0 • verification scope
 
 Environment: Linux x64, two virtual CPU cores, Chromium 156.0.8078.79 headless with software WebGL via SwiftShader. Node 24.22.3.
 
 ## Checks completed
+
+- The 0.17 armour fixture stages each species with a tilted pose and nonuniform scale. It fires at one plate using the game raycast, checks the resulting mask and loose piece count, advances the enemy, then checks the moving target, body and opposite shoulder separately. The next targeted shot takes 31.5 HP from a surviving enemy or finishes one with less health. The test controls aim and resets the fire cooldown. The separate Bulwark capture uses the normal firing cadence.
+- The pure test checks focused and indirect breaks across all five species. The existing combat test exercises collapse and cleanup separately.
 
 - The 0.16 crystal test uses the mining beam on the starting deposit, checks the delayed bar at 16 HP and follows the final break through debris cleanup. One deposit pays 16 Mycelite. The same test applies staged hits of 10 and 35 to a full 40-point shield and checks the damage type and depletion warning. See evidence/chip.jpg, fracture.jpg, shieldHit.jpg and healthHit.jpg.
 - The fracture schedule test checks that each of the 24 pieces detaches once for each deposit tier, including fractional damage, large hits and instant destruction. The transient geometry is capped at 48 pieces and does not enter the gameplay item list.
@@ -15,13 +18,13 @@ Environment: Linux x64, two virtual CPU cores, Chromium 156.0.8078.79 headless w
 
 - The Chromium wildlife fixture checks the guide, bite and retreat, a three-shot volley and cap interruption, landing damage with and without aerial disruption, Bulwark armour and missed charge, and the enraged Nodekeeper cycle. It steps one enemy at a time and holds spawned projectiles still to count them. See evidence/charge.jpg. The contract driver separately exercises mixed waves. These checks do not measure difficulty for human players.
 
-- The opening combat fixture follows a Skitter through a hit, lethal shot, shell breakup and cleanup. It checks that the defeat registers once and the creature leaves the live list immediately. See evidence/strike.jpg and evidence/shatter.jpg. Reduced motion skips the flying pieces. The audio test checks twelve cues for distinct signals, finite samples, bounded peaks and quiet endpoints. Playback on speakers and headphones still needs human evaluation.
+- The opening combat fixture follows a Skitter through a hit, lethal shot, shell breakup and cleanup. It checks that the defeat registers once and the creature leaves the live list immediately. See evidence/strike.jpg and evidence/shatter.jpg. Reduced motion skips the flying pieces. The audio test checks thirteen cues for distinct signals, finite samples, bounded peaks and quiet endpoints. Playback on speakers and headphones still needs human evaluation.
 
 - In the timing fixture, Chromium sent R during a normal reload, tried again after an early miss and verified normal completion. A separate well-timed press refilled immediately. A Q dash against a winding-up Bulwark interrupted the attack, reduced its HP from 180 to 80, restored shield from 10 to 22 and reset the dash. See evidence/reload.jpg, counter.jpg and impact.jpg. These are staged tests. Human timing and comfort remain unverified.
 
 - On default Contractor, VANTA-07, the same opening driver went from 21 M with no affordable weapon upgrades in 0.10 to 56 M with four in 0.11. It purchased Weapon Power, completed a three-ring flight with six seconds of boost, then took a hands-off flight with zero rings. A fresh run broke the first deposit with a Q keypress. See fun.mjs. The driver supplies steering inputs at each gate. Human reaction time, enjoyment, sound and tuning remain unverified.
 
-- The previous build installed from a clean directory with npm ci --offline. The update kept those pinned dependencies. Checks included TypeScript checking, twelve passing Node tests, production build and ZIP integrity test.
+- The previous build installed from a clean directory with npm ci --offline. The update kept those pinned dependencies. Checks included TypeScript checking, thirteen passing Node tests, production build and ZIP integrity test.
 - Seed coverage includes 1,000 generated graphs, checking distances, bidirectional edges, connectivity and routes to extraction. Pure tests also cover score, magazine rounding, channel reset, seed determinism and the wave table.
 - The development-only driver exercised the live fixed-step simulation at 60 steps per game second. On VANTA-07, Surveyor, it mined the first deposit, fired the starter carbine, walked to launch/interaction points, flew via Glass Reef to The Graft, Violet Lung, Marrow Knot and Last Light, shot the tendrils, cleared each set of waves, held E, survived the countdown and boarded. It reached the escape sequence after 131.10 simulated seconds, 414 shots and 63 kills. The browser displayed victory. Same-seed retry followed by mining and standing still reached defeat after 20.30 simulated seconds. See evidence/win.jpg and evidence/loss.jpg. The driver directly aims and calls the launch function for valid edges. This measures progression logic. It does not measure human play time or difficulty.
 - Earlier test failures included a shader declaration collision, a low-resolution canvas, and a bot that stopped holding E too early after taking damage. These were corrected and retested. A single generated JS chunk exceeds Vite's default warning threshold. The archive contains relative paths, bundled fonts and licenses, and index.html at the root. The QA driver is stripped from production.

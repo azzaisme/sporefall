@@ -8,6 +8,7 @@ export const lengths = {
   shell: 0.17,
   weak: 0.27,
   stone: 0.17,
+  splinter: 0.43,
   crystal: 0.23,
   fracture: 0.75,
   shatter: 0.54,
@@ -107,6 +108,21 @@ export function synth(cue: Cue) {
         sweep(f * 1.05, f, 0.004, 0.053, 0.24, delay);
         sweep(f * 2.31, f * 2.3, 0.003, 0.044, 0.13, delay);
         crack(1400, 8000, 0.014, 0.48, delay);
+      }
+      break;
+    case "splinter":
+      crack(240, 7400, 0.032, 1.3);
+      sweep(440, 86, 0.017, 0.067, 0.78);
+      for (let j = 0; j < 5; j++) {
+        crack(950, 6400, 0.016, 0.59, 0.019 + j * 0.023);
+        sweep(
+          1160 + j * 110,
+          820 + j * 120,
+          0.008,
+          0.054,
+          0.16,
+          0.028 + j * 0.026,
+        );
       }
       break;
     case "stone":

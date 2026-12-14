@@ -1,3 +1,4 @@
+import { shoulder } from "./armour.ts";
 import { add, sub, mul, cross, unit, v, tau, type Vec } from "./art";
 import { segments, stageAt, mineralColors } from "./fracture.ts";
 import { cachedMesh, make, type Item } from "./world";
@@ -127,6 +128,28 @@ export function fractureOre(
       bounced: false,
     });
   }
+}
+export function shedPlate(o: Item, slot: number, eye: Vec, right: Vec) {
+  const pose = o.e.getWorldTransform();
+  const p = pose.transformPoint(v(...shoulder(o.i, slot)));
+  const sign = slot ? 1 : -1;
+  const out = unit(pose.transformVector(v(sign, 0.32, 0.24)));
+  spray(p, o.n, "#36ffdc", 0.82);
+  playCue("splinter", 0.76, unit(sub(p, eye)).dot(right), 1.18 - o.i * 0.09);
+  if (prefs["Reduced motion"]) return;
+  if (chips.length >= 48) chips.shift()!.e.destroy();
+  const e = make("carapace", o.i + slot * 5, o.w.root);
+  e.setPosition(p);
+  e.setRotation(o.e.getRotation());
+  chips.push({
+    e,
+    world: o.w,
+    velocity: add(mul(out, 3.9), o.n, 2.65),
+    spin: sign * 445,
+    age: 0,
+    life: 0.94,
+    bounced: false,
+  });
 }
 function tickChips(dt: number) {
   for (let i = chips.length - 1; i >= 0; i--) {

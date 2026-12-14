@@ -1,4 +1,4 @@
-# SPOREFALL · 0.16.0
+# SPOREFALL · 0.17.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -17,6 +17,14 @@ Open the belt map with Tab before launching. Follow each glowing pink link out f
 | Marrow Knot | Rewarded kills deal 24 damage to nearby enemies in sight within 5 m. These bursts cannot trigger more bursts. |
 
 In Settings → Keyboard controls, reassign movement, jump, sprint, interact, reload or dash. Choosing an occupied key swaps the two actions. Escape cancels the change. The guide below uses defaults.
+
+## Breakable armour
+
+Each species has two shoulder plates. Aim at a plate to see its remaining strength next to the creature's name. Repeated hits open teal cracks and knock the plate loose. Hit the bright teal spot underneath for **2.25× base damage**. This replaces the ordinary damage multiplier for that hit, including the Bulwark's frontal protection. Body hits still follow the species rules below.
+
+The first plate also gives way by 72% health and both are gone by 38% health if the enemy survives. Damage to either side persists until death. Reduced motion hides airborne pieces while keeping the exposed spots and the damage bonus.
+
+See [intact armour](evidence/armoured.jpg), [the break](evidence/shedding.jpg) and [the exposed spot](evidence/weakspot.jpg). With Vite running, use `node armour.mjs` or `REDUCED=1 node armour.mjs` to check all five species. `node armour-clip.mjs` captures the staged Bulwark sequence in release/armour.
 
 ## Wildlife and weaknesses
 
