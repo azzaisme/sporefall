@@ -26,7 +26,11 @@ export const colors = [
   ],
   caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c];
 let shared: pc.ShaderMaterial[];
-let app: pc.Application, mat: pc.ShaderMaterial, creature: pc.ShaderMaterial;
+let app: pc.Application,
+  mat: pc.ShaderMaterial,
+  creature: pc.ShaderMaterial,
+  crystal: pc.ShaderMaterial,
+  distant: pc.ShaderMaterial;
 export function init(a: pc.Application) {
   app = a;
   mat = new pc.ShaderMaterial({
@@ -99,7 +103,7 @@ export function init(a: pc.Application) {
  vec3 eye=normalize(view_position-p);
  float dist=distance(view_position,p);
  vec3 light=normalize(vec3(.541,.32,-1.));
- vec3 w=pow(abs(n),vec3(5.));w/=max(.001,w.x+w.y+w.z);
+ vec3 w=n*n;w=w*w*abs(n);w/=max(.001,w.x+w.y+w.z);
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
  bool ground=kind==8.;bool rock=kind==1.||ground;
@@ -112,9 +116,47 @@ export function init(a: pc.Application) {
  vec3 N=normalize(n+(tex-.5)*(rock?.62:alloy?.078:.15)+(dust-.5)*.11);
  float d=max(0.,dot(N,light)),rim=pow(1.-clamp(abs(dot(N,eye)),0.,1.),3.);
  float gloss=pow(max(0.,dot(N,normalize(eye+light))),alloy?39.:organic?34.:16.);
+ #ifdef CRYSTAL
+ vec3 result=vec3(0.);
+ if(kind==4.){
+ float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
+ float core=clamp(surface.y*.56+.2+.38*sin(local.y*4.+dot(local,vec3(2.2,-.5,4.5)))+.24*tex.r,0.,1.);
+ float edge=pow(max(0.,1.-abs(dot(n,eye))),2.);
+ float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
+ vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
+ // Internal bands shift in opposite directions on adjacent facets.
+ vec3 refracted=refract(-eye,n,.69);
+ vec3 inside=local+refracted*(.32+.23*facet);
+ float band=abs(fract(dot(inside,vec3(.93,1.57,-.66))+.12*tex.r)-.5);
+ float caustic=1.-smoothstep(.0,.047,band);
+ vec3 glass=mix(deep,c.rgb,clamp(core*.52+facet*.26+.22*step(.48,band+facet*.36),0.,1.));
+ glass+=vec3(.06,.51,.46)*caustic*(.36+.64*edge);
+ glass*=vec3(.46,1.06,1.12);
+ float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
+ glass+=vec3(.26,.66,.72)*pow(max(0.,1.-vein*2.),16.)*(.2+facet*.7);
+ glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
+ glass+=vec3(.42,.55,.72)*edge+pow(facet,6.)*.19+sparks*.76+gloss*.75;
+ glass+=vec3(.28,.5,.45)*pow(abs(dot(refracted,light)),12.);
+ result=glass*(.58+facet*.45+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
+ }
+ if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
+ if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
+ if(kind==4. && fracture>0.){
+ // Object-space branching seams stay attached as the camera moves.
+ float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
+ float distToCut=abs(fract(seam*1.92+.18)-.5)*.52;
+ float branch=abs(fract((local.x+.45*local.y+.13*sin(local.y*9.+local.z*3.))*2.2)-.5)*.45;
+ float gap=min(distToCut,branch+.18*max(0.,distToCut-fracture*.16));
+ float crack=1.-smoothstep(.005,.012+.012*fracture,gap);
+ result=mix(result,vec3(.016,.008,.09),crack);
+ result+=vec3(1.,.74,.3)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
+ }
+ #else
  float grain=alloy?.93+.12*tex.b:rock?.32+.64*strata+.3*dust.r:.7+.53*tex.r;
  vec3 sun=vec3(1.,.54,.22),rose=vec3(1.,.125,.52);
  float bounce=0.;float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
+ vec3 lightPool=vec3(0.);
+ #ifndef DISTANT
  if(ground && radial.y>.57){
   vec2 uv=(p.xz-planet.xz)/24.+.5;
   vec2 border=abs(uv-.5);
@@ -123,7 +165,6 @@ export function init(a: pc.Application) {
   occ*=1.-.87*garden.g;
   bounce=garden.b;
  }
- vec3 lightPool=vec3(0.);
  if(dist<23.){
 ${Array.from(
   { length: 10 },
@@ -148,6 +189,7 @@ ${Array.from(
  vec3 flash=flare.xyz-p;lightPool+=sun*(alloy?.23:1.)*flare.w/(.24+dot(flash,flash));
  }
  lightPool+=vec3(1.16,.214,.061)*bounce;
+ #endif
  vec3 sky=vec3(.29,.265,.43);
  vec3 rimColor=vec3(.26,.08,.46)+sun*d*1.17;
  vec3 tone=c.rgb*(sky+vec3(1.26,.78,.56)*d*occ+lightPool)*grain;
@@ -166,27 +208,6 @@ ${Array.from(
  if(organic){tone+=vec3(.63,.11,.36)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.64;}
  if(alloy){tone+=vec3(.46,.54,.68)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.38; tone*=.84+.14*tex.r;}
  vec3 lit=c.rgb*(1.01+.18*beat)*(.8+tex.r*.35)+rim*.22;
- if(kind==4.){
- float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
- float core=clamp(surface.y*.56+.2+.38*sin(local.y*4.+dot(local,vec3(2.2,-.5,4.5)))+.24*tex.r,0.,1.);
- float edge=pow(max(0.,1.-abs(dot(n,eye))),2.);
- float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
- vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
- // Internal bands shift in opposite directions on adjacent facets.
- vec3 refracted=refract(-eye,n,.69);
- vec3 inside=local+refracted*(.32+.23*facet);
- float band=abs(fract(dot(inside,vec3(.93,1.57,-.66))+.12*tex.r)-.5);
- float caustic=1.-smoothstep(.0,.047,band);
- vec3 glass=mix(deep,c.rgb,clamp(core*.52+facet*.26+.22*step(.48,band+facet*.36),0.,1.));
- glass+=vec3(.06,.51,.46)*caustic*(.36+.64*edge);
- glass*=vec3(.46,1.06,1.12);
- float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
- glass+=vec3(.26,.66,.72)*pow(max(0.,1.-vein*2.),16.)*(.2+facet*.7);
- glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
- glass+=vec3(.42,.55,.72)*edge+pow(facet,6.)*.19+sparks*.76+gloss*.75;
- glass+=vec3(.28,.5,.45)*pow(abs(dot(refracted,light)),12.);
- lit=glass*(.58+facet*.45+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
- }
  vec3 result=mix(tone*contact,lit,c.a);
  if(kind==9.){
   float folds=smoothstep(.33,.73,tex.r+.12*tex.g);
@@ -197,24 +218,13 @@ ${Array.from(
   vec3 transmission=c.rgb*vec3(1.53,1.22,.77)*(.66+.46*folds)+vec3(.41,.085,.008)*rim;
   result=mix(tissue,transmission,gill);
  }
- if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
- if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
- if(kind==4. && fracture>0.){
- // Object-space branching seams stay attached as the camera moves.
- float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
- float distToCut=abs(fract(seam*1.92+.18)-.5)*.52;
- float branch=abs(fract((local.x+.45*local.y+.13*sin(local.y*9.+local.z*3.))*2.2)-.5)*.45;
- float gap=min(distToCut,branch+.18*max(0.,distToCut-fracture*.16));
- float crack=1.-smoothstep(.005,.012+.012*fracture,gap);
- result=mix(result,vec3(.016,.008,.09),crack);
- result+=vec3(1.,.74,.3)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
- }
  if(kind>=20.&&kind<34.){
  int digit=int(kind>26.5?mod(rounds,10.):floor(rounds*.1));
  int mask=digit==0?119:digit==1?36:digit==2?93:digit==3?109:digit==4?46:digit==5?107:digit==6?123:digit==7?37:digit==8?127:111;
  int segment=int(mod(kind-20.+.1,7.));
  result=((mask>>segment)&1)==1?(rounds<5.?vec3(1.,.17,.08):vec3(.11,.96,1.)):vec3(.01,.06,.095);
  }
+ #ifdef CREATURE
  if(vulnerable>0.&&rupture==0.){
  float reveal=vulnerable>1.5?smoothstep(2.08,2.34,local.y):.62*rim+.55*c.a;
  result+=vec3(1.,.61,.09)*reveal;
@@ -229,12 +239,12 @@ ${Array.from(
  }
  }
  if(kind==17.)result=c.rgb*(1.15+.32*beat)+vec3(.0,.29,.21)*rim;
- #ifdef CREATURE
  if(rupture>0.){
  float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
  if(seam<0.) discard;
  result+=vec3(1.,.14,.025)*(1.-smoothstep(.0,.095,seam));
  }
+ #endif
  #endif
  if(dist>7.){
   float sunward=max(.0,dot(-eye,light));sunward*=sunward;sunward*=sunward;sunward*=sunward;
@@ -286,7 +296,11 @@ ${Array.from(
   // Only enemies dissolve. Keeping discard off static surfaces enables early depth rejection.
   creature = new pc.ShaderMaterial(mat.shaderDesc!);
   creature.setDefine("CREATURE", true);
-  shared = [creature, mat];
+  crystal = new pc.ShaderMaterial(mat.shaderDesc!);
+  crystal.setDefine("CRYSTAL", true);
+  distant = new pc.ShaderMaterial(mat.shaderDesc!);
+  distant.setDefine("DISTANT", true);
+  shared = [creature, mat, crystal, distant];
   for (const mat of shared) {
     mat.setParameter("vulnerable", 0);
     mat.setParameter("rupture", 0);
@@ -571,11 +585,23 @@ export class Shape {
     return m;
   }
 }
-export function entity(mesh: pc.Mesh, parent = app.root, enemy = false) {
+export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
   let e = new pc.Entity();
   parent.addChild(e);
   e.addComponent("render", {
-    meshInstances: [new pc.MeshInstance(mesh, enemy ? creature : mat, e)],
+    meshInstances: [
+      new pc.MeshInstance(
+        mesh,
+        type === "enemy"
+          ? creature
+          : type === "ore" || type === "chip"
+            ? crystal
+            : type === "distant"
+              ? distant
+              : mat,
+        e,
+      ),
+    ],
   });
   return e;
 }

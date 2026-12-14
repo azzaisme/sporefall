@@ -25,7 +25,7 @@ import {
 import { belt, random } from "./rules.ts";
 const cache = new Map<string, pc.Mesh>();
 export function make(t: string, i = 0, parent?: pc.Entity) {
-  return entity(cachedMesh(t, i), parent, t === "enemy");
+  return entity(cachedMesh(t, i), parent, t);
 }
 export function cachedMesh(t: string, i: number) {
   let key = t + i;
@@ -788,7 +788,7 @@ export class World {
     this.initialAlarm = this.alarm;
     this.restartRandom = rand.checkpoint();
     this.rng = rand;
-    this.far = entity(low.mesh(), parent);
+    this.far = entity(low.mesh(), parent, "distant");
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
     for (const part of g.chunks.values()) {
