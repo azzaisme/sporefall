@@ -42,6 +42,7 @@ export function init(a: pc.Application) {
  uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
+ if(surface.x==35.)local.y+=min(0.,local.y)*(.21*sin(crawl*1.9+local.x));
  if(surface.x==7.){
  float lift=smoothstep(.4,2.8,local.y);
  local.xz*=1.+.14*lift*sin(crawl*.28+local.y);
@@ -962,18 +963,53 @@ export function model(t: string, i = 0) {
       g.ring(p(0.13), 2.88, 0.02, pink, 44);
     }
   } else if (t == "ship") {
-    g.orb(p(2.5), 2.65, 1.6, 0xb1c4d3)
-      .orb(p(3.5), 1.75, 1, ink)
-      .ring(p(3.5), 1.78, 0.09, cyan);
-    for (let s of [-1, 1])
-      g.tube(v(s * 2, 0.5), v(s * 2, 3), 0.74, 0.56, gold).tube(
-        v(s * 2, 0.2),
-        v(s * 2, 0.65),
-        0.62,
-        0.45,
-        cyan,
-        1,
+    // Rescue cradle. A pressurised cabin sits above the docking collar.
+    g.kind = 3;
+    const ceramic = 0xced5df,
+      frame = 0x24304a;
+    g.tube(p(1.21), p(2.1), 1.58, 2.52, frame, 0, 16)
+      .tube(p(2.1), p(3.13), 2.55, 2.33, ceramic, 0, 16)
+      .tube(p(3.13), p(3.88), 2.34, 1.43, frame, 0, 16)
+      .tube(p(3.88), p(4.14), 1.47, 1.08, ceramic, 0, 16)
+      .ring(p(1.24), 1.59, 0.057, cyan, 32)
+      .ring(p(3.13), 2.36, 0.037, 0xff8535, 32);
+    for (let k = 0; k < 16; k++) {
+      const port = (angle: number, r: number, y: number) =>
+        v(Math.cos(angle) * r, y, Math.sin(angle) * r);
+      const angle = (tau * k) / 16;
+      g.tube(
+        port(angle, 2.57, 2.08),
+        port(angle, 2.35, 3.13),
+        0.069,
+        0.084,
+        frame,
+        0,
+        5,
       );
+      g.tube(
+        port(angle + 0.059, 2.05, 3.37),
+        port(angle + 0.334, 2.05, 3.37),
+        0.101,
+        0.101,
+        k % 4 ? cyan : gold,
+        0.86,
+        6,
+      );
+    }
+    for (const side of [-1, 1])
+      for (const end of [-1, 1]) {
+        const at = (y: number) => v(2.25 * side, y, 1.58 * end);
+        g.tube(p(2.26), at(2.5), 0.38, 0.48, frame)
+          .tube(at(0.86), at(2.89), 0.53, 0.64, 0xee661d, 0, 10)
+          .tube(at(2.88), at(3.38), 0.65, 0.41, ceramic, 0, 10)
+          .tube(at(0.58), at(1.45), 0.52, 0.59, frame, 0, 10);
+        for (const y of [0.64, 0.93, 1.31, 2.71])
+          g.ring(at(y), 0.57, 0.049, y < 1 ? cyan : gold, 10);
+        g.tube(at(0.59), at(0.29), 0.45, 0.29, 0x86ffff, 1, 10);
+        g.kind = 35;
+        g.tube(at(0.31), at(-1.4), 0.307, 0.008, 0x21d5ff, 1, 8);
+        g.kind = 3;
+      }
   } else if (t === "carapace") {
     carapace(g, i % 5, Math.floor(i / 5), v());
   } else if (t == "enemy") {

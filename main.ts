@@ -1971,6 +1971,7 @@ function title() {
       btn("Start contract <b>›</b>", brief, true) +
       btn("Settings", settings) +
       btn("How to play", help) +
+      (archive.size ? btn("Crew archive", comms) : "") +
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
@@ -2081,14 +2082,17 @@ function comms() {
         ? letters
             .map(([who, text], id) =>
               archive.has(id)
-                ? "<p><strong>" + who + "</strong><br>" + text + "</p>"
+                ? "<article><strong>" +
+                  who +
+                  "</strong><p>" +
+                  text +
+                  "</p></article>"
                 : "",
             )
             .join("")
         : "<p>Complete optional jobs on Glass Reef and Cinder Bloom to retrieve crew messages. Try a different belt seed to find another pair.</p>") +
-      "<h3>This flight</h3>" +
-      logbook() +
-      btn("Back", () => pause(), true),
+      (paused ? "<h3>This flight</h3>" + logbook() : "") +
+      btn("Back", back, true),
     true,
   );
 }
@@ -3212,7 +3216,12 @@ function draw() {
     }
     if (a && (battle < 0 || ready() || battle === 3))
       marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
-    if (battle < 0) {
+    if (
+      battle < 0 &&
+      !w.items.some(
+        (o) => o.t === "enemy" && o.hp > 0 && o.pos.distance(eye) < 6,
+      )
+    ) {
       marker(w.list("pad")[0], "› Launch", "#ffd081");
       if (!a && w.list("terminal")[0])
         marker(w.list("terminal")[0], "Station", "#62fff9");
@@ -3625,18 +3634,52 @@ function render(dt: number) {
   } else if (cinema) {
     ending += dt;
     let o = w.list("ship")[0];
-    o.place(ending * ending * 2);
+    // Keep the camera inside the detailed planet while following the ascent.
+    const t = clamp(ending / 5),
+      ease = t * t * (3 - 2 * t);
+    w.list("beacon")[0].e.enabled = false;
+    o.place(0.12 + 26 * t * t);
+    const focus = add(o.e.getPosition(), o.n, 2.23);
+    const azimuth = opt["Reduced motion"] ? 0.56 : 0.18 + ease * 0.91;
+    const distance =
+      (opt["Reduced motion"] ? 12 : 9.7 + ease * 6.3) *
+      Math.max(1, (1.15 * fx.height) / fx.width);
+    const radial = add(
+      mul(X, Math.sin(azimuth)),
+      cross(X, o.n),
+      Math.cos(azimuth),
+    );
+    cam.camera!.fov = 52;
     cam.setPosition(
-      add(w.c, v(14 + ending * 14, 32 + ending * 18, -20 - ending * 20)),
+      add(
+        add(focus, radial, distance),
+        o.n,
+        opt["Reduced motion"] ? 1.8 : 3.8 - 6.5 * ease,
+      ),
     );
-    cam.lookAt(add(w.c, v(0, 16, ending * 14)), up);
-    label(
-      "LAST LIGHT   /   47 SURVIVORS ABOARD",
-      innerWidth / 2,
-      innerHeight * 0.79,
-    );
-    if (ending > 1)
-      label("Press any key to skip", innerWidth / 2, innerHeight * 0.87);
+    cam.lookAt(add(focus, o.n, -distance * 0.063), o.n);
+    const W = fx.width,
+      H = fx.height;
+    ctx.save();
+    const shade = ctx.createLinearGradient(0, H * 0.67, 0, H * 0.925);
+    shade.addColorStop(0, "#03051200");
+    shade.addColorStop(1, "#030512d9");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, H * 0.67, W, H * 0.26);
+    ctx.fillStyle = "#030512";
+    ctx.fillRect(0, 0, W, H * 0.075);
+    ctx.fillRect(0, H * 0.925, W, H * 0.075);
+    ctx.textAlign = "center";
+    ctx.shadowColor = "#030512";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = "#83ffed";
+    ctx.font = "700 " + Math.max(12, H * 0.023) + "px Space Grotesk";
+    ctx.fillText("L A S T   L I G H T", W * 0.5, H * 0.79);
+    ctx.fillStyle = "white";
+    ctx.font = "800 " + Math.max(22, H * 0.052) + "px Barlow Condensed";
+    ctx.fillText("47 SURVIVORS ABOARD", W * 0.5, H * 0.855);
+    ctx.restore();
+    if (ending > 1) label("Press any key to skip", W * 0.5, H * 0.97);
     if (ending > 5) results(true);
   } else if (flight) {
     cam.setPosition(eye);
@@ -4152,6 +4195,16 @@ if (import.meta.env.DEV && location.search == "?qa") {
           impactCounts().every((n) => n === 0),
           "cleanup",
         );
+      }
+      if (cmd.startsWith("rescue:")) {
+        app.timeScale = 0;
+        w = worlds[6];
+        if (!w.list("ship").length) new Item(w, "ship", w.list("beacon")[0].n);
+        ending = Number(cmd.slice(7));
+        state = "ending";
+        hud.innerHTML = "";
+        app.renderNextFrame = true;
+        return;
       }
       if (cmd === "crewAudit") {
         app.timeScale = 0;
