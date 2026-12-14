@@ -1,4 +1,5 @@
 import { menuClick, sample, preload, mix, type Effect } from "./bank";
+export const qualityNames = ["Low", "Medium", "High", "Ultra High"];
 export const defaults = {
   Master: 75,
   Music: 45,
@@ -47,7 +48,7 @@ for (const [key, value] of Object.entries(defaults)) {
   }
   const [min, max] =
     key === "Quality"
-      ? [0, 2]
+      ? [0, qualityNames.length - 1]
       : key === "FOV"
         ? [50, 85]
         : key === "Sensitivity"

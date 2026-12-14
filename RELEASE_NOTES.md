@@ -1,3 +1,8 @@
+# SPOREFALL 0.28.0 · Eclipse
+
+- Rocks crossing the sun turn nearly black. Light slips through the gaps around the silhouette and casts longer shafts across the sky.
+- Choose Ultra High in Settings for supersampling and finer solar shadows. High remains the default. Enable Sun shafts separately if you previously switched them off or play on a phone.
+
 # SPOREFALL 0.27.0 · Planetshine
 
 - See through crystal faces while bright edges catch the light. Follow the glowing seams as each deposit cracks.

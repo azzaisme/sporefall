@@ -259,7 +259,7 @@ export class Optics extends pc.PostEffect {
     set("quality", this.quality);
     if (!this.quality) {
       this.drawQuad(output, this.passes[0], rect);
-      this.sunlight.composite(output);
+      this.sunlight.composite(output, input.colorBuffer);
       return;
     }
     this.drawQuad(full, this.passes[0]);
@@ -276,6 +276,6 @@ export class Optics extends pc.PostEffect {
     set("nearBloom", a.colorBuffer);
     set("wideBloom", b.colorBuffer);
     this.drawQuad(output, this.passes[2], rect);
-    this.sunlight.composite(output);
+    this.sunlight.composite(output, input.colorBuffer);
   }
 }

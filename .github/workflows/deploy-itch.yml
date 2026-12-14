@@ -62,6 +62,7 @@ jobs:
           node crown.mjs
           node launch.mjs
           node sun.mjs
+          Q=3 node sun.mjs
           node opening.mjs
           node fps.mjs
           node mobile.mjs

@@ -1,4 +1,4 @@
-# SPOREFALL · 0.27.0
+# SPOREFALL · 0.28.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
@@ -125,17 +125,21 @@ Enable **Settings → FPS overlay** to show the frame rate below the mission tim
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. Desktop play uses pointer capture. Touch play requests landscape orientation and rotates the entire game if the browser keeps the screen in portrait. Use Low quality on slower devices.
 
+### Ultra High quality
+
+Open Settings → Quality → Ultra High for up to 1.5× the viewport width and height, capped at 8.29 million pixels (3840 × 2160 at 16:9). Adaptive resolution can lower this when frames run slowly. High remains the default. Sun shafts have their own switch on every preset.
+
 ### Sun shafts
 
-[Clear sky](evidence/release26/sun-clear.png) · [Rock crossing](evidence/release26/sun-edge.png) · [Crescent](evidence/release26/sun-partial.png) · [Covered](evidence/release26/sun-covered.png) · [Same crescent with shafts off](evidence/release26/sun-disabled.png)
+[Clear sky](evidence/release28/clear.jpg) · [Crescent](evidence/release28/partial.jpg) · [Covered](evidence/release28/covered.jpg) · [Same crescent with shafts off](evidence/release28/disabled.jpg)
 
 Settings → Sun shafts turns on light scattering. It defaults to on for desktop and off for coarse pointers, including phones. Toggle it off to save GPU time. The benchmark report records the setting.
 
-The PlayCanvas sky draws a directional sun. Its position, colour and radius also drive the shafts. A second camera draws the same solid geometry into a quarter-width, quarter-height mask using an unlit shader pass. Scenery and terrain share mesh batches, so the vertex shader clips the ground and airborne spores. The mask excludes distant planets, projectiles, the first-person model and effects. A horizon test skips the entire effect when a world hides the whole disc.
+The PlayCanvas sky draws a directional sun. Its position, colour and radius also drive the shafts. A second camera draws the same solid geometry into a mask at one quarter of each dimension (one half on Ultra High) using an unlit shader pass. Scenery and terrain share mesh batches, so the vertex shader clips the ground and airborne spores. The mask excludes distant planets, projectiles, the first-person model and effects. A horizon test skips the entire effect when a world hides the whole disc.
 
-A 64-step march samples the mask toward the sun. The pass adds a highlight where the silhouette cuts the bright disc. The final additive quad draws below the HUD, with reduced intensity around the crosshair. Turning away from the sun or disabling the effect skips all three passes.
+A 64-step march samples the mask toward the sun (96 steps on Ultra High). Samples across the solar disc and its surroundings control how much light escapes in each direction. Backlit rocks stay dark even when shafts are off. The pass adds a highlight where the silhouette cuts the bright disc. The final additive quad draws below the HUD, with reduced intensity around the crosshair. Turning away from the sun or disabling the effect skips all three passes.
 
-With the dev server running on port 5182, run `node sun.mjs` to check the setting, compare sky pixels as a rock passes the sun and verify idle draw counts and resize handling. Use `Q=0` for Low quality. The test stages a rock above Safehaven with the normal game renderer.
+With the dev server running on port 5182, run `node sun.mjs` to check the setting, compare sky pixels as a rock passes the sun and verify idle draw counts and resize handling. Use `Q=0` for Low quality or `Q=3` to test Ultra High and its saved setting. The test stages a rock above Safehaven with the normal game renderer.
 
 ### Touch controls
 

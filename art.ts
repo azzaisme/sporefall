@@ -1,4 +1,4 @@
-import { sunLayer, installSunLayer } from "./sunlight";
+import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
 import { shoulder, heights, sizes, exposed } from "./armour.ts";
 import { segments, mineralColors } from "./fracture.ts";
 import * as pc from "playcanvas";
@@ -109,7 +109,7 @@ export function init(a: pc.Application) {
  void main(){gl_FragColor=vec4(1.);}
  #else
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
- uniform vec3 view_position;uniform vec3 giantDir;uniform vec3 giantTint;
+ uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
  uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
@@ -283,6 +283,15 @@ ${Array.from(
  result+=giantTint*.34*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
  gl_FragColor=vec4(result,opacity);
  #else
+ // Compress reflected light and purple haze on backlit silhouettes.
+ // Keep close equipment, terrain and emissive gameplay cues readable.
+ #ifndef CREATURE
+ if(kind==1. || kind==2.){
+   float alignment=dot(-eye,solarDir);
+   float eclipse=smoothstep(.956,.989,alignment)*smoothstep(1.5,4.,dist);
+   result=mix(result,vec3(.047,.041,.055)+min(result,vec3(1.))*.053,eclipse);
+ }
+ #endif
  gl_FragColor=vec4(result,1./(1.+dist*.15));
  #endif
  }
@@ -339,6 +348,11 @@ ${Array.from(
   distant.setDefine("DISTANT", true);
   shared = [creature, mat, crystal, distant];
   for (const mat of shared) {
+    mat.setParameter("solarDir", [
+      sunDirection.x,
+      sunDirection.y,
+      sunDirection.z,
+    ]);
     mat.setParameter("vulnerable", 0);
     mat.setParameter("rupture", 0);
     mat.setParameter("plateWear", [0, 0]);
@@ -395,7 +409,7 @@ export function illuminate(
   for (const mat of shared) {
     mat.setParameter(
       "lightCount",
-      Math.min(points.length, [4, 7, 10][quality]),
+      Math.min(points.length, [4, 7, 10, 10][quality]),
     );
     mat.setParameter("planet", [center.x, center.y, center.z]);
     mat.setParameter("rounds", rounds);

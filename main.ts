@@ -112,6 +112,7 @@ import {
   prismCount,
 } from "./impacts";
 import {
+  qualityNames,
   playCue,
   read,
   save,
@@ -2472,7 +2473,7 @@ function showBenchmark() {
     ...benchmark.report(),
     "",
     "Quality   " +
-      ["Low", "Medium", "High"][opt.Quality] +
+      qualityNames[opt.Quality] +
       "  ·  Adaptive resolution " +
       (opt["Adaptive resolution"] ? "on" : "off") +
       "  ·  Sun shafts " +
@@ -2642,7 +2643,7 @@ function settings() {
               ? '<input type="checkbox" ' + (val ? "checked" : "") + ">"
               : k == "Quality"
                 ? "<select>" +
-                  ["Low", "Medium", "High"]
+                  qualityNames
                     .map(
                       (s, i) =>
                         "<option " +
@@ -3268,13 +3269,15 @@ function resize() {
   const width = rotated ? innerHeight : innerWidth,
     height = rotated ? innerWidth : innerHeight;
   optics.quality = opt.Quality;
+  optics.sunlight.ultra = opt.Quality === 3;
   app.renderNextFrame = true;
   const s =
     (opt["Adaptive resolution"] ? budget.scale : 1) *
     Math.min(
-      [0.6, 0.8, 1][opt.Quality],
+      [0.6, 0.8, 1, 1.5][opt.Quality],
       Math.sqrt(
-        [921600, 1620000, 3686400][opt.Quality] / Math.max(1, width * height),
+        [921600, 1620000, 3686400, 8294400][opt.Quality] /
+          Math.max(1, width * height),
       ),
     );
   if (

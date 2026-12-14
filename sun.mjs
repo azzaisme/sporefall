@@ -16,18 +16,28 @@ try {
   await p.addInitScript(
     (q) =>
       localStorage.getItem("sporefall-prefs") ||
-      localStorage.setItem("sporefall-prefs", JSON.stringify({ Quality: q })),
+      localStorage.setItem(
+        "sporefall-prefs",
+        JSON.stringify({
+          Quality: q === 3 ? 2 : q,
+          "Adaptive resolution": false,
+        }),
+      ),
     +(process.env.Q || 2),
   );
   await p.goto((process.env.BASE || "http://localhost:5182") + "/?qa#capture");
   const button = (name) => p.getByRole("button", { name });
   await button("Settings").click();
+  const ultra = process.env.Q === "3";
+  const quality = p.getByRole("combobox", { name: "Quality" });
+  if (ultra) await quality.selectOption({ label: "Ultra High" });
   const toggle = p.getByRole("checkbox", { name: "Sun shafts" });
   assert.equal(await toggle.isChecked(), true);
   await toggle.uncheck();
   await p.reload();
   await button("Settings").click();
   assert.equal(await toggle.isChecked(), false);
+  if (ultra) assert.equal(await quality.inputValue(), "Ultra High");
   await toggle.check();
   await button("Done").click();
   for (const name of ["Start contract", "Begin descent"])
@@ -46,8 +56,8 @@ try {
     assert.equal(stats.mask, stats.rays);
     assert.equal(stats.rays, stats.composite);
     if (on) {
-      assert.equal(stats.width, Math.ceil(stats.w / 4));
-      assert.equal(stats.height, Math.ceil(stats.h / 4));
+      assert.equal(stats.width, Math.ceil(stats.w / (ultra ? 2 : 4)));
+      assert.equal(stats.height, Math.ceil(stats.h / (ultra ? 2 : 4)));
     }
     console.log(mode, stats.active, stats.mask, stats.width, stats.height);
     return stats;
@@ -73,11 +83,12 @@ try {
         for (let i = 0; i < data.length; i += 4) sum += data[i];
         return sum / (18 * 32);
       }
-      return { left: red(600), right: red(840), rim: red(680) };
+      return { left: red(600), right: red(840), rim: red(680), face: red(715) };
     }, png.toString("base64"));
   };
   const clear = await frame("clear", true);
   assert.equal(clear.sun.strength, 0.52);
+  if (ultra) assert.deepEqual([clear.w, clear.h], [1440, 810]);
   const sky = await shot("clear");
   await frame("2", true);
   const edge = await shot("edge");
@@ -91,7 +102,11 @@ try {
     if (mode === "0.65:off") {
       const off = await shot("disabled");
       console.log({ sky, edge, partial, total, off });
-      assert.ok(partial.left > off.left + 12 && partial.rim > off.rim + 5);
+      assert.ok(
+        partial.face < 16 && off.face < 16,
+        "backlit rock stays near black",
+      );
+      assert.ok(partial.left > off.left + 35 && partial.rim > off.rim + 5);
       assert.ok(Math.abs(partial.right - off.right) < 5);
     }
   }

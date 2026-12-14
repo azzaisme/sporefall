@@ -14,7 +14,7 @@ export function installSunLayer(app: pc.Application) {
   app.scene.layers.insertOpaque(sunLayer, 0);
 }
 
-const scatter = `
+const scatter = (steps: number) => `
 varying vec2 vUv0;
 uniform sampler2D sunMask;
 uniform vec2 sunUV;
@@ -35,7 +35,7 @@ float limb(vec2 uv,vec2 metric){
  return 4.*coverage*(1.-coverage)*(1.-smoothstep(.37,.6,d));
 }
 void main(){
- const int STEPS=64;
+ const int STEPS=${steps};
  vec2 delta=(vUv0-sunUV)*(.92/float(STEPS));
  vec2 p=vUv0;
  float keep=1.,light=0.;
@@ -44,20 +44,46 @@ void main(){
    float d=length((p-sunUV)*vec2(sunAspect,1.));
    float disc=1.-smoothstep(sunR*.3,sunR,d);
    light+=disc*(1.-texture2D(sunMask,p).r)*keep;
-   keep*=.98;
+   keep*=${Math.pow(0.98, 64 / steps)};
  }
  float leak=limb(vUv0,vec2(sunAspect,1.));
- vec3 rays=sunTint*pow(light/12.,1.4);
+ // Sample a fixed radial span of the actual silhouette. A narrow gap
+ // in the corona should project a long shaft, even far from the sun.
+ vec2 offset=vUv0-sunUV;
+ float radius=length(offset*vec2(sunAspect,1.))/sunR;
+ vec2 spoke=offset/max(radius,.001);
+ float opening=0., shadow=0.;
+ for(int i=0;i<12;i++){
+   float f=(float(i)+.5)/12.;
+   opening+=1.-texture2D(sunMask,sunUV+spoke*min(radius,.12+.48*f)).r;
+   shadow+=texture2D(sunMask,sunUV+spoke*min(radius,.86+1.63*f)).r;
+ }
+ // The remaining crescent stands out as the solar centre is covered.
+ // Average across the disc to avoid a brightness pop at first contact.
+ float eclipse=0.;
+ for(int i=0;i<12;i++){
+   float a=float(i)*2.4;
+   vec2 tap=vec2(cos(a)/sunAspect,sin(a))*sqrt((float(i)+.5)/12.);
+   eclipse+=texture2D(sunMask,sunUV+tap*sunR*.41).r;
+ }
+ eclipse=smoothstep(.23,.78,eclipse/12.);
+ float path=pow(opening/12.,1.45)*exp(-shadow*.67);
+ float shaft=path*smoothstep(.26,.79,radius)*exp(-.39*radius)*(.57+2.45*eclipse);
+ float visible=1.-texture2D(sunMask,vUv0).r;
+ float glow=pow(light*(64./float(STEPS))/12.,1.4);
+ vec3 rays=sunTint*visible*(glow*(.65+.35*path)+1.7*shaft);
  gl_FragColor=vec4((rays+leak*sqrt(sunTint)*1.8)*sunStrength,1.);
 }`;
 const composite = `
 varying vec2 vUv0;
-uniform sampler2D sunRays;
+uniform sampler2D sunRays, solarScene;
 uniform float sunAspect;
 void main(){
  float radial=length((vUv0-.5)*vec2(sunAspect,1.))*2.;
  float held=mix(.45,1.,smoothstep(.25,1.1,radial));
- gl_FragColor=vec4(texture2D(sunRays,vUv0).rgb*held,1.);
+ // Scene alpha stores inverse depth. Keep shafts behind nearby gear.
+ float nearField=smoothstep(.45,.83,texture2D(solarScene,vUv0).a);
+ gl_FragColor=vec4(texture2D(sunRays,vUv0).rgb*held*(1.-nearField),1.);
 }`;
 
 export function projectSun(view: pc.Entity, aspect: number) {
@@ -82,7 +108,8 @@ export class Sunlight {
   private maskCamera = new pc.Entity("Solar mask");
   private mask?: pc.RenderTarget;
   private rays?: pc.RenderTarget;
-  private march?: pc.Shader;
+  ultra = false;
+  private marches = new Map<number, pc.Shader>();
   private add?: pc.Shader;
   private ready = false;
   // Test the whole stellar disc against the horizon without drawing any planet
@@ -133,7 +160,7 @@ export class Sunlight {
     );
     app.once("destroy", () => {
       this.release();
-      this.march?.destroy();
+      for (const shader of this.marches.values()) shader.destroy();
       this.add?.destroy();
     });
   }
@@ -159,8 +186,9 @@ export class Sunlight {
       cam.enabled = false;
       return;
     }
-    const width = Math.max(1, Math.ceil(w / 4)),
-      height = Math.max(1, Math.ceil(h / 4));
+    const divider = this.ultra ? 2 : 4;
+    const width = Math.max(1, Math.ceil(w / divider)),
+      height = Math.max(1, Math.ceil(h / divider));
     if (this.mask?.width !== width || this.mask.height !== height) {
       this.release();
       const target = (name: string) =>
@@ -196,7 +224,7 @@ export class Sunlight {
     cam.aspectRatio = this.sun.aspect;
     cam.enabled = true;
   }
-  composite(output: pc.RenderTarget) {
+  composite(output: pc.RenderTarget, scene: pc.Texture) {
     const sun = this.sun;
     if (!this.ready || !sun || !this.mask || !this.rays) return;
     this.ready = false;
@@ -205,7 +233,12 @@ export class Sunlight {
       pc.createShaderFromCode(d, pc.PostEffect.quadVertexShader, source, name, {
         aPosition: pc.SEMANTIC_POSITION,
       });
-    this.march ??= shader(scatter, "Solar scattering");
+    const steps = this.ultra ? 96 : 64;
+    let march = this.marches.get(steps);
+    if (!march) {
+      march = shader(scatter(steps), "Solar scattering " + steps);
+      this.marches.set(steps, march);
+    }
     this.add ??= shader(composite, "Solar composite");
     const set = (k: string, v: unknown) => d.scope.resolve(k).setValue(v);
     set("sunMask", this.mask.colorBuffer);
@@ -215,9 +248,10 @@ export class Sunlight {
     set("sunTint", sunTint);
     set("sunStrength", sun.strength);
     d.setBlendState(pc.BlendState.NOBLEND);
-    pc.drawQuadWithShader(d, this.rays, this.march);
+    pc.drawQuadWithShader(d, this.rays, march);
     this.draws.rays++;
     set("sunRays", this.rays.colorBuffer);
+    set("solarScene", scene);
     d.setBlendState(pc.BlendState.ADDBLEND);
     pc.drawQuadWithShader(d, output, this.add);
     d.setBlendState(pc.BlendState.NOBLEND);
