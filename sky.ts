@@ -44,7 +44,7 @@ vec3 space(vec3 r){
  float ridges=cloud(q*3.8+vec2(haze*3.,haze*1.3));
  float band=exp(-abs(r.y+.65*r.x*r.z-.09+.32*(haze-.58))*4.4);
  vec3 gas=mix(vec3(.34,.044,.23),vec3(.09,.12,.52),.5+.5*sin(q.x+q.y+2.*haze));
- vec3 col=vec3(.025,.023,.058)+gas*band*(.11+1.95*pow(abs(ridges-.23),3.))*haze;
+ vec3 col=vec3(.046,.045,.083)+gas*band*(.10+2.27*pow(abs(ridges-.23),3.))*haze+vec3(.086,.061,.129)*exp(-abs(r.y+.13+.09*(haze-.5))*5.);
  // Blend orthogonal fields by projected area to keep pinpoints round at the horizon.
  vec3 w=r*r; w*=w; w/=dot(w,vec3(1.));
  vec3 t=r*.96;
@@ -57,7 +57,7 @@ vec3 space(vec3 r){
  float a=atan(local.y,local.x);
  float fire=d<.29?cloud(local*3.+motion*.06):.53;
  float corona=exp(-max(0.,d-.067)*12.);
- col+=vec3(1.,.36,.105)*(.09/(d*5.+.32)+corona*(.32+.43*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
+ col+=vec3(1.,.36,.105)*(.11/(d*5.+.32)+corona*(.41+.55*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
  if(d<.115){
  float plasma=cloud(local*8.+vec2(fire*2.,motion*.13));
  float edge=.066+.002*sin(a*14.+motion)*plasma+.003*(fire-.55);
@@ -67,7 +67,7 @@ vec3 space(vec3 r){
  col+=vec3(1.,.39,.09)*exp(-abs(loop-.013-.002*fire)*1160.);
  }
  float body=1.-smoothstep(edge-.002,edge+.001,d);
- col=mix(col,vec3(1.4,.54+.54*plasma,.16+1.05*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
+ col=mix(col,vec3(1.4,.45+.72*plasma,.07+1.24*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
  col+=vec3(1.,.45,.08)*smoothstep(.87,1.,plasma)*corona;
  }
  return col;
@@ -122,12 +122,12 @@ void main(){
  vec3 blur=tent(sceneTex,pixel*.72);
  vec3 light=tent(nearBloom,pixel*3.2)*.22+tent(wideBloom,pixel*10.)*.35;
  vec2 uv=vUv0*2.-1.;
- float vig=1.-.12*dot(uv,uv);
+ float vig=1.-.086*dot(uv,uv);
  c=mix(c,blur,smoothstep(.21,.64,length(blur-c))*.41);
- c+=light*(1.02-c*.67);
+ c+=light*(1.13-c*.74);
  c=(c-.15)*1.21+.129;
  c=1.-exp(-max(vec3(0.),c)*1.29);
- c*=vec3(1.24,1.23,1.29)*vig;
+ c*=vec3(1.26,1.21,1.27)*vig;
  gl_FragColor=vec4(c,1.);
 }`;
 export class Optics extends pc.PostEffect {

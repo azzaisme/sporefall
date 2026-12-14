@@ -76,7 +76,7 @@ export function init(a: pc.Application) {
  void main(){
  vec3 eye=normalize(view_position-p);
  float dist=distance(view_position,p);
- vec3 light=normalize(vec3(.568,.32,-1.));
+ vec3 light=normalize(vec3(.541,.32,-1.));
  vec3 w=pow(abs(n),vec3(5.));w/=max(.001,w.x+w.y+w.z);
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
@@ -92,10 +92,14 @@ export function init(a: pc.Application) {
  float gloss=pow(max(0.,dot(N,normalize(eye+light))),alloy?39.:organic?34.:16.);
  float grain=alloy?.93+.12*tex.b:rock?.32+.64*strata+.3*dust.r:.7+.53*tex.r;
  vec3 sun=vec3(1.,.54,.22),rose=vec3(1.,.125,.52);
- float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
+ float bounce=0.;float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
  if(ground && radial.y>.57){
   vec2 uv=(p.xz-planet.xz)/24.+.5;
-  contact*=1.-texture2D(contacts,uv).r*smoothstep(.57,.76,radial.y);
+  vec2 border=abs(uv-.5);
+  vec3 garden=texture2D(contacts,uv).rgb*smoothstep(.57,.76,radial.y)*(1.-smoothstep(.46,.5,max(border.x,border.y)));
+  contact*=1.-garden.r;
+  occ*=1.-.87*garden.g;
+  bounce=garden.b;
  }
  vec3 lightPool=vec3(0.);
  if(dist<23.){
@@ -121,6 +125,7 @@ ${Array.from(
 ).join("")}
  vec3 flash=flare.xyz-p;lightPool+=sun*(alloy?.23:1.)*flare.w/(.24+dot(flash,flash));
  }
+ lightPool+=vec3(1.16,.214,.061)*bounce;
  vec3 sky=vec3(.29,.265,.43);
  vec3 rimColor=vec3(.26,.08,.46)+sun*d*1.17;
  vec3 tone=c.rgb*(sky+vec3(1.26,.78,.56)*d*occ+lightPool)*grain;
@@ -129,7 +134,9 @@ ${Array.from(
  tone+=sun*gloss*(rock?.14+.66*dust.b:alloy?.92:.69)*occ+rim*rimColor*(rock?.41:.84);
  if(rock){
   float wet=smoothstep(.39,.69,tex.r+.13*tex.b);
-  tone*=.62+.36*strata;
+  tone*=.52+.45*strata;
+  tone+=vec3(.34,.125,.056)*wet*occ*rim*max(.0,dot(-eye,light));
+  tone+=vec3(.13,.068,.22)*rim*strata;
   tone+=pow(dust.b,9.)*d*.14*sun;
   tone+=lightPool*(.046+.106*wet)*(.34+.66*grain);
   tone+=sun*pow(gloss,2.)*wet*occ*.66;
@@ -143,15 +150,31 @@ ${Array.from(
  float edge=pow(max(0.,1.-abs(dot(n,eye))),2.);
  float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
  vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
- vec3 glass=mix(deep,c.rgb,clamp(core*.69+facet*.38,0.,1.));
+ // Internal bands shift in opposite directions on adjacent facets.
+ vec3 refracted=refract(-eye,n,.69);
+ vec3 inside=local+refracted*(.32+.23*facet);
+ float band=abs(fract(dot(inside,vec3(.93,1.57,-.66))+.12*tex.r)-.5);
+ float caustic=1.-smoothstep(.0,.047,band);
+ vec3 glass=mix(deep,c.rgb,clamp(core*.52+facet*.26+.22*step(.48,band+facet*.36),0.,1.));
+ glass+=vec3(.06,.51,.46)*caustic*(.36+.64*edge);
  glass*=vec3(.46,1.06,1.12);
  float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
  glass+=vec3(.26,.66,.72)*pow(max(0.,1.-vein*2.),16.)*(.2+facet*.7);
  glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
- glass+=vec3(.24,.31,.48)*edge+pow(facet,6.)*.23+sparks*.76+gloss*.75;
- lit=glass*(.58+facet*.45+.24*surface.y)+vec3(.46,.75,.95)*pow(surface.y,6.);
+ glass+=vec3(.42,.55,.72)*edge+pow(facet,6.)*.19+sparks*.76+gloss*.75;
+ glass+=vec3(.28,.5,.45)*pow(abs(dot(refracted,light)),12.);
+ lit=glass*(.58+facet*.45+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
  }
  vec3 result=mix(tone*contact,lit,c.a);
+ if(kind==9.){
+  float folds=smoothstep(.33,.73,tex.r+.12*tex.g);
+  float gill=smoothstep(.42,.85,c.a);
+  vec3 tissue=mix(result*.63,result*1.14,folds);
+  tissue+=vec3(.87,.11,.34)*rim*(.7+.3*folds);
+  tissue+=vec3(.91,.36,.52)*pow(max(.0,dot(N,normalize(eye+light))),24.)*.63;
+  vec3 transmission=c.rgb*vec3(1.53,1.22,.77)*(.66+.46*folds)+vec3(.41,.085,.008)*rim;
+  result=mix(tissue,transmission,gill);
+ }
  if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
  if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
  if(kind==4. && fracture>0.){
@@ -191,7 +214,13 @@ ${Array.from(
  result+=vec3(1.,.14,.025)*(1.-smoothstep(.0,.095,seam));
  }
  #endif
- if(dist>32.)result=mix(result,vec3(.2,.108,.31),min(.39,(dist-32.)*.0015));
+ if(dist>7.){
+  float sunward=max(.0,dot(-eye,light));sunward*=sunward;sunward*=sunward;sunward*=sunward;
+  float mist=(dist-7.)/(dist+28.);
+  vec3 haze=vec3(.17,.126,.30)+vec3(.29,.12,.04)*sunward;
+  result=mix(result,haze,.29*mist);
+  result+=vec3(.43,.10,.34)*rim*mist*.39;
+ }
  gl_FragColor=vec4(result,1./(1.+dist*.15));}
 `,
   });
@@ -558,6 +587,7 @@ export function mushroom(
       16,
       0.11,
     );
+    g.kind = 9;
     let m = 40;
     for (let j = 0; j < m; j++) {
       let a = (tau * j) / m,
@@ -596,8 +626,8 @@ export function mushroom(
           nc = normal(b, k + 1),
           nd = normal(a, k + 1);
         let color = [
-            0xff7614,
-            0xef4309,
+            0xff5909,
+            0xaa2208,
             0xbd192d,
             0xff4681,
             col,
@@ -618,8 +648,8 @@ export function mushroom(
       g.sweep(
         positions,
         [0.003, 0.014, 0.008, 0.001].map((r) => r * h),
-        j % 2 ? [0xbc283d, 0xf65a21, 0xf98425] : [0xff6826, 0xff9a24, 0xff8122],
-        0.81,
+        j % 2 ? [0xda2b21, 0xfe5811, 0xfa711b] : [0xff4512, 0xffb123, 0xff7322],
+        0.95,
         4,
       );
       if (j % 5 === 0) {

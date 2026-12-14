@@ -1,3 +1,4 @@
+import { canopy } from "./canopy.ts";
 import { behindPlanet } from "./visibility.ts";
 import * as pc from "playcanvas";
 import {
@@ -352,9 +353,9 @@ export class World {
       for (let j = 0; j < count; j++) new Item(this, t, spot(2.4));
     let garden = random(seed + "garden" + id);
     for (let [x, z, h] of [
-      [-3.57, -5.38, 4.11],
+      [-3.57, -5.38, id === 0 ? 4.52 : 4.11],
       [-5.8, -8, 3.2],
-      [-2.8, -7.2, 3.07],
+      [-2.8, -7.2, id === 0 ? 2.65 : 3.07],
       [this.heart ? -2.2 : -3.01, -3.62, 2.1],
       [7.4, -8, 3.3],
       [3.6, 13, 5],
@@ -362,7 +363,9 @@ export class World {
     ]) {
       let n = local(x, z);
       footprint(n, 0.18 * h);
-      mushroom(g, this.point(n), n, h, caps[id], true);
+      const base = this.point(n);
+      canopy(shade, base.x - this.c.x, base.z - this.c.z, h);
+      mushroom(g, base, n, h, caps[id], true);
       let trunk = new Item(this, "trunk", n);
       trunk.stemHeight = h;
       trunk.rad = 0.09 * h;
@@ -763,6 +766,11 @@ export class World {
         }
       }
     }
+    // An asymmetric garden on each distant silhouette.
+    for (let k = 0; k < 3; k++) {
+      const n = unit(v(0.42 + 0.085 * k, 1, 0.12 * Math.cos(k + id)));
+      mushroom(low, this.point(n), n, [3, 5.2, 2.7][k], caps[id]);
+    }
     this.initial = this.items.map(({ t, n, i, rad, stemHeight }) => ({
       t,
       n: n.clone(),
@@ -816,11 +824,19 @@ export function universe(seed: string, root: pc.Entity) {
               q = v().lerp(w.c, b.c, t);
             q.y +=
               Math.sin(t * Math.PI) *
-              (8 + 1.1 * j + 1.3 * Math.cos(t * 11 + j));
-            q.x += Math.sin(t * 8 + j) * 2;
-            q.y += Math.sin(13 * t + j * 1.7) * 1.41;
+              (8 + 0.52 * j + 1.15 * Math.cos(t * 11 + j * 0.61));
+            q.x += Math.sin(t * 8 + j * 0.25) * 1.6;
+            q.y += Math.sin(13 * t + j * 1.7) * 0.65;
             if (k % 5 == 0 && j == 0) g.orb(q, 0.42, 0.41, 0xff88ca, 1, 6);
-            g.tube(p, q, 0.204, 0.145, j ? 0xd33b98 : 0xff91e3, 0.96, 4);
+            g.tube(
+              p,
+              q,
+              j ? 0.128 : 0.22,
+              j ? 0.107 : 0.184,
+              j ? 0x992485 : 0xff91e3,
+              0.92,
+              4,
+            );
             p = q;
           }
         }
@@ -836,6 +852,20 @@ export function universe(seed: string, root: pc.Entity) {
       0,
       5,
     );
+  }
+  // Fragments caught along the sunward side of the belt.
+  const debris = random(seed + "ejecta");
+  for (let i = 0; i < 43; i++) {
+    const u = debris(),
+      distance = 76 + debris() * 83;
+    const r = 0.165 + debris() ** 4 * 1.57;
+    const p = add(
+      worlds[0].c,
+      v(0.25 + 0.68 * u, 0.19 + 0.21 * (u - 0.5) + 0.24 * (debris() - 0.5), -1),
+      distance,
+    );
+    p.y += worlds[0].r;
+    g.orb(p, r, r * (0.52 + debris()), i % 3 ? 0x342736 : 0x483448, 0, 4);
   }
   for (const part of g.chunks.values()) entity(part.mesh(), root);
   return worlds;

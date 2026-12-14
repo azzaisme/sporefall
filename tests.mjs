@@ -252,3 +252,28 @@ test("planet culling retains near, tangent, animated and limb-crossing batches",
   assert.equal(behindPlanet(point(8), planet, 5, point(17), point(1)), false);
   assert.equal(behindPlanet(point(20), planet, 5, point(3), point(1)), true);
 });
+
+import { canopy } from "./canopy.ts";
+test("canopy shade falls away from the sun, preserves footprints and clips at map borders", () => {
+  const map = new Uint8Array(256 * 256 * 4);
+  map[0] = 137;
+  const pixel = (x, z, c) =>
+    map[
+      4 *
+        (Math.floor((x * 256) / 24 + 128) +
+          256 * Math.floor((z * 256) / 24 + 128)) +
+        c
+    ];
+  canopy(map, 0, 0, 2);
+  assert.ok(pixel(-2.9, 5.375, 1) > 190);
+  assert.equal(pixel(2.9, -5.375, 1), 0);
+  assert.ok(pixel(0, 0, 2) > 200);
+  assert.equal(pixel(0, 0, 1), 0);
+  const saved = map.slice();
+  canopy(map, 100, 100, 2);
+  assert.deepEqual(map, saved);
+  canopy(map, -12, -12, 3);
+  assert.equal(map[0], 137);
+  assert.ok(map[2] > 200);
+  assert.equal(map[4 * 255 + 2], 0);
+});
