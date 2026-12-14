@@ -89,6 +89,8 @@ try {
   const clear = await frame("clear", true);
   assert.equal(clear.sun.strength, 0.52);
   if (ultra) assert.deepEqual([clear.w, clear.h], [1440, 810]);
+  if ((process.env.Q || "2") === "2")
+    assert.deepEqual([clear.w, clear.h], [1200, 675]);
   const sky = await shot("clear");
   await frame("2", true);
   const edge = await shot("edge");
@@ -112,6 +114,9 @@ try {
   }
   assert.ok(edge.right < sky.right - 20 && Math.abs(edge.left - sky.left) < 5);
   assert.ok(total.left < partial.left - 10);
+  const planet = await frame("planet", false);
+  assert.equal(planet.mask, blocked.mask);
+  await shot("planet");
   await p.setViewportSize({ width: 817, height: 463 });
   const resized = await frame("clear", true);
   assert.ok(resized.mask > blocked.mask && resized.width !== clear.width);

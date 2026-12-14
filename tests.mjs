@@ -512,3 +512,22 @@ test("belt skies repeat on retry, vary by seed and leave the sun clear", () => {
     assert.ok(separation > Math.asin(bands[0]) + 0.066);
   }
 });
+
+test("the green planet enters at the far left of the default 16:9 eclipse view", () => {
+  const halfWidth = (Math.tan((65 * Math.PI) / 360) * 16) / 9;
+  for (const seed of [
+    "VANTA-07",
+    ...Array.from({ length: 128 }, (_, i) => "belt-" + i),
+  ]) {
+    const {
+      direction: [x, y, z],
+      bands: [r],
+    } = planetFor(seed);
+    // Horizontal tangent after pitching the camera up by .025 radians.
+    const forward = -z * Math.cos(0.025) + y * Math.sin(0.025);
+    const angle =
+      Math.atan2(x, forward) + Math.asin(r / Math.hypot(x, forward));
+    const rightEdge = 0.5 + (0.5 * Math.tan(angle)) / halfWidth;
+    assert.ok(rightEdge > 0.065 && rightEdge < 0.13, seed);
+  }
+});

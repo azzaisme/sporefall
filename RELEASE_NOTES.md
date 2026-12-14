@@ -1,3 +1,9 @@
+# SPOREFALL 0.29.0 · Cloud banks
+
+- A sliver of the green planet rises at the far left of the starting sky. Turn left to see the storms.
+- On High and Ultra High, taller cloud banks catch sunlight above shadowed valleys. Low and Medium keep the lighter sky shader.
+- Desktop High now draws up to 56% more pixels. Adaptive resolution can lower the render size to keep play smooth.
+
 # SPOREFALL 0.28.0 · Eclipse
 
 - Rocks crossing the sun turn nearly black. Light slips through the gaps around the silhouette and casts longer shafts across the sky.

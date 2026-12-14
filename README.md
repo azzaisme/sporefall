@@ -1,4 +1,4 @@
-# SPOREFALL · 0.28.0
+# SPOREFALL · 0.29.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
@@ -8,9 +8,9 @@ Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed l
 
 ## Planetshine and crystal mining
 
-Each belt has its own [green planet](evidence/release27/planet.jpg). The seed sets its size, position, tilt, cloud patterns and colour. Retry keeps the same sky. The planet casts a soft green light on surfaces facing it.
+Look to the [far left over Safehaven](evidence/release29/eclipse.jpg), then turn left to see the [full planet](evidence/release29/planet.jpg). High and Ultra High trace a second layer of moving clouds above the lower deck. Upper banks cast shadows, with sunlight catching their raised edges. The seed sets its size, position, tilt, cloud patterns and colour. Retry keeps the same sky. The planet casts a soft green light on surfaces facing it.
 
-Look through the [crystal faces](evidence/release27/crystal.jpg) as you mine. [Glowing cracks](evidence/release27/chip.jpg) spread with damage. The [final break](evidence/release27/burst.jpg) sends out a ring of light and a spray of glinting fragments. Reduced motion turns off the moving clouds, pulse, ring and flying shards.
+Look through the [crystal faces](evidence/release29/mining.jpg) as you mine. [Glowing cracks](evidence/release27/chip.jpg) spread with damage. The [final break](evidence/release27/burst.jpg) sends out a ring of light and a spray of glinting fragments. Reduced motion turns off the moving clouds, pulse, ring and flying shards.
 
 ## Clean cuts and route guidance
 
@@ -125,13 +125,15 @@ Enable **Settings → FPS overlay** to show the frame rate below the mission tim
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. Desktop play uses pointer capture. Touch play requests landscape orientation and rotates the entire game if the browser keeps the screen in portrait. Use Low quality on slower devices.
 
-### Ultra High quality
+### High and Ultra High quality
+
+High on desktop renders at up to 1.25× each viewport dimension with a 5.76 megapixel limit. Touch devices keep the previous High resolution cap. High uses six samples through the upper cloud layer and Ultra High uses ten.
 
 Open Settings → Quality → Ultra High for up to 1.5× the viewport width and height, capped at 8.29 million pixels (3840 × 2160 at 16:9). Adaptive resolution can lower this when frames run slowly. High remains the default. Sun shafts have their own switch on every preset.
 
 ### Sun shafts
 
-[Clear sky](evidence/release28/clear.jpg) · [Crescent](evidence/release28/partial.jpg) · [Covered](evidence/release28/covered.jpg) · [Same crescent with shafts off](evidence/release28/disabled.jpg)
+[Clear sky](evidence/release29/clear.jpg) · [Crescent](evidence/release29/partial.jpg) · [Covered](evidence/release29/covered.jpg) · [Same crescent with shafts off](evidence/release29/disabled.jpg)
 
 Settings → Sun shafts turns on light scattering. It defaults to on for desktop and off for coarse pointers, including phones. Toggle it off to save GPU time. The benchmark report records the setting.
 

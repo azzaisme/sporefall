@@ -3274,9 +3274,9 @@ function resize() {
   const s =
     (opt["Adaptive resolution"] ? budget.scale : 1) *
     Math.min(
-      [0.6, 0.8, 1, 1.5][opt.Quality],
+      [0.6, 0.8, touch ? 1 : 1.25, 1.5][opt.Quality],
       Math.sqrt(
-        [921600, 1620000, 3686400, 8294400][opt.Quality] /
+        [921600, 1620000, touch ? 3686400 : 5760000, 8294400][opt.Quality] /
           Math.max(1, width * height),
       ),
     );
@@ -4618,6 +4618,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
             : position === "outside"
               ? unit(v(-1, 0, -0.7))
               : mul(Z, -1);
+        if (position === "planet") {
+          const [x, , z] = optics.planet.direction;
+          forward = unit(v(x, 0, z));
+        }
         pitch = 0.025;
         view();
         if (!eclipseRock) eclipseRock = make("rock", 0, root);
