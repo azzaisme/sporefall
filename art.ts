@@ -39,6 +39,11 @@ export function init(a: pc.Application) {
  uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
+ if(surface.x==7.){
+ float lift=smoothstep(.4,2.8,local.y);
+ local.xz*=1.+.14*lift*sin(crawl*.28+local.y);
+ local.y+=.09*lift*cos(crawl*.28);
+ }
  if(surface.x==6.){
  float a=crawl*.066+dot(local,vec3(.71,.155,.33));
  local+=vec3(.125*sin(a),.18*cos(a*.91),.19*sin(a*.41));}
@@ -59,7 +64,7 @@ export function init(a: pc.Application) {
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
- uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -86,7 +91,7 @@ export function init(a: pc.Application) {
  float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
  vec3 lightPool=vec3(0.);
  if(dist<23.){
- for(int j=0;j<10;j++){
+ for(int j=0;j<10;j++){if(float(j)>=lightCount)break;
  vec3 delta=lamps[j].xyz-p;
  float radius=lamps[j].w;
  float dis=length(delta);
@@ -202,7 +207,9 @@ export function illuminate(
   clock: number,
   rounds: number,
   center: Vec,
+  quality = 2,
 ) {
+  mat.setParameter("lightCount", [4, 7, 10][quality]);
   mat.setParameter("planet", [center.x, center.y, center.z]);
   mat.setParameter("rounds", rounds);
   mat.setParameter("crawl", clock * 12);
@@ -217,6 +224,10 @@ export function illuminate(
   mat.setParameter("flare", [muzzle.x, muzzle.y, muzzle.z, intensity]);
 }
 export class Shape {
+  // Planet geometry spans the entire horizon. Separate local batches let the
+  // camera reject distant terrain and flora before vertex processing.
+  chunks = new Map<number, Shape>();
+  constructor(private origin?: Vec) {}
   kind = 0;
   uv: number[] = [];
   // Rings share a continuous frame around each curved stem, spine and limb.
@@ -332,20 +343,32 @@ export class Shape {
     k = 1,
     normals?: Vec[],
   ) {
+    if (this.origin) {
+      const x = Math.floor((a.x - this.origin.x + 6) / 12);
+      const y = Math.floor((a.y - this.origin.y + 6) / 12);
+      const z = Math.floor((a.z - this.origin.z + 6) / 12);
+      const key = x + 32 * y + 1024 * z;
+      let chunk = this.chunks.get(key);
+      if (!chunk) {
+        chunk = new Shape();
+        this.chunks.set(key, chunk);
+      }
+      chunk.kind = this.kind;
+      chunk.tri(a, b, c, out, color, light, k, normals);
+      return;
+    }
     const n = unit(cross(sub(b, a), sub(c, a)));
     if (n.dot(out) < 0) n.mulScalar(-1);
     let j = 0;
+    const red = Math.min(255, (color >> 16) * k),
+      green = Math.min(255, ((color >> 8) & 255) * k),
+      blue = Math.min(255, (color & 255) * k);
     for (const t of [a, b, c]) {
       this.uv.push(this.kind, Math.min(1, Math.max(0, t.y / 2.1)));
       this.p.push(t.x, t.y, t.z);
       const nn = normals ? normals[j++] : n;
       this.n.push(nn.x, nn.y, nn.z);
-      this.c.push(
-        ...[color >> 16, (color >> 8) & 255, color & 255].map((m) =>
-          Math.min(255, m * k),
-        ),
-        255 * light,
-      );
+      this.c.push(red, green, blue, 255 * light);
     }
   }
   tube(a: Vec, b: Vec, r: number, s: number, col: number, l = 0, h = 7) {
@@ -640,7 +663,27 @@ export function model(t: string, i = 0) {
       .tube(p(2), p(10), 0.039, 0.014, c, 1);
     for (let s of [-1, 1])
       g.tube(v(0.77 * s), v(0.82 * s, 2.5), 0.12, 0.12, bone);
+  } else if (t === "crown") {
+    g.orb(v(), 0.32, 0.4, 0xff8214, 1, 12);
+    g.orb(v(0, 0.1, 0.21), 0.16, 0.17, 0xffffa6, 1, 8);
+    for (let k = 0; k < 7; k++) {
+      const a = (k * tau) / 7,
+        dir = v(Math.sin(a), 0, Math.cos(a));
+      g.sweep(
+        [
+          p(-0.43),
+          add(p(-0.1), dir, 0.37),
+          add(p(0.26), dir, 0.33),
+          add(p(0.53), dir, 0.12),
+        ],
+        [0.025, 0.095, 0.051, 0.003],
+        [0x47103f, 0xec2a61, 0xffcc45],
+        0.27,
+        6,
+      );
+    }
   } else if (t == "heart" || t == "husk") {
+    if (t === "heart") g.kind = 7;
     for (let j = 0; j < 10; j++) {
       const phase = (j * tau) / 10;
       const limb = (s: number, y: number, r: number) =>
@@ -891,6 +934,29 @@ export function model(t: string, i = 0) {
       }
     }
     if (i == 1) mushroom(g, p(h), up, 1.48, c, true);
+    if (i === 4) {
+      g.kind = 7;
+      for (let j = 0; j < 17; j++) {
+        const angle = (j * tau) / 17;
+        const dir = v(Math.cos(angle), 0, Math.sin(angle));
+        const reach = j % 2 ? 1.95 : 1.53;
+        const tip = add(p(3.4 + 0.44 * Math.sin(angle * 3)), dir, reach);
+        g.sweep(
+          [
+            add(p(1.42), dir, 0.74),
+            add(p(2.1), dir, 1.38),
+            tip,
+            add(tip, up, 0.49),
+          ],
+          [0.12, 0.22, 0.085, 0.003],
+          [0x451036, 0xac2065, 0xffb55d],
+          0.14,
+          7,
+        );
+        g.orb(tip, 0.112, 0.18, 0xff4370, 0.93, 7);
+      }
+      g.kind = 2;
+    }
     if (i == 2 || i == 3 || i == 4)
       for (let j = 0; j < (i == 4 ? 13 : 5); j++) {
         let a = i == 4 ? (j * tau) / 13 : (j - 2) * 0.45;

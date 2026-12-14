@@ -150,3 +150,17 @@ test("species have distinct vulnerability windows and the warning matches the ca
     ["DOUBLE WAVE · JUMP", "SPORE FAN", "CALLING SWARM"],
   );
 });
+import { parseKeys, defaultKeys, logical, bind } from "./bindings.ts";
+test("swapping controls preserves every action and rejects corrupted saves", () => {
+  const k = defaultKeys();
+  assert.ok(bind(k, "KeyQ", "KeyW"));
+  assert.equal(logical(k, "KeyW"), "KeyQ");
+  assert.equal(logical(k, "KeyQ"), "KeyW");
+  assert.ok(bind(k, "KeyQ", "ArrowDown"));
+  assert.equal(logical(k, "KeyW"), "");
+  assert.equal(logical(k, "ShiftRight"), "ShiftLeft");
+  assert.ok(!bind(k, "KeyQ", "Escape"));
+  assert.deepEqual(parseKeys(k), k);
+  assert.deepEqual(parseKeys({ ...k, Space: "KeyQ" }), defaultKeys());
+  assert.deepEqual(parseKeys({ ...k, Space: "<script>" }), defaultKeys());
+});

@@ -48,6 +48,19 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Test route orders, boss mechanics, controls and score
+        run: |
+          set -euo pipefail
+          node_modules/.bin/vite --host 127.0.0.1 --port 5182 --strictPort &
+          trap 'kill "$!"' EXIT
+          export BASE=http://127.0.0.1:5182
+          curl -fsS --retry 5 --retry-connrefused "$BASE/" -o /dev/null
+          export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          node score.mjs
+          node crown.mjs
+          node endurance.mjs
+          node matrix.mjs
+
       - name: Smoke-test the extracted ZIP (nested path + itch-like iframe)
         run: |
           set -euo pipefail

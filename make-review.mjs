@@ -4,6 +4,7 @@ const target = "release/review";
 await mkdir(target + "/shots", { recursive: true });
 await cp("dist", target + "/game", { recursive: true });
 await copyFile("comparison.html", target + "/index.html");
+await copyFile("evidence/nodekeeper.jpg", target + "/shots/nodekeeper.jpg");
 for (const view of ["start", "title", "contact", "flight", "arena"]) {
   await copyFile(
     "evidence/" + view + ".jpg",

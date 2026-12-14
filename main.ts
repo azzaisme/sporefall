@@ -1,3 +1,11 @@
+import {
+  actionsByKey,
+  defaultKeys,
+  parseKeys,
+  bind,
+  logical,
+  keyName,
+} from "./bindings.ts";
 import { guide, tips, warning, opening, response } from "./tactics.ts";
 import * as pc from "playcanvas";
 import "@fontsource/barlow-condensed/latin-800.css";
@@ -62,7 +70,8 @@ import {
   prefs as opt,
   tone,
   sound,
-  song,
+  scoreMusic,
+  flourish,
 } from "./audio";
 const $ = (s: string) => document.querySelector(s) as HTMLElement,
   canvas = $("#game") as HTMLCanvasElement,
@@ -138,7 +147,6 @@ let battle = -1,
   target = 0,
   steer = v(),
   origin = v(),
-  songTime = 0,
   spaceTime = 0;
 let message = "",
   messageTime = 0,
@@ -184,6 +192,17 @@ function puff(p: Vec, c: string) {
       0.43,
     );
 }
+const powers = [
+  { name: "Graft", detail: "Kills restore 4 shield", color: "#70ffb2" },
+  { name: "Slipstream", detail: "Dash again in midair", color: "#78deff" },
+  {
+    name: "Rupture",
+    detail: "Kills burst for 24 damage within 5 m",
+    color: "#ffae64",
+  },
+];
+let airDash = false,
+  nova = false;
 let builtSeed = "",
   untouched = false;
 let drive = new Drive(),
@@ -208,6 +227,9 @@ function link() {
   else tone(220 * drive.chain, 0.22, 330 * drive.chain);
 }
 function reset() {
+  acc = 0;
+  airDash = nova = false;
+  warningArcs.length = 0;
   bonus = "";
   weakHit = 0;
   impactsThisTick.clear();
@@ -281,6 +303,7 @@ function land() {
   n = up.clone();
   forward = mul(Z, -1);
   pitch = -0.253;
+  airDash = false;
   alt = vy = dashing = 0;
   vel = v();
   view();
@@ -311,8 +334,17 @@ function drop(o: Item, m: number, heal = false) {
     if (heal) a.e.setLocalScale(1, 1, 1);
   }
 }
-function hurt(d: number) {
+const warningArcs: { dir: Vec; life: number; shield: boolean }[] = [];
+function hurt(d: number, source?: Vec) {
   if (flight || dashing > 0 || since < 0.29 || ending) return;
+  if (source) {
+    if (warningArcs.length >= 4) warningArcs.shift();
+    warningArcs.push({
+      dir: unit(flat(sub(source, eye))),
+      life: 0.84,
+      shield: shield >= d,
+    });
+  }
   since = hold = 0;
   flash = 0.45;
   taken += Math.min(d, hp + shield);
@@ -400,20 +432,29 @@ function damage(
     }
     return;
   }
-  if (o.t === "enemy") collapse(o, eye, right);
-  else {
+  if (o.t === "enemy") {
+    for (const bud of o.buds) if (bud.hp > 0) bud.kill();
+    collapse(o, eye, right);
+  } else {
     o.kill();
     puff(o.pos, o.t === "ore" ? "#43fff5" : "#ff6f80");
     tone(245, 0.21, 33, "triangle");
   }
-  if (o.t == "ore") {
+  if (o.t === "crown" && o.owner && o.owner.hp > 0) {
+    const boss = o.owner;
+    boss.wind = boss.follow = 0;
+    boss.timer = 2.2;
+    boss.exposed = 1.8;
+    reward("CROWN BROKEN   /   CORE OPEN");
+    damage(boss, Math.round(boss.max * 0.13), false, undefined, true);
+  } else if (o.t == "ore") {
     mined++;
     link();
     w.alarm += [6, 9, 14][o.i];
     drop(o, Math.round([16, 29, 48][o.i] * (1 + rank[10] * 0.15)));
     if (mined == 1 && w.id == 0) {
       spawn("00", false, true);
-      say("LMB fire   /   Q dash through enemies", 4);
+      say(keyText("LMB fire   /   Q dash through enemies"), 4);
     }
   } else if (o.t == "enemy") {
     finish = 0.22;
@@ -426,15 +467,33 @@ function damage(
       }
       drop(o, [5, 8, 10, 12, 25][o.i]);
       if (o.script) w.paid.add(o.slot);
+      if (worlds[3].done) shield = Math.min(maxShield(), shield + 4);
+      if (worlds[5].done && !nova) {
+        nova = true;
+        for (const a of w.list("enemy")) {
+          const delta = sub(a.pos, o.pos),
+            dist = delta.length();
+          if (dist > 5 || ray(o.pos, unit(delta), dist, true).dist < dist)
+            continue;
+          spark(o.pos, a.pos, "#ffb447", "", 0.22);
+          damage(a, 24, false, undefined, true);
+        }
+        nova = false;
+      }
     }
     if (o.i == 4 || (hp < 70 && kills.reduce((a, b) => a + b) % 8 == 0))
       drop(o, 0, true);
   } else if (o.t == "node" || o.t == "tendril") {
     w.alarm = Math.max(0, w.alarm - 12);
     if (o.t == "node") w.severed.push(elapsed + 45);
+    else {
+      const connected = w.list("tendril").length;
+      say(connected ? "One tendril left" : "Heart unlocked", 1.65);
+      tone(connected ? 310 : 465, 0.45, connected ? 155 : 930, "sine");
+    }
     drop(o, o.t == "node" ? 12 : 10);
   } else if (o.t == "pod") {
-    if (eye.distance(o.pos) < 2.5) hurt(12);
+    if (eye.distance(o.pos) < 2.5) hurt(12, o.pos);
     for (let e of w.list("enemy"))
       if (e.pos.distance(o.pos) < 4)
         damage(e, 45 * (1 - e.pos.distance(o.pos) / 6));
@@ -464,10 +523,12 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
   for (let o of w.items) {
     if (
       o.hp <= 0 ||
+      (o.t === "crown" && !o.e.enabled) ||
       !(
         o.t == "rock" ||
         o.t == "trunk" ||
-        (!coverOnly && ["enemy", "ore", "tendril", "node", "pod"].includes(o.t))
+        (!coverOnly &&
+          ["enemy", "crown", "ore", "tendril", "node", "pod"].includes(o.t))
       )
     )
       continue;
@@ -642,19 +703,39 @@ function spawn(group: string, script = false, opening = false) {
     o.slot = wave + ":" + group + ":" + slot++;
     o.last = q.clone();
     o.place(-1);
+    if (i === 4) {
+      for (const sign of [-1, 1]) {
+        const bud = new Item(w, "crown", q, sign);
+        bud.owner = o;
+        bud.hp = bud.max = 36;
+        bud.rad = 0.49;
+        bud.e.enabled = false;
+        o.buds.push(bud);
+      }
+    }
   }
   tone(75, 0.6, 155, "triangle");
 }
 function move(q: Vec, dir: Vec, amount: number, radius: number) {
-  let next = unit(add(q, flat(dir, q), amount / w.r));
-  for (let o of w.items)
-    if (o.hp > 0 && (o.t == "rock" || o.t == "trunk")) {
-      let gap = (radius + o.rad) / w.r;
-      if (next.distance(o.n) < gap) {
-        let out = unit(flat(next, o.n));
-        next = unit(add(o.n, out, gap));
+  const count = Math.max(
+    1,
+    Math.ceil((dir.length() * Math.abs(amount)) / 0.32),
+  );
+  let next = q;
+  for (let i = 0; i < count; i++) {
+    const previous = next;
+    next = unit(add(next, flat(dir, next), amount / (count * w.r)));
+    for (let o of w.items)
+      if (o.hp > 0 && (o.t == "rock" || o.t == "trunk")) {
+        let gap = (radius + o.rad) / w.r;
+        if (next.distance(o.n) < gap) {
+          let out = unit(
+            flat(next.distance(o.n) < 1e-6 ? previous : next, o.n),
+          );
+          next = unit(add(o.n, out, gap));
+        }
       }
-    }
+  }
   return next;
 }
 function spit(o: Item, target: Vec, spread = 0) {
@@ -693,7 +774,7 @@ function attack(o: Item) {
     }
     o.exposed = rage ? 1.15 : 1.55;
   } else if (i === 0) {
-    if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult);
+    if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult, o.pos);
     o.flank *= -1;
   } else {
     o.stage = 1;
@@ -745,14 +826,14 @@ function enemy(o: Item, dt: number) {
       alt < 1.4
     ) {
       o.connected = true;
-      hurt(24 * o.mult);
+      hurt(24 * o.mult, o.pos);
     }
     if (f >= 1 || crash) {
       o.stage = 0;
       o.recovery = 0.34;
       if (i === 2) {
         if (!o.interrupted && o.n.distance(n) * w.r < 2.45 && alt < 1.4)
-          hurt(18 * o.mult);
+          hurt(18 * o.mult, o.pos);
         if (o.interrupted) o.exposed = 0.92;
       } else if (crash || !o.connected) o.exposed = crash ? 1.85 : 1.3;
       puff(o.pos, o.exposed ? "#ffdc51" : "#ff8960");
@@ -871,6 +952,23 @@ function enemy(o: Item, dt: number) {
     (strike * 0.62 - brace * 0.13 - o.recoil * 0.16) * r * motion,
   );
 }
+function orbitBud(b: Item) {
+  const host = b.owner!;
+  if (host.hp <= 0) {
+    b.kill();
+    return;
+  }
+  b.e.enabled = host.age >= 1;
+  if (!b.e.enabled) return;
+  const sway = opt["Reduced motion"] ? 0 : Math.sin(host.age * 2.4) * 0.22;
+  b.n = host.n;
+  b.pos = host.e
+    .getWorldTransform()
+    .transformPoint(v(b.i * (2.12 + sway), 2.62 + b.i * sway, 0.73));
+  b.e.setPosition(b.pos);
+  b.e.setRotation(rotation(b.n));
+  if (!opt["Reduced motion"]) b.e.rotateLocal(0, host.age * 85 * b.i, 0);
+}
 function updateItems(dt: number) {
   for (let o of w.items) {
     if (o.hp <= 0) continue;
@@ -881,14 +979,16 @@ function updateItems(dt: number) {
     }
     if (o.t == "pool") {
       if (o.age > 5) o.kill();
-      else if (o.n.distance(n) * w.r < 2 && alt < 0.45 && since > 0.49) hurt(4);
+      else if (o.n.distance(n) * w.r < 2 && alt < 0.45 && since > 0.49)
+        hurt(4, o.pos);
     }
     if (o.t == "enemy") enemy(o, dt);
+    if (o.t === "crown") orbitBud(o);
     if (o.t == "shot") {
       let d = o.vel.length() * dt,
         a = unit(o.vel);
       if (sphere(o.pos, a, add(eye, n, -0.56), 0.79) <= d) {
-        hurt(12 * o.mult);
+        hurt(12 * o.mult, sub(o.pos, o.vel));
         o.kill();
       } else if (o.age > 3 || ray(o.pos, a, d, true).dist < d) o.kill();
       else {
@@ -904,7 +1004,7 @@ function updateItems(dt: number) {
         Math.abs(n.distance(o.n) * w.r - r) < 0.54 &&
         alt < 0.55
       ) {
-        hurt(19 * o.mult);
+        hurt(19 * o.mult, o.pos);
         o.stage = 1;
       }
       if (r > 11) o.kill();
@@ -1051,7 +1151,25 @@ function complete() {
   a.kill();
   new Item(w, "husk", a.n);
   tier++;
+  flourish();
   w.done = true;
+  const power = powers[w.id - 3];
+  reward(power.name.toUpperCase() + "   /   " + power.detail);
+  bonusTime = 4.6;
+  for (let j = 0; j < 18; j++) {
+    const angle = (tau * j) / 18;
+    spark(
+      a.pos,
+      add(
+        add(a.pos, n, 2 + Math.sin(angle * 3)),
+        add(mul(right, Math.cos(angle)), forward, Math.sin(angle)),
+        3,
+      ),
+      power.color,
+      "•",
+      0.75,
+    );
+  }
   w.wait = 3;
   w.budget = 0;
   earn(80);
@@ -1074,6 +1192,9 @@ function complete() {
 function launch(i: number) {
   if (!w.links.includes(i) || battle >= 0) return;
   clearImpacts();
+  warningArcs.length = 0;
+  particles = [];
+  bonusTime = 0;
   for (let a of w.items)
     if (a.hp > 0 && a.magnet) {
       if (a.t == "loot") earn(a.i);
@@ -1157,6 +1278,8 @@ function tick(dt: number) {
   if (payoutTime > 0 && (payoutTime = Math.max(0, payoutTime - dt)) === 0)
     collected = 0;
   since += dt;
+  for (let j = warningArcs.length - 1; j >= 0; j--)
+    if ((warningArcs[j].life -= dt) <= 0) warningArcs.splice(j, 1);
   landing = Math.max(0, landing - dt);
   finish -= dt;
   bonusTime -= dt;
@@ -1207,6 +1330,7 @@ function tick(dt: number) {
   vy -= 22 * dt;
   alt = Math.max(0, alt + vy * dt);
   if (!alt) {
+    airDash = false;
     if (vy < -4) landing = 0.26;
     vy = 0;
     stride += vel.length() * dt * 1.45;
@@ -1347,7 +1471,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.14</footer>",
+      " &nbsp; / &nbsp; V 0.15</footer>",
   );
 }
 function newSeed() {
@@ -1446,6 +1570,62 @@ function pause(reason = "") {
       btn("Main menu", () => confirmAction("Leave contract?", title)),
   );
 }
+let bindings = parseKeys(read("keys", null)),
+  capture = "";
+function keyText(text: string) {
+  return text.replace(/\b(WASD|Shift|Space|[QERAD])\b/g, (k) => {
+    if (k === "WASD")
+      return ["KeyW", "KeyA", "KeyS", "KeyD"]
+        .map((code) => keyName(bindings[code]))
+        .join(" ");
+    return keyName(
+      bindings[k === "Shift" ? "ShiftLeft" : k === "Space" ? k : "Key" + k],
+    );
+  });
+}
+function controls() {
+  screen(
+    "controls",
+    "Keyboard",
+    () =>
+      "<p>" +
+      (capture
+        ? "Press a letter, arrow, Shift or Space. Esc cancels."
+        : "Choose an action to rebind. Keys already in use will swap.") +
+      '</p><div class="grid">' +
+      Object.entries(actionsByKey)
+        .map(([code, title]) =>
+          btn(
+            title +
+              " <b>" +
+              (capture === code ? "…" : keyName(bindings[code])) +
+              "</b>",
+            () => {
+              capture = code;
+              controls();
+            },
+            capture === code,
+          ),
+        )
+        .join("") +
+      "</div>" +
+      btn(
+        "Back to settings",
+        () => {
+          capture = "";
+          settings();
+        },
+        true,
+      ) +
+      btn("Restore keyboard defaults", () => {
+        capture = "";
+        bindings = defaultKeys();
+        save("keys", bindings);
+        controls();
+      }),
+    true,
+  );
+}
 function settings() {
   screen(
     "settings",
@@ -1494,6 +1674,7 @@ function settings() {
         })
         .join("") +
       "</div>" +
+      btn("Keyboard controls", controls) +
       btn("Done", back, true) +
       btn("Reset defaults", () => {
         Object.assign(opt, defaults);
@@ -1545,7 +1726,9 @@ function help() {
     "help",
     "Field guide",
     () =>
-      "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Shoot both pink tendrils beside a heart. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>" +
+      keyText(
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+      ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
     true,
@@ -1627,7 +1810,9 @@ function routes() {
     () =>
       "<p>Select a flight from " +
       names[w.id] +
-      ". Steer with A / D through all three rings to land in Overdrive.</p>" +
+      keyText(
+        ". Steer with A / D through all three rings to land in Overdrive.</p>",
+      ) +
       w.links
         .map((i) =>
           btn(
@@ -1650,7 +1835,7 @@ function role(i: number) {
   return worlds[i].heart
     ? worlds[i].done
       ? "Harvested"
-      : "Heart"
+      : "Heart • " + powers[i - 3].name
     : i == 6
       ? "Beacon • Station"
       : "Supply station";
@@ -1712,8 +1897,28 @@ function map() {
       "</div><p>Choose waypoint &nbsp; / &nbsp; " +
       route.map((i) => names[i]).join(" → ") +
       "</p>" +
+      powerGuide() +
       btn("Resume", resume, true),
     true,
+  );
+}
+function powerGuide() {
+  return (
+    '<div class="powers">' +
+    powers
+      .map(
+        (p, i) =>
+          '<div><strong style="color:' +
+          p.color +
+          '">' +
+          (worlds[i + 3].done ? "✓ " : "") +
+          names[i + 3] +
+          "</strong><br>" +
+          p.detail +
+          "</div>",
+      )
+      .join("") +
+    "</div>"
   );
 }
 function results(win: boolean) {
@@ -1781,11 +1986,27 @@ window.onblur = () => {
   if (state == "play") pause();
 };
 document.onvisibilitychange = () => {
+  if (document.hidden) scoreMusic(0, -1);
   if (document.hidden && state == "play") pause();
 };
 window.onkeydown = (e) => {
   let k = e.code;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
+  if (state === "controls") {
+    if (capture) {
+      e.preventDefault();
+      if (
+        k === "Escape" ||
+        bind(bindings, capture, k === "ShiftRight" ? "ShiftLeft" : k)
+      ) {
+        capture = "";
+        save("keys", bindings);
+        controls();
+      }
+    } else if (k === "Escape") settings();
+    return;
+  }
   if (state == "ending" && ending > 1) {
     results(true);
     return;
@@ -1806,6 +2027,9 @@ window.onkeydown = (e) => {
     }
     return;
   }
+  k = logical(bindings, k);
+  if (!k) return;
+  if (k === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
   keys.add(k);
   if (k == "Tab") {
     e.preventDefault();
@@ -1821,7 +2045,14 @@ window.onkeydown = (e) => {
   if (k == "KeyE") interact();
   if (k.startsWith("Shift")) sprint = !sprint;
   if (k == "Space") jump = 0.12;
-  if (k == "KeyQ" && dash <= 0 && !flight) {
+  const extra =
+    worlds[4].done && alt > 0.05 && !airDash && dash > 0 && dashing <= 0;
+  if (k == "KeyQ" && (dash <= 0 || extra) && !flight) {
+    if (extra) {
+      airDash = true;
+      vy = Math.max(vy, 2.8);
+      reward("SLIPSTREAM");
+    }
     dash = 2 * (1 - 0.2 * rank[7]);
     dashing = 0.19;
     struck.clear();
@@ -1834,7 +2065,7 @@ window.onkeydown = (e) => {
     tone(323, 0.25, 56, "triangle");
   }
 };
-window.onkeyup = (e) => keys.delete(e.code);
+window.onkeyup = (e) => keys.delete(logical(bindings, e.code));
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
   if (state == "play") {
@@ -1881,6 +2112,7 @@ window.onmousemove = (e) => {
   }
 };
 function resize() {
+  optics.quality = opt.Quality;
   let s = [0.6, 0.8, 1][opt.Quality];
   app.setCanvasResolution(
     pc.RESOLUTION_FIXED,
@@ -2054,6 +2286,72 @@ function dangerZone(o: Item) {
   ctx.stroke();
   ctx.restore();
 }
+function drawBearing(c: CanvasRenderingContext2D, x: number, y: number) {
+  c.save();
+  c.translate(x, y);
+  const radius = Math.min(x, y) * 0.39;
+  for (const a of warningArcs) {
+    const bearing =
+      Math.atan2(a.dir.dot(right), a.dir.dot(forward)) - Math.PI / 2;
+    c.strokeStyle = a.shield ? "#36dcff" : "#ff4564";
+    c.globalAlpha = Math.min(1, a.life * 2);
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(0, 0, radius, bearing - 0.32, bearing + 0.32);
+    c.stroke();
+  }
+  c.restore();
+}
+function drawTethers() {
+  if (!w.heart || w.done) return;
+  const heart = w.list("heart")[0];
+  if (!heart || n.dot(heart.n) < 0.85) return;
+  const links = w.list("tendril");
+  if (!links.length) {
+    halo(heart.pos, 2.3, "#ffb83466");
+    return;
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (const link of links) {
+    const start = link.pos,
+      end = add(heart.pos, heart.n, 0.68);
+    if (sub(start, eye).dot(aim) < 0.45 || sub(end, eye).dot(aim) < 0.45)
+      continue;
+    const phase = opt["Reduced motion"] ? 0.5 : (elapsed * 1.25 + link.n.x) % 1;
+    const arc = (u: number) =>
+      project(
+        add(
+          add(start, sub(end, start), u),
+          heart.n,
+          Math.sin(Math.PI * u) *
+            (0.85 + 0.09 * Math.sin(phase * 6.283 + u * 6)),
+        ),
+      );
+    ctx.beginPath();
+    for (let j = 0; j <= 24; j++) {
+      const p = arc(j / 24);
+      if (j) ctx.lineTo(p.x, p.y);
+      else ctx.moveTo(p.x, p.y);
+    }
+    for (const [width, c] of [
+      [10, "#ff00562a"],
+      [4, "#ff155451"],
+      [1.3, "#ff90b9"],
+    ] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = c;
+      ctx.stroke();
+    }
+    const p = arc(phase);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.3, 0, 2 * Math.PI);
+    ctx.fillStyle = "#ffe5cb";
+    ctx.fill();
+  }
+  ctx.restore();
+}
 function draw() {
   let W = fx.width,
     H = fx.height,
@@ -2147,13 +2445,48 @@ function draw() {
       if (a.t == "trunk") halo(w.point(a.n, a.rad * 9), a.rad * 4, "#ff471961");
       if (a.t == "ore") halo(a.pos, 1.22, "#00dbff4a");
       if (a.t == "heart" || a.t == "tendril") halo(a.pos, 2, "#ff174559");
+      if (a.t === "crown" && a.e.enabled) halo(a.pos, 0.94, "#ffad3090");
       if (a.t == "enemy" && a.wind > 0) halo(a.pos, 1, "#ff300063");
     }
+    drawTethers();
+    if (hold > 0) {
+      ctx.save();
+      ctx.lineCap = "round";
+      for (const [progress, color, width] of [
+        [1, "#130a24cb", 6],
+        [hold / (battle === 3 ? 1 : 2.2), "#64fff2", 3.5],
+      ] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(x, y, 21, -Math.PI / 2, Math.PI * (2 * progress - 0.5));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    drawBearing(ctx, x, y);
     for (let a of w.list("enemy")) {
       let d = sub(a.pos, eye);
       if (d.dot(aim) < 0) {
-        if (d.length() < 8)
-          label("!", x + Math.sign(d.dot(right)) * x * 0.7, y, "#ff755e");
+        if (d.length() < 10 && (a.wind > 0 || a.stage || a.volley)) {
+          const bearing = Math.atan2(d.dot(right), d.dot(forward));
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(bearing);
+          ctx.translate(0, -H * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(0, -11);
+          ctx.lineTo(9, 5);
+          ctx.lineTo(0, 1);
+          ctx.lineTo(-9, 5);
+          ctx.closePath();
+          ctx.fillStyle = "#ff6452";
+          ctx.strokeStyle = "#260919";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fill();
+          ctx.restore();
+        }
         continue;
       }
       if (
@@ -2177,7 +2510,7 @@ function draw() {
         const color = ready ? "#67ffef" : "#ffb341";
         ctx.fillStyle = color;
         ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windup[a.i]), 3);
-        label(ready ? "Q  COUNTER" : warning(a), q.x, q.y - 7, color);
+        label(ready ? keyText("Q  COUNTER") : warning(a), q.x, q.y - 7, color);
       } else if (a.stun > 0 || a.exposed || (a.interrupted && a.stage))
         label(
           a.stun
@@ -2204,12 +2537,18 @@ function draw() {
         ore = obj.t === "ore",
         t = ore
           ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
-          : enemy
-            ? species[obj.i] +
-              (opt.Hints
-                ? "   ·   " + (opening(obj, frontal(obj)) || tips[obj.i])
-                : "")
-            : obj.t,
+          : obj.t === "crown"
+            ? "Crown   ·   Break to interrupt"
+            : enemy
+              ? species[obj.i] +
+                (opt.Hints
+                  ? "   ·   " +
+                    (opening(obj, frontal(obj)) ||
+                      (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
+                        ? "Break gold crown"
+                        : tips[obj.i]))
+                  : "")
+              : obj.t,
         accent = ore ? "#51faff" : "#ff6487";
       let value = Math.ceil(obj.hp) + " / " + obj.max;
       ctx.save();
@@ -2247,7 +2586,12 @@ function draw() {
           130 * (reloadWindow[1] - reloadWindow[0]),
           6,
         );
-        label(canSnap(f) ? "R NOW" : "R in cyan", x, y + 57, "#74ffef");
+        label(
+          keyText(canSnap(f) ? "R NOW" : "R in cyan"),
+          x,
+          y + 57,
+          "#74ffef",
+        );
       }
       ctx.fillStyle = "white";
       ctx.fillRect(x - 67 + 130 * f, y + 28, 4, 16);
@@ -2322,7 +2666,7 @@ function draw() {
           : "Extraction in " + Math.ceil(duration() + 2 - escape) + "s"
       : battle >= 0
         ? ready()
-          ? "Hold E at heart"
+          ? keyText("Hold E at heart")
           : "Wave " +
             Math.min(
               waves[tier].length,
@@ -2369,7 +2713,26 @@ function draw() {
     '"/></svg>' +
     (i && !rank[11 + i] ? "<small>LOCKED</small>" : "") +
     "</div>";
+  const boss = flight ? undefined : w.list("enemy").find((o) => o.i === 4);
+  const bossBar = boss
+    ? '<div class="boss"><strong>NODEKEEPER</strong> <span>' +
+      (boss.exposed
+        ? "CORE OPEN"
+        : boss.hp < boss.max / 2
+          ? "ENRAGED"
+          : "CROWN") +
+      " &nbsp; " +
+      boss.buds.filter((b) => b.hp > 0).length +
+      "/2</span>" +
+      bar(
+        boss.hp,
+        boss.max,
+        boss.exposed ? "#ffde52" : "linear-gradient(90deg,#e21a5d,#ff8024)",
+      ) +
+      "</div>"
+    : "";
   let html =
+    bossBar +
     '<div class="brand">SPOREFALL' +
     spore +
     '</div><aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
@@ -2386,10 +2749,9 @@ function draw() {
       "linear-gradient(90deg,#ff4e70,#fb27af)",
     ) +
     "<small>" +
-    tiers[tier] +
-    " &nbsp; / &nbsp; Local alarm " +
-    alarm +
-    "%</small></div></div>" +
+    (boss ? objective : tiers[tier]) +
+    (boss ? "" : " &nbsp; / &nbsp; Local alarm " + alarm + "%") +
+    "</small></div></div>" +
     '<aside class="tr"><div>' +
     gem +
     " Mycelite <b>" +
@@ -2409,8 +2771,12 @@ function draw() {
     Math.ceil(shield) +
     " &nbsp; " +
     bar(shield, maxShield(), "#12d9fe") +
-    "</div><small>Q &nbsp; Smash &nbsp; " +
-    (dash > 0 ? dash.toFixed(1) : "Ready") +
+    keyText("</div><small>Q &nbsp; Smash &nbsp; ") +
+    (dash > 0
+      ? worlds[4].done && alt > 0.05 && !airDash && dashing <= 0
+        ? "Air ready"
+        : dash.toFixed(1)
+      : "Ready") +
     "</small></aside>" +
     '<div class="slots">' +
     slot(0) +
@@ -2426,7 +2792,7 @@ function draw() {
         : ammo[gun] + " / " + cap()) +
     "</span></aside>" +
     '<div class="hint">' +
-    prompt() +
+    keyText(prompt()) +
     "</div>" +
     (collected ? '<div class="payout">+' + collected + " M</div>" : "") +
     (!flight && (drive.active || drive.chain)
@@ -2442,7 +2808,7 @@ function draw() {
         Math.ceil(100 * (drive.active / 6 || drive.window / 7)) +
         '%"></div></div>'
       : "") +
-    (messageTime > 0 || battle >= 0 || tier == 3
+    (!boss && (messageTime > 0 || battle >= 0 || tier == 3)
       ? '<div class="notice">' +
         (messageTime > 0 ? message : objective) +
         "</div>"
@@ -2467,10 +2833,20 @@ function render(dt: number) {
       acc -= 1 / 60;
     }
   }
-  if ((active || !paused) && (songTime -= dt) <= 0) {
-    song(tier, battle >= 0);
-    songTime = battle >= 0 ? 0.32 : 0.56;
-  }
+  scoreMusic(
+    active ? tier : 0,
+    document.hidden || (!active && paused)
+      ? -1
+      : active
+        ? battle === 3
+          ? 3
+          : battle >= 0
+            ? 2
+            : flight
+              ? 1
+              : 0
+        : 0,
+  );
   ctx.clearRect(0, 0, fx.width, fx.height);
   models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
   cam.camera!.fov = paused
@@ -2591,6 +2967,7 @@ function render(dt: number) {
     opt["Reduced motion"] ? 0 : elapsed,
     ammo[gun],
     w.c,
+    opt.Quality,
   );
   if (state == "play") draw();
 }
@@ -2660,6 +3037,9 @@ if (import.meta.env.DEV && location.search == "?qa") {
           earned,
           money,
           rank,
+          alt,
+          airDash,
+          vy,
           effects: impactCounts(),
           ammo: ammo[gun],
           reload,
@@ -2848,6 +3228,73 @@ if (import.meta.env.DEV && location.search == "?qa") {
         run(foe, 24);
         point(foe.pos);
       }
+      if (cmd === "boss") {
+        app.timeScale = 0;
+        for (const ore of w.list("ore")) ore.kill();
+        spawn("4");
+        const boss = w.list("enemy")[0];
+        boss.n = unit(add(n, forward, 8 / w.r));
+        boss.timer = 1.35;
+        for (let j = 0; j < 95; j++) step();
+        point(boss.pos);
+        check(boss.wind > 0 && boss.buds.length === 2, "crown");
+      }
+      if (cmd === "break") {
+        const boss = w.list("enemy")[0];
+        const bud = boss.buds[0];
+        for (let j = 0; j < 34 && bud.hp > 0; j++) {
+          point(bud.pos);
+          fire = true;
+          step();
+        }
+        fire = false;
+        point(boss.pos);
+        check(
+          !bud.hp && boss.exposed > 0 && boss.wind === 0 && boss.hp < boss.max,
+          "interrupt",
+        );
+      }
+      if (cmd === "powers") {
+        const boss = w.list("enemy")[0];
+        damage(boss, 10000);
+        check(!w.list("crown").length, "orphan crown");
+        for (const id of [3, 4, 5]) worlds[id].done = true;
+        shield = 5;
+        spawn("00");
+        const [a, b] = w.list("enemy");
+        for (const [j, foe] of [a, b].entries()) {
+          foe.n = unit(add(add(n, forward, 4 / w.r), right, (j * 2) / w.r));
+          foe.age = 2;
+          foe.place();
+        }
+        damage(a, 1000);
+        check(shield === 9 && b.hp === b.max - 24, "kill powers");
+        b.kill();
+      }
+      if (cmd === "steps") for (let i = 0; i < 14; i++) step();
+      if (cmd === "lap") {
+        app.timeScale = 0;
+        const start = n.clone();
+        let south = false;
+        keys.add("KeyW");
+        for (let i = 0; i < 36000; i++) {
+          if (i % 90 === 0) jump = 0.12;
+          if (i < 3600) forward = unit(cross(X, n));
+          else if (i % 360 === 0)
+            forward = unit(flat(Math.abs(n.x) < 0.92 ? X : Z));
+          step();
+          if (n.dot(start) < -0.9) south = true;
+          check(
+            Math.abs(n.length() - 1) < 0.0001 &&
+              Math.abs(forward.dot(n)) < 0.0001 &&
+              Math.abs(forward.length() - 1) < 0.0001 &&
+              alt >= 0,
+            "gravity",
+          );
+        }
+        keys.clear();
+        check(south, "south");
+      }
       if (cmd === "partial") {
         app.timeScale = 0;
         ammo[gun] = 5;
@@ -2949,14 +3396,26 @@ if (import.meta.env.DEV && location.search == "?qa") {
         for (let k = 0; k < 5400 && state == "play"; k++) step();
         check(state == "results" && hp == 0, "loss");
       }
-      if (cmd == "run") {
+      const scenario = /^order:([345]{3}):([012]):(.+)$/.exec(cmd);
+      if (scenario) {
+        app.timeScale = 0;
+        difficulty = +scenario[2];
+        seed = scenario[3];
+        state = "play";
+        clear();
+        reset();
+      }
+      if (cmd == "run" || scenario) {
         mine = true;
         for (let k = 0; k < 100; k++) step();
         mine = false;
         check(mined == 1, "mine");
         for (let k = 0; k < 310; k++) fight();
-        for (let id of [1, 3, 4, 5, 6]) {
-          travel(id);
+        for (const id of [
+          ...(scenario ? [...scenario[1]].map(Number) : [3, 4, 5]),
+          6,
+        ]) {
+          for (const hop of path(worlds, w.id, id).slice(1)) travel(hop);
           if (!w.heart) continue;
           for (
             let k = 0;

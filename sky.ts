@@ -24,7 +24,8 @@ const composite = `
 varying vec2 vUv0;
 uniform sampler2D sceneTex;
 uniform sampler2D stars;
-uniform vec3 skyX;
+uniform float quality;
+ uniform vec3 skyX;
 uniform vec3 skyY;
 uniform vec3 skyZ;
 uniform vec2 pixel;
@@ -33,7 +34,7 @@ float noise(vec2 p){return texture2D(stars,p/1024.).r;}
 float cloud(vec2 p){
  vec2 z=p;
  float a=.0;
- for(int i=0;i<6;i++){a+=abs(noise(z)-.49)*exp2(-.67*float(i));z=mat2(1.7,1.3,-1.3,1.7)*z+13.;}
+ for(int i=0;i<6;i++){if(quality<.5&&i==3)break; a+=abs(noise(z)-.49)*exp2(-.67*float(i));z=mat2(1.7,1.3,-1.3,1.7)*z+13.;}
  return a;
 }
 vec3 space(vec3 r){
@@ -51,7 +52,7 @@ vec3 space(vec3 r){
  float d=length(r-sun);
  vec2 local=(r.xy-sun.xy)*21.;
  float a=atan(local.y,local.x);
- float fire=cloud(local*3.+motion*.06);
+ float fire=d<.29?cloud(local*3.+motion*.06):.53;
  float corona=exp(-max(0.,d-.067)*12.);
  col+=vec3(1.,.36,.105)*(.09/(d*5.+.32)+corona*(.32+.43*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
  if(d<.115){
@@ -71,12 +72,17 @@ vec3 space(vec3 r){
 void main(){
  vec4 src=texture2D(sceneTex,vUv0);
  vec2 p=vUv0*2.-1.;
- if(src.a<.002){gl_FragColor=vec4(space(normalize(skyZ+p.x*skyX+p.y*skyY)),0.);return;}
+ if(src.a<.002)src.rgb=space(normalize(skyZ+p.x*skyX+p.y*skyY));
+ if(quality<.5){
+ vec3 c=max(vec3(0.),(src.rgb-.15)*1.21+.129);
+ gl_FragColor=vec4((1.-exp(-c*1.36))*vec3(1.25,1.24,1.3)*(1.-.12*dot(p,p)),1.);return;
+ }
+ if(src.a<.002){gl_FragColor=vec4(src.rgb,0.);return;}
  // Estimate short contact shadows from paired logarithmic depth taps.
  float ao=0.;
  if(src.a>.27){
  vec2 dir=vec2(1.,.0);
- for(int i=0;i<5;i++){
+ for(int i=0;i<5;i++){if(quality<1.5&&i==3)break;
  vec2 off=dir*pixel*(2.+float(i)*1.9);
  float a=texture2D(sceneTex,vUv0+off).a-src.a;
  float b=texture2D(sceneTex,vUv0-off).a-src.a;
@@ -125,6 +131,7 @@ export class Optics extends pc.PostEffect {
   private passes: pc.Shader[];
   private targets: pc.RenderTarget[] = [];
   private stars: pc.Texture;
+  quality = 2;
   time = 0;
   constructor(
     d: pc.GraphicsDevice,
@@ -145,25 +152,32 @@ export class Optics extends pc.PostEffect {
   render(input: pc.RenderTarget, output: pc.RenderTarget, rect: pc.Vec4) {
     const w = input.width,
       h = input.height;
-    if (this.targets[0]?.width !== w || this.targets[0]?.height !== h) {
+    if (
+      (this.quality === 0 && this.targets.length) ||
+      (this.quality !== 0 &&
+        (this.targets[0]?.width !== w || this.targets[0]?.height !== h))
+    ) {
       this.targets.forEach((t) => {
         t.destroyTextureBuffers();
         t.destroy();
       });
-      this.targets = [1, 4, 16].map(
-        (f) =>
-          new pc.RenderTarget({
-            colorBuffer: new pc.Texture(this.device, {
-              width: Math.ceil(w / f),
-              height: Math.ceil(h / f),
-              format: pc.PIXELFORMAT_RGBA8,
-              mipmaps: false,
-              addressU: pc.ADDRESS_CLAMP_TO_EDGE,
-              addressV: pc.ADDRESS_CLAMP_TO_EDGE,
-            }),
-            depth: false,
-          }),
-      );
+      this.targets =
+        this.quality === 0
+          ? []
+          : [1, 4, 16].map(
+              (f) =>
+                new pc.RenderTarget({
+                  colorBuffer: new pc.Texture(this.device, {
+                    width: Math.ceil(w / f),
+                    height: Math.ceil(h / f),
+                    format: pc.PIXELFORMAT_RGBA8,
+                    mipmaps: false,
+                    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+                    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+                  }),
+                  depth: false,
+                }),
+            );
     }
     const [full, a, b] = this.targets;
     const set = (k: string, v: unknown) =>
@@ -177,6 +191,11 @@ export class Optics extends pc.PostEffect {
     set("sceneTex", input.colorBuffer);
     set("stars", this.stars);
     set("pixel", [1 / w, 1 / h]);
+    set("quality", this.quality);
+    if (!this.quality) {
+      this.drawQuad(output, this.passes[0], rect);
+      return;
+    }
     this.drawQuad(full, this.passes[0]);
     set("sceneTex", full.colorBuffer);
     set("pixel", [1.4 / w, 1.4 / h]);

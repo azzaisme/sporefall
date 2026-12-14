@@ -70,15 +70,96 @@ export function tone(
     g.disconnect();
   };
 }
-let seq = 0;
-export function song(tier: number, battle: boolean) {
-  let f = [55, 55, 65.41, 49, 55, 41.2, 49, 36.71][Math.floor(seq / 4) % 8];
-  if (seq % 2 == 0) tone(f, 2.4, f * 0.996, "triangle", 0.19, true);
-  tone(f * [4, 6, 8, 9, 12, 8, 6, 3][seq % 8], 1.5, f * 4, "sine", 0.065, true);
-  if (battle || tier > 1) tone(125, 0.28, 33, "sine", 0.27, true);
-  seq++;
+let musicBus: GainNode | undefined,
+  nextBeat = 0,
+  beat = 0,
+  lastLevel = -1;
+function note(
+  at: number,
+  hz: number,
+  duration: number,
+  level: number,
+  attack = 0.009,
+  type: OscillatorType = "sine",
+  end = hz,
+) {
+  const voice = ac.createOscillator(),
+    amp = ac.createGain();
+  voice.type = type;
+  voice.frequency.setValueAtTime(hz, at);
+  if (end !== hz)
+    voice.frequency.exponentialRampToValueAtTime(end, at + duration * 0.62);
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(level, at + attack);
+  amp.gain.exponentialRampToValueAtTime(0.00001, at + duration);
+  voice.connect(amp).connect(musicBus!);
+  voice.onended = () => {
+    voice.disconnect();
+    amp.disconnect();
+  };
+  voice.start(at);
+  voice.stop(at + duration);
 }
-
+export function scoreMusic(tier: number, mode: number) {
+  if (!ac || ac.state !== "running") return;
+  if (!musicBus) {
+    musicBus = ac.createGain();
+    musicBus.gain.value = 0;
+    musicBus.connect(output());
+  }
+  const now = ac.currentTime,
+    level = mode < 0 ? 0 : (prefs.Master * prefs.Music) / 10000;
+  if (lastLevel !== level)
+    musicBus.gain.setTargetAtTime((lastLevel = level), now, 0.035);
+  if (!level) return;
+  if (nextBeat < now) nextBeat = now + 0.01;
+  // Eighth notes at 112 BPM. The harmony continues through changes of scene.
+  while (nextBeat < now + 0.16) {
+    const t = nextBeat,
+      i = beat % 8,
+      bar = Math.floor(beat / 8) % 8;
+    const root = [55, 43.654, 65.406, 49, 55, 36.708, 43.654, 49][bar];
+    const third = [3, 4, 4, 4, 3, 3, 4, 4][bar];
+    if (!i) {
+      note(t, root, 3.5, 0.19, 0.12, "triangle");
+      for (const interval of [0, third, 7, 14])
+        note(t, 2 * root * 2 ** (interval / 12), 3.9, 0.07, 0.54);
+    }
+    if (
+      i === 0 ||
+      i === 3 ||
+      i === 6 ||
+      mode === 1 ||
+      mode === 3 ||
+      (tier >= 2 && i === 4)
+    ) {
+      const ratio = [4, 6, 8, 9, 8, 6, 4 * 2 ** (third / 12), 3][
+        bar % 2 ? 7 - i : i
+      ];
+      const pitch = root * ratio * (mode === 1 ? 2 : 1);
+      note(t, pitch, 1.2, 0.082);
+      note(t + 0.178, pitch * 1.998, 0.92, 0.024);
+    }
+    if (mode >= 2) {
+      if (i % 4 === 0 || i === 3 || (mode === 3 && i === 6))
+        note(t, 142, 0.26, 0.29, 0.004, "sine", 36);
+      if (i % 2 === 1)
+        note(t, root * (i === 7 ? 1.5 : 1), 0.21, 0.13, 0.01, "triangle");
+      if (i % 4 === 2)
+        for (const partial of [812, 1211, 2237])
+          note(t, partial, 0.095, 0.025, 0.003, "triangle", partial * 0.68);
+    }
+    beat++;
+    nextBeat += 30 / 112;
+  }
+}
+export function flourish() {
+  if (!ac || !musicBus || !prefs.Music) return;
+  const now = ac.currentTime;
+  [220, 330, 440, 523.25, 659.25, 880].forEach((hz, i) =>
+    note(now + 0.085 * i, hz, 1.55, 0.15),
+  );
+}
 import { synth, rate, type Cue } from "./combat-audio.ts";
 const samples = new Map<Cue, AudioBuffer>();
 let bus: DynamicsCompressorNode | undefined;

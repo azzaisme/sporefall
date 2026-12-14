@@ -31,6 +31,8 @@ export function make(t: string, i = 0, parent?: pc.Entity) {
   return entity(cache.get(key)!, parent);
 }
 export class Item {
+  owner?: Item;
+  buds: Item[] = [];
   gait = new Float32Array(4);
   recoil = 0;
   recovery = 0;
@@ -118,6 +120,7 @@ export class Item {
     );
   }
   kill() {
+    for (const bud of this.buds) if (bud.hp > 0) bud.kill();
     this.hp = 0;
     this.e.destroy();
   }
@@ -153,7 +156,7 @@ export class World {
     this.phase = rand() * 6;
     this.alarm = !id ? 0 : this.heart ? 20 : 10;
     const low = new Shape(),
-      g = new Shape(),
+      g = new Shape(this.c),
       pt = (j: number, k: number) => {
         let a = (tau * (j + (k % 2) * 0.5)) / 72,
           b = (k * Math.PI) / 38;
@@ -214,7 +217,14 @@ export class World {
       for (let s of [-1, 1]) {
         let q = local(4 * s, -9);
         new Item(this, "tendril", q);
-        g.tube(this.point(n, 0.24), this.point(q, 0.68), 0.18, 0.1, pink, 0.7);
+        g.tube(
+          this.point(n, 0.24),
+          this.point(q, 0.68),
+          0.18,
+          0.1,
+          0x491534,
+          0.05,
+        );
       }
     }
     new Item(this, "ore", local(this.heart ? -3.55 : -0.29, -3.74));
@@ -661,7 +671,7 @@ export class World {
       }
     }
     this.far = entity(low.mesh(), parent);
-    entity(g.mesh(), this.root);
+    for (const part of g.chunks.values()) entity(part.mesh(), this.root);
   }
   get heart() {
     return this.id >= 3 && this.id <= 5;

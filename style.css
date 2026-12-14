@@ -213,25 +213,25 @@ small {
   letter-spacing: 0.06em;
   margin-top: 5px;
 }
-.map {
+div.map {
   position: relative;
   aspect-ratio: 2;
   margin: 26px 0;
 }
-.map > div {
+div.map > div {
   position: absolute;
   transform: translate(-50%, -50%);
   width: 25%;
 }
-.map button {
+div.map button {
   text-align: center;
   font-size: 1.07em;
   padding: 6px;
 }
-.map small {
+div.map small {
   font-size: 10px;
 }
-.map svg {
+div.map svg {
   width: 100%;
 }
 aside {
@@ -314,7 +314,7 @@ aside small {
   h3 {
     margin: 2vh 0;
   }
-  .map {
+  div.map {
     max-height: 52vh;
     width: 104vh;
     max-width: 100%;
@@ -711,4 +711,69 @@ main:not(.title) button:not(.prime):not(:hover):not(:focus-visible) {
 #hud .payout {
   top: 20%;
   bottom: auto;
+}
+.powers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  font-size: 0.9em;
+  margin-bottom: 1em;
+}
+.powers div {
+  padding: 0.7em;
+  border-top: 1px solid #91bafe55;
+  background: #070a19b8;
+  line-height: 1.35;
+}
+#hud .boss {
+  position: absolute;
+  top: 13%;
+  left: 35%;
+  width: 30%;
+  background: linear-gradient(100deg, #170519ed, #18091ae6);
+  padding: 0.52em 0.8em;
+  border: 1px solid #ff577855;
+  border-radius: 0.38em;
+  font-size: 0.85em;
+}
+.boss strong {
+  font: 800 1.2em "Barlow Condensed";
+  letter-spacing: 0.1em;
+}
+.boss span {
+  float: right;
+  color: #ffd469;
+}
+.boss .bar {
+  margin-top: 0.32em;
+}
+@media (max-height: 620px) {
+  #hud .boss {
+    top: 14%;
+    font-size: 0.79em;
+    left: 32%;
+    width: 36%;
+  }
+}
+@media (max-height: 820px) {
+  main.map section {
+    padding: 14px 24px;
+  }
+  main.map h2 {
+    font-size: 2em;
+    margin: 6px 0;
+  }
+  main.map p {
+    margin: 10px 0;
+  }
+  div.map {
+    margin: 10px auto;
+    width: min(100%, 105vh);
+  }
+  main.map .powers {
+    margin-bottom: 8px;
+  }
+  main.map section > button {
+    padding: 8px;
+  }
 }

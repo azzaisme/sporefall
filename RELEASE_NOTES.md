@@ -1,3 +1,12 @@
+# SPOREFALL 0.15.0 · Heart powers
+
+- Choose your route for shield recovery, a second airborne dash or explosive kills. Check Tab for powers and progress.
+- Follow live pink links to the tendrils. A ring around the reticle tracks harvesting and boarding.
+- Break a gold growth on the Nodekeeper to cancel its cast. Save the second for the enraged phase.
+- Watch for warnings behind you and directional damage arcs. The score changes as you travel, fight and extract.
+- Rebind nine actions in Settings. Low quality now skips bloom and contact shading. World geometry is split into smaller regions for camera culling.
+- The deployment workflow checks boss mechanics, keyboard persistence, movement, audio and eight contract routes before publishing.
+
 # SPOREFALL 0.14.0 · Wildlife
 
 Watch for gold openings, attack names and terrain warnings. Cyan Q prompts still indicate a dash counter. Open the field guide for a refresher.

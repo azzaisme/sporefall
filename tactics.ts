@@ -16,7 +16,7 @@ export const guide = [
   "Orbits at range and spits three tracking shots. A hit high on its cap during the wind-up or volley silences it.",
   "Springs onto a marked patch of ground. Hit it in midair for double damage and a harmless landing.",
   "Locks its charge direction. Dodge sideways and hit its flank or catch it recovering from a miss. Front plates absorb damage.",
-  "Cycles through a shockwave, a fan of spores and reinforcements. Strike the exposed core after each cast. Below half health, expect a second wave and a wider fan.",
+  "Cycles through a shockwave, a fan of spores and reinforcements. Break either gold crown to cancel an attack. Hit the exposed core after a break or a cast. Below half health, expect a second wave and a wider fan.",
 ];
 export const tips = [
   "Hit while biting",

@@ -1,10 +1,22 @@
-# SPOREFALL · 0.14.0
+# SPOREFALL · 0.15.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Pick your first heart
+
+Open the belt map with Tab before launching. Follow each glowing pink link out from the core to find its tendril. Destroy both, clear the waves, then hold Interact until the ring closes. Powers stack until the run ends.
+
+| Heart | Permanent for this run |
+| --- | --- |
+| The Graft | Restore 4 shield on a rewarded kill. A good first stop if crowds wear you down. |
+| Violet Lung | Dash a second time in the air while the first dash recharges. Land to reset the extra dash. |
+| Marrow Knot | Rewarded kills deal 24 damage to nearby enemies in sight within 5 m. These bursts cannot trigger more bursts. |
+
+In Settings → Keyboard controls, reassign movement, jump, sprint, interact, reload or dash. Choosing an occupied key swaps the two actions. Escape cancels the change. The guide below uses defaults.
 
 ## Wildlife and weaknesses
 
@@ -14,7 +26,7 @@ Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed l
 | Sporeling | Circles outside melee range and fires three times, aiming again between shots. | Hit the glowing cap during the wind-up or volley to deal double damage and cancel the remaining shots. |
 | Leaper | A pink circle marks its landing zone. Move out before it lands. | Hit it in flight to cancel the slam and expose it on landing. |
 | Bulwark | Orange lines mark the charge. Sidestep or lead it into a rock. | Its front takes 45% damage. Flank it or punish a miss for 160% damage. |
-| Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
+| Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Break either gold crown to interrupt a cast, inflict damage equal to 13% of maximum health and open its core for 1.8 seconds. Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
 
 Open **How to play → Wildlife and weaknesses** from the title or pause menu. Use `node wildlife.mjs` with Vite running to check the five encounters.
 
@@ -22,7 +34,7 @@ Open **How to play → Wildlife and weaknesses** from the title or pause menu. U
 
 A white hit marker confirms contact, gold highlights weak spots and a wider gold cross confirms a defeat. The Scatter Drill combines hits on each creature into one damage number. Defeated enemies stop blocking shots immediately. Their shells collapse and shed glowing spores as the loot becomes available.
 
-The game synthesizes and caches short sounds locally. Use Effects to adjust combat volume independently of music. Reduced motion suppresses bright contact pulses and flying shell pieces and softens the collapse.
+The music adds arpeggios in flight, percussion during waves and a faster pulse at extraction. The game synthesizes and caches short sounds locally. Use Effects to adjust combat volume independently of music. Reduced motion suppresses bright contact pulses and flying shell pieces and softens the collapse.
 
 Run `node combat.mjs` with the dev server active for the opening hit, defeat and cleanup test. Use `REDUCED=1 node combat.mjs` to check the reduced-motion variant.
 
@@ -66,6 +78,8 @@ Settings include quality, field of view, sensitivity, Y inversion, audio levels,
 - `npm run build` writes a relative-path static site to dist. Serve it over HTTP, for example with `python3 -m http.server 4173 --directory dist`.
 - `URL=http://localhost:4173/ npm run test:e2e` runs Chromium input checks. Set FRAME=1 when URL points to a host page with one game iframe. Set CHROME to the browser executable if it differs from /usr/bin/chromium.
 - With the dev server on port 5173, `npm run test:contract` runs a deterministic Surveyor bot and a defeat test. These use an explicit developer-only driver in the ?qa page. The production build removes it.
+- With Vite running, `node matrix.mjs` checks all six Surveyor routes and the standard route at higher difficulties. Pass cases such as `node matrix.mjs 543:0:LUMEN` for heart order, difficulty index and seed.
+- `node crown.mjs`, `node endurance.mjs`, `node mapcheck.mjs` and `node score.mjs` cover boss and heart mechanics, movement and rebinding, map layout and offline Web Audio rendering.
 - `npm run pack` builds and archives release/sporefall-itch.zip with the system zip utility. Upload that ZIP as an HTML game, allow pointer lock and fullscreen, and test privately at 1280 × 720 before publication. No network dependencies after loading.
 
 ## Source map

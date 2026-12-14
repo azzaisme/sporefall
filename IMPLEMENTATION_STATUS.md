@@ -1,15 +1,15 @@
-# Implementation status • v0.14.0
+# Implementation status • v0.15.0
 
 This is a playable review build. The full release checklist remains open. The matrix below separates the acceptance targets from the evidence.
 
 | Gate | Evidence and remaining work |
 | --- | --- |
 | M0 | Clean install, startup, settings, pointer capture, retry and end screens exercised in Chromium. Extended restart profiling is open. |
-| M1 | Radial tangent movement, jump, sprint and dash implemented. Bot walked to encounter targets. Pole, collision and endurance sweeps remain open. |
-| M2 | Chromium input exercised the first deposit and pickup. Bot fired 460 shots on its successful run. Audio needs listening tests. |
+| M1 | Radial tangent movement, jump, sprint and dash implemented. Bot walked to encounter targets. A 36,000-tick run reached the far hemisphere. Exhaustive collision sweeps remain open. |
+| M2 | Chromium input exercised the first deposit and pickup. Bot fired 414 shots on its successful run. Audio needs listening tests. |
 | M3 | 1,000 graphs passed pure tests. The bot visited six worlds on one seed. More travel sequences, revisits and full terrain stress testing are open. |
 | M4 | Weapons, 14 shop entries, director, enemies, difficulty and environmental combat implemented. Exhaustive economy and combat cases remain open. |
-| M5 | Surveyor victory, same-seed retry and defeat observed. All permutations, other difficulty completions and unaided human wins remain open. |
+| M5 | Surveyor victory, same-seed retry and defeat observed. All Surveyor orders and a standard route on both higher difficulties reached boarding. Unaided human wins remain open. |
 | M6 | Reworked HUD, procedural assets and effects reviewed in Chromium. Further art, accessibility and sound polish remains. |
 | M7 | Static build and ZIP integrity verified. See QA_REPORT.md for browser evidence and remaining release work. |
 
