@@ -55,3 +55,9 @@ The runtime archive contains all shaders, geometry generators and fonts. No scre
 Use `W=1280 ALL=1 node capture.mjs` with Vite on port 5173 to capture controlled states in Chromium. The developer driver pauses frame advancement during still capture. The production build removes the driver. The evidence folder includes the updated views and a before folder with the five corresponding 0.9 captures. The two builds have slightly different camera pitch, prop layouts and capture timings.
 
 Run `npm run pack`, then `node make-review.mjs` to recreate the comparison page with both archives. Use `python3 -m http.server 3000 --directory release/review` to serve it locally. With the server running, `node preview-test.mjs` checks all five scenes and the keyboard slider.
+
+## Deploy to itch.io
+
+Every push to `main` runs **Deploy to itch.io** in GitHub Actions. To redeploy, select that workflow and run it on `main`. Other branches can test and package without publishing.
+
+Set the repository Actions secrets `ITCH_KEY` (itch.io API key) and `ITCH_URL` (either `user/game:channel` or `https://user.itch.io/game`, default channel `html5`). The workflow checks types, runs tests, packages the game and exercises the extracted ZIP in Chromium inside a sandboxed iframe. Butler pushes that same artifact using the version in package.json. The ZIP is available on the run for 14 days.
