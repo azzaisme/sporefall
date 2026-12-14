@@ -9,6 +9,7 @@ export const actionsByKey: Record<string, string> = {
   KeyR: "Reload",
   KeyQ: "Dash",
   KeyC: "Slide / Slam",
+  KeyF: "Route guide",
 };
 export const allowed = (code: string) =>
   /^(Key[A-Z]|Arrow(Up|Left|Down|Right)|ShiftLeft|Space)$/.test(code);
@@ -22,19 +23,15 @@ export function parseKeys(data: unknown) {
   if (!data || typeof data !== "object") return keys;
   for (const k of Object.keys(keys)) {
     const code = (data as Record<string, string>)[k];
-    if (k === "KeyC" && code === undefined) {
+    if ((k === "KeyC" || k === "KeyF") && code === undefined) {
+      const reserved = new Set([
+        ...Object.values(data),
+        ...Object.values(keys).filter((code) => code !== k),
+      ]);
       const free = [
-        "KeyC",
-        "KeyV",
-        "KeyF",
-        "KeyX",
-        "KeyZ",
-        "KeyB",
-        "KeyG",
-        "KeyH",
-        "KeyJ",
-        "KeyK",
-      ].find((c) => !Object.values(data).includes(c));
+        k,
+        ..."VXZBGHJKLUTYIONPM".split("").map((c) => "Key" + c),
+      ].find((c) => !reserved.has(c));
       if (free) keys[k] = free;
       continue;
     }

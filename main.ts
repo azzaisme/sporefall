@@ -1,3 +1,4 @@
+import { routeSurface, sampleTrail } from "./trail.ts";
 import { inSeam, takeCut, lowEdge, highEdge } from "./precision.ts";
 import { ResolutionBudget } from "./resolution.ts";
 import { Direction } from "./direction.ts";
@@ -63,6 +64,8 @@ import {
   score,
 } from "./rules.ts";
 import {
+  Shape,
+  entity,
   illuminate,
   init,
   beat,
@@ -170,6 +173,7 @@ let n = up.clone(),
   aim = v(),
   right = v(),
   destination = 3;
+let userWaypoint = false;
 let battle = -1,
   wave = 0,
   delay = 0,
@@ -280,6 +284,7 @@ function reset() {
   resetRadio();
   cut = undefined;
   cleanCuts = 0;
+  clearGuide();
   jobs = salvage(seed);
   direction = new Direction();
   acc = 0;
@@ -353,6 +358,7 @@ function reset() {
       0;
   battle = -1;
   destination = 3;
+  userWaypoint = false;
   particles = [];
   sprint = false;
   land();
@@ -1500,6 +1506,7 @@ function complete() {
   hp = Math.min(maxHP(), hp + 25);
   battle = -1;
   hold = 0;
+  userWaypoint = false;
   destination = worlds.find((q) => q.heart && !q.done)?.id ?? 6;
   pip(tier === 1 ? "first" : tier === 2 ? "second" : "third");
   say(
@@ -1527,6 +1534,7 @@ function launch(i: number) {
       a.kill();
     }
   resetMoves();
+  clearGuide();
   flight = 0.001;
   target = i;
   start = eye.clone();
@@ -1585,6 +1593,8 @@ function transit(dt: number, x: number, z: number) {
     flight = 0;
     w = b;
     land();
+    if (w.id === destination) userWaypoint = false;
+    if (userWaypoint) guideToPad();
     if (!w.visited) spawn(w.heart ? "001" : "00");
     w.visited = true;
     w.wait = 3;
@@ -1689,6 +1699,171 @@ function touchdown() {
       );
     }
 }
+type TrailTarget = { item: Item; name: string };
+type TrailState = TrailTarget & {
+  points: Vec[];
+  arrows?: pc.Entity;
+  expires: number;
+  phase: number;
+  goal: Vec;
+  nextUpdate: number;
+};
+let guidePath: TrailState | undefined;
+function clearGuide() {
+  guidePath?.arrows?.destroy();
+  guidePath = undefined;
+}
+function routeMesh(points: Vec[]) {
+  if (points.length < 2) return;
+  const mesh = new Shape();
+  for (let i = 0; i < points.length - 1; i++) {
+    const q = points[i],
+      dir = unit(flat(points[i + 1], q)),
+      across = cross(q, dir);
+    const center = w.point(q, 0.21);
+    const tip = add(center, dir, 0.17),
+      notch = add(center, dir, 0.038);
+    mesh.kind = 36 + i;
+    for (const s of [-1, 1]) {
+      const wing = add(add(center, dir, -0.05), across, 0.23 * s);
+      const edge = add(wing, dir, -0.125);
+      mesh.tri(tip, wing, notch, q, 0x39ffef, 1);
+      mesh.tri(notch, wing, edge, q, 0x68fff4, 1);
+    }
+  }
+  return entity(mesh.mesh(), w.root, "distant");
+}
+function launchName() {
+  const next = path(worlds, w.id, destination)[1];
+  return next === undefined ? "Launch" : "Launch · " + names[next];
+}
+function guideToPad() {
+  const item = w.list("pad")[0];
+  if (item) chartRoute({ item, name: launchName() }, elapsed + 9);
+}
+function routeTargets() {
+  const options: TrailTarget[] = [];
+  const offer = (type: string, name: string) => {
+    const item = w
+      .list(type)
+      .sort((a, b) => a.n.distance(n) - b.n.distance(n))[0];
+    if (item && !options.some((x) => x.item === item))
+      options.push({ item, name });
+  };
+  if (battle >= 0) {
+    if (battle === 3) offer("beacon", "Beacon");
+    else if (ready()) offer("heart", "Heart");
+    else offer("enemy", "Defender");
+    return options;
+  }
+  if (userWaypoint) offer("pad", launchName());
+  if (w.heart && !w.done) {
+    if (w.list("tendril").length) offer("tendril", "Tendril");
+    else offer("heart", "Heart");
+  }
+  if (tier === 3) offer("beacon", "Rescue beacon");
+  if (!w.id && !mined) offer("ore", "Mycelite");
+  const job = jobFor(w.id);
+  if (job && job.count < job.goal) offer(job.type, "Crew log · " + job.label);
+  if (!bought && money >= 30) offer("terminal", "Upgrade");
+  offer("pad", launchName());
+  offer("terminal", "Upgrade");
+  offer("ore", "Mycelite");
+  return options;
+}
+function chartRoute(target: TrailTarget, expires: number) {
+  const blocks = w.items.filter(
+    (o) => o.hp > 0 && (o.t === "trunk" || o.t === "rock"),
+  );
+  const goal = target.item.n.clone();
+  const nodes = routeSurface(n, goal, w.r, blocks);
+  const points = sampleTrail(nodes, w.r);
+  clearGuide();
+  guidePath = {
+    item: target.item,
+    name: target.name,
+    points,
+    arrows: routeMesh(points),
+    goal,
+    expires,
+    phase: battle,
+    nextUpdate: elapsed + 0.5,
+  };
+}
+function scanRoute() {
+  const options = routeTargets();
+  if (!options.length) return;
+  const index = options.findIndex((t) => t.item === guidePath?.item);
+  chartRoute(options[(index + 1) % options.length], elapsed + 9);
+  playCue("ring", 0.45, 0, 1.1 + index * 0.09);
+}
+function trackRoute() {
+  const path = guidePath;
+  if (!path) return;
+  if (
+    path.item.hp <= 0 ||
+    path.item.w !== w ||
+    path.expires <= elapsed ||
+    battle !== path.phase ||
+    flight
+  ) {
+    clearGuide();
+    return;
+  }
+  if (elapsed < path.nextUpdate) return;
+  path.nextUpdate = elapsed + 0.5;
+  if (
+    path.goal.distance(path.item.n) * w.r > 1.2 ||
+    !path.points.some((q) => q.distance(n) * w.r < 1.65)
+  )
+    chartRoute(path, path.expires);
+}
+function drawRoute() {
+  const path = guidePath;
+  if (!path) return;
+  let nearest = 0,
+    min = Infinity;
+  path.points.forEach((p, i) => {
+    const d = n.distance(p);
+    if (d < min) {
+      nearest = i;
+      min = d;
+    }
+  });
+  let lead =
+    path.points[Math.min(nearest + 3, path.points.length - 1)] ?? path.goal;
+  if (min * w.r > 2.5) lead = path.points[nearest] ?? path.goal;
+  const dir = unit(flat(lead)),
+    side = dir.dot(right),
+    front = dir.dot(forward);
+  const dist = Math.round(n.distance(path.item.n) * w.r);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (path.expires - elapsed) * 3);
+  const title = path.name.toUpperCase() + "   " + dist + " M";
+  ctx.font = "bold 13px Space Grotesk";
+  const width = ctx.measureText(title).width + 51;
+  ctx.translate(fx.width / 2, fx.height * 0.32);
+  ctx.fillStyle = "#041326eb";
+  ctx.strokeStyle = "#86ffed";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -14, width, 28, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#abfff1";
+  ctx.textAlign = "center";
+  ctx.fillText(title, 10, 5);
+  ctx.translate(-width / 2 + 17, 0);
+  ctx.rotate(Math.atan2(side, front));
+  ctx.beginPath();
+  ctx.moveTo(0, -8);
+  ctx.lineTo(6, 6);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(-6, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
 function drawShock() {
   if (!shock) return;
   const t = 1 - shock / 0.42,
@@ -1724,6 +1899,7 @@ function drawShock() {
 
 function tick(dt: number) {
   elapsed += dt;
+  trackRoute();
   const pressure =
     battle >= 0 ||
     (taken > 0 && since < 0.5) ||
@@ -1925,6 +2101,7 @@ function tick(dt: number) {
   );
   if (board && hold < 1) pip("board");
   if (board && hold >= 1) {
+    clearGuide();
     ending = 0.001;
     state = "ending";
     hud.innerHTML = "";
@@ -1988,6 +2165,7 @@ function btn(
   );
 }
 function title() {
+  clearGuide();
   resetRadio();
   clearImpacts();
   paused = false;
@@ -2003,7 +2181,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.21</footer>",
+      " &nbsp; / &nbsp; V 0.22</footer>",
   );
 }
 function newSeed() {
@@ -2143,7 +2321,7 @@ function pause(reason = "") {
 let bindings = parseKeys(read("keys", null)),
   capture = "";
 function keyText(text: string) {
-  return text.replace(/\b(WASD|Shift|Space|[CQERAD])\b/g, (k) => {
+  return text.replace(/\b(WASD|Shift|Space|[CQERADF])\b/g, (k) => {
     if (k === "WASD")
       return ["KeyW", "KeyA", "KeyS", "KeyD"]
         .map((code) => keyName(bindings[code]))
@@ -2300,7 +2478,7 @@ function help() {
     "Field guide",
     () =>
       keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
       ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -2381,8 +2559,13 @@ function routes() {
     "routes",
     "Springcap",
     () =>
-      "<p>Select a flight from " +
-      names[w.id] +
+      "<p>" +
+      (route.length > 1
+        ? "Next stop <strong>" +
+          names[route[1]] +
+          "</strong>" +
+          (route.length > 2 ? " for " + names[destination] : "")
+        : "Select a flight from " + names[w.id]) +
       keyText(
         ". Steer with A / D through all three rings to land in Overdrive.</p>",
       ) +
@@ -2465,6 +2648,9 @@ function map() {
                 "</small>",
               () => {
                 destination = i;
+                userWaypoint = w.id !== i;
+                clearGuide();
+                if (userWaypoint && !flight && battle < 0) guideToPad();
                 map();
               },
               i == destination,
@@ -2651,9 +2837,9 @@ window.onkeydown = (e) => {
       return;
     }
     if (k == "Escape") {
-      if (["brief", "credits", "help", "settings"].includes(state)) back();
-      else if (["map", "shop", "routes", "confirm", "comms"].includes(state))
-        pause();
+      if (["brief", "credits", "help", "settings", "comms"].includes(state))
+        back();
+      else if (["map", "shop", "routes", "confirm"].includes(state)) pause();
     }
     return;
   }
@@ -2675,6 +2861,7 @@ window.onkeydown = (e) => {
   if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
   if (k == "Space" && !flight) jump = dive ? 0.23 : 0.16;
+  if (k === "KeyF" && !flight) scanRoute();
   if (k === "KeyC") trick();
   const extra =
     worlds[4].done && alt > 0.05 && !airDash && dash > 0 && dashing <= 0;
@@ -2803,7 +2990,7 @@ function marker(a: Item, s: string, c: string) {
   let p = add(a.pos, a.n, 1.95),
     d = sub(p, eye),
     dist = Math.round(n.distance(a.n) * w.r);
-  if (dist < 3) return;
+  if (dist < 3 || guidePath?.item === a) return;
   let q = project(p),
     x = q.x,
     y = q.y;
@@ -2886,12 +3073,13 @@ function prompt() {
     )
   )
     return "Q into a spore to return it";
+  if (guidePath && !mine && battle < 0) return "F   /   Cycle route";
   if (!mined && !w.id && !w.list("enemy").length)
     return mine
       ? "Hold RMB   •   Tap LMB in gold for a clean cut"
       : "Hold RMB to mine   •   Q to smash   •   WASD to move";
   if (!w.id && !bought && money >= 30)
-    return "Visit the cyan station   /   E to upgrade";
+    return "F to find the station   /   E to upgrade";
   if (w.heart && !w.done && battle < 0)
     return w.list("tendril").length
       ? w.list("tendril").length === 1
@@ -2901,7 +3089,7 @@ function prompt() {
   if (!w.id && mined && money < 30 && !bought && !w.list("enemy").length)
     return "Mine another crystal for an upgrade   •   Or launch now";
   if (battle < 0 && !w.list("enemy").length)
-    return "Gold springcap to travel   •   Tab for belt map";
+    return "F for a route   •   Tab for belt map";
   return "";
 }
 let lastHud = "";
@@ -3102,7 +3290,10 @@ function draw() {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
-  if (!flight) drawShock();
+  if (!flight) {
+    drawShock();
+    drawRoute();
+  }
   if (!flight) drawImpacts(ctx, eye, aim, project);
   for (let a of particles) {
     if (sub(a.a, eye).dot(aim) < 0) continue;
@@ -3247,7 +3438,7 @@ function draw() {
         (o) => o.t === "enemy" && o.hp > 0 && o.pos.distance(eye) < 6,
       )
     ) {
-      marker(w.list("pad")[0], "› Launch", "#ffd081");
+      marker(w.list("pad")[0], "Launch", "#ffd081");
       if (!a && w.list("terminal")[0])
         marker(w.list("terminal")[0], "Station", "#62fff9");
     }
@@ -3952,6 +4143,41 @@ if (import.meta.env.DEV && location.search == "?qa") {
         }
         return times;
       }
+      if (cmd === "routeAudit") {
+        return worlds.map((x) => {
+          const blocks = x.items.filter(
+            (o) => o.t === "rock" || o.t === "trunk",
+          );
+          let count = 0;
+          for (const target of x.items.filter((o) =>
+            [
+              "ore",
+              "pad",
+              "terminal",
+              "beacon",
+              "heart",
+              "tendril",
+              "node",
+            ].includes(o.t),
+          )) {
+            const trail = sampleTrail(
+              routeSurface(up, target.n, x.r, blocks),
+              x.r,
+            );
+            check(
+              trail.length && trail.at(-1)!.distance(target.n) < 0.001,
+              "unreachable " + x.id + " " + target.t,
+            );
+            for (const p of trail)
+              check(
+                !blocks.some((o) => o.n.distance(p) * x.r < o.rad + 0.419),
+                "blocked trail",
+              );
+            count++;
+          }
+          return count;
+        });
+      }
       if (cmd === "sceneAudit")
         return worlds.map((world) => ({
           id: world.id,
@@ -4018,6 +4244,9 @@ if (import.meta.env.DEV && location.search == "?qa") {
           shots,
           mined,
           cleanCuts,
+          route: guidePath?.item.t,
+          routeName: guidePath?.name,
+          trail: guidePath?.points.length,
           alive: w.list("enemy").length,
         };
       }
@@ -4184,6 +4413,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
           step();
         }
         fire = false;
+        app.renderNextFrame = true;
+      }
+      if (cmd === "faceTrail" && guidePath) {
+        point(guidePath.item.pos);
         app.renderNextFrame = true;
       }
       if (cmd.startsWith("cut:")) {

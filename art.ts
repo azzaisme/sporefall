@@ -89,7 +89,13 @@ export function init(a: pc.Application) {
  local.z+=pose.x*.12;
  }
  #endif
- p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
+ p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;
+ // The integer above 35 is the guide arrow index along the geodesic.
+ if(surface.x>=36.){
+   float pulse=max(0.,cos((surface.x-36.)*.88-crawl*.42));
+   c.rgb=mix(c.rgb,vec3(1.,.92,.49),pulse*pulse*pulse*pulse);
+ }
+ c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
     // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;

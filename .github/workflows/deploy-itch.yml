@@ -60,6 +60,7 @@ jobs:
           node score.mjs
           FAST=1 node wildlife.mjs
           node crown.mjs
+          node precision.mjs
           node gems.mjs
           REDUCED=1 node gems.mjs
           FAST=1 node armour.mjs

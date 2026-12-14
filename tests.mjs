@@ -410,3 +410,37 @@ test("a clean cut requires a damaged seam, includes both edges and gets a single
     assert.ok(!inSeam(0, n) && !inSeam(0.61 * n, n));
   }
 });
+
+import { Vec3 } from "playcanvas";
+import { routeSurface, clearArc, sampleTrail } from "./trail.ts";
+test("surface guide finds clearance around trunks, across seams and between opposite poles", () => {
+  const start = new Vec3(0, 1, 0),
+    end = new Vec3(0, 0, -1);
+  const blocks = [{ n: new Vec3(0, 1, -1).normalize(), rad: 1.5 }];
+  assert.ok(!clearArc(start, end, 18, blocks));
+  const route = routeSurface(start, end, 18, blocks);
+  assert.ok(route.length >= 3);
+  for (const v of sampleTrail(route, 18)) {
+    assert.ok(Math.abs(v.length() - 1) < 1e-6);
+    assert.ok(v.distance(blocks[0].n) * 18 >= 1.92);
+  }
+  assert.deepEqual(routeSurface(start, blocks[0].n, 18, blocks), []);
+  assert.equal(
+    routeSurface(start, start.clone().mulScalar(-1), 18, []).length,
+    3,
+  );
+});
+
+test("route control migration preserves earlier F and C bindings without collisions", () => {
+  const old = defaultKeys();
+  delete old.KeyF;
+  delete old.KeyC;
+  old.KeyQ = "KeyF";
+  old.KeyW = "KeyC";
+  const keys = parseKeys(old);
+  assert.equal(keys.KeyQ, "KeyF");
+  assert.equal(keys.KeyW, "KeyC");
+  assert.equal(logical(keys, keys.KeyF), "KeyF");
+  assert.equal(logical(keys, keys.KeyC), "KeyC");
+  assert.equal(new Set(Object.values(keys)).size, Object.keys(keys).length);
+});
