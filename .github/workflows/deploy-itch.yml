@@ -58,6 +58,7 @@ jobs:
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
           node audit-world.mjs
           node score.mjs
+          FAST=1 node wildlife.mjs
           node crown.mjs
           node gems.mjs
           REDUCED=1 node gems.mjs

@@ -923,6 +923,7 @@ function spit(o: Item, target: Vec, spread = 0) {
   const d = unit(sub(target, o.pos));
   const lateral = unit(cross(d, o.n));
   const shot = new Item(w, "shot", o.n, o.i === 1 ? 0xb9ff38 : 0xff6950);
+  shot.owner = o;
   shot.pos = o.pos.clone();
   shot.vel = mul(unit(add(d, lateral, spread)), o.i === 1 ? 12 : 11);
   shot.mult = o.mult * (o.i === 1 ? 0.66 : 1);
@@ -1176,6 +1177,47 @@ function orbitBud(b: Item) {
   b.e.setRotation(rotation(b.n));
   if (!opt["Reduced motion"]) b.e.rotateLocal(0, host.age * 85 * b.i, 0);
 }
+// A returned spore belongs to the player until it hits cover or the caster.
+// Sweep over the step so close volleys cannot tunnel through the dash.
+function advanceSpore(o: Item, dt: number) {
+  const caster = o.owner;
+  if (o.age > 3 || (o.returned && (!caster || caster.hp <= 0))) {
+    o.kill();
+    return;
+  }
+  if (o.returned && caster) o.vel = mul(unit(sub(caster.pos, o.pos)), 24);
+  const axis = unit(o.vel),
+    step = o.vel.length() * dt,
+    cover = ray(o.pos, axis, step, true).dist;
+  const body = o.returned && caster ? caster.pos : add(eye, n, -0.56);
+  const t = sphere(o.pos, axis, body, o.returned && caster ? caster.rad : 0.79);
+  if (t <= step && t <= cover) {
+    const contact = add(o.pos, axis, t);
+    if (o.returned && caster) {
+      damage(caster, 36, false, contact, true);
+      puff(contact, "#64ffed");
+    } else if (dashing > 0 && caster && caster.hp > 0 && vel.dot(axis) < 0) {
+      o.returned = true;
+      o.age = 0;
+      o.pos = contact;
+      o.e.setPosition(contact);
+      o.e.render!.meshInstances[0].mesh = cachedMesh("shot", 0x43ffef);
+      o.e.setLocalScale(0.29, 0.29, 0.29);
+      dash = 0;
+      playCue("chain", 0.7, 0, 1.26);
+      puff(contact, "#63fff0");
+      reward("RETURN TO SENDER   /   DASH READY");
+      return;
+    } else hurt(12 * o.mult, sub(o.pos, o.vel));
+    o.kill();
+  } else if (cover < step) o.kill();
+  else {
+    if (o.returned && !opt["Reduced motion"])
+      spark(o.pos, add(o.pos, o.vel, dt), "#65ffe3", "", 0.09);
+    o.pos.addScaled(o.vel, dt);
+    o.e.setPosition(o.pos);
+  }
+}
 function updateItems(dt: number) {
   for (let o of w.items) {
     if (o.hp <= 0) continue;
@@ -1191,20 +1233,7 @@ function updateItems(dt: number) {
     }
     if (o.t == "enemy") enemy(o, dt);
     if (o.t === "crown") orbitBud(o);
-    if (o.t == "shot") {
-      let d = o.vel.length() * dt,
-        a = unit(o.vel);
-      const body = sphere(o.pos, a, add(eye, n, -0.56), 0.79);
-      const cover = ray(o.pos, a, d, true).dist;
-      if (body <= d && body <= cover) {
-        hurt(12 * o.mult, sub(o.pos, o.vel));
-        o.kill();
-      } else if (o.age > 3 || cover < d) o.kill();
-      else {
-        o.pos.addScaled(o.vel, dt);
-        o.e.setPosition(o.pos);
-      }
-    }
+    if (o.t == "shot") advanceSpore(o, dt);
     if (o.t == "ring") {
       let r = o.age * 8;
       o.e.setLocalScale(r, 1, r);
@@ -2153,7 +2182,7 @@ function help() {
     "Field guide",
     () =>
       keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
       ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -2724,6 +2753,18 @@ function prompt() {
           ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
           : "";
   if (!opt.Hints) return "";
+  if (
+    dash <= 0 &&
+    w.items.some(
+      (a) =>
+        a.t === "shot" &&
+        a.hp > 0 &&
+        !a.returned &&
+        a.pos.distance(eye) < 9 &&
+        sub(eye, a.pos).dot(a.vel) > 0,
+    )
+  )
+    return "Q into a spore to return it";
   if (!mined && !w.id && !w.list("enemy").length)
     return "RMB to mine   •   Q to smash   •   WASD to move";
   if (!w.id && !bought && money >= 30)
@@ -4040,6 +4081,34 @@ if (import.meta.env.DEV && location.search == "?qa") {
             enemy(o, 1 / 60);
           }
         };
+        for (const ore of w.list("ore")) ore.kill();
+        const caster = place(1, 5);
+        const chest = add(eye, n, -0.56);
+        const incoming = () => {
+          spit(caster, chest);
+          const shot = w.list("shot")[0];
+          shot.pos = add(chest, forward, 0.82);
+          shot.vel = mul(forward, -12);
+          return shot;
+        };
+        dashing = 0.15;
+        dash = 1;
+        vel = mul(forward, 19);
+        const returned = incoming();
+        advanceSpore(returned, 1 / 60);
+        check(returned.returned && dash === 0, "spore return");
+        for (let k = 0; k < 24 && returned.hp > 0; k++)
+          advanceSpore(returned, 1 / 60);
+        check(returned.hp === 0 && caster.hp === 164, "return reaches caster");
+        vel = mul(forward, -19);
+        const avoided = incoming();
+        advanceSpore(avoided, 1 / 60);
+        check(
+          !avoided.returned && avoided.hp === 0 && caster.hp === 164,
+          "retreat only dodges",
+        );
+        vel = v();
+        dashing = 0;
         let foe = place(0, 1.4);
         run(foe, 1);
         damage(foe, 10);

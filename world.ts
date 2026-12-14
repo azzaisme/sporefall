@@ -38,6 +38,7 @@ export function cachedMesh(t: string, i: number) {
 }
 export class Item {
   owner?: Item;
+  returned = false;
   buds: Item[] = [];
   gait = new Float32Array(4);
   pose = new Float32Array(4);

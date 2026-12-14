@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 const b = await chromium.launch({
-  executablePath: "/usr/bin/chromium",
+  executablePath: process.env.CHROME || "/usr/bin/chromium",
   args: ["--enable-unsafe-swiftshader", "--no-sandbox"],
 });
 try {
@@ -25,7 +25,7 @@ try {
     await p.screenshot({ path: "evidence/" + name + ".jpg", quality: 94 });
   };
   console.log(await qa("wildlife"));
-  await snap("charge");
+  if (!process.env.FAST) await snap("charge");
   assert.deepEqual(errors, []);
 } finally {
   await b.close();
