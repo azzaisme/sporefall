@@ -62,7 +62,7 @@ jobs:
           FRAME=1 URL=http://127.0.0.1:8181/iframe.html node smoke.mjs
 
       - name: Upload the release ZIP
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sporefall-itch
           path: release/sporefall-itch.zip
@@ -103,7 +103,7 @@ jobs:
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Download the release ZIP
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sporefall-itch
           path: release
@@ -127,4 +127,24 @@ jobs:
         run: |
           echo "Pushing release/sporefall-itch.zip (version $VERSION) to channel $CHANNEL"
           butler push release/sporefall-itch.zip "$TARGET:$CHANNEL" --userversion "$VERSION"
-          butler status "$TARGET:$CHANNEL" || true
+
+      - name: Verify completed itch.io build
+        env:
+          BUTLER_API_KEY: ${{ secrets.ITCH_KEY }}
+          TARGET: ${{ steps.target.outputs.target }}
+          CHANNEL: ${{ steps.target.outputs.channel }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          for attempt in {1..24}; do
+            sleep 10
+            if butler status "$TARGET:$CHANNEL" --json | jq -er --arg v "$VERSION" --arg c "$CHANNEL" '
+              .. | objects | .channels? // empty | .[]
+              | select(.name == $c and .pending == null)
+              | .head | select(.state == "completed" and .userVersion == $v)
+              | "Confirmed version \(.userVersion) on build #\(.id)"'; then
+              exit 0
+            fi
+            echo "Waiting for itch.io to confirm $VERSION ($attempt/24)"
+          done
+          echo "::error::Could not confirm completed build $VERSION on itch.io"
+          exit 1
