@@ -1,3 +1,4 @@
+import { inSeam, takeCut, lowEdge, highEdge } from "./precision.ts";
 import { ResolutionBudget } from "./resolution.ts";
 import { Direction } from "./direction.ts";
 import { salvage, recover, letters, loadLetters } from "./salvage.ts";
@@ -187,6 +188,8 @@ let message = "",
   fire = false,
   mine = false,
   trigger = false;
+let cut: { ore: Item; point: Vec } | undefined;
+let cleanCuts = 0;
 let particles: {
   a: Vec;
   b: Vec;
@@ -275,6 +278,8 @@ function link() {
 }
 function reset() {
   resetRadio();
+  cut = undefined;
+  cleanCuts = 0;
   jobs = salvage(seed);
   direction = new Direction();
   acc = 0;
@@ -752,7 +757,28 @@ function equip(i: number) {
   }
 }
 function shoot() {
+  const tap = cut;
+  cut = undefined;
   if (hold || flight) return;
+  if (tap && tap.ore.w === w) {
+    const { ore, point } = tap;
+    const outcome = takeCut(ore);
+    if (outcome === "split") {
+      const gain = Math.min(maxShield() - shield, 8);
+      shield += gain;
+      cleanCuts++;
+      earn(4);
+      damage(ore, ore.hp, false, point);
+      puff(point, "#ffcf50");
+      playCue("ring", 0.68, 0, 1.26);
+      reward(
+        "CLEAN CUT   +4 M" +
+          (gain > 0 ? "   +" + Math.ceil(gain) + " SHIELD" : ""),
+      );
+      return;
+    }
+    if (outcome === "miss") reward("OFF BEAT   /   KEEP MINING");
+  }
   let muzzle = add(
     add(add(eye, aim, 1.31), right, 0.142),
     cross(right, aim),
@@ -1918,6 +1944,7 @@ let actions: (() => void)[] = [],
 function clear() {
   keys.clear();
   fire = mine = trigger = false;
+  cut = undefined;
   spaceTime = 0;
 }
 function screen(id: string, title: string, body: () => string, wide = false) {
@@ -2273,7 +2300,7 @@ function help() {
     "Field guide",
     () =>
       keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
       ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -2510,6 +2537,8 @@ function results(win: boolean) {
       " worlds · " +
       mined +
       " crystals · " +
+      cleanCuts +
+      " clean cuts · " +
       earned +
       " M earned · " +
       spent +
@@ -2675,6 +2704,13 @@ canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
   if (state == "play") {
     if (e.button == 0) {
+      if (mine) {
+        if (!hold && !flight && !cut) {
+          const { obj, p } = ray(eye, aim, 9);
+          if (obj?.t === "ore") cut = { ore: obj, point: p };
+        }
+        return;
+      }
       fire = true;
       trigger = !reload && !mine && !flight && cool < 0.12;
     }
@@ -2851,7 +2887,9 @@ function prompt() {
   )
     return "Q into a spore to return it";
   if (!mined && !w.id && !w.list("enemy").length)
-    return "RMB to mine   •   Q to smash   •   WASD to move";
+    return mine
+      ? "Hold RMB   •   Tap LMB in gold for a clean cut"
+      : "Hold RMB to mine   •   Q to smash   •   WASD to move";
   if (!w.id && !bought && money >= 30)
     return "Visit the cyan station   /   E to upgrade";
   if (w.heart && !w.done && battle < 0)
@@ -3257,6 +3295,43 @@ function draw() {
       ctx.textAlign = "left";
       const caption =
         (ore ? (dist <= 9 ? "RMB   Mine " : "Move closer  •  ") : "") + t;
+      if (
+        ore &&
+        mine &&
+        dist <= 9 &&
+        obj.hp < obj.max &&
+        !obj.attempted &&
+        !reload
+      ) {
+        const ready = inSeam(obj.hp, obj.max);
+        const arc = (lo: number, hi: number, color: string, stroke: number) => {
+          ctx.beginPath();
+          ctx.arc(
+            x,
+            y,
+            28,
+            Math.PI * (0.82 + lo * 1.36),
+            Math.PI * (0.82 + hi * 1.36),
+          );
+          ctx.strokeStyle = color;
+          ctx.lineWidth = stroke;
+          ctx.stroke();
+        };
+        arc(0, 1, "#080e20", 10);
+        arc(0, 1, "#446176", 5);
+        arc(1 - highEdge, 1 - lowEdge, ready ? "#ffe886" : "#ffaa23", 7);
+        const f = 1 - obj.hp / obj.max;
+        arc(f - 0.012, f + 0.012, "white", 13);
+        if (opt.Hints)
+          label(
+            ready ? "LMB NOW" : "LMB in gold",
+            x,
+            y + 48,
+            ready ? "#fff6ab" : "#fff",
+          );
+        ctx.font = "500 13px Space Grotesk";
+        ctx.textAlign = "left";
+      }
       const width = ctx.measureText(caption + "     " + value).width + 26;
       ctx.translate(
         x - width / 2,
@@ -3942,6 +4017,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
           kills,
           shots,
           mined,
+          cleanCuts,
           alive: w.list("enemy").length,
         };
       }
@@ -4108,6 +4184,19 @@ if (import.meta.env.DEV && location.search == "?qa") {
           step();
         }
         fire = false;
+        app.renderNextFrame = true;
+      }
+      if (cmd.startsWith("cut:")) {
+        app.timeScale = 0;
+        const action = cmd.slice(4);
+        if (action === "reset") {
+          clear();
+          reset();
+          shield = 20;
+          point(w.list("ore")[0].pos);
+        } else {
+          for (let i = 0; i < Number(action); i++) step();
+        }
         app.renderNextFrame = true;
       }
       if (cmd === "mineFrame") {

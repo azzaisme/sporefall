@@ -394,3 +394,19 @@ test("adaptive scale ignores hitches, handles uneven 30fps, stays bounded and re
   for (let i = 0; i < 1800; i++) scale.update(1 / 60);
   assert.equal(scale.scale, 1);
 });
+
+import { takeCut, inSeam } from "./precision.ts";
+test("a clean cut requires a damaged seam, includes both edges and gets a single try", () => {
+  const ore = { hp: 40, max: 40, attempted: false };
+  assert.equal(takeCut(ore), "ignore");
+  assert.equal(ore.attempted, false);
+  ore.hp = 32;
+  assert.equal(takeCut(ore), "miss");
+  ore.hp = 20;
+  assert.equal(takeCut(ore), "ignore");
+  assert.equal(takeCut({ ...ore, attempted: false }), "split");
+  for (const n of [40, 72, 110]) {
+    assert.ok(inSeam(0.3 * n, n) && inSeam(0.6 * n, n));
+    assert.ok(!inSeam(0, n) && !inSeam(0.61 * n, n));
+  }
+});
