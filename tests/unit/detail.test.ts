@@ -29,6 +29,7 @@ describe('detail levels', () => {
   it('only the High preset selects the high level; base is the default', () => {
     expect(detailLevel()).toBe('base');
     expect(detailForQuality('high')).toBe('high');
+    expect(detailForQuality('ultra')).toBe('ultra');
     expect(detailForQuality('medium')).toBe('base');
     expect(detailForQuality('low')).toBe('base');
   });
@@ -36,7 +37,7 @@ describe('detail levels', () => {
   it('high terrain: 4× the triangles, within ±micro-relief of the collision height', () => {
     expect(geodesicTriangleCount(highLodFrequency(18))).toBe(20480);
     setDetailLevel('high');
-    expect(geodesicTriangleCount(highLodFrequency(18))).toBe(81920);
+    expect(geodesicTriangleCount(highLodFrequency(18))).toBe(128000); // chunk 19: f = 80
     expect(geodesicTriangleCount(planetLodLow())).toBe(8000);
     const biome = Object.values(BIOMES)[0]!;
     const s = new TerrainSampler({ radius: 18, seed: 77, shape: biome.terrain });

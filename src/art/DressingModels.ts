@@ -17,7 +17,8 @@ import { detailLevel } from './Detail';
 import type { PropPalette } from '../config/biomes';
 import { hashString, Rng } from '../math/seededRandom';
 import { GeoBuilder, mixColor, rgb, shade, type P3, type RGBA } from './GeoBuilder';
-import { boulder, crystalPrism, fungalPod, fungalVeins, mushroomGeometry, parts, withA, withContactAO, type MaterialClass, type Parts } from './ProceduralModels';
+import { boulder, crystalPrism, fungalPod, fungalVeins, mushroomGeometry, parts, rootTendrils, withA, withContactAO, type MaterialClass, type Parts } from './ProceduralModels';
+import { DETAIL } from './Detail';
 import { tube } from './BiomeModels';
 
 export type DressingLod = 'near' | 'far';
@@ -298,6 +299,8 @@ function titanModel(key: string, v: number, pal: PropPalette, lod: DressingLod):
       mushroomGeometry(p, rng, { family: 2, h: rng.range(0.5, 1.0), capR: rng.range(0.25, 0.42), colors: hot, at: [Math.cos(a) * d, 0, Math.sin(a) * d], seg: 7, bend: 0.08 });
     }
   }
+  // Root tendrils spreading from the giant's foot over its rock collar (High / Ultra, visual only).
+  if (!far && DETAIL.glow > 1) rootTendrils(p.matte, hashString(`roots|${key}|${pal.rngKey ?? ''}`), { at: [0, 0, 0], stemR: capR * (family === 1 ? 0.16 : 0.2), count: 9, reach: capR * 1.2, flesh: shade(rgb(colors[0]), 0.72), vein: rgb('#ff9a3a', 1) });
   return finish(key, p, 2.0, h + capR * 0.7, tallColliders(key));
 }
 

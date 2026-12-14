@@ -648,7 +648,8 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
     seg: o.seg,
     at: top,
     flipNormals: true,
-    ribs: { n: Math.max(12, Math.round(o.seg * 1.5)), k: 0.45 },
+    // Chunk 19 (High / Ultra): twice the gill ribs at higher contrast — fine radial gill fans.
+    ribs: G > 1 ? { n: Math.max(24, Math.round(o.seg * 3)), k: 0.72 } : { n: Math.max(12, Math.round(o.seg * 1.5)), k: 0.45 },
     ruffle: { n: o.family === 1 ? 9 : 7, amp: o.family === 1 ? 0.07 : 0.05 },
   });
   // Spots on bell/dome caps.
@@ -679,6 +680,39 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
   }
 }
 
+/**
+ * Chunk 19 (owner: fungus "more intricate and alive"): gnarled root tendrils crawling from a stalk
+ * foot over the ground and nearby rock, magenta flesh with glowing orange veins (vertex alpha =
+ * emissive mask). Visual only, from a LOCAL generator (the caller's RNG and every collision shape
+ * are untouched). High / Ultra only (callers gate on `DETAIL.glow > 1`).
+ */
+export function rootTendrils(b: GeoBuilder, seed: number, o: { at: P3; stemR: number; count: number; reach: number; flesh: RGBA; vein: RGBA }): void {
+  const rng = new Rng(seed);
+  for (let i = 0; i < o.count; i++) {
+    const a = (i / o.count) * Math.PI * 2 + rng.range(-0.35, 0.35);
+    const len = o.reach * rng.range(0.6, 1.15);
+    const pts: P3[] = [];
+    const n = 7;
+    let side = rng.range(-0.6, 0.6);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      side += rng.range(-0.35, 0.35);
+      const d = o.stemR * 0.7 + len * t;
+      const aa = a + side * 0.25 * t;
+      // Leaves the stalk ~0.5 m up, arches down to the ground and hugs it, rising over bumps.
+      const y = (1 - t) * (1 - t) * 0.55 * o.stemR * 2.2 + Math.max(0, Math.sin(t * 9 + i) * 0.05) - 0.02;
+      pts.push([o.at[0] + Math.cos(aa) * d, o.at[1] + y, o.at[2] + Math.sin(aa) * d]);
+    }
+    const r0 = o.stemR * rng.range(0.16, 0.24);
+    tube(b, {
+      pts,
+      radii: pts.map((_, k) => Math.max(0.015, r0 * (1 - (k / n) * 0.85))),
+      colors: pts.map((_, k) => (k % 2 === 1 ? withA(o.vein, 0.55 + 0.3 * (k / n)) : withA(o.flesh, 0.12))),
+      seg: 6,
+    });
+  }
+}
+
 function giantFungusModel(key: string, family: number, pal: PropPalette): ModelDef {
   const rng = rngFor(key, pal);
   const p = parts();
@@ -694,6 +728,7 @@ function giantFungusModel(key: string, family: number, pal: PropPalette): ModelD
   const fry: [number, number, number][] = [[0.5, 0.2, -1.0], [-1.4, 0.16, -0.2], [1.7, 0.13, -0.4]];
   for (const [dx, k, dz] of fry) mushroomGeometry(p, rng, { family, h: h * k, capR: capR * k * 1.1, colors, at: [dx, 0, dz], seg: 8, bend: 0.06 });
   const stemR = capR * (family === 1 ? 0.16 : 0.2);
+  if (DETAIL.glow > 1) rootTendrils(p.matte, hashString(`roots|${key}`), { at: [0, 0, 0], stemR, count: 7, reach: capR * 1.1, flesh: shade(rgb(colors[0]), 0.75), vein: rgb('#ff9a3a', 1) });
   const shapes: ShapeDef[] = [
     { type: 'capsule', a: [0, 0.2, 0], b: [0, h, 0], r: Math.max(0.3, stemR * 1.3) },
     { type: 'capsule', a: [-capR * 0.55, h + capR * 0.15, 0], b: [capR * 0.55, h + capR * 0.15, 0], r: capR * 0.45 },

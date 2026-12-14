@@ -16,7 +16,7 @@
  * Model caches are keyed by `detailLevel()`. Collision shapes are analytic and identical at every
  * level, so gameplay never changes with quality.
  */
-export type DetailLevel = 'base' | 'high';
+export type DetailLevel = 'base' | 'high' | 'ultra';
 
 interface DetailValues {
   latheSeg: number;
@@ -48,7 +48,11 @@ interface DetailValues {
 
 export const DETAIL_LEVELS: Readonly<Record<DetailLevel, Readonly<DetailValues>>> = {
   base: { edge: 0.6, maxSeg: 24, subRadius: 99, latheSeg: 1, latheSub: 0, boulderLevels: 1, body: 1, limb: 1, prism: 1, crystalSides: 0, terrainHigh: 32, terrainLow: 11, microRelief: 0, facet: 0.32, groundShade: 1, groundGrain: 0.07, glow: 1, scatter: 0 },
-  high: { edge: 0.12, maxSeg: 56, subRadius: 0.2, latheSeg: 2, latheSub: 3, boulderLevels: 2, body: 2, limb: 2, prism: 2, crystalSides: 1, terrainHigh: 64, terrainLow: 20, microRelief: 0.07, facet: 0.22, groundShade: 0.78, groundGrain: 0.2, glow: 1.8, scatter: 1 },
+  // Chunk 19: High's active-world terrain 64 → 80 (128k tris) and 1.5× the extra ground scatter.
+  high: { edge: 0.12, maxSeg: 56, subRadius: 0.2, latheSeg: 2, latheSub: 3, boulderLevels: 2, body: 2, limb: 2, prism: 2, crystalSides: 1, terrainHigh: 80, terrainLow: 20, microRelief: 0.1, facet: 0.22, groundShade: 0.78, groundGrain: 0.2, glow: 1.8, scatter: 1.5 },
+  // Chunk 19 Ultra: smoother silhouettes (3× lathe / creature segments, finer tessellation floor),
+  // the densest terrain (f = 96, 184k tris) and 2.2× the extra ground scatter.
+  ultra: { edge: 0.085, maxSeg: 72, subRadius: 0.15, latheSeg: 3, latheSub: 3, boulderLevels: 2, body: 3, limb: 3, prism: 2, crystalSides: 2, terrainHigh: 96, terrainLow: 24, microRelief: 0.12, facet: 0.2, groundShade: 0.78, groundGrain: 0.2, glow: 1.8, scatter: 2.2 },
 };
 
 let level: DetailLevel = 'base';
@@ -67,7 +71,7 @@ export function detailLevel(): DetailLevel {
 
 /** Quality preset → detail level. */
 export function detailForQuality(quality: string): DetailLevel {
-  return quality === 'high' || quality === 'ultra' ? 'high' : 'base';
+  return quality === 'ultra' ? 'ultra' : quality === 'high' ? 'high' : 'base';
 }
 
 export function more(n: number, k: number): number {
