@@ -24,6 +24,7 @@ import {
   logical,
   keyName,
 } from "./bindings.ts";
+import { animateThreat } from "./pose.ts";
 import { guide, tips, warning, opening, response } from "./tactics.ts";
 import * as pc from "playcanvas";
 import "@fontsource/barlow-condensed/latin-800.css";
@@ -449,6 +450,14 @@ function damage(
         elapsed,
       );
     dealt += Math.min(d, o.hp);
+    o.reactionSide =
+      slot >= 0
+        ? slot
+          ? -1
+          : 1
+        : contact
+          ? clamp(sub(o.pos, contact).dot(o.e.right) / o.rad, -1, 1)
+          : 0;
     o.recoil = 1;
     hit = 0.12;
   }
@@ -586,7 +595,9 @@ function sphere(a: Vec, d: Vec, b: Vec, r: number) {
     : Infinity;
 }
 function capCenter(o: Item) {
-  return o.e.getWorldTransform().transformPoint(v(0, 2.44, 0.11));
+  return o.e
+    .getWorldTransform()
+    .transformPoint(v(0, 2.44 + o.pose[2] * 0.08, 0.11));
 }
 function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
   let slot = -1,
@@ -1100,7 +1111,7 @@ function enemy(o: Item, dt: number) {
   gait[1] += (clamp(travel / (dt * 4)) * motion - gait[1]) * 0.28;
   const brace =
     o.wind > 0 ? Math.sin(((1 - o.wind / windup[i]) * Math.PI) / 2) : 0;
-  const strike = (Math.sin((o.recovery / 0.34) * Math.PI) * o.recovery) / 0.34;
+  const strike = animateThreat(o, brace, motion);
   gait[2] = (brace + 0.3 * o.recoil) * motion;
   gait[3] = o.recoil * motion * 0.39;
   const bob =
@@ -1126,9 +1137,14 @@ function enemy(o: Item, dt: number) {
   o.e.rotateLocal(
     (o.recoil * 13 + brace * 10 - strike * 29) * motion,
     0,
-    (Math.sin(gait[0]) * 4 * gait[1] + o.stun * 19) * motion,
+    (Math.sin(gait[0]) * 4 * gait[1] + o.stun * 19) * motion - o.pose[3] * 66,
   );
-  const stretch = 1 + motion * (strike * 0.23 - brace * 0.23 - o.stun * 0.18);
+  const stretch =
+    1 +
+    motion *
+      (strike * 0.17 -
+        brace * (i === 2 ? 0.31 : i === 3 ? 0.17 : 0.22) -
+        o.stun * 0.18);
   o.e.setLocalScale(1 / Math.sqrt(stretch), stretch, 1);
   const tell =
     o.i === 1 && (o.wind > 0 || o.volley > 0)

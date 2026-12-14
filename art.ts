@@ -39,7 +39,7 @@ export function init(a: pc.Application) {
     },
     vertexGLSL: `
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
- uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+ uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
  if(surface.x==7.){
@@ -50,19 +50,40 @@ export function init(a: pc.Application) {
  if(surface.x==6.){
  float a=crawl*.066+dot(local,vec3(.71,.155,.33));
  local+=vec3(.125*sin(a),.18*cos(a*.91),.19*sin(a*.41));}
+ #ifdef CREATURE
+ // Pose channels follow simulation events. Keep the contact roots fixed.
+ if(surface.x==34.){
+   local.y-=pose.x*.19;
+   local.z-=pose.x*.085;
+ }else if(surface.x==9.){
+   float inflate=pose.z*smoothstep(1.8,2.38,local.y);
+   local.xz*=1.+.14*inflate;
+   local.y+=.08*inflate;
+ }else if(surface.x==7.){
+   float flare=pose.z*smoothstep(1.72,3.65,local.y);
+   local.xz*=1.+.27*flare;
+   local.y-=.38*flare;
+ }
  if(surface.x>=10.&&surface.x<16.){
  float fold=smoothstep(.0,.56,rupture)*(1.-smoothstep(.0,.79,local.y));
  local.x*=1.-.42*fold;local.y+=.62*fold;
+ float distal=1.-smoothstep(.03,.77,local.y);
+ float front=step(.05,local.z);
+ local.x*=1.-.38*pose.y*distal;
+ local.y+=.53*pose.y*distal;
+ local.z-=pose.y*.31*distal;
+ local.z+=front*distal*pose.z*.24;
  float phase=surface.x*3.14159+gait.x;
  float weight=(1.-smoothstep(.04,.89,local.y))*gait.y;
  local.y+=max(0.,sin(phase))*.22*weight;
  local.z+=cos(phase)*.32*weight;
  local.x+=sign(local.x)*.1*sin(phase)*weight;
  }else if(surface.x==16.){
- local.x*=1.+gait.z*.55;
- local.y-=gait.z*.14;
- local.z+=gait.z*.12;
+ local.x*=1.+pose.x*.57;
+ local.y-=pose.x*.14;
+ local.z+=pose.x*.12;
  }
+ #endif
  p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
     // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
@@ -187,7 +208,7 @@ ${Array.from(
  result=mix(result,vec3(.016,.008,.09),crack);
  result+=vec3(1.,.74,.3)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
  }
- if(kind>=20.){
+ if(kind>=20.&&kind<34.){
  int digit=int(kind>26.5?mod(rounds,10.):floor(rounds*.1));
  int mask=digit==0?119:digit==1?36:digit==2?93:digit==3?109:digit==4?46:digit==5?107:digit==6?123:digit==7?37:digit==8?127:111;
  int segment=int(mod(kind-20.+.1,7.));
@@ -270,6 +291,7 @@ ${Array.from(
     mat.setParameter("rupture", 0);
     mat.setParameter("plateWear", [0, 0]);
     mat.setParameter("fracture", 0);
+    mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
     mat.setParameter("grit", texture);
     mat.setParameter("contacts", texture);
@@ -1068,6 +1090,7 @@ export function model(t: string, i = 0) {
         0.19,
         6,
       );
+      g.kind = 34;
       g.tube(
         at(x, -0.62 + 0.42 * x * x, 1.39),
         at(x, -0.36 + 0.19 * x * x, 1.54),
@@ -1077,6 +1100,7 @@ export function model(t: string, i = 0) {
         0.22,
         5,
       );
+      g.kind = 2;
     }
     for (let side of [-1, 1]) {
       g.kind = 16;

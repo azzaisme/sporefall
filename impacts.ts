@@ -234,6 +234,7 @@ class Collapse {
       0,
       strength * this.roll * fall * 74,
     );
+    o.pose.set([spring * strength, 0, 0, 0]);
     o.gait.set([0, 0, spring, (1 - spring) * 0.65 * strength]);
     const scale = 1 + 0.12 * spring - 0.38 * fall;
     o.e.setLocalScale(scale, scale * (1 - 0.6 * fall), scale);

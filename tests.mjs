@@ -277,3 +277,46 @@ test("canopy shade falls away from the sun, preserves footprints and clips at ma
   assert.ok(map[2] > 200);
   assert.equal(map[4 * 255 + 2], 0);
 });
+
+import { animateThreat } from "./pose.ts";
+test("each creature telegraphs its opening and releases the pose on recovery", () => {
+  const foe = {
+    i: 0,
+    stage: 0,
+    age: 0,
+    recovery: 0,
+    volley: 0,
+    recoil: 0.65,
+    reactionSide: -1,
+    interrupted: false,
+    exposed: 0,
+    pose: new Float32Array(4),
+  };
+  const sample = (brace = 0, motion = 1) => {
+    animateThreat(foe, brace, motion);
+    return Array.from(foe.pose);
+  };
+  const bite = sample(1);
+  assert.ok(bite[0] > 1 && bite[3] < 0 && sample()[0] < 0.2);
+  foe.i = 1;
+  foe.volley = 2;
+  assert.ok(sample()[2] > 0.6);
+  foe.i = 2;
+  foe.stage = 1.5;
+  assert.equal(sample()[1], 1);
+  foe.interrupted = true;
+  assert.ok(sample()[1] < 0.2);
+  foe.i = 3;
+  foe.stage = 1;
+  assert.ok(sample()[2] > 1);
+  foe.stage = 0;
+  foe.i = 4;
+  foe.exposed = 0.9;
+  assert.ok(sample()[2] > 1);
+  assert.ok(Math.abs(sample()[3]) < Math.abs(bite[3]));
+  assert.ok(
+    sample(1, 0.22).every(
+      (v, i) => Math.abs(v) <= Math.abs(sample(1)[i]) * 0.23,
+    ),
+  );
+});

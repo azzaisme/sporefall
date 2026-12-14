@@ -40,6 +40,8 @@ export class Item {
   owner?: Item;
   buds: Item[] = [];
   gait = new Float32Array(4);
+  pose = new Float32Array(4);
+  reactionSide = 0;
   recoil = 0;
   broken = 0;
   wear = [0, 0];
@@ -109,8 +111,11 @@ export class Item {
           : 0,
       w.actors,
     );
-    if (t === "enemy")
-      this.e.render!.meshInstances[0].setParameter("gait", this.gait);
+    if (t === "enemy") {
+      const mesh = this.e.render!.meshInstances[0];
+      mesh.setParameter("gait", this.gait);
+      mesh.setParameter("pose", this.pose);
+    }
     this.pos = v();
     this.place();
     w.items.push(this);
