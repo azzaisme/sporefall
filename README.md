@@ -1,4 +1,4 @@
-# SPOREFALL · 0.19.0
+# SPOREFALL · 0.20.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -144,3 +144,7 @@ Run `npm run pack`, then `node make-review.mjs` to recreate the comparison page 
 Every push to `main` runs **Deploy to itch.io** in GitHub Actions. To redeploy, select that workflow and run it on `main`. Other branches can test and package without publishing.
 
 Set the repository Actions secrets `ITCH_KEY` (itch.io API key) and `ITCH_URL` (either `user/game:channel` or `https://user.itch.io/game`, default channel `html5`). The workflow checks types, runs tests, packages the game and exercises the extracted ZIP in Chromium inside a sandboxed iframe. Butler pushes that same artifact using the version in package.json. The ZIP is available on the run for 14 days.
+
+## Rendering measurements
+
+See [the 0.20.0 performance report](PERFORMANCE.md) for same-seed retry times, four scene comparisons and the hardware tests still needed.

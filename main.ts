@@ -261,14 +261,17 @@ function reset() {
   snapTried = false;
   bounty = collected = payoutTime = 0;
   struck.clear();
+  for (const gate of gates) gate.hoop.destroy();
   gates = [];
   rings = 0;
-  if (!untouched || builtSeed !== seed) {
+  if (!root || builtSeed !== seed) {
     root?.destroy();
     root = new pc.Entity();
     app.root.addChild(root);
     worlds = universe(seed, root);
     builtSeed = seed;
+  } else if (!untouched) {
+    for (const world of worlds) world.restart();
   }
   untouched = false;
   w = worlds[0];
@@ -1857,7 +1860,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.19</footer>",
+      " &nbsp; / &nbsp; V 0.20</footer>",
   );
 }
 function newSeed() {
@@ -3525,12 +3528,8 @@ function render(dt: number) {
         vel.dot(right) * 0.38 * step,
     );
   }
-  for (let a of worlds) {
-    let near = cam.getPosition().distance(a.c) < 65;
-    a.root.enabled = near;
-    a.far.enabled = !near;
-  }
   const center = cam.getPosition();
+  for (const world of worlds) world.show(center);
   const lights = w.items
     .filter(
       (a) =>
@@ -3596,6 +3595,8 @@ try {
       graphicsDeviceOptions: { alpha: true, antialias: false },
     });
     init(app);
+    app.scene.layers.getLayerById(pc.LAYERID_WORLD)!.opaqueSortMode =
+      pc.SORTMODE_FRONT2BACK;
     cam = new pc.Entity();
     app.root.addChild(cam);
     cam.addComponent("camera", {
@@ -3643,6 +3644,56 @@ if (import.meta.env.DEV && location.search == "?qa") {
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
+      if (cmd === "retryAudit") {
+        reset();
+        const scenery = worlds.map((x) => x.far);
+        const describe = () =>
+          JSON.stringify(
+            worlds.map((x) => [
+              x.visited,
+              x.done,
+              x.alarm,
+              x.wait,
+              x.budget,
+              x.quiet,
+              x.severed,
+              [...x.paid],
+              x.actors.children.length,
+              x.rng(),
+              x.items.map((o) => [
+                o.t,
+                o.i,
+                o.n.toArray(),
+                o.rad,
+                o.stemHeight,
+                o.hp,
+                o.e.enabled,
+              ]),
+            ]),
+          );
+        const expected = describe();
+        const times = [];
+        for (let i = 0; i < 5; i++) {
+          for (const x of worlds) {
+            x.list("ore")[0].kill();
+            new Item(x, "enemy", up.clone(), i);
+            x.paid.add("test");
+            x.severed.push(1);
+            x.done = x.visited = true;
+            x.alarm = x.budget = x.wait = x.quiet = 99;
+            x.rng();
+          }
+          const start = performance.now();
+          reset();
+          times.push(performance.now() - start);
+          check(
+            worlds.every((x, j) => x.far === scenery[j]),
+            "scenery rebuilt",
+          );
+          check(describe() === expected, "retry leaked state");
+        }
+        return times;
+      }
       if (cmd === "sceneAudit")
         return worlds.map((world) => ({
           id: world.id,

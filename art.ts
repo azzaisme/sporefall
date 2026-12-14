@@ -25,7 +25,8 @@ export const colors = [
     0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,
   ],
   caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c];
-let app: pc.Application, mat: pc.ShaderMaterial;
+let shared: pc.ShaderMaterial[];
+let app: pc.Application, mat: pc.ShaderMaterial, creature: pc.ShaderMaterial;
 export function init(a: pc.Application) {
   app = a;
   mat = new pc.ShaderMaterial({
@@ -63,6 +64,7 @@ export function init(a: pc.Application) {
  local.z+=gait.z*.12;
  }
  p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
+    // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
@@ -97,9 +99,11 @@ export function init(a: pc.Application) {
  }
  vec3 lightPool=vec3(0.);
  if(dist<23.){
- for(int j=0;j<10;j++){if(float(j)>=lightCount)break;
- vec3 delta=lamps[j].xyz-p;
- float radius=lamps[j].w;
+${Array.from(
+  { length: 10 },
+  (_, j) => `if(lightCount>float(${j})){
+ vec3 delta=lamps[${j}].xyz-p;
+ float radius=lamps[${j}].w;
  float dis=length(delta);
  if(rock&&radius>.01){
  float y=dot(radial,delta);
@@ -111,8 +115,10 @@ export function init(a: pc.Application) {
  float shadow=(1.-smoothstep(radius*.32+.001,radius*1.33+.14*along+.003,off))*smoothstep(.1,.7,along);
  occ*=1.-.74*shadow*step(.01,radius);
  float wrap=max(0.,dot(N,delta)/max(.01,dis));
- lightPool+=glows[j]*(rock?(.13+1.1*wrap):(.07+.79*wrap))/(1.+dis*dis*(rock?.74:1.24));
+ lightPool+=glows[${j}]*(rock?(.13+1.1*wrap):(.07+.79*wrap))/(1.+dis*dis*(rock?.74:1.24));
  }
+`,
+).join("")}
  vec3 flash=flare.xyz-p;lightPool+=sun*(alloy?.23:1.)*flare.w/(.24+dot(flash,flash));
  }
  vec3 sky=vec3(.29,.265,.43);
@@ -178,11 +184,13 @@ export function init(a: pc.Application) {
  }
  }
  if(kind==17.)result=c.rgb*(1.15+.32*beat)+vec3(.0,.29,.21)*rim;
+ #ifdef CREATURE
  if(rupture>0.){
  float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
  if(seam<0.) discard;
  result+=vec3(1.,.14,.025)*(1.-smoothstep(.0,.095,seam));
  }
+ #endif
  if(dist>32.)result=mix(result,vec3(.2,.108,.31),min(.39,(dist-32.)*.0015));
  gl_FragColor=vec4(result,1./(1.+dist*.15));}
 `,
@@ -224,16 +232,22 @@ export function init(a: pc.Application) {
     data[4 * i + 3] = 255;
   }
   texture.unlock();
-  mat.setParameter("vulnerable", 0);
-  mat.setParameter("rupture", 0);
-  mat.setParameter("plateWear", [0, 0]);
-  mat.setParameter("fracture", 0);
-  mat.setParameter("gait", [0, 0, 0, 0]);
-  mat.setParameter("grit", texture);
-  mat.setParameter("contacts", texture);
-  mat.cull = pc.CULLFACE_NONE;
-  mat.setParameter("beat", 0);
-  mat.update();
+  // Only enemies dissolve. Keeping discard off static surfaces enables early depth rejection.
+  creature = new pc.ShaderMaterial(mat.shaderDesc!);
+  creature.setDefine("CREATURE", true);
+  shared = [creature, mat];
+  for (const mat of shared) {
+    mat.setParameter("vulnerable", 0);
+    mat.setParameter("rupture", 0);
+    mat.setParameter("plateWear", [0, 0]);
+    mat.setParameter("fracture", 0);
+    mat.setParameter("gait", [0, 0, 0, 0]);
+    mat.setParameter("grit", texture);
+    mat.setParameter("contacts", texture);
+    mat.cull = pc.CULLFACE_BACK;
+    mat.setParameter("beat", 0);
+    mat.update();
+  }
 }
 // Bake static contact footprints once per belt, separate from moving point lights.
 export function contactMap(data: Uint8Array) {
@@ -250,7 +264,7 @@ export function contactMap(data: Uint8Array) {
   return tex;
 }
 export function beat(n: number) {
-  mat.setParameter("beat", n);
+  for (const material of shared) material.setParameter("beat", n);
 }
 const lamps = new Float32Array(40),
   glows = new Float32Array(30);
@@ -263,25 +277,34 @@ export function illuminate(
   center: Vec,
   quality = 2,
 ) {
-  mat.setParameter("lightCount", [4, 7, 10][quality]);
-  mat.setParameter("planet", [center.x, center.y, center.z]);
-  mat.setParameter("rounds", rounds);
-  mat.setParameter("crawl", clock * 12);
   lamps.fill(0);
   glows.fill(0);
   points.slice(0, 10).forEach(({ p, r, c }, i) => {
     lamps.set([p.x, p.y, p.z, r], i * 4);
     glows.set(c, i * 3);
   });
-  mat.setParameter("lamps[0]", lamps);
-  mat.setParameter("glows[0]", glows);
-  mat.setParameter("flare", [muzzle.x, muzzle.y, muzzle.z, intensity]);
+  for (const mat of shared) {
+    mat.setParameter(
+      "lightCount",
+      Math.min(points.length, [4, 7, 10][quality]),
+    );
+    mat.setParameter("planet", [center.x, center.y, center.z]);
+    mat.setParameter("rounds", rounds);
+    mat.setParameter("crawl", clock * 12);
+    mat.setParameter("lamps[0]", lamps);
+    mat.setParameter("glows[0]", glows);
+    mat.setParameter("flare", [muzzle.x, muzzle.y, muzzle.z, intensity]);
+  }
 }
 export class Shape {
   // Planet geometry spans the entire horizon. Separate local batches let the
   // camera reject distant terrain and flora before vertex processing.
   chunks = new Map<number, Shape>();
-  constructor(private origin?: Vec) {}
+  constructor(
+    private origin?: Vec,
+    private cell = 8,
+  ) {}
+  private indices: number[] = [];
   kind = 0;
   uv: number[] = [];
   // Rings share a continuous frame around each curved stem, spine and limb.
@@ -396,11 +419,12 @@ export class Shape {
     light = 0,
     k = 1,
     normals?: Vec[],
+    closed = false,
   ) {
     if (this.origin) {
-      const x = Math.floor((a.x - this.origin.x + 6) / 12);
-      const y = Math.floor((a.y - this.origin.y + 6) / 12);
-      const z = Math.floor((a.z - this.origin.z + 6) / 12);
+      const x = Math.floor((a.x - this.origin.x) / this.cell + 0.5);
+      const y = Math.floor((a.y - this.origin.y) / this.cell + 0.5);
+      const z = Math.floor((a.z - this.origin.z) / this.cell + 0.5);
       const key = x + 32 * y + 1024 * z;
       let chunk = this.chunks.get(key);
       if (!chunk) {
@@ -408,11 +432,17 @@ export class Shape {
         this.chunks.set(key, chunk);
       }
       chunk.kind = this.kind;
-      chunk.tri(a, b, c, out, color, light, k, normals);
+      chunk.tri(a, b, c, out, color, light, k, normals, closed);
       return;
     }
+    if (a.equals(b) || a.equals(c) || b.equals(c)) return;
     const n = unit(cross(sub(b, a), sub(c, a)));
-    if (n.dot(out) < 0) n.mulScalar(-1);
+    const flip = n.dot(out) < 0,
+      first = this.p.length / 3;
+    if (flip) n.mulScalar(-1);
+    // Open sheets such as fins, petals and gills remain visible from both sides.
+    if (!flip || !closed) this.indices.push(first, first + 1, first + 2);
+    if (flip || !closed) this.indices.push(first, first + 2, first + 1);
     let j = 0;
     const red = Math.min(255, (color >> 16) * k),
       green = Math.min(255, ((color >> 8) & 255) * k),
@@ -439,10 +469,10 @@ export class Shape {
         C = add(b, w, s),
         D = add(b, u, s),
         o = add(u, w);
-      this.tri(A, B, C, o, col, l, 0.93 + (i % 3) * 0.04);
-      this.tri(A, D, C, o, col, l);
-      this.tri(a, A, B, mul(axis, -1), col, l);
-      if (s) this.tri(b, C, D, axis, col, l);
+      this.tri(A, B, C, o, col, l, 0.93 + (i % 3) * 0.04, undefined, true);
+      if (s) this.tri(A, D, C, o, col, l, 1, undefined, true);
+      this.tri(a, A, B, mul(axis, -1), col, l, 1, undefined, true);
+      if (s) this.tri(b, C, D, axis, col, l, 1, undefined, true);
     }
     return this;
   }
@@ -465,8 +495,8 @@ export class Shape {
           b = pt(i + 1, j),
           c = pt(i + 1, j + 1),
           d = pt(i, j + 1);
-        if (j) this.tri(a, b, c, sub(c, o), col, l);
-        if (j < 3) this.tri(a, c, d, sub(d, o), col, l);
+        if (j) this.tri(a, b, c, sub(c, o), col, l, 1, undefined, true);
+        if (j < 3) this.tri(a, c, d, sub(d, o), col, l, 1, undefined, true);
       }
     return this;
   }
@@ -484,15 +514,16 @@ export class Shape {
     m.setUvs(0, this.uv);
     m.setNormals(this.n);
     m.setColors32(this.c);
+    m.setIndices(this.indices);
     m.update();
     return m;
   }
 }
-export function entity(mesh: pc.Mesh, parent = app.root) {
+export function entity(mesh: pc.Mesh, parent = app.root, enemy = false) {
   let e = new pc.Entity();
   parent.addChild(e);
   e.addComponent("render", {
-    meshInstances: [new pc.MeshInstance(mesh, mat, e)],
+    meshInstances: [new pc.MeshInstance(mesh, enemy ? creature : mat, e)],
   });
   return e;
 }
@@ -1167,10 +1198,10 @@ export function model(t: string, i = 0) {
           d = add(a, Z, -len),
           e = add(b, Z, -len),
           out = v(r[0] + s[0], r[1] + s[1]);
-        g.tri(a, b, d, out, col, l);
-        g.tri(b, d, e, out, col, l);
-        g.tri(a, b, v(x, y, z), Z, col, l);
-        g.tri(d, e, v(x, y, z - len), mul(Z, -1), col, l);
+        g.tri(a, b, d, out, col, l, 1, undefined, true);
+        g.tri(b, d, e, out, col, l, 1, undefined, true);
+        g.tri(a, b, v(x, y, z), Z, col, l, 1, undefined, true);
+        g.tri(d, e, v(x, y, z - len), mul(Z, -1), col, l, 1, undefined, true);
       }
     }
     block(0, 0, 0.14, 0.098, 0.099, 0.76, black);

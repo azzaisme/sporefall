@@ -1,3 +1,4 @@
+import { behindPlanet } from "./visibility.ts";
 import * as pc from "playcanvas";
 import {
   Shape,
@@ -23,7 +24,7 @@ import {
 import { belt, random } from "./rules.ts";
 const cache = new Map<string, pc.Mesh>();
 export function make(t: string, i = 0, parent?: pc.Entity) {
-  return entity(cachedMesh(t, i), parent);
+  return entity(cachedMesh(t, i), parent, t === "enemy");
 }
 export function cachedMesh(t: string, i: number) {
   let key = t + i;
@@ -105,7 +106,7 @@ export class Item {
         : ["enemy", "ore", "orb", "shot", "ring"].includes(t)
           ? i
           : 0,
-      w.root,
+      w.actors,
     );
     if (t === "enemy")
       this.e.render!.meshInstances[0].setParameter("gait", this.gait);
@@ -136,6 +137,54 @@ export class Item {
   }
 }
 export class World {
+  private batches: pc.MeshInstance[] = [];
+  show(camera: Vec) {
+    const near = camera.distance(this.c) < 65;
+    this.root.enabled = near;
+    this.far.enabled = !near;
+    if (!near) return;
+    for (const batch of this.batches) {
+      const bounds = batch.aabb;
+      batch.visible = !behindPlanet(
+        camera,
+        this.c,
+        this.r - 0.72,
+        bounds.center,
+        bounds.halfExtents,
+      );
+    }
+  }
+  actors = new pc.Entity();
+  private readonly initial: {
+    t: string;
+    n: Vec;
+    i: number;
+    rad: number;
+    stemHeight: number;
+  }[];
+  private readonly initialAlarm: number;
+  private readonly restartRandom: () => () => number;
+  // Keep the procedural scenery, contact textures and far meshes for a retry.
+  // Replace the entire actor subtree, including any transient encounter objects.
+  restart() {
+    this.actors.destroy();
+    this.actors = new pc.Entity();
+    this.root.addChild(this.actors);
+    this.items = [];
+    this.paid.clear();
+    this.severed = [];
+    this.done = this.visited = false;
+    this.alarm = this.initialAlarm;
+    this.budget = this.quiet = 0;
+    this.wait = 2;
+    this.rng = this.restartRandom();
+    for (const { t, n, i, rad, stemHeight } of this.initial) {
+      const item = new Item(this, t, n.clone(), i);
+      item.rad = rad;
+      item.stemHeight = stemHeight;
+      if (t === "trunk") item.e.enabled = false;
+    }
+  }
   paid = new Set<string>();
   severed: number[] = [];
   far: pc.Entity;
@@ -159,10 +208,11 @@ export class World {
     parent: pc.Entity,
   ) {
     parent.addChild(this.root);
+    this.root.addChild(this.actors);
     this.c = v(data.x, data.y, data.z);
     this.r = data.r;
     this.links = data.links;
-    let rand = (this.rng = random(seed + "world" + id));
+    const rand = random(seed + "world" + id);
     this.phase = rand() * 6;
     this.alarm = !id ? 0 : this.heart ? 20 : 10;
     const low = new Shape(),
@@ -196,6 +246,8 @@ export class World {
             colors[id],
             0,
             0.87 + rand() * 0.12,
+            undefined,
+            true,
           );
       }
     for (let k = 0; k < 38; k += 2)
@@ -216,6 +268,8 @@ export class World {
             colors[id],
             0,
             0.8 + Math.abs(x.z) * 0.18,
+            undefined,
+            true,
           );
       }
     g.kind = 1;
@@ -709,14 +763,24 @@ export class World {
         }
       }
     }
+    this.initial = this.items.map(({ t, n, i, rad, stemHeight }) => ({
+      t,
+      n: n.clone(),
+      i,
+      rad,
+      stemHeight,
+    }));
+    this.initialAlarm = this.alarm;
+    this.restartRandom = rand.checkpoint();
+    this.rng = rand;
     this.far = entity(low.mesh(), parent);
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
-    for (const part of g.chunks.values())
-      entity(part.mesh(), this.root).render!.meshInstances[0].setParameter(
-        "contacts",
-        shadow,
-      );
+    for (const part of g.chunks.values()) {
+      const batch = entity(part.mesh(), this.root).render!.meshInstances[0];
+      batch.setParameter("contacts", shadow);
+      this.batches.push(batch);
+    }
   }
   get heart() {
     return this.id >= 3 && this.id <= 5;
@@ -740,7 +804,7 @@ export class World {
 }
 export function universe(seed: string, root: pc.Entity) {
   let worlds = belt(seed).map((d, i) => new World(i, d, seed, root)),
-    g = new Shape();
+    g = new Shape(v(), 140);
   for (let w of worlds)
     for (let i of w.links)
       if (i > w.id) {
@@ -773,6 +837,6 @@ export function universe(seed: string, root: pc.Entity) {
       5,
     );
   }
-  entity(g.mesh(), root);
+  for (const part of g.chunks.values()) entity(part.mesh(), root);
   return worlds;
 }

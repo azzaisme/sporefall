@@ -226,3 +226,29 @@ test("every Pip subtitle has its own bundled recording", () => {
   }
   assert.equal(clips.size, ids.length);
 });
+
+import { behindPlanet } from "./visibility.ts";
+
+test("a saved generation cursor produces independent, repeatable encounters", () => {
+  const r = random("VANTA-07world3");
+  for (let i = 0; i < 20000; i++) r();
+  const restart = r.checkpoint();
+  const expected = Array.from({ length: 64 }, r);
+  assert.deepEqual(Array.from({ length: 64 }, restart()), expected);
+  assert.deepEqual(Array.from({ length: 64 }, restart()), expected);
+});
+
+test("planet culling retains near, tangent, animated and limb-crossing batches", () => {
+  const point = (x, y = 0, z = 0) => ({ x, y, z });
+  const planet = point(10);
+  const hidden = (x, y = 0, half = 0) =>
+    behindPlanet(point(0), planet, 5, point(x, y), point(half, half, half));
+  assert.equal(hidden(17, 0, 1), true);
+  assert.equal(hidden(4), false);
+  assert.equal(hidden(7.5), false);
+  assert.equal(hidden(17, 17 / Math.sqrt(3)), false);
+  assert.equal(hidden(17, 9.6), false);
+  assert.equal(hidden(17, 8, 2), false);
+  assert.equal(behindPlanet(point(8), planet, 5, point(17), point(1)), false);
+  assert.equal(behindPlanet(point(20), planet, 5, point(3), point(1)), true);
+});

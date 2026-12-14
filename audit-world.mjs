@@ -16,6 +16,11 @@ try {
   });
   const worlds = await p.evaluate(() => window.qa("sceneAudit"));
   assert.equal(worlds.length, 7);
+  console.log(
+    "Retry times (ms)",
+    await p.evaluate(() => window.qa("retryAudit")),
+  );
+  assert.deepEqual(await p.evaluate(() => window.qa("sceneAudit")), worlds);
   let ok = true;
   for (const { id, r, solids, anchors } of worlds) {
     const distance = (a, b) => r * Math.hypot(...a.map((x, i) => x - b[i]));

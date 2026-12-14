@@ -13,12 +13,20 @@ export const names = [
 export function random(seed: string) {
   let s = 1779033703;
   for (let c of seed) s = Math.imul(s ^ c.charCodeAt(0), 3432918353);
-  return () => {
+  return stream(s);
+}
+function stream(s: number) {
+  const next = () => {
     let a = (s += 0x6d2b79f5);
     a = Math.imul(a ^ (a >>> 15), a | 1);
     a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
     return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
   };
+  next.checkpoint = () => {
+    const saved = s;
+    return () => stream(saved);
+  };
+  return next;
 }
 export function belt(seed: string) {
   const r = random(seed),

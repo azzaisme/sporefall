@@ -1,3 +1,9 @@
+# SPOREFALL 0.20.0 · Faster retries
+
+- Retry a contract on the same seed without rebuilding all seven planets. Resources, enemies, rewards and encounters reset each time.
+- The renderer skips hidden scenery and the insides of solid objects while preserving two-sided petals and gills.
+- See [performance measurements](PERFORMANCE.md) for the software benchmark and remaining hardware checks.
+
 # SPOREFALL 0.19.0 · Clear signals
 
 - Find exposed armour through the target readout. Watch the boss meter for core openings. The last distant defender gets a direction marker.
