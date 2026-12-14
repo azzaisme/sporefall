@@ -1,4 +1,4 @@
-# SPOREFALL · 0.23.1
+# SPOREFALL · 0.23.2
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -120,6 +120,14 @@ Enable **Settings → FPS overlay** to show the frame rate below the mission tim
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. The game requires a desktop browser. Use Low quality on slower machines.
 
 After a defeat, [Final hits](evidence/release23/debrief.jpg) shows the last three hits, splits shield and health loss, and suggests a response to the final attack.
+
+## Share a benchmark
+
+Enable **Settings → FPS overlay**. Play for about a minute, then open **Esc → Benchmark report**. Use **Copy report** or **Download .txt**. If an embedded browser blocks clipboard access, use Ctrl+C or ⌘C on the selected text. You can also open the report from the results screen.
+
+The report covers up to 7,200 recent frame intervals. It excludes menus and pauses. Choose **Reset sample** before a specific fight or flight. Starting a contract or changing FOV, quality, adaptive resolution or the FPS toggle also clears the sample.
+
+Average FPS is the number of intervals divided by their total duration. The 1% low is the reciprocal of the mean duration of the slowest 1% of intervals, available from 100 samples. These are gameplay frame intervals, including browser scheduling. Browser privacy settings can limit renderer, processor and memory information. Review the report before sharing. The game keeps samples in memory and never sends the report automatically.
 
 ## Build and test
 

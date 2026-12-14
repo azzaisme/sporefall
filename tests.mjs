@@ -471,3 +471,25 @@ test("FPS measures real frame intervals and ignores time spent paused", () => {
   assert.equal(meter.sample(90000), "—");
   assert.equal(meter.sample(92000), "0.5");
 });
+
+import { Benchmark } from "./benchmark.ts";
+test("benchmarks use elapsed time, ignore pauses and separate frame costs", () => {
+  const log = new Benchmark();
+  for (let i = 0; i < 100; i++) log.frame(i * 10, 800, 450, 0);
+  log.resume();
+  log.frame(100000, 600, 338, 1);
+  log.frame(100100, 600, 338, 1);
+  const stats = log.report().join("\n");
+  assert.match(stats, /Average 91.7 FPS/);
+  assert.match(stats, /1% low 10.0 FPS/);
+  assert.match(stats, /Combat   10.0 FPS/);
+  assert.match(stats, /600 × 338 to 800 × 450/);
+  log.clear();
+  assert.match(log.report()[0], /No frames/);
+});
+test("long benchmarks retain only the latest 7200 intervals", () => {
+  const log = new Benchmark();
+  log.frame(0, 800, 450, 0);
+  for (let i = 0; i <= 7200; i++) log.frame(500 + i * 20, 800, 450, 2);
+  assert.match(log.report()[1], /Average 50.0 FPS.*1% low 50.0 FPS/);
+});

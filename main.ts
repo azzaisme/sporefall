@@ -1,3 +1,5 @@
+import { Benchmark, deviceInfo } from "./benchmark.ts";
+import { version } from "./package.json";
 import { FrameRate } from "./fps.ts";
 import { DamageLog, threats, type Threat } from "./debrief.ts";
 import { Ripple } from "./ripple.ts";
@@ -284,6 +286,7 @@ function link() {
   else playCue("chain", 0.55, 0, 1 + (drive.chain - 1) * 0.12);
 }
 function reset() {
+  benchmark.clear();
   resetRadio();
   slamRing.clear();
   cutRing.clear();
@@ -2222,7 +2225,9 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.23.1</footer>",
+      " &nbsp; / &nbsp; V " +
+      version +
+      "</footer>",
   );
 }
 function newSeed() {
@@ -2343,8 +2348,10 @@ function play() {
   enterPlay();
 }
 const frameRate = new FrameRate();
+const benchmark = new Benchmark();
 function enterPlay() {
   frameRate.reset();
+  benchmark.resume();
   app.renderNextFrame = true;
   state = "play";
   menu.innerHTML = "";
@@ -2396,6 +2403,65 @@ function comms() {
     true,
   );
 }
+function showBenchmark() {
+  const report = [
+    "SPOREFALL " + version + "   /   Gameplay benchmark",
+    ...benchmark.report(),
+    "",
+    "Quality   " +
+      ["Low", "Medium", "High"][opt.Quality] +
+      "  ·  Adaptive resolution " +
+      (opt["Adaptive resolution"] ? "on" : "off") +
+      "  ·  FOV " +
+      opt.FOV,
+    "Last location   " + names[w.id] + "  ·  " + modes[difficulty],
+    ...deviceInfo(canvas),
+  ].join("\n");
+  const dialog = document.createElement("dialog");
+  dialog.className = "benchmark";
+  dialog.setAttribute("aria-labelledby", "report-heading");
+  dialog.innerHTML =
+    '<header id="report-heading">BENCHMARK REPORT</header><textarea readonly aria-label="Benchmark data"></textarea><p role="status">Browser estimates only. Review before sharing.</p><div class="grid"><button class="prime">Copy report</button><button>Download .txt</button><button>Reset sample</button><button>Back</button></div>';
+  const box = dialog.querySelector("textarea")!;
+  box.value = report;
+  box.setSelectionRange(0, 0);
+  const [copy, download, resetSample, close] =
+    dialog.querySelectorAll("button");
+  const status = dialog.querySelector("p")!;
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(report);
+      status.textContent = "Report copied.";
+    } catch {
+      box.focus();
+      box.select();
+      status.textContent = "Report selected. Press Ctrl+C or ⌘C to copy.";
+    }
+  };
+  download.onclick = () => {
+    const url = URL.createObjectURL(
+      new Blob([report], { type: "text/plain;charset=utf-8" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sporefall-" + version + "-benchmark.txt";
+    if (window.self !== window.top)
+      status.textContent = "If downloads are blocked, use Copy report.";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  };
+  resetSample.hidden = state === "results";
+  resetSample.onclick = () => {
+    benchmark.clear();
+    dialog.close();
+  };
+  close.onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  copy.focus();
+  box.scrollTop = 0;
+}
 function pause(reason = "") {
   screen(
     "pause",
@@ -2405,6 +2471,7 @@ function pause(reason = "") {
       reason +
       "</p>" +
       btn("Resume", resume, true) +
+      (opt["FPS overlay"] ? btn("Benchmark report", showBenchmark) : "") +
       btn("Settings", settings) +
       btn("How to play", help) +
       btn("Radio log", comms) +
@@ -2544,7 +2611,16 @@ function settings() {
         }),
     );
 }
+let samplingSettings = "";
 function apply() {
+  const config = [
+    opt.Quality,
+    opt.FOV,
+    opt["Adaptive resolution"],
+    opt["FPS overlay"],
+  ].join("/");
+  if (config !== samplingSettings) benchmark.clear();
+  samplingSettings = config;
   save("prefs", opt);
   if (!opt["Adaptive resolution"]) budget = new ResolutionBudget();
   document.body.classList.toggle("contrast", opt.Contrast);
@@ -2882,7 +2958,8 @@ function results(win: boolean) {
         navigator.clipboard?.writeText(seed).catch(() => {});
       }) +
       btn("Main menu", title) +
-      "</div>",
+      "</div>" +
+      (opt["FPS overlay"] ? btn("Benchmark report", showBenchmark) : ""),
     true,
   );
   ($("#copy") as HTMLInputElement).value = seed;
@@ -2901,6 +2978,7 @@ document.onvisibilitychange = () => {
   if (document.hidden && state == "play") pause();
 };
 window.onkeydown = (e) => {
+  if (document.querySelector("dialog.benchmark[open]")) return;
   let k = e.code;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
@@ -3368,6 +3446,14 @@ function drawTethers() {
   ctx.restore();
 }
 function draw() {
+  const sampleTime = opt["FPS overlay"] ? performance.now() : 0;
+  if (opt["FPS overlay"])
+    benchmark.frame(
+      sampleTime,
+      canvas.width,
+      canvas.height,
+      flight ? 2 : battle >= 0 || direction.tension > 0 ? 1 : 0,
+    );
   let W = fx.width,
     H = fx.height,
     x = W / 2,
@@ -3884,9 +3970,7 @@ function draw() {
     clock(elapsed) +
     "</b></div>" +
     (opt["FPS overlay"]
-      ? '<div class="fps">FPS <b>' +
-        frameRate.sample(performance.now()) +
-        "</b></div>"
+      ? '<div class="fps">FPS <b>' + frameRate.sample(sampleTime) + "</b></div>"
       : "") +
     "</aside>" +
     '<aside class="bl"><div>✚ &nbsp; ' +

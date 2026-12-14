@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 const b = await chromium.launch({
@@ -27,6 +28,39 @@ try {
   if (process.env.CAPTURE)
     await page.screenshot({ path: "release/fps.jpg", quality: 92 });
   await page.keyboard.press("Escape");
+  await click("Benchmark report");
+  const data = page.getByLabel("Benchmark data");
+  const report = await data.inputValue();
+  assert.equal(await data.evaluate((el) => el.scrollTop), 0);
+  console.log(report);
+  assert.match(report, /Average [0-9.]+ FPS/);
+  assert.match(report, /WebGL 2 renderer/);
+  assert.match(report, /Render size/);
+  if (process.env.CAPTURE)
+    await page.screenshot({ path: "release/report.jpg", quality: 95 });
+  await click("Copy report");
+  await page.getByText(/Report copied|Report selected/).waitFor();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await click("Copy report");
+  await page.getByText(/Report selected/).waitFor();
+  assert.equal(
+    await data.evaluate((el) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+    report,
+  );
+  const saved = page.waitForEvent("download");
+  await click("Download .txt");
+  const file = await saved;
+  assert.equal(await readFile(await file.path(), "utf8"), report);
+  await page.keyboard.press("Escape");
+  await click("Benchmark report");
+  await click("Reset sample");
+  await click("Benchmark report");
+  assert.match(await data.inputValue(), /No frames yet/);
+  await click("Back");
   await click("Settings");
   assert.equal(await fps.count(), 0);
   await toggle.uncheck();

@@ -1,3 +1,7 @@
+# SPOREFALL 0.23.2 · Share a benchmark
+
+- With FPS overlay enabled, open Benchmark report from pause or results to copy or download frame statistics, graphics settings and browser-reported device information. Use Reset sample to isolate a specific encounter.
+
 # SPOREFALL 0.23.1 · FPS overlay
 
 - Turn on FPS overlay in Settings to see the current frame rate below the mission timer. The counter resets on resume and stays hidden in menus.

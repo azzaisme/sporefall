@@ -1090,3 +1090,31 @@ main.comms article p {
 #hud .tr:has(.fps) ~ .payout {
   top: max(20%, calc(1.7% + 6.6em));
 }
+dialog.benchmark {
+  background: #091023;
+  border: 1px solid #61ffdf;
+  color: #fff;
+  width: min(92vw, 690px);
+  padding: clamp(14px, 3vw, 28px);
+  max-height: 94vh;
+}
+dialog.benchmark::backdrop {
+  background: #030615df;
+}
+.benchmark textarea {
+  width: 100%;
+  height: min(42vh, 18em);
+  margin-top: 1em;
+  color: #adf9f2;
+  background: #040914;
+  padding: 1em;
+  border: 1px solid #42606e;
+  font: 13px/1.5 monospace;
+  resize: vertical;
+}
+.benchmark p {
+  font-size: 0.9em;
+}
+.benchmark button[hidden] {
+  display: none;
+}
