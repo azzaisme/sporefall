@@ -22,7 +22,7 @@ try {
     .getByText("Contract complete", { exact: true })
     .waitFor({ timeout: 120000 });
   await page.screenshot({ path: "evidence/win.jpg" });
-  await page.getByText("Retry same seed").click();
+  await page.getByText("Retry").click();
   await page.locator("main.off").waitFor({ state: "attached" });
   await run("loss");
   await page.screenshot({ path: "evidence/loss.jpg" });

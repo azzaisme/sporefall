@@ -1,3 +1,9 @@
+# SPOREFALL 0.25.0 · Three knocks, then two
+
+- Watch the distress signal at Last Light, follow the ship over Safehaven and land in first person. Press Space, Enter or click to skip. On touchscreens, tap Skip.
+- Reduced motion uses fixed camera shots. The opening respects the voice and subtitle settings.
+- Pick a difficulty and descend. The game chooses the belt automatically, and Retry keeps your map.
+
 # SPOREFALL 0.24.0 · Landscape mobile play
 
 - Hold your phone sideways to play. Menus, gameplay and benchmark reports stay horizontal even when the browser blocks orientation lock.

@@ -19,6 +19,8 @@ import {
   conclusion,
   closing,
   resetRadio,
+  introTime,
+  finishIntro,
 } from "./radio.ts";
 import {
   shoulder,
@@ -127,7 +129,13 @@ document.body.classList.toggle("touch", touch);
 window.addEventListener(
   "pointerdown",
   (e) => {
-    if (state === "play" || state === "descent" || state === "lock") return;
+    if (
+      state === "play" ||
+      state === "descent" ||
+      state === "opening" ||
+      state === "lock"
+    )
+      return;
     const previous = touch;
     touch =
       e.pointerType !== "mouse" || matchMedia("(pointer: coarse)").matches;
@@ -2276,7 +2284,7 @@ function brief() {
             "</option>",
         )
         .join("") +
-      '</select></label><label>Belt seed<input id="seed" maxlength="24" placeholder="Random belt"></label><p>' +
+      "</select></label><p>" +
       (touch
         ? "Drag left to move and right to aim. Push farther to sprint. Hold Mine and tap Fire in gold to split a crystal. Hold your phone sideways to play."
         : "Click to capture your pointer. Press Escape to pause.") +
@@ -2285,15 +2293,13 @@ function brief() {
         "Begin descent <b>→</b>",
         () => {
           difficulty = ($("#diff") as HTMLSelectElement).selectedIndex;
-          seed = ($("#seed") as HTMLInputElement).value.trim() || newSeed();
-          save("played", 1);
+          seed = read("played", 0) || runs ? newSeed() : "VANTA-07";
           startRun();
         },
         true,
       ) +
       btn("Back", title),
   );
-  if (!read("played", 0)) ($("#seed") as HTMLInputElement).value = "VANTA-07";
 }
 let starting = false,
   runs = 0,
@@ -2377,8 +2383,11 @@ function play() {
           starting = false;
           paused = true;
           document.body.classList.remove("orbit");
-          pip(runs++ ? "retry" : "intro");
-          enterPlay();
+          save("played", 1);
+          const retry = runs++ > 0;
+          pip(retry ? "retry" : "intro");
+          if (!retry && !captureMode) beginOpening();
+          else enterPlay();
         } catch (e) {
           console.error(e);
           document.exitPointerLock?.();
@@ -2405,6 +2414,8 @@ function enterPlay() {
 document.onpointerlockchange = () => {
   if (touch) return;
   if (document.pointerLockElement === canvas && state == "lock") play();
+  else if (!document.pointerLockElement && state === "opening")
+    endOpening(true);
   else if (!document.pointerLockElement && state == "play") pause();
   else if (document.pointerLockElement === canvas && state === "blocked")
     document.exitPointerLock();
@@ -2442,7 +2453,7 @@ function comms() {
                 : "",
             )
             .join("")
-        : "<p>Complete optional jobs on Glass Reef and Cinder Bloom to retrieve crew messages. Try a different belt seed to find another pair.</p>") +
+        : "<p>Complete optional jobs on Glass Reef and Cinder Bloom to retrieve crew messages. Take a new contract to find another pair.</p>") +
       (paused ? "<h3>This flight</h3>" + logbook() : "") +
       btn("Back", back, true),
     true,
@@ -3015,30 +3026,23 @@ function results(win: boolean) {
       Math.round(taken) +
       " taken · Accuracy " +
       (shots ? Math.round((hits / shots) * 100) + "%" : "—") +
-      '</p><label>Seed<input id="copy" readonly></label><div class="grid">' +
-      btn("Retry same seed", startRun, true) +
-      btn("New belt", () => {
-        seed = newSeed();
-        startRun();
-      }) +
-      btn("Copy seed", () => {
-        ($("#copy") as HTMLInputElement).select();
-        navigator.clipboard?.writeText(seed).catch(() => {});
-      }) +
+      '</p><div class="grid">' +
+      btn("Retry", startRun, true) +
       btn("Main menu", title) +
       "</div>" +
       (opt["FPS overlay"] ? btn("Benchmark report", showBenchmark) : ""),
     true,
   );
-  ($("#copy") as HTMLInputElement).value = seed;
 }
 window.onblur = () => {
+  if (state === "opening") endOpening(true);
   clear();
   if (state == "play") pause();
 };
 document.onvisibilitychange = () => {
   if (!document.hidden && app) app.renderNextFrame = true;
   if (document.hidden) {
+    if (state === "opening") endOpening(true);
     silenceEffects();
     scoreMusic(0, -1);
     radioTick(0, false);
@@ -3050,6 +3054,17 @@ window.onkeydown = (e) => {
   let k = e.code;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
+  if (state === "opening") {
+    if (k === "Escape") {
+      endOpening(true);
+      return;
+    }
+    if (k === "Space" || k === "Enter") {
+      e.preventDefault();
+      endOpening();
+    }
+    return;
+  }
   if (state === "controls") {
     if (capture) {
       e.preventDefault();
@@ -3169,6 +3184,10 @@ function pressKey(k: string) {
 window.onkeyup = (e) => keys.delete(logical(bindings, e.code));
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
+  if (state === "opening" && !touch && e.button === 0) {
+    endOpening();
+    return;
+  }
   if (!touch) mouseDown(e.button);
 };
 function mouseDown(button: number) {
@@ -4142,12 +4161,159 @@ function draw() {
     hud.innerHTML = html;
   }
 }
+// The five impulses in pip/intro.mp3 also drive the visible distress signal.
+const knocks = [1.9, 2.1, 2.31, 2.84, 3.06];
+let filmTime = 0,
+  filmStart = 0,
+  cradle: pc.Entity | undefined,
+  dropStarted = false;
+function beginOpening() {
+  state = "opening";
+  filmTime = 0;
+  filmStart = performance.now();
+  dropStarted = false;
+  clear();
+  cradle = make("ship", 0, root);
+  cradle.enabled = false;
+  menu.className = "opening";
+  menu.setAttribute("aria-label", "Last Light distress signal");
+  menu.innerHTML =
+    '<button type="button">' +
+    (touch ? "Skip" : "Space  /  Skip") +
+    "</button>";
+  menu.querySelector("button")!.onclick = () => endOpening();
+  radioTick(0, true);
+  app.renderNextFrame = true;
+}
+function endOpening(interrupted = false) {
+  if (state !== "opening") return;
+  cradle?.destroy();
+  cradle = undefined;
+  finishIntro();
+  ctx.clearRect(0, 0, fx.width, fx.height);
+  acc = 0;
+  enterPlay();
+  if (interrupted) pause();
+  else playCue("land", 0.5);
+}
+function filmOpening() {
+  const reduced =
+    opt["Reduced motion"] ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const t = (filmTime = introTime((performance.now() - filmStart) / 1000));
+  const W = fx.width,
+    H = fx.height;
+  const bar = Math.max(37, H * 0.105);
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  const count = knocks.filter((k) => k <= t).length;
+  const pulse = count ? clamp(1 - (t - knocks[count - 1]) / 0.38) : 0;
+  cradle!.enabled = t >= 4 && t < 7.45;
+  if (t < 4) {
+    const beacon = worlds[6].list("beacon")[0];
+    const focus = add(beacon.e.getPosition(), beacon.n, 1.5);
+    const progress = reduced ? 0.68 : ease(t / 4);
+    const tangent = cross(X, beacon.n);
+    cam.setPosition(
+      add(
+        add(add(focus, tangent, 13 - 6 * progress), X, -5 + 7 * progress),
+        beacon.n,
+        5 - 4 * progress,
+      ),
+    );
+    cam.lookAt(focus, beacon.n);
+    cam.camera!.fov = 48;
+    if (!reduced && pulse) {
+      const radius = H * (0.04 + 0.24 * (1 - pulse));
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, radius, 0, tau);
+      ctx.strokeStyle = "rgba(255,218,133," + pulse * 0.7 + ")";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  } else if (t < 7.45) {
+    const u = reduced ? 0.45 : ease((t - 4) / 3.45);
+    const pos = add(add(eye, up, 26 - 12 * u), Z, 7 - 5 * u);
+    cradle!.setPosition(pos);
+    cradle!.setEulerAngles(0, 32 * u, 0);
+    const focus = add(pos, up, 1.6);
+    cam.setPosition(
+      add(add(add(focus, X, 10 - 14 * u), Z, 12 + 4 * u), up, 8 + 3 * u),
+    );
+    cam.lookAt(add(focus, up, -1), up);
+    cam.camera!.fov = 52;
+  } else {
+    if (!dropStarted) {
+      dropStarted = true;
+      playCue("plunge", 0.42);
+    }
+    const u = reduced ? 1 : ease(clamp((t - 7.45) / 2.65));
+    cam.setPosition(add(eye, up, 16 * (1 - u)));
+    cam.lookAt(add(eye, aim, 5), up);
+    cam.camera!.fov = 55 + (opt.FOV - 55) * u;
+  }
+  ctx.save();
+  const fade = clamp(
+    Math.min(t / 0.65, Math.abs(t - 4) / 0.24, Math.abs(t - 7.45) / 0.24),
+  );
+  ctx.fillStyle = "rgba(1,3,12," + (1 - fade) + ")";
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = clamp((10.1 - t) / 0.55);
+  ctx.fillStyle = "#030612";
+  ctx.fillRect(0, 0, W, bar);
+  ctx.fillRect(0, H - bar, W, bar);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#7fffea";
+  ctx.font = "800 " + Math.max(14, H * 0.03) + "px Barlow Condensed";
+  ctx.fillText(
+    t < 4
+      ? "LAST LIGHT    /    DISTRESS SIGNAL"
+      : t < 7.45
+        ? "VANTA    /    EXTRACTION 07"
+        : "SAFEHAVEN    /    DESCENT",
+    W * 0.04,
+    bar * 0.5,
+  );
+  if (t < 4)
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i < count ? "#ffd07c" : "#394156";
+      ctx.fillRect(
+        W * 0.55 + (i + (i > 2 ? 0.65 : 0)) * W * 0.026,
+        bar * 0.42,
+        W * 0.018,
+        bar * 0.16,
+      );
+    }
+  if (opt.Subtitles) {
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.font = "500 " + Math.max(14, H * 0.033) + "px Space Grotesk";
+    ctx.fillText(
+      t < 1.88
+        ? "Wait. Listen."
+        : t < 3.83
+          ? "[Three knocks, then two.]"
+          : t < 5.25
+            ? "That’s Mara."
+            : t < 7.48
+              ? "I’d know that daft little knock anywhere."
+              : "",
+      W * 0.5,
+      H - bar * 0.5,
+      W * 0.92,
+    );
+  }
+  ctx.restore();
+  if (t >= 10.1) endOpening();
+}
+
 let optics: Optics;
 let acc = 0;
 function render(dt: number) {
   optics.time = opt["Reduced motion"] ? 0 : elapsed;
   let active = state == "play",
+    intro = state === "opening",
     cinema = state == "ending";
+  if (intro && !document.hidden) adjustResolution(dt);
   if (active && !document.hidden) {
     adjustResolution(dt);
     acc += Math.min(0.15, dt);
@@ -4156,18 +4322,23 @@ function render(dt: number) {
       acc -= 1 / 60;
     }
   }
-  radioTick(dt, !document.hidden && (active || cinema || state === "results"));
+  radioTick(
+    dt,
+    !document.hidden && (intro || active || cinema || state === "results"),
+  );
   scoreMusic(
     active ? tier : 0,
     document.hidden
       ? -1
-      : cinema
-        ? 3
-        : active
-          ? direction.score(battle, !!flight)
-          : paused
-            ? -1
-            : 0,
+      : intro
+        ? 0
+        : cinema
+          ? 3
+          : active
+            ? direction.score(battle, !!flight)
+            : paused
+              ? -1
+              : 0,
     speaking() ? 0.42 : 1,
   );
   // The orbital menu is composited separately and requires no world draw.
@@ -4176,7 +4347,7 @@ function render(dt: number) {
     return;
   }
   if (!captureMode) {
-    if (active || cinema) app.renderNextFrame = true;
+    if (intro || active || cinema) app.renderNextFrame = true;
     if (document.hidden) {
       app.renderNextFrame = false;
       return;
@@ -4196,7 +4367,9 @@ function render(dt: number) {
       ? 0.1
       : Math.sin(elapsed * (1.5 + tier * 0.7)) * 0.56 + tier * 0.18,
   );
-  if (cinema) {
+  if (intro) {
+    filmOpening();
+  } else if (cinema) {
     ending += dt;
     let o = w.list("ship")[0];
     // Keep the camera inside the detailed planet while following the ascent.
@@ -4347,7 +4520,7 @@ function render(dt: number) {
     active && burst > 0 && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
     ammo[gun],
-    w.c,
+    intro && filmTime < 4 ? worlds[6].c : w.c,
     opt.Quality,
   );
   if (state == "play") draw();

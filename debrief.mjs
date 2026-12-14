@@ -31,7 +31,8 @@ try {
   );
   if (process.env.CAPTURE)
     await page.screenshot({ path: "release/debrief.jpg", quality: 95 });
-  await page.getByText("Retry same seed").click();
+  assert.doesNotMatch(await page.locator("main.results").innerText(), /seed/i);
+  await page.getByText("Retry", { exact: true }).click();
   await playing();
   const state = await page.evaluate(() => window.qa("info"));
   assert.equal(state.hp, 100);

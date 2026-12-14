@@ -1423,3 +1423,25 @@ dialog.benchmark::backdrop {
     padding: 0.35em;
   }
 }
+main.opening {
+  background: transparent;
+  backdrop-filter: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+main.opening button {
+  pointer-events: auto;
+  position: absolute;
+  top: 0;
+  right: 2%;
+  margin: 0;
+  width: auto;
+  min-width: 84px;
+  height: max(37px, 10.5vmin);
+  background: transparent;
+  border: none;
+  padding: 0 10px;
+  color: #e4edff;
+  font-size: clamp(14px, 2.6vmin, 22px);
+  touch-action: manipulation;
+}

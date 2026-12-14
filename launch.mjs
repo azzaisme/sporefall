@@ -52,11 +52,14 @@ try {
     0,
   );
   await button("Start contract").click();
-  await page.locator("#seed").fill("SECOND-SIGNAL");
+  assert.equal(await page.locator("#seed").count(), 0);
   await button("Begin descent").click();
   await button("Try again").waitFor();
   assert.equal(await page.evaluate(() => window.draws), 0);
   await button("Try again").click();
+  await page.locator("main.opening").waitFor();
+  assert.equal(await page.locator("#hud").innerText(), "");
+  await page.keyboard.press("Space");
   await page.locator("main.off").waitFor({ state: "attached" });
   await page.waitForFunction(
     () =>

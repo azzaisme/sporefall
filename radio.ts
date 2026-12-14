@@ -135,3 +135,18 @@ export function conclusion(win: boolean) {
   pip(win ? "win" : "loss");
   radioTick(0, true);
 }
+
+// Track the recording when available. Missing or stalled audio must never
+// trap the player in the opening, even with browser autoplay restrictions.
+export function introTime(wallTime: number) {
+  if (active !== "intro" || channel.paused || channel.ended) return wallTime;
+  return Math.max(channel.currentTime, wallTime - 1);
+}
+export function finishIntro() {
+  if (active === "intro") {
+    channel.pause();
+    active = undefined;
+    playing = false;
+    quiet = 1;
+  }
+}

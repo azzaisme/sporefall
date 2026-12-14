@@ -61,6 +61,7 @@ jobs:
           FAST=1 node wildlife.mjs
           node crown.mjs
           node launch.mjs
+          node opening.mjs
           node fps.mjs
           node mobile.mjs
           node debrief.mjs

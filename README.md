@@ -1,10 +1,10 @@
-# SPOREFALL · 0.24.0
+# SPOREFALL · 0.25.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 ## Launch
 
-Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first contract after loading the page opens with a ten-second cinematic. Press Space, Enter or click to skip, or tap Skip on mobile. Your mission clock starts at landing. First-time players land on VANTA-07. Later contracts generate a belt automatically. Retry and Restart keep the current map and skip the cinematic. Settings, best scores per difficulty and five results are stored on this device when storage is available.
 
 ## Clean cuts and route guidance
 
@@ -22,7 +22,7 @@ Pip has 23 recorded lines covering the mission, movement, combat, retries and ou
 
 ## Crew archive
 
-Glass Reef and Cinder Bloom each have a side job. Check the belt map or springcap to see what to recover. Each job pays 35 Mycelite once per run and saves one crew letter in this browser. Find the pair on a belt, then try a new seed for another pair. The six letters are available from the pause menu’s radio log and the title screen after the first recovery.
+Glass Reef and Cinder Bloom each have a side job. Check the belt map or springcap to see what to recover. Each job pays 35 Mycelite once per run and saves one crew letter in this browser. Find the pair on a belt, then start a new contract for another pair. The six letters are available from the pause menu’s radio log and the title screen after the first recovery.
 
 ![Glass Reef archive](evidence/release21/letters.jpg)
 
