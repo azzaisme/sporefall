@@ -26,6 +26,7 @@ try {
   };
   console.log(await qa("wildlife"));
   if (!process.env.FAST) await snap("charge");
+  assert.equal(await qa("crewAudit"), 2);
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

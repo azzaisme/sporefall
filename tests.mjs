@@ -337,3 +337,25 @@ test("boss teaches the sequence, adapts after the first cycle and limits summons
   assert.equal(canCommit(1, 2, true), false);
   assert.equal(canCommit(0, 3, false), false);
 });
+
+import { salvage, recover, loadLetters } from "./salvage.ts";
+test("seeded side jobs award only once, reset per attempt and preserve archive progress", () => {
+  const ids = new Set();
+  for (let i = 0; i < 100; i++) {
+    const seed = "relay-" + i;
+    const jobs = salvage(seed);
+    assert.deepEqual(jobs, salvage(seed));
+    assert.notEqual(jobs[0].type, jobs[1].type);
+    for (const j of jobs) {
+      ids.add(j.id);
+      assert.equal(recover(j, "pod"), false);
+      for (let k = 1; k <= j.goal; k++)
+        assert.equal(recover(j, j.type), k === j.goal);
+      assert.equal(recover(j, j.type), false);
+      assert.equal(j.count, j.goal);
+    }
+    assert.ok(salvage(seed).every((j) => !j.count));
+  }
+  assert.equal(ids.size, 6);
+  assert.deepEqual([...loadLetters([-1, 1, 3, 1, 6, "2", null])], [1, 3]);
+});

@@ -1,3 +1,4 @@
+import { salvage, recover, letters, loadLetters } from "./salvage.ts";
 import {
   pip,
   radioTick,
@@ -233,6 +234,19 @@ const powers = [
 ];
 let airDash = false,
   nova = false;
+const archive = loadLetters(read("crew", []));
+let jobs = salvage(seed);
+function jobFor(id: number) {
+  return jobs.find((j) => j.world === id);
+}
+function relayLabel(id: number) {
+  const j = jobFor(id);
+  return !j
+    ? ""
+    : j.count === j.goal
+      ? "✓ Crew log recovered"
+      : j.label + " " + j.count + "/" + j.goal + " · +35 M";
+}
 let builtSeed = "",
   untouched = false;
 let drive = new Drive(),
@@ -258,6 +272,7 @@ function link() {
 }
 function reset() {
   resetRadio();
+  jobs = salvage(seed);
   acc = 0;
   airDash = nova = false;
   warningArcs.length = 0;
@@ -517,6 +532,15 @@ function damage(
     }
   }
   if (o.hp > 0) return;
+  const job = jobFor(o.w.id);
+  if (job && recover(job, o.t)) {
+    earn(35);
+    archive.add(job.id);
+    if (!(import.meta.env.DEV && location.search === "?qa"))
+      save("crew", [...archive]);
+    playCue("unlock", 0.62);
+    say("Crew log recovered   /   +35 M   /   Pause for radio log", 4);
+  }
   if (o.t === "enemy") {
     for (const bud of o.buds) if (bud.hp > 0) bud.kill();
     collapse(o, eye, right);
@@ -2033,7 +2057,24 @@ function comms() {
   screen(
     "comms",
     "Radio log",
-    () => logbook() + btn("Back", () => pause(), true),
+    () =>
+      "<h3>Last Light · Crew archive " +
+      archive.size +
+      "/" +
+      letters.length +
+      "</h3>" +
+      (archive.size
+        ? letters
+            .map(([who, text], id) =>
+              archive.has(id)
+                ? "<p><strong>" + who + "</strong><br>" + text + "</p>"
+                : "",
+            )
+            .join("")
+        : "<p>Complete optional jobs on Glass Reef and Cinder Bloom to retrieve crew messages. Try a different belt seed to find another pair.</p>") +
+      "<h3>This flight</h3>" +
+      logbook() +
+      btn("Back", () => pause(), true),
     true,
   );
 }
@@ -2327,7 +2368,9 @@ function role(i: number) {
       : "Heart • " + powers[i - 3].name
     : i == 6
       ? "Beacon • Station"
-      : "Supply station";
+      : jobFor(i)
+        ? "Station · " + relayLabel(i)
+        : "Supply station";
 }
 function map() {
   let route = path(worlds, w.id, destination);
@@ -2453,7 +2496,13 @@ function results(win: boolean) {
       spent +
       " spent · " +
       bought +
-      " purchases</p><p>" +
+      " purchases<br>Crew logs " +
+      jobs.filter((j) => j.count === j.goal).length +
+      "/2 · Archive " +
+      archive.size +
+      "/" +
+      letters.length +
+      "</p><p>" +
       species.map((s, i) => s + " " + kills[i]).join(" · ") +
       "<br>Damage " +
       Math.round(dealt) +
@@ -3399,7 +3448,11 @@ function draw() {
           : tier === 1
             ? "Trace Mara’s signal"
             : "Trace the knocking") +
-    "</div></aside>" +
+    "</div>" +
+    (jobFor(w.id)
+      ? '<div class="relay">◇ ' + relayLabel(w.id) + "</div>"
+      : "") +
+    "</aside>" +
     '<div class="threat">' +
     spore +
     "<div>FUNGAL HOSTILITY" +
@@ -4087,6 +4140,31 @@ if (import.meta.env.DEV && location.search == "?qa") {
           impactCounts().every((n) => n === 0),
           "cleanup",
         );
+      }
+      if (cmd === "crewAudit") {
+        app.timeScale = 0;
+        seed = "VANTA-07";
+        reset();
+        for (const job of jobs) {
+          w = worlds[job.world];
+          land();
+          const before = money;
+          const targets = w.list(job.type);
+          for (const item of targets.slice(0, job.goal + 1))
+            damage(item, item.hp);
+          check(
+            job.count === job.goal &&
+              money === before + 35 &&
+              archive.has(job.id),
+            "relay credit",
+          );
+        }
+        reset();
+        check(
+          money === 0 && jobs.every((j) => !j.count && archive.has(j.id)),
+          "archive persists",
+        );
+        return archive.size;
       }
       if (cmd === "wildlife") {
         app.timeScale = 0;
