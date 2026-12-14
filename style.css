@@ -777,3 +777,35 @@ main:not(.title) button:not(.prime):not(:hover):not(:focus-visible) {
     padding: 8px;
   }
 }
+#hud .bl .trick {
+  color: #7af5ec;
+  display: block;
+  margin-top: 0.3em;
+}
+.radio {
+  position: absolute;
+  left: 2%;
+  bottom: 25%;
+  width: min(31vw, 410px);
+  font: 500 clamp(12px, 1.02vw, 17px)/1.34 "Space Grotesk";
+  border-left: 3px solid #68ffe5;
+  padding: 0.65em 0.88em;
+  background: linear-gradient(110deg, #050d1df7, #0a091add);
+  border-radius: 3px 8px 8px 3px;
+  box-shadow: 0 4px 16px #07071963;
+}
+.radio b {
+  float: none;
+  display: block;
+  color: #6dffe2;
+  letter-spacing: 0.12em;
+  font-size: 0.79em;
+  margin-bottom: 0.34em;
+}
+@media (max-height: 600px) {
+  .radio {
+    bottom: 29%;
+    font-size: 11px;
+    width: 28vw;
+  }
+}

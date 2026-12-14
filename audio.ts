@@ -2,6 +2,8 @@ export const defaults = {
   Master: 75,
   Music: 45,
   Effects: 75,
+  Voice: 90,
+  Subtitles: true,
   Sensitivity: 1,
   FOV: 65,
   Quality: 2,
@@ -100,7 +102,7 @@ function note(
   voice.start(at);
   voice.stop(at + duration);
 }
-export function scoreMusic(tier: number, mode: number) {
+export function scoreMusic(tier: number, mode: number, duck = 1) {
   if (!ac || ac.state !== "running") return;
   if (!musicBus) {
     musicBus = ac.createGain();
@@ -108,7 +110,7 @@ export function scoreMusic(tier: number, mode: number) {
     musicBus.connect(output());
   }
   const now = ac.currentTime,
-    level = mode < 0 ? 0 : (prefs.Master * prefs.Music) / 10000;
+    level = mode < 0 ? 0 : (prefs.Master * prefs.Music * duck) / 10000;
   if (lastLevel !== level)
     musicBus.gain.setTargetAtTime((lastLevel = level), now, 0.035);
   if (!level) return;

@@ -62,6 +62,7 @@ jobs:
           REDUCED=1 node gems.mjs
           FAST=1 node armour.mjs
           REDUCED=1 node armour.mjs
+          FAST=1 node movement.mjs
           node endurance.mjs
           node matrix.mjs
 

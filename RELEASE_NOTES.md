@@ -1,3 +1,10 @@
+# SPOREFALL 0.18.0 · Last Light is calling
+
+- A distress call turns a salvage contract into a search for 47 missing crew. Each recovered heart reveals more of the transmission.
+- Meet Pip, your shipboard dispatcher. Adjust the voice volume, toggle subtitles or reopen transmissions from the pause menu.
+- Tap C to slide and Space to vault. Hit C in midair for a ground slam, then time a jump at impact to rebound. These controls work on every world.
+- Existing keyboard saves keep their assignments. If C was taken, check Settings → Keyboard controls for the new key.
+
 # SPOREFALL 0.17.0 · Breakable armour
 
 - Aim at either shoulder. Teal cracks spread across the plate before it breaks away with a sharp snap.

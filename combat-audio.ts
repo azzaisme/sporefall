@@ -15,6 +15,9 @@ export const lengths = {
   heavy: 0.84,
   smash: 0.32,
   shield: 0.35,
+  plunge: 0.27,
+  impact: 0.65,
+  skid: 0.56,
 };
 export type Cue = keyof typeof lengths;
 export function synth(cue: Cue) {
@@ -124,6 +127,20 @@ export function synth(cue: Cue) {
           0.028 + j * 0.026,
         );
       }
+      break;
+    case "skid":
+      crack(280, 2800, 0.145, 0.65);
+      sweep(265, 70, 0.13, 0.15, 0.28, 0, 0.34);
+      for (let i = 1; i <= 7; i++) crack(1200, 6500, 0.02, 0.24, i * 0.053);
+      break;
+    case "plunge":
+      sweep(830, 56, 0.063, 0.081, 0.46);
+      crack(370, 4200, 0.071, 0.42);
+      break;
+    case "impact":
+      sweep(220, 38, 0.019, 0.16, 1.04);
+      crack(55, 1450, 0.12, 1.44);
+      for (let j = 0; j < 11; j++) crack(730, 5900, 0.022, 0.36, 0.027 * j);
       break;
     case "stone":
       crack(850, 9200, 0.026, 0.64);

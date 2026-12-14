@@ -1,4 +1,15 @@
 import {
+  pip,
+  radioTick,
+  speaking,
+  restored,
+  caption,
+  logbook,
+  conclusion,
+  closing,
+  resetRadio,
+} from "./radio.ts";
+import {
   shoulder,
   sizes,
   exposed,
@@ -220,8 +231,9 @@ let drive = new Drive(),
   collected = 0,
   payoutTime = 0;
 const struck = new Set<Item>();
-function activate() {
+function activate(perfect = false) {
   drive.boost();
+  pip(perfect ? "perfect" : "overdrive");
   ammo[gun] = cap();
   reload = cool = dash = 0;
   tone(392, 0.42, 1568, "triangle");
@@ -237,6 +249,7 @@ function link() {
   else tone(220 * drive.chain, 0.22, 330 * drive.chain);
 }
 function reset() {
+  resetRadio();
   acc = 0;
   airDash = nova = false;
   warningArcs.length = 0;
@@ -314,12 +327,13 @@ function land() {
   forward = mul(Z, -1);
   pitch = -0.253;
   airDash = false;
+  resetMoves();
   alt = vy = dashing = 0;
   vel = v();
   view();
 }
 function view() {
-  eye = w.point(n, alt + 1.63);
+  eye = w.point(n, alt + 1.63 - 0.71 * low);
   right = unit(cross(forward, n));
   aim = add(mul(forward, Math.cos(pitch)), n, Math.sin(pitch));
 }
@@ -363,6 +377,7 @@ function hurt(d: number, source?: Vec) {
       depleted: shield > 0 && shield <= d,
     });
   }
+  if (shield > 0 && shield <= d) pip("shield");
   since = hold = 0;
   flash = 0.45;
   taken += Math.min(d, hp + shield);
@@ -469,6 +484,7 @@ function damage(
       o.wear.map((d) => Math.min(1, d / hpPerPlate)),
     );
     if (o.broken !== before) {
+      pip("armour");
       o.e.render!.meshInstances[0].mesh = cachedMesh(
         "enemy",
         o.i + 5 * o.broken,
@@ -501,6 +517,7 @@ function damage(
     damage(boss, Math.round(boss.max * 0.13), false, undefined, true);
   } else if (o.t == "ore") {
     mined++;
+    if (mined === 1 && !slide) pip(dashing > 0 ? "dash" : "mine");
     link();
     w.alarm += [6, 9, 14][o.i];
     drop(o, Math.round([16, 29, 48][o.i] * (1 + rank[10] * 0.15)));
@@ -792,6 +809,7 @@ function spawn(group: string, script = false, opening = false) {
     o.last = q.clone();
     o.place(-1);
     if (i === 4) {
+      pip("boss");
       for (const sign of [-1, 1]) {
         const bud = new Item(w, "crown", q, sign);
         bud.owner = o;
@@ -1228,7 +1246,8 @@ function interact() {
   if (near("beacon") && tier == 3 && battle < 0) {
     battle = 3;
     wave = escape = 0;
-    say("Shuttle inbound   /   Survive");
+    pip("beacon");
+    say("Defend the rescue cradle");
     tone(220, 1, 64);
     let a = new Item(w, "ship", w.list("beacon")[0].n);
     a.place(14);
@@ -1265,12 +1284,13 @@ function complete() {
   battle = -1;
   hold = 0;
   destination = worlds.find((q) => q.heart && !q.done)?.id ?? 6;
+  pip(tier === 1 ? "first" : tier === 2 ? "second" : "third");
   say(
     [
       "",
-      "Biological signal detected. All bodies responding.",
-      "Classification error. Belt is a single organism.",
-      "Critical response. Last Light beacon active.",
+      "Voice match   /   Mara alive",
+      "47 life signs confirmed",
+      "Rescue cradle located   /   Last Light",
     ][tier],
     5,
   );
@@ -1289,6 +1309,7 @@ function launch(i: number) {
       else hp = Math.min(maxHP(), hp + 20);
       a.kill();
     }
+  resetMoves();
   flight = 0.001;
   target = i;
   start = eye.clone();
@@ -1350,7 +1371,7 @@ function transit(dt: number, x: number, z: number) {
     if (!w.visited) spawn(w.heart ? "001" : "00");
     w.visited = true;
     w.wait = 3;
-    if (rings === 3) activate();
+    if (rings === 3) activate(true);
     say(
       names[w.id] +
         (rings === 3
@@ -1360,8 +1381,135 @@ function transit(dt: number, x: number, z: number) {
     tone(160, 0.6, 28);
   }
 }
+let slide = 0,
+  low = 0,
+  slideWait = 0,
+  dive = false,
+  slamWait = 0,
+  rebound = 0,
+  carry = false,
+  shock = 0,
+  shockCenter = up.clone();
+function resetMoves() {
+  slide = low = slideWait = slamWait = rebound = shock = jump = 0;
+  dive = carry = false;
+}
+function trick() {
+  if (flight || hold || dive) return;
+  if (alt > 0.04) {
+    if (slamWait > 0) return;
+    dive = true;
+    carry = false;
+    dashing = 0;
+    slide = jump = 0;
+    vel.mulScalar(0.38);
+    vy = -17;
+    playCue("plunge", 0.65);
+    return;
+  }
+  if (slideWait > 0 || alt) return;
+  const axis = add(
+    mul(forward, Number(keys.has("KeyW")) - Number(keys.has("KeyS"))),
+    right,
+    Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
+  );
+  const direction = axis.lengthSq()
+    ? unit(axis)
+    : vel.length() > 3
+      ? unit(vel)
+      : forward;
+  vel = mul(direction, Math.max(vel.length(), 15.6 * (1 + 0.1 * rank[6])));
+  slide = 0.68;
+  slideWait = 1.12;
+  dashing = 0;
+  rebound = 0;
+  playCue("skid", 0.65);
+  pip("slide");
+}
+function touchdown() {
+  dive = false;
+  slamWait = 2.6;
+  shock = 0.42;
+  shockCenter = n.clone();
+  rebound = 0.26;
+  playCue("impact", 0.93);
+  const center = w.point(n, 0.83);
+  let hits = 0;
+  for (const o of w.list("enemy")) {
+    const delta = sub(o.pos, center),
+      distance = delta.length();
+    if (
+      distance > 4.5 ||
+      ray(center, unit(delta), distance, true).dist < distance
+    )
+      continue;
+    if (o.i < 4 && !o.stage) {
+      o.wind = o.volley = o.follow = 0;
+      o.stun = 0.62;
+      o.timer = Math.max(o.timer, 0.92);
+      o.n = move(
+        o.n,
+        unit(flat(sub(o.n, n), o.n)),
+        1.25 * (1 - distance / 6),
+        o.rad,
+      );
+      o.place();
+    }
+    damage(o, Math.round(40 - 5 * distance), false, undefined, true);
+    hits++;
+  }
+  if (hits) pip("slam");
+  if (!opt["Reduced motion"])
+    for (let j = 0; j < 24; j++) {
+      const angle = (tau * j) / 24,
+        u = add(mul(forward, Math.cos(angle)), right, Math.sin(angle));
+      spark(
+        w.point(n, 0.16),
+        w.point(unit(add(n, u, 4.5 / w.r)), 0.35 + (j % 4) * 0.2),
+        "#8affff",
+        "•",
+        0.33,
+      );
+    }
+}
+function drawShock() {
+  if (!shock) return;
+  const t = 1 - shock / 0.42,
+    axis = unit(flat(right, shockCenter)),
+    other = cross(axis, shockCenter);
+  ctx.save();
+  ctx.globalAlpha = 1 - t * t;
+  ctx.strokeStyle = "#66fff3";
+  ctx.lineWidth = 3;
+  for (const scale of [1, 0.84]) {
+    ctx.beginPath();
+    let pen = false;
+    for (let j = 0; j <= 64; j++) {
+      const a = (tau * j) / 64,
+        dir = add(mul(axis, Math.cos(a)), other, Math.sin(a));
+      const radius =
+        4.5 * (opt["Reduced motion"] ? 1 : 1 - (1 - t) ** 3) * scale;
+      const p = w.point(unit(add(shockCenter, dir, radius / w.r)), 0.13);
+      if (sub(p, eye).dot(aim) < 0.42) {
+        pen = false;
+        continue;
+      }
+      const u = project(p);
+      if (pen) ctx.lineTo(u.x, u.y);
+      else ctx.moveTo(u.x, u.y);
+      pen = true;
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  ctx.restore();
+}
+
 function tick(dt: number) {
   elapsed += dt;
+  if (elapsed > 22 && elapsed < 55 && !tier && battle < 0 && !flight)
+    pip("quiet");
+  if (elapsed > 115 && elapsed < 116 && tier < 3 && battle < 0) pip("dispatch");
   if (!flight) drive.tick(dt);
   if (payoutTime > 0 && (payoutTime = Math.max(0, payoutTime - dt)) === 0)
     collected = 0;
@@ -1393,6 +1541,7 @@ function tick(dt: number) {
   }
   if (since > [3, 5, 6][difficulty])
     shield = Math.min(maxShield(), shield + 12 * dt);
+  if (shield >= maxShield()) restored();
   for (let a of particles) a.t -= dt;
   particles = particles.filter((a) => a.t > 0);
   let key = (s: string) => Number(keys.has(s)),
@@ -1406,18 +1555,51 @@ function tick(dt: number) {
     running = opt["Toggle sprint"]
       ? sprint
       : keys.has("ShiftLeft") || keys.has("ShiftRight");
-  if (dashing <= 0) {
-    let diff = sub(mul(dir, (running ? 12.5 : 8.5) * (1 + 0.1 * rank[6])), vel);
-    vel.addScaled(unit(diff), Math.min(diff.length(), (alt ? 16 : 52) * dt));
+  slide = Math.max(0, slide - dt);
+  slideWait = Math.max(0, slideWait - dt);
+  slamWait = Math.max(0, slamWait - dt);
+  rebound = Math.max(0, rebound - dt);
+  shock = Math.max(0, shock - dt);
+  if (jump > 0 && !alt) {
+    const vault = slide > 0 || dashing > 0;
+    carry = vault || rebound > 0;
+    vy = rebound ? 12.7 : vault ? 10.9 : 8.5;
+    if (rebound) {
+      reward("REBOUND");
+      pip("bounce");
+    }
+    if (vault) {
+      vel = mul(unit(vel), Math.min(22, Math.max(16, vel.length() * 1.14)));
+      slide = 0;
+    }
+    rebound = jump = 0;
+    tone(carry ? 210 : 136, 0.25, carry ? 660 : 393);
   }
-  if (jump > 0 && alt <= 0) {
-    vy = 8.5;
-    jump = 0;
-    tone(136, 0.25, 393);
+  low += clamp((slide ? 1 : 0) - low, -dt * 8, dt * 9);
+  if (slide || carry) {
+    const speed = vel.length();
+    const steering = dir.lengthSq() ? dir : unit(vel);
+    const heading = unit(
+      v().lerp(unit(vel), steering, dt * (slide ? 3.6 : 4.8)),
+    );
+    const braking = dir.dot(vel) < 0 ? 23 : slide ? 8 : 2.3;
+    vel = mul(heading, Math.max(0, speed - braking * dt));
+    if (speed < 5) {
+      slide = 0;
+      carry = false;
+    }
+  } else if (dashing <= 0 && !dive) {
+    const diff = sub(
+      mul(dir, (running ? 12.5 : 8.5) * (1 + 0.1 * rank[6])),
+      vel,
+    );
+    vel.addScaled(unit(diff), Math.min(diff.length(), (alt ? 16 : 52) * dt));
   }
   vy -= 22 * dt;
   alt = Math.max(0, alt + vy * dt);
+  const slammed = !alt && dive;
   if (!alt) {
+    carry = false;
     airDash = false;
     if (vy < -4) landing = 0.26;
     vy = 0;
@@ -1429,6 +1611,19 @@ function tick(dt: number) {
   vel = rot.transformVector(vel);
   n = next;
   view();
+  if (slammed) touchdown();
+  if (slide > 0 && vel.length() >= 10) {
+    const center = w.point(n, 0.95);
+    for (const ore of w.list("ore")) {
+      const delta = sub(ore.pos, center),
+        distance = delta.length();
+      if (
+        distance <= ore.rad + 0.59 &&
+        ray(center, unit(delta), distance, true).dist >= distance
+      )
+        damage(ore, ore.hp);
+    }
+  }
   if (dashing > 0) {
     const center = add(eye, n, -0.7);
     for (const o of w.items) {
@@ -1446,6 +1641,7 @@ function tick(dt: number) {
         dash = 0;
         const gain = Math.min(12, maxShield() - shield);
         shield += gain;
+        pip("counter");
         reward(
           "COUNTER" +
             (gain > 0 ? "   +" + Math.round(gain) + " SHIELD" : "") +
@@ -1457,7 +1653,14 @@ function tick(dt: number) {
       playCue("smash", 0.82);
     }
   }
-  if (keys.has("Space") && near("pad") && battle < 0) {
+  if (
+    !carry &&
+    !dive &&
+    !rebound &&
+    keys.has("Space") &&
+    near("pad") &&
+    battle < 0
+  ) {
     spaceTime += dt;
     if (spaceTime >= 0.25) {
       routes();
@@ -1492,6 +1695,7 @@ function tick(dt: number) {
       (board ? near("beacon", 2.5) : ready() && near("heart"))
     ),
   );
+  if (board && hold < 1) pip("board");
   if (board && hold >= 1) {
     ending = 0.001;
     state = "ending";
@@ -1510,6 +1714,7 @@ function clear() {
 }
 function screen(id: string, title: string, body: () => string, wide = false) {
   clear();
+  if (id !== "results") radioTick(0, false);
   state = id;
   actions = [];
   document.exitPointerLock?.();
@@ -1546,20 +1751,21 @@ function btn(
   );
 }
 function title() {
+  resetRadio();
   clearImpacts();
   paused = false;
   screen(
     "title",
     "",
     () =>
-      "<h1>SPORE<span>FALL</span></h1><h3>THE BELT IS ALIVE</h3>" +
+      "<h1>SPORE<span>FALL</span></h1><h3>LAST LIGHT IS CALLING</h3>" +
       btn("Start contract <b>›</b>", brief, true) +
       btn("Settings", settings) +
       btn("How to play", help) +
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.17</footer>",
+      " &nbsp; / &nbsp; V 0.18</footer>",
   );
 }
 function newSeed() {
@@ -1570,7 +1776,7 @@ function brief() {
     "brief",
     "Contract 07",
     () =>
-      '<p>Recover three Mycelite cores. Board the shuttle at Last Light. Local biological activity believed negligible.</p><label>Difficulty<select id="diff">' +
+      '<p>Vanta declared the survey ship <strong>Last Light</strong> lost with all 47 crew. Your orders are to salvage three fungal hearts and leave.</p><p><strong>PIP &nbsp; / &nbsp; SHIP COMMS</strong><br>“I knew their engineer. Mara. If there’s even a chance she’s down there, I want to know.”</p><p>Recover the hearts, then take them to the beacon at Last Light to trace the distress call.</p><label>Difficulty<select id="diff">' +
       modes
         .map(
           (m, i) =>
@@ -1598,10 +1804,12 @@ function brief() {
   );
   if (!read("played", 0)) ($("#seed") as HTMLInputElement).value = "VANTA-07";
 }
+let runs = 0;
 function startRun() {
   paused = true;
   resume();
   reset();
+  pip(runs++ ? "retry" : "intro");
 }
 function resume() {
   if (document.pointerLockElement === canvas) {
@@ -1643,6 +1851,14 @@ function confirmAction(text: string, fn: () => void) {
     () => btn("Confirm", fn, true) + btn("Cancel", pause),
   );
 }
+function comms() {
+  screen(
+    "comms",
+    "Radio log",
+    () => logbook() + btn("Back", () => pause(), true),
+    true,
+  );
+}
 function pause(reason = "") {
   screen(
     "pause",
@@ -1654,6 +1870,7 @@ function pause(reason = "") {
       btn("Resume", resume, true) +
       btn("Settings", settings) +
       btn("How to play", help) +
+      btn("Radio log", comms) +
       btn("Restart", () => confirmAction("Restart belt?", startRun)) +
       btn("Main menu", () => confirmAction("Leave contract?", title)),
   );
@@ -1661,7 +1878,7 @@ function pause(reason = "") {
 let bindings = parseKeys(read("keys", null)),
   capture = "";
 function keyText(text: string) {
-  return text.replace(/\b(WASD|Shift|Space|[QERAD])\b/g, (k) => {
+  return text.replace(/\b(WASD|Shift|Space|[CQERAD])\b/g, (k) => {
     if (k === "WASD")
       return ["KeyW", "KeyA", "KeyS", "KeyD"]
         .map((code) => keyName(bindings[code]))
@@ -1817,7 +2034,7 @@ function help() {
     "Field guide",
     () =>
       keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
       ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -1829,7 +2046,7 @@ function credits() {
     "credits",
     "Credits",
     () =>
-      "<p>SPOREFALL • Contract 07<br>Original procedural geometry, graphics and synthesised audio created for this game with OpenAI Codex.</p><p>PlayCanvas Engine · MIT<br>Barlow Condensed & Space Grotesk · SIL OFL<br>License files included in the build.</p>" +
+      "<p>SPOREFALL • Contract 07<br>Original procedural geometry, graphics and sound design created with OpenAI Codex. Pip’s voice was synthesized with Kokoro-82M.</p><p>PlayCanvas Engine · MIT<br>Barlow Condensed & Space Grotesk · SIL OFL<br>License files included in the build.</p>" +
       btn("Back", title, true),
   );
 }
@@ -2020,17 +2237,24 @@ function results(win: boolean) {
     record = [{ seed, difficulty, win, points }, ...record].slice(0, 5);
     save("history", record);
   }
+  conclusion(win);
   tone(win ? 390 : 166, 1.7, win ? 784 : 28);
   screen(
     "results",
     win ? "Contract complete" : "Suit offline",
     () =>
       "<p>" +
-      (win ? "Organism status unknown" : "Contract failed") +
+      (win
+        ? "47 crew rescued · Mara is on the bridge"
+        : tier === 3
+          ? "Rescue cradle stranded"
+          : "Search interrupted") +
       " &nbsp; / &nbsp; " +
       modes[difficulty] +
       " &nbsp; / &nbsp; " +
       clock(elapsed) +
+      "</p><p><strong>PIP</strong> &nbsp; " +
+      closing(win) +
       "</p><h3>" +
       points +
       " PTS • BEST " +
@@ -2076,7 +2300,10 @@ window.onblur = () => {
   if (state == "play") pause();
 };
 document.onvisibilitychange = () => {
-  if (document.hidden) scoreMusic(0, -1);
+  if (document.hidden) {
+    scoreMusic(0, -1);
+    radioTick(0, false);
+  }
   if (document.hidden && state == "play") pause();
 };
 window.onkeydown = (e) => {
@@ -2113,7 +2340,8 @@ window.onkeydown = (e) => {
     }
     if (k == "Escape") {
       if (["brief", "credits", "help", "settings"].includes(state)) back();
-      else if (["map", "shop", "routes", "confirm"].includes(state)) pause();
+      else if (["map", "shop", "routes", "confirm", "comms"].includes(state))
+        pause();
     }
     return;
   }
@@ -2132,9 +2360,10 @@ window.onkeydown = (e) => {
   }
   if (k == "KeyR" && !flight) reloadPressed();
   if (k.startsWith("Digit") && +e.key >= 1 && +e.key <= 3) equip(+e.key - 1);
-  if (k == "KeyE") interact();
+  if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
-  if (k == "Space") jump = 0.12;
+  if (k == "Space" && !flight) jump = dive ? 0.23 : 0.12;
+  if (k === "KeyC") trick();
   const extra =
     worlds[4].done && alt > 0.05 && !airDash && dash > 0 && dashing <= 0;
   if (k == "KeyQ" && (dash <= 0 || extra) && !flight) {
@@ -2144,6 +2373,9 @@ window.onkeydown = (e) => {
       reward("SLIPSTREAM");
     }
     dash = 2 * (1 - 0.2 * rank[7]);
+    dive = carry = false;
+    slide = rebound = 0;
+    if (vy < -11) vy = 0;
     dashing = 0.19;
     struck.clear();
     const dir = add(
@@ -2274,6 +2506,11 @@ function prompt() {
       rings +
       " of 3 rings"
     );
+  if (opt.Hints) {
+    if (rebound || dive) return "Space   /   Rebound";
+    if (slide) return "Space   /   Vault";
+    if (alt > 0.4 && !slamWait) return "C   /   Ground slam";
+  }
   if (near("pad"))
     return battle >= 0
       ? "Flight locked during encounter"
@@ -2291,7 +2528,7 @@ function prompt() {
     return tier < 3
       ? "Beacon locked   /   Recover three cores"
       : battle < 0
-        ? "E   /   Call shuttle"
+        ? "E   /   Raise rescue cradle"
         : escape >= duration() + 2
           ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
           : "";
@@ -2506,6 +2743,7 @@ function draw() {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
+  if (!flight) drawShock();
   if (!flight) drawImpacts(ctx, eye, aim, project);
   for (let a of particles) {
     if (sub(a.a, eye).dot(aim) < 0) continue;
@@ -2783,10 +3021,10 @@ function draw() {
   let objective =
     battle == 3
       ? escape < 2
-        ? "Calling shuttle"
+        ? "Raising rescue cradle"
         : escape >= duration() + 2
           ? "Board at beacon"
-          : "Extraction in " + Math.ceil(duration() + 2 - escape) + "s"
+          : "Crew transfer • " + Math.ceil(duration() + 2 - escape) + "s"
       : battle >= 0
         ? ready()
           ? keyText("Hold E at heart")
@@ -2855,6 +3093,7 @@ function draw() {
       "</div>"
     : "";
   let html =
+    caption() +
     bossBar +
     '<div class="brand">SPOREFALL' +
     spore +
@@ -2862,7 +3101,19 @@ function draw() {
     (tier == 3 ? "✓" : "□") +
     " &nbsp; Harvest 3 fungal hearts &nbsp; (" +
     tier +
-    "/3)</div><div>□ &nbsp; Extract to the ship</div></aside>" +
+    "/3)</div><div>□ &nbsp; " +
+    (battle === 3
+      ? "Crew aboard &nbsp; " +
+        Math.min(47, Math.floor((47 * escape) / (duration() + 2))) +
+        "/47"
+      : tier === 3
+        ? "Rescue the crew at Last Light"
+        : tier === 2
+          ? "47 survivors located"
+          : tier === 1
+            ? "Trace Mara’s signal"
+            : "Trace the knocking") +
+    "</div></aside>" +
     '<div class="threat">' +
     spore +
     "<div>FUNGAL HOSTILITY" +
@@ -2900,6 +3151,19 @@ function draw() {
         ? "Air ready"
         : dash.toFixed(1)
       : "Ready") +
+    "</small><small class=trick>" +
+    keyText("C &nbsp; ") +
+    (dive
+      ? "Diving"
+      : rebound
+        ? "Rebound"
+        : alt
+          ? "Slam " + (slamWait ? slamWait.toFixed(1) : "ready")
+          : slide
+            ? "Sliding"
+            : slideWait
+              ? "Slide " + slideWait.toFixed(1)
+              : "Slide ready") +
     "</small></aside>" +
     '<div class="slots">' +
     slot(0) +
@@ -2956,6 +3220,7 @@ function render(dt: number) {
       acc -= 1 / 60;
     }
   }
+  radioTick(dt, !document.hidden && (active || cinema || state === "results"));
   scoreMusic(
     active ? tier : 0,
     document.hidden || (!active && paused)
@@ -2969,11 +3234,13 @@ function render(dt: number) {
               ? 1
               : 0
         : 0,
+    speaking() ? 0.42 : 1,
   );
   ctx.clearRect(0, 0, fx.width, fx.height);
   models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
   cam.camera!.fov = paused
     ? opt.FOV +
+      (opt["Reduced motion"] ? 0 : low * 5 + (carry ? 2 : 0)) +
       (!opt["Reduced motion"] && dashing > 0
         ? 6 * Math.sin((Math.PI * dashing) / 0.19)
         : 0)
@@ -2998,7 +3265,7 @@ function render(dt: number) {
     );
     cam.lookAt(add(w.c, v(0, 16, ending * 14)), up);
     label(
-      "CONTRACT COMPLETE   /   ORGANISM STATUS UNKNOWN",
+      "LAST LIGHT   /   47 SURVIVORS ABOARD",
       innerWidth / 2,
       innerHeight * 0.79,
     );
@@ -3019,7 +3286,8 @@ function render(dt: number) {
     );
   } else {
     const motion = opt["Reduced motion"] ? 0 : 1;
-    const step = opt.Bob && !alt ? clamp(vel.length() / 12) * motion : 0;
+    const step =
+      opt.Bob && !alt && !slide ? clamp(vel.length() / 12) * motion : 0;
     const sway = Math.sin(stride * 2) * step * 0.012;
     const dip = Math.sin((Math.PI * landing) / 0.26) * motion;
     const rush =
@@ -3030,6 +3298,7 @@ function render(dt: number) {
       : 0;
     cam.setPosition(eye);
     cam.lookAt(add(eye, aim), n);
+    cam.rotateLocal(0, 0, motion * low * 2.3);
     let m = models[gun];
     m.setLocalPosition(
       0.294 + Math.cos(stride) * step * 0.019 - 0.075 * tilt,
@@ -3040,7 +3309,10 @@ function render(dt: number) {
       (opt.Shake && !opt["Reduced motion"] ? kick * 36 : 0) -
         (dip * 6 + rush * 11 + tilt * 12),
       10 + tilt * 19,
-      -tilt * 42 - rush * 15 - vel.dot(right) * 0.38 * step,
+      -motion * (low * 24 + (dive ? 18 : 0)) -
+        tilt * 42 -
+        rush * 15 -
+        vel.dot(right) * 0.38 * step,
     );
   }
   for (let a of worlds) {
@@ -3161,6 +3433,16 @@ if (import.meta.env.DEV && location.search == "?qa") {
           money,
           rank,
           alt,
+          slide,
+          low,
+          slideWait,
+          slamWait,
+          dive,
+          rebound,
+          carry,
+          shock,
+          speed: vel.length(),
+          targets: w.list("enemy").map((o) => [o.hp, o.stun]),
           airDash,
           vy,
           effects: impactCounts(),
@@ -3300,6 +3582,34 @@ if (import.meta.env.DEV && location.search == "?qa") {
           check(chipCount() === 0, "shell cleanup");
         }
         if (cmd === "drift") for (let k = 0; k < 4; k++) step();
+      }
+      if (cmd.startsWith("move:")) {
+        app.timeScale = 0;
+        for (let i = 0; i < Number(cmd.slice(5)); i++) step();
+        app.renderNextFrame = true;
+      }
+      if (cmd === "slamTargets") {
+        for (const enemy of w.list("enemy")) enemy.kill();
+        for (const offset of [2.5, 8]) {
+          const o = new Item(
+            w,
+            "enemy",
+            unit(add(n, forward, offset / w.r)),
+            0,
+          );
+          o.hp = o.max = 100;
+          o.timer = 8;
+          o.age = 2;
+          o.place();
+        }
+        pitch = -0.42;
+        view();
+      }
+      if (cmd === "radioDemo") {
+        pip("first");
+        radioTick(15, true);
+        radioTick(0.35, true);
+        app.renderNextFrame = true;
       }
       if (cmd === "plateFrame") {
         for (let k = 0; k < 3; k++) {

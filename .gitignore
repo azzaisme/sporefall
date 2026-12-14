@@ -1,3 +1,8 @@
 node_modules/
 dist/
 release/
+# Local secrets written by `elevenlabs onboard`
+/.env
+.env.*
+!.env.example
+.elevenlabs/

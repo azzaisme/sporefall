@@ -193,3 +193,28 @@ test("aimed armour damage persists on one side and never restores a lost plate",
     assert.equal(armourAfter(0, [0, 0], -1, 50, 50, 100, i), 1);
   }
 });
+test("old keyboard saves keep a custom C binding when slide is added", () => {
+  const old = defaultKeys();
+  delete old.KeyC;
+  old.KeyQ = "KeyC";
+  const keys = parseKeys(old);
+  assert.equal(logical(keys, "KeyC"), "KeyQ");
+  assert.equal(logical(keys, keys.KeyC), "KeyC");
+  assert.notEqual(keys.KeyC, "KeyC");
+});
+import lines from "./dialogue.json" with { type: "json" };
+import { readFileSync } from "node:fs";
+test("every Pip subtitle has its own bundled recording", () => {
+  const ids = Object.keys(lines);
+  assert.equal(ids.length, 23);
+  const clips = new Set();
+  for (const id of ids) {
+    const file = readFileSync(
+      new URL("./public/pip/" + id + ".mp3", import.meta.url),
+    );
+    assert.ok(lines[id].length > 20 && file.length > 10000, id);
+    assert.equal(file.subarray(0, 3).toString(), "ID3");
+    clips.add(file.toString("base64"));
+  }
+  assert.equal(clips.size, ids.length);
+});

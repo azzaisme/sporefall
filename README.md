@@ -1,10 +1,20 @@
-# SPOREFALL · 0.17.0
+# SPOREFALL · 0.18.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Last Light is calling
+
+Vanta wrote off the survey ship Last Light and its 47 crew. Then your dispatcher Pip heard a familiar knock from deep in the belt. Collect the three hearts in any order to trace the transmission, lift the rescue cradle at Last Light and get aboard. The crew count in Objectives tracks the transfer.
+
+Pip has 23 recorded lines covering the mission, movement, combat, retries and outcomes. Use Settings → Voice or Subtitles independently. Escape → Radio log shows the current run's transmissions. Mission updates take priority over banter.
+
+## Movement
+
+Tap C to slide in your direction of travel. A fast slide bursts crystals on contact. Steer with the movement keys. Jump during a slide or dash to carry speed into a vault. Tap C in the air to plunge. The impact reaches 4.5 m, damages enemies in sight and staggers ordinary enemies outside their active leaps or charges. Tap Space just before touchdown or within 0.26 seconds afterwards to spring back up. Slides recharge in 1.12 seconds and slams in 2.6 seconds.
 
 ## Pick your first heart
 
@@ -16,7 +26,7 @@ Open the belt map with Tab before launching. Follow each glowing pink link out f
 | Violet Lung | Dash a second time in the air while the first dash recharges. Land to reset the extra dash. |
 | Marrow Knot | Rewarded kills deal 24 damage to nearby enemies in sight within 5 m. These bursts cannot trigger more bursts. |
 
-In Settings → Keyboard controls, reassign movement, jump, sprint, interact, reload or dash. Choosing an occupied key swaps the two actions. Escape cancels the change. The guide below uses defaults.
+In Settings → Keyboard controls, reassign movement, jump, sprint, interact, reload, slide/slam or dash. Choosing an occupied key swaps the two actions. Escape cancels the change. The guide below uses defaults.
 
 ## Breakable armour
 
@@ -78,17 +88,20 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | --- | --- |
 | Mouse • WASD | Look and move around the sphere |
 | Shift • Space • Q | Sprint, jump and dash |
+| C • Space | Slide or slam, then vault or rebound |
 | Hold right mouse | Mine crystals within 9 m, then move near loose shards |
 | Left mouse • R | Fire and reload. Click for each Scatter Drill or Arc Driver shot |
 | 1, 2, 3 or mouse wheel | Select an owned weapon |
 | E | Use a cyan station, travel from a gold mushroom, or activate an objective |
 | Tab • Esc | Belt map and pause. Click Resume to recapture the pointer |
 
-Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Marrow Knot in any order. Destroy both glowing tendrils and approach the core. Press E once, clear the defenders, then hold E for 2.2 seconds. Damage interrupts harvesting. At Last Light call the shuttle, survive the countdown and hold E at the beacon for one second. There is no deadline after touchdown.
+Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Marrow Knot in any order. Destroy both glowing tendrils and approach the core. Press E once, clear the defenders, then hold E for 2.2 seconds. Damage interrupts harvesting. At Last Light raise the rescue cradle, defend it through the transfer and hold E at the beacon for one second. There is no deadline after touchdown.
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. The game requires a desktop browser. Use Low quality on slower machines.
 
 ## Build and test
+
+- `node movement.mjs` exercises the new controls with real keyboard events and checks audio playback and the log. Set FAST=1 to skip screenshots. The slam targets are staged for this test.
 
 - `npm run typecheck` and `npm test` check TypeScript and pure rules.
 - `npm run build` writes a relative-path static site to dist. Serve it over HTTP, for example with `python3 -m http.server 4173 --directory dist`.
