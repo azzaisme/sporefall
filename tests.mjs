@@ -359,3 +359,22 @@ test("seeded side jobs award only once, reset per attempt and preserve archive p
   assert.equal(ids.size, 6);
   assert.deepEqual([...loadLetters([-1, 1, 3, 1, 6, "2", null])], [1, 3]);
 });
+
+import { Direction } from "./direction.ts";
+test("Pip waits for a lull and the encounter score bridges separated volleys", () => {
+  const d = new Direction();
+  d.tick(1, true, false);
+  assert.equal(d.score(-1, false), 2);
+  d.tick(3, false, false);
+  assert.equal(d.score(-1, false), 2);
+  assert.equal(d.aside(30, 0), undefined);
+  d.tick(1, false, false);
+  assert.equal(d.score(-1, false), 0);
+  d.tick(2, false, false);
+  assert.equal(d.aside(30, 0), "quiet");
+  assert.equal(d.aside(140, 1), "dispatch");
+  d.tick(0.02, false, true);
+  assert.equal(d.aside(140, 1), undefined);
+  assert.equal(d.score(-1, true), 1);
+  assert.equal(d.score(3, false), 3);
+});

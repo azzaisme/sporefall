@@ -1,3 +1,4 @@
+import { Direction } from "./direction.ts";
 import { salvage, recover, letters, loadLetters } from "./salvage.ts";
 import {
   pip,
@@ -236,6 +237,7 @@ let airDash = false,
   nova = false;
 const archive = loadLetters(read("crew", []));
 let jobs = salvage(seed);
+let direction = new Direction();
 function jobFor(id: number) {
   return jobs.find((j) => j.world === id);
 }
@@ -273,6 +275,7 @@ function link() {
 function reset() {
   resetRadio();
   jobs = salvage(seed);
+  direction = new Direction();
   acc = 0;
   airDash = nova = false;
   warningArcs.length = 0;
@@ -1694,9 +1697,20 @@ function drawShock() {
 
 function tick(dt: number) {
   elapsed += dt;
-  if (elapsed > 22 && elapsed < 55 && !tier && battle < 0 && !flight)
-    pip("quiet");
-  if (elapsed > 115 && elapsed < 116 && tier < 3 && battle < 0) pip("dispatch");
+  const pressure =
+    battle >= 0 ||
+    (taken > 0 && since < 0.5) ||
+    w.items.some(
+      (o) =>
+        o.hp > 0 &&
+        (o.t === "shot" ||
+          o.t === "ring" ||
+          (o.t === "enemy" &&
+            (o.wind > 0 || o.stage || o.volley || o.pos.distance(eye) < 7))),
+    );
+  direction.tick(dt, pressure, !!flight);
+  const aside = direction.aside(elapsed, tier);
+  if (aside) pip(aside);
   if (!flight) drive.tick(dt);
   if (payoutTime > 0 && (payoutTime = Math.max(0, payoutTime - dt)) === 0)
     collected = 0;
@@ -3564,17 +3578,15 @@ function render(dt: number) {
   radioTick(dt, !document.hidden && (active || cinema || state === "results"));
   scoreMusic(
     active ? tier : 0,
-    document.hidden || (!active && paused)
+    document.hidden
       ? -1
-      : active
-        ? battle === 3
-          ? 3
-          : battle >= 0
-            ? 2
-            : flight
-              ? 1
-              : 0
-        : 0,
+      : cinema
+        ? 3
+        : active
+          ? direction.score(battle, !!flight)
+          : paused
+            ? -1
+            : 0,
     speaking() ? 0.42 : 1,
   );
   // Pause freezes the world. Keep the live title at a cinematic cadence.
