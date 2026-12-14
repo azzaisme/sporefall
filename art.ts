@@ -1,3 +1,4 @@
+import { segments, mineralColors } from "./fracture.ts";
 import * as pc from "playcanvas";
 import { random } from "./rules.ts";
 export const V = pc.Vec3,
@@ -64,7 +65,7 @@ export function init(a: pc.Application) {
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
- uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -130,7 +131,18 @@ export function init(a: pc.Application) {
  lit=glass*(.58+facet*.45+.24*surface.y)+vec3(.46,.75,.95)*pow(surface.y,6.);
  }
  vec3 result=mix(tone*contact,lit,c.a);
+ if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
  if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
+ if(kind==4. && fracture>0.){
+ // Object-space branching seams stay attached as the camera moves.
+ float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
+ float distToCut=abs(fract(seam*1.92+.18)-.5)*.52;
+ float branch=abs(fract((local.x+.45*local.y+.13*sin(local.y*9.+local.z*3.))*2.2)-.5)*.45;
+ float gap=min(distToCut,branch+.18*max(0.,distToCut-fracture*.16));
+ float crack=1.-smoothstep(.005,.012+.012*fracture,gap);
+ result=mix(result,vec3(.016,.008,.09),crack);
+ result+=vec3(1.,.74,.3)*(1.-smoothstep(.001,.005+.003*fracture,gap))*fracture;
+ }
  if(kind>=20.){
  int digit=int(kind>26.5?mod(rounds,10.):floor(rounds*.1));
  int mask=digit==0?119:digit==1?36:digit==2?93:digit==3?109:digit==4?46:digit==5?107:digit==6?123:digit==7?37:digit==8?127:111;
@@ -189,6 +201,7 @@ export function init(a: pc.Application) {
   texture.unlock();
   mat.setParameter("vulnerable", 0);
   mat.setParameter("rupture", 0);
+  mat.setParameter("fracture", 0);
   mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);
   mat.cull = pc.CULLFACE_NONE;
@@ -633,16 +646,49 @@ export function model(t: string, i = 0) {
       0.95,
       4,
     );
-  } else if (t == "ore") {
-    for (let j = 0; j < 11; j++) {
-      let a = j * 2.4,
-        b = j ? 0.44 : 0,
-        o = v(b * Math.sin(a), -0.18, b * Math.cos(a)),
-        d = v(o.x * 1.8, j ? 0.37 + j * 0.086 : 1.72, o.z * 1.8),
-        c = [cyan, 0x6d9aff, gold][i];
-      g.tube(o, d, j ? 0.17 : 0.32, j ? 0.15 : 0.28, c, 1, 6)
-        .tube(d, add(d, unit(d), j ? 0.29 : 0.51), j ? 0.15 : 0.28, 0, c, 1, 6)
-        .tube(add(o, X, 0.11), add(d, X, 0.11), 0.014, 0.005, cyan, 1, 4);
+  } else if (t === "ore" || t === "chip") {
+    g.kind = 4;
+    const detached = t === "chip",
+      color = mineralColors[i % 3],
+      index = Math.floor(i / 3);
+    for (const [id, piece] of segments.entries()) {
+      if (detached ? id !== index : piece.stage <= index) continue;
+      const a = v(...piece.base),
+        b = v(...piece.end),
+        axis = unit(b);
+      const pivot = detached ? mul(add(a, b), 0.5) : v();
+      a.sub(pivot);
+      b.sub(pivot);
+      // Shared oblique split planes let the broken edges mate exactly.
+      const dir = unit(sub(b, a)),
+        x = unit(cross(dir, Math.abs(dir.y) > 0.95 ? Z : up)),
+        z = cross(dir, x);
+      const rim = (center: Vec, r: number, k: number) => {
+        const angle = (tau * k) / 6,
+          radial = add(mul(x, Math.cos(angle)), z, Math.sin(angle));
+        const phase = (center.y + pivot.y) * 11;
+        return add(
+          add(center, radial, r),
+          dir,
+          r * (0.51 * Math.sin(angle + phase) + 0.17 * Math.cos(angle * 3)),
+        );
+      };
+      const tip = add(b, axis, piece.tip);
+      for (let k = 0; k < 6; k++) {
+        const u = rim(a, piece.r, k),
+          w = rim(a, piece.r, k + 1),
+          m = rim(b, piece.s, k + 1),
+          l = rim(b, piece.s, k);
+        const out = sub(u, a);
+        g.tri(u, w, m, out, color, 1, 0.93 + (k % 3) * 0.04);
+        g.tri(u, l, m, out, color, 1);
+        if (piece.tip) g.tri(l, m, tip, out, color, 1);
+        g.kind = detached ? 5 : 4;
+        g.tri(a, u, w, mul(dir, -1), color, 1);
+        if (!piece.tip) g.tri(b, m, l, dir, color, 1);
+        g.kind = 4;
+      }
+      g.tube(add(a, X, 0.11), add(b, X, 0.11), 0.011, 0.006, cyan, 1, 4);
     }
   } else if (t == "rock") {
     g.boulder(p(0.3), 1.52, 1.7, 0x3f3344, 0.43)

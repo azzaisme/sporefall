@@ -8,6 +8,8 @@ export const lengths = {
   shell: 0.17,
   weak: 0.27,
   stone: 0.17,
+  crystal: 0.23,
+  fracture: 0.75,
   shatter: 0.54,
   heavy: 0.84,
   smash: 0.32,
@@ -89,6 +91,22 @@ export function synth(cue: Cue) {
       if (cue === "weak") {
         sweep(1780, 1568, 0.018, 0.057, 0.24, 0.009);
         sweep(2350, 2345, 0.03, 0.048, 0.14, 0.024);
+      }
+      break;
+    case "crystal":
+      crack(1250, 9500, 0.013, 0.62);
+      sweep(1530, 1440, 0.006, 0.045, 0.34);
+      sweep(2680, 2650, 0.008, 0.034, 0.19, 0.009);
+      break;
+    case "fracture":
+      crack(350, 7900, 0.054, 1.1);
+      sweep(309, 74, 0.025, 0.078, 0.74);
+      for (let j = 0; j < 14; j++) {
+        const delay = 0.016 + j * 0.021 + 0.009 * noise(),
+          f = 1320 + noise() * 785;
+        sweep(f * 1.05, f, 0.004, 0.053, 0.24, delay);
+        sweep(f * 2.31, f * 2.3, 0.003, 0.044, 0.13, delay);
+        crack(1400, 8000, 0.014, 0.48, delay);
       }
       break;
     case "stone":

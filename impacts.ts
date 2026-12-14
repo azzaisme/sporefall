@@ -1,5 +1,6 @@
 import { add, sub, mul, cross, unit, v, tau, type Vec } from "./art";
-import { make, type Item } from "./world";
+import { segments, stageAt, mineralColors } from "./fracture.ts";
+import { cachedMesh, make, type Item } from "./world";
 import { playCue, prefs } from "./audio";
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -54,6 +55,107 @@ function spray(p: Vec, n: Vec, color: string, scale: number) {
     vel.push(add(mul(d, scale * (2 + Math.random() * 5)), n, 1.5));
   }
   bursts.push({ p: p.clone(), n, age: 0, color, scale, vel });
+}
+
+type Chip = {
+  e: Item["e"];
+  world: Item["w"];
+  velocity: Vec;
+  age: number;
+  life: number;
+  spin: number;
+  bounced: boolean;
+};
+const chips: Chip[] = [];
+export const chipCount = () => chips.length;
+export function fractureOre(
+  o: Item,
+  previous: number,
+  contact: Vec,
+  eye: Vec,
+  right: Vec,
+  first: boolean,
+) {
+  const from = stageAt(previous, o.max),
+    to = stageAt(o.hp, o.max);
+  const broken = to === 5;
+  const color = "#" + mineralColors[o.i].toString(16);
+  if (!broken) {
+    const mesh = o.e.render!.meshInstances[0];
+    if (from !== to) mesh.mesh = cachedMesh("ore", o.i + 3 * to);
+    mesh.setParameter("fracture", 1 - o.hp / o.max);
+  }
+  if (first || broken) {
+    playCue(
+      broken ? "fracture" : "crystal",
+      broken ? 0.88 : 0.28,
+      unit(sub(o.pos, eye)).dot(right),
+      1 + 0.055 * to + 0.065 * o.i,
+    );
+    spray(broken ? o.pos : contact, o.n, color, broken ? 1.38 : 0.34);
+  }
+  if (from === to || prefs["Reduced motion"]) return;
+  const rotation = o.e.getRotation();
+  for (const [index, part] of segments.entries()) {
+    if (part.stage <= from || part.stage > to) continue;
+    if (chips.length >= 48) chips.shift()!.e.destroy();
+    const e = make("chip", index * 3 + o.i, o.w.root);
+    const pivot = rotation.transformVector(
+      mul(add(v(...part.base), v(...part.end)), 0.5),
+    );
+    e.setPosition(add(o.e.getPosition(), pivot));
+    e.setRotation(rotation);
+    const angle = index * 2.4;
+    const outward = unit(
+      add(
+        add(pivot, o.n, -pivot.dot(o.n)),
+        rotation.transformVector(v(Math.cos(angle), 0, Math.sin(angle))),
+        0.27,
+      ),
+    );
+    chips.push({
+      e,
+      world: o.w,
+      velocity: add(
+        mul(outward, 1.7 + Math.random() * 2.4),
+        o.n,
+        1.6 + Math.random() * 3.25,
+      ),
+      age: 0,
+      life: 0.72 + Math.random() * 0.38,
+      spin: (index % 2 ? -1 : 1) * (200 + Math.random() * 330),
+      bounced: false,
+    });
+  }
+}
+function tickChips(dt: number) {
+  for (let i = chips.length - 1; i >= 0; i--) {
+    const chip = chips[i],
+      { e, velocity, world, spin } = chip;
+    chip.age += dt;
+    if (chip.age >= chip.life || prefs["Reduced motion"]) {
+      e.destroy();
+      chips.splice(i, 1);
+      continue;
+    }
+    const p = e.getPosition().clone(),
+      delta = sub(p, world.c),
+      normal = unit(delta);
+    velocity.addScaled(normal, -16 * dt);
+    const scale = clamp((chip.life - chip.age) * 3.1);
+    const height = delta.length() - world.height(normal) - 0.14 * scale;
+    if (height < 0 && velocity.dot(normal) < 0) {
+      p.addScaled(normal, -height);
+      velocity
+        .addScaled(normal, -velocity.dot(normal) * (chip.bounced ? 1 : 1.48))
+        .mulScalar(0.68);
+      chip.spin *= 0.65;
+      chip.bounced = true;
+    }
+    e.setPosition(add(p, velocity, dt));
+    e.rotateLocal(spin * dt, spin * dt * 0.43, dt * 110);
+    e.setLocalScale(scale, scale, scale);
+  }
 }
 
 // Only visual ownership survives the lethal hit. AI, collision, drops and
@@ -162,10 +264,13 @@ export function collapse(o: Item, eye: Vec, right: Vec) {
 export function clearImpacts() {
   for (const b of bodies) b.dispose();
   bodies = [];
+  for (const chip of chips) chip.e.destroy();
+  chips.length = 0;
   bursts.length = 0;
   lastImpact = -1;
 }
 export function tickImpacts(dt: number) {
+  tickChips(dt);
   bodies = bodies.filter((b) => b.update(dt));
   for (let j = bursts.length - 1; j >= 0; j--)
     if ((bursts[j].age += dt) > 0.32) bursts.splice(j, 1);

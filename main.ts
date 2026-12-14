@@ -61,6 +61,8 @@ import {
   drawImpacts,
   impactLights,
   impactCounts,
+  fractureOre,
+  chipCount,
 } from "./impacts";
 import {
   playCue,
@@ -334,7 +336,13 @@ function drop(o: Item, m: number, heal = false) {
     if (heal) a.e.setLocalScale(1, 1, 1);
   }
 }
-const warningArcs: { dir: Vec; life: number; shield: boolean }[] = [];
+const warningArcs: {
+  dir: Vec;
+  life: number;
+  shield: boolean;
+  loss: number;
+  depleted: boolean;
+}[] = [];
 function hurt(d: number, source?: Vec) {
   if (flight || dashing > 0 || since < 0.29 || ending) return;
   if (source) {
@@ -343,6 +351,8 @@ function hurt(d: number, source?: Vec) {
       dir: unit(flat(sub(source, eye))),
       life: 0.84,
       shield: shield >= d,
+      loss: Math.ceil(Math.min(d, hp + shield)),
+      depleted: shield > 0 && shield <= d,
     });
   }
   since = hold = 0;
@@ -362,6 +372,12 @@ function frontal(o: Item) {
   return (
     !o.heading.lengthSq() ||
     o.heading.dot(unit(flat(sub(eye, o.pos), o.n))) > 0.48
+  );
+}
+function trail(o: Item) {
+  return (
+    o.hp +
+    (o.trailHP - o.hp) * clamp(1 - (elapsed - o.lastDamage - 0.14) / 0.32)
   );
 }
 function damage(
@@ -405,8 +421,13 @@ function damage(
     o.recoil = 1;
     hit = 0.12;
   }
+  const previous = o.hp;
+  o.trailHP = trail(o);
+  o.lastDamage = elapsed;
   o.hp -= d;
   const prior = impactsThisTick.get(o);
+  if (o.t === "ore")
+    fractureOre(o, previous, contact ?? o.pos, eye, right, !prior);
   if (prior) {
     prior.sum += d;
     if (prior.label) {
@@ -419,26 +440,22 @@ function damage(
       spark(
         o.pos,
         add(o.pos, o.n, 1.45),
-        crit ? "#ffd377" : "white",
+        crit ? "#ffd377" : o.t === "ore" ? "#80fff9" : "white",
         String(Math.round(d)),
         0.46,
       );
     impactsThisTick.set(o, { sum: d, label: particles[index] });
   }
-  if (o.hp > 0) {
-    if (o.t == "ore") {
-      let k = 0.7 + (0.3 * o.hp) / o.max;
-      o.e.setLocalScale(k, k, k);
-    }
-    return;
-  }
+  if (o.hp > 0) return;
   if (o.t === "enemy") {
     for (const bud of o.buds) if (bud.hp > 0) bud.kill();
     collapse(o, eye, right);
   } else {
     o.kill();
-    puff(o.pos, o.t === "ore" ? "#43fff5" : "#ff6f80");
-    tone(245, 0.21, 33, "triangle");
+    if (o.t !== "ore") {
+      puff(o.pos, "#ff6f80");
+      tone(245, 0.21, 33, "triangle");
+    }
   }
   if (o.t === "crown" && o.owner && o.owner.hp > 0) {
     const boss = o.owner;
@@ -600,7 +617,12 @@ function shoot() {
       spark(muzzle, p, "#43ffee");
       tone(142, 0.16, 236, "triangle", 0.13);
       if (obj)
-        damage(obj, 4 * (1 + 0.35 * rank[8]) * (obj.t == "enemy" ? 0.2 : 1));
+        damage(
+          obj,
+          4 * (1 + 0.35 * rank[8]) * (obj.t == "enemy" ? 0.2 : 1),
+          false,
+          p,
+        );
     }
     return;
   }
@@ -633,7 +655,12 @@ function shoot() {
       "",
       gun == 2 ? 0.16 : 0.066,
     );
-    if (i === 0 && dist < [45, 20, 28][gun] && obj?.t !== "enemy")
+    if (
+      i === 0 &&
+      dist < [45, 20, 28][gun] &&
+      obj?.t !== "enemy" &&
+      obj?.t !== "ore"
+    )
       impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed);
     if (!obj) continue;
     let base = [14, 9, 35][gun] * (1 + 0.2 * rank[0]);
@@ -1471,7 +1498,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.15</footer>",
+      " &nbsp; / &nbsp; V 0.16</footer>",
   );
 }
 function newSeed() {
@@ -2299,6 +2326,17 @@ function drawBearing(c: CanvasRenderingContext2D, x: number, y: number) {
     c.beginPath();
     c.arc(0, 0, radius, bearing - 0.32, bearing + 0.32);
     c.stroke();
+    if (a === warningArcs.at(-1) && (opt["Damage numbers"] || a.depleted)) {
+      const text =
+        (a.depleted ? "SHIELD DOWN  " : "") +
+        (opt["Damage numbers"] ? "−" + a.loss : "");
+      label(
+        text,
+        (radius + 28) * Math.cos(bearing),
+        (radius + 28) * Math.sin(bearing) + 5,
+        a.shield ? "#5beaff" : "#ff7386",
+      );
+    }
   }
   c.restore();
 }
@@ -2396,7 +2434,12 @@ function draw() {
   if (flash > 0 && !opt["Reduced motion"]) {
     let g = ctx.createRadialGradient(x, y, H * 0.28, x, y, W * 0.58);
     g.addColorStop(0, "transparent");
-    g.addColorStop(1, "rgba(255,20,50," + flash + ")");
+    g.addColorStop(
+      1,
+      (warningArcs.at(-1)?.shield ? "rgba(10,170,255," : "rgba(255,20,50,") +
+        flash +
+        ")",
+    );
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
@@ -2565,8 +2608,12 @@ function draw() {
       ctx.beginPath();
       ctx.roundRect(0, 0, width, 33, 6);
       ctx.fill();
+      ctx.fillStyle = "#41364a";
+      ctx.fillRect(5, 30, width - 10, 4);
+      ctx.fillStyle = "#ffe6af";
+      ctx.fillRect(5, 30, ((width - 10) * trail(obj)) / obj.max, 4);
       ctx.fillStyle = accent;
-      ctx.fillRect(5, 31, ((width - 10) * obj.hp) / obj.max, 2);
+      ctx.fillRect(5, 30, ((width - 10) * obj.hp) / obj.max, 4);
       ctx.fillStyle = "white";
       ctx.fillText(caption, 11, 21);
       ctx.textAlign = "right";
@@ -3041,6 +3088,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
           airDash,
           vy,
           effects: impactCounts(),
+          chips: chipCount(),
+          recentHit: warningArcs.at(-1),
           ammo: ammo[gun],
           reload,
           bonus,
@@ -3100,6 +3149,48 @@ if (import.meta.env.DEV && location.search == "?qa") {
         app.renderNextFrame = true;
       }
       // Controlled timing fixtures use normal key events and fixed simulation steps.
+      if (cmd === "mineFrame") {
+        app.timeScale = 0;
+        if (!mined) point(w.list("ore")[0].pos);
+        mine = !mined;
+        for (let i = 0; i < 3; i++) {
+          step();
+          if (mined) mine = false;
+        }
+        app.renderNextFrame = true;
+      }
+      if (cmd === "chip" || cmd === "fracture") {
+        app.timeScale = 0;
+        const ore = w.list("ore")[0];
+        point(ore.pos);
+        mine = true;
+        const target = cmd === "chip" ? 16 : 0;
+        for (let i = 0; i < 90 && ore.hp > target; i++) step();
+        mine = false;
+        check(ore.hp === target, "mining damage");
+        for (let i = 0; i < (target ? 4 : 11); i++) step();
+        check(
+          opt["Reduced motion"]
+            ? chipCount() === 0
+            : chipCount() >= (target ? 6 : 18),
+          "detached crystals",
+        );
+        check(
+          target ? trail(ore) > ore.hp : mined === 1,
+          "damage trail or payout",
+        );
+      }
+      if (cmd === "debris") {
+        for (let i = 0; i < 72; i++) step();
+        check(
+          chipCount() === 0 && mined === 1 && money === 16,
+          "fragment cleanup and payout",
+        );
+      }
+      if (cmd === "shieldHit" || cmd === "healthHit") {
+        for (let i = 0; i < 20; i++) step();
+        hurt(cmd === "shieldHit" ? 10 : 35, add(eye, right, 4));
+      }
       if (cmd === "finish") {
         const e = w
           .list("enemy")

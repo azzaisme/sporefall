@@ -1,4 +1,4 @@
-# SPOREFALL · 0.15.0
+# SPOREFALL · 0.16.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -29,6 +29,14 @@ In Settings → Keyboard controls, reassign movement, jump, sprint, interact, re
 | Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Break either gold crown to interrupt a cast, inflict damage equal to 13% of maximum health and open its core for 1.8 seconds. Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
 
 Open **How to play → Wildlife and weaknesses** from the title or pause menu. Use `node wildlife.mjs` with Vite running to check the five encounters.
+
+## Crystal damage
+
+Hold RMB on the crystal in front of you at Safehaven. Cracks grow on the facets and pairs of tips snap off at 80%, 60%, 40% and 20% remaining integrity. The last hit sends the rest of the deposit tumbling. Dash through it with Q for an instant break. The pieces are visual effects. Collectible drops still move toward you and the payout appears on the right.
+
+A pale strip on the target bar shows recent damage. Incoming hits show their direction and amount in blue for shields or red for health. Shield depletion also triggers a written warning. Settings lets you turn off damage numbers or suppress flying fragments with Reduced motion.
+
+Run `node gems.mjs` and `REDUCED=1 node gems.mjs` against the dev server to check both modes. `node mining-clip.mjs` captures a sequence of stills in release/clip.
 
 ## Combat feedback
 

@@ -22,19 +22,24 @@ import {
 import { belt, random } from "./rules.ts";
 const cache = new Map<string, pc.Mesh>();
 export function make(t: string, i = 0, parent?: pc.Entity) {
+  return entity(cachedMesh(t, i), parent);
+}
+export function cachedMesh(t: string, i: number) {
   let key = t + i;
   if (!cache.has(key)) {
     let m = model(t, i);
     m.incRefCount();
     cache.set(key, m);
   }
-  return entity(cache.get(key)!, parent);
+  return cache.get(key)!;
 }
 export class Item {
   owner?: Item;
   buds: Item[] = [];
   gait = new Float32Array(4);
   recoil = 0;
+  trailHP = 0;
+  lastDamage = -1;
   recovery = 0;
   stun = 0;
   flank = 1;

@@ -164,3 +164,18 @@ test("swapping controls preserves every action and rejects corrupted saves", () 
   assert.deepEqual(parseKeys({ ...k, Space: "KeyQ" }), defaultKeys());
   assert.deepEqual(parseKeys({ ...k, Space: "<script>" }), defaultKeys());
 });
+import { stageAt, segments } from "./fracture.ts";
+test("all 24 crystal pieces detach once across gradual or instant breaks", () => {
+  for (const max of [40, 72, 110]) {
+    for (const dmg of [4, 3.5, 55, 90, 200]) {
+      const parts = [];
+      for (let hp = max; hp > 0; hp -= dmg) {
+        const a = stageAt(hp, max),
+          b = stageAt(hp - dmg, max);
+        parts.push(...segments.filter((p) => p.stage > a && p.stage <= b));
+      }
+      assert.equal(parts.length, 24);
+      assert.equal(new Set(parts).size, segments.length);
+    }
+  }
+});

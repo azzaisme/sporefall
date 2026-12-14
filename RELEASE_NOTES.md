@@ -1,3 +1,10 @@
+# SPOREFALL 0.16.0 · Crystal fracture
+
+- Watch the cracks spread while mining. Tips break free as the beam cuts through each cluster. The final impact sends the remaining pieces bouncing across the surface.
+- Each crystal hit rings at a higher pitch as the deposit weakens. The final break has its own glassy shatter.
+- The target bar holds the previous damage briefly. Incoming damage shows the amount near its direction marker and warns when shields drop.
+- Reduced motion keeps the damaged silhouette without flying debris. Mining speed and rewards are unchanged.
+
 # SPOREFALL 0.15.0 · Heart powers
 
 - Choose your route for shield recovery, a second airborne dash or explosive kills. Check Tab for powers and progress.
