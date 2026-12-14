@@ -48,6 +48,12 @@ export interface SkyOptions {
 
 export class Sky {
   readonly root: Entity;
+  /** Chunk 19 (High / Ultra): extra nebula layers, faint stars and a second dust band (one draw). */
+  private readonly rich: Entity;
+
+  setRich(on: boolean): void {
+    this.rich.enabled = on;
+  }
 
   constructor(app: AppBase, scope: ResourceScope, o: SkyOptions) {
     const device = app.graphicsDevice;
@@ -223,6 +229,50 @@ export class Sky {
           sun.tri(r0 + i, r1 + j, r0 + j);
         }
       }
+    }
+    // Chunk 19 rich layer: layered nebula clouds (overlapping elongated soft glows in magenta,
+    // violet and teal at three depths), ~2.5k faint background stars and a few bright distant
+    // clusters — the reference's busy, painterly sky. Additive, one draw, High / Ultra only.
+    {
+      const rrng = new Rng(o.seed ^ 0x2b7e);
+      const rich = new GeoBuilder();
+      const cloudCols: RGBA[] = [rgb('#4a1450'), rgb('#2c1a5c'), rgb('#123848'), rgb('#561c3e'), rgb('#3a1060')];
+      for (let i = 0; i < 70; i++) {
+        const z = rrng.range(-1, 1);
+        const phi = rrng.range(0, Math.PI * 2);
+        const r = Math.sqrt(1 - z * z);
+        const d: P3 = [r * Math.cos(phi), z, r * Math.sin(phi)];
+        const band = Math.exp(-((d[1] * 0.9 + d[0] * 0.3 - 0.1) ** 2) / 0.14);
+        if (rrng.next() > band * 0.85 + 0.08) continue;
+        const c = cloudCols[rrng.int(0, cloudCols.length - 1)] as RGBA;
+        const k = rrng.range(0.35, 0.75);
+        const layer = rrng.int(0, 2);
+        glow(rich, d, DOME_R * (0.95 - layer * 0.004), rrng.range(90, 260), [c[0] * k, c[1] * k, c[2] * k, 255], 14, rrng.range(0, 3), 1, rrng.range(0.25, 0.6));
+      }
+      for (let i = 0; i < 2600; i++) {
+        const z = rrng.range(-1, 1);
+        const phi = rrng.range(0, Math.PI * 2);
+        const r = Math.sqrt(1 - z * z);
+        const d: P3 = [r * Math.cos(phi), z, r * Math.sin(phi)];
+        const tint = tints[rrng.int(0, tints.length - 1)] as RGBA;
+        const b = 0.16 + Math.pow(rrng.next(), 3) * 0.4;
+        glow(rich, d, R * 1.001, 0.9 + rrng.next() * 1.2, [tint[0] * b, tint[1] * b, tint[2] * b, 255], 5, rrng.range(0, 1));
+      }
+      for (let i = 0; i < 6; i++) {
+        const z = rrng.range(-0.6, 0.6);
+        const phi = rrng.range(0, Math.PI * 2);
+        const r = Math.sqrt(1 - z * z);
+        const d: P3 = [r * Math.cos(phi), z, r * Math.sin(phi)];
+        glow(rich, d, R * 0.999, rrng.range(10, 22), rgb('#2a2440'), 10, rrng.range(0, 3), 1, rrng.range(0.3, 0.6));
+        for (let k = 0; k < 18; k++) {
+          const j: P3 = norm([d[0] + rrng.range(-0.012, 0.012), d[1] + rrng.range(-0.012, 0.012), d[2] + rrng.range(-0.012, 0.012)]);
+          glow(rich, j, R * 0.998, rrng.range(0.8, 1.6), rgb('#d8d0ff'), 5);
+        }
+      }
+      this.rich = new Entity('sky-rich');
+      this.rich.addComponent('render', { meshInstances: [new MeshInstance(createMesh(device, rich.build(), scope), unlitMaterial('sky-rich', scope, true))], castShadows: false, receiveShadows: false });
+      this.rich.enabled = false;
+      this.root.addChild(this.rich);
     }
     const sunEntity = new Entity('sky-sun');
     sunEntity.addComponent('render', { meshInstances: [new MeshInstance(createMesh(device, sun.build(), scope), unlitMaterial('sky-sun', scope, true, false, 2.6))], castShadows: false, receiveShadows: false });

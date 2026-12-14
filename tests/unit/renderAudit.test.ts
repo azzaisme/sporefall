@@ -137,7 +137,10 @@ describe('chunk 17: render pipeline settings', () => {
   it('native backbuffer: CSS × min(DPR, cap); render scale applies inside the frame only', () => {
     expect(backbufferPixelRatio('medium', 1)).toBe(1);
     expect(backbufferPixelRatio('medium', 2)).toBe(1.25);
-    expect(backbufferPixelRatio('high', 3)).toBe(1.5);
+    // Chunk 19: High caps at 2, Ultra at 3 (native on today's phones).
+    expect(backbufferPixelRatio('high', 3)).toBe(2);
+    expect(backbufferPixelRatio('ultra', 3)).toBe(3);
+    expect(backbufferPixelRatio('ultra', 2.81)).toBe(2.81);
     expect(backbufferPixelRatio('low', 2)).toBe(1);
     expect(sceneRenderScale('medium', 1)).toBeCloseTo(0.9);
     expect(sceneRenderScale('low', 0.5)).toBe(0.5);

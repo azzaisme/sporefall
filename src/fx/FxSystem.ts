@@ -61,6 +61,8 @@ interface Ring {
 }
 
 export class FxSystem {
+  /** Chunk 19: ambient spore-mote rate multiplier (quality preset: High 2×, Ultra 3×). */
+  static sporeScale = 1;
   readonly world: FxBatch;
   /** One muzzle flash per weapon, parented to that weapon's muzzle mount. */
   private readonly flashEntities = new Map<WeaponId, Entity>();
@@ -245,7 +247,7 @@ export class FxSystem {
     ux /= ul; uy /= ul; uz /= ul;
     const rng = this.rng;
     if (!low) {
-      this.sporeAcc += dt * (rm ? 3 : 9);
+      this.sporeAcc += dt * (rm ? 3 : 9 * FxSystem.sporeScale);
       while (this.sporeAcc >= 1) {
         this.sporeAcc -= 1;
         let rx = rng.range(-12, 12), ry = rng.range(-12, 12), rz = rng.range(-12, 12);

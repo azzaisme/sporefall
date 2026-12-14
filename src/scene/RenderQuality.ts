@@ -31,8 +31,10 @@ import {
   GAMMA_NONE,
   RenderPass,
   RenderPassForward,
+  Color,
   SHADOW_PCF3_32F,
   SHADOW_PCF5_32F,
+  SHADOW_PCSS_32F,
   SmaaEffect,
   SSAOTYPE_LIGHTING,
   SSAOTYPE_NONE,
@@ -40,6 +42,7 @@ import {
   TONEMAP_NONE,
   type AppBase,
   type CameraComponent,
+  type Entity,
   type GraphicsDevice,
   type Layer,
   type RenderTarget,
@@ -78,33 +81,72 @@ export interface QualityProfile {
    * 1 = albedo-only detail + crystal fresnel + cap back-light (Medium, ALU only),
    * 2 = + normal grit, crystal refraction and sparkle (High).
    */
-  readonly shaderDetail: 0 | 1 | 2;
+  readonly shaderDetail: 0 | 1 | 2 | 3 | 4;
+  /**
+   * Chunk 19: SSAO quality when `ssao` is on — samples, resolution scale of the AO pass, radius
+   * (scene units ×10 in the engine) and strength.
+   */
+  readonly ssaoQuality: { readonly samples: number; readonly scale: number; readonly radius: number; readonly intensity: number };
+  /**
+   * Chunk 19: volumetric light shafts (engine VolumetricFogEffect lit by the key light's shadow map:
+   * real shafts between the giant mushrooms / crystal walls and a glow toward the light). `null` = off.
+   * `steps` ray-march steps at `scale` of the frame resolution; `density` per metre; uniform density
+   * (planet-scale height fog is meaningless on a tiny sphere); `maxDistance` keeps it to the active world.
+   */
+  readonly shafts: { readonly steps: number; readonly scale: number; readonly density: number; readonly intensity: number; readonly maxDistance: number } | null;
+  /**
+   * Chunk 19 colour grading (compose pass, HDR → after tone mapping for the vignette): a gentle
+   * vibrance / contrast lift and a vignette; `fringing` = mild chromatic edge (Ultra only, off with
+   * reduced motion). `null` = the chunk-17 compose exactly.
+   */
+  readonly grade: { readonly saturation: number; readonly contrast: number; readonly vibrance: number; readonly shadows: number; readonly vignette: number; readonly fringing: number } | null;
+  /** Chunk 19 atmosphere: ambient spore motes × this rate; richer sky / debris layers on (High / Ultra). */
+  readonly atmosphere: { readonly spores: number; readonly richSky: boolean };
 }
 
+/**
+ * Chunk 19 budgets (IMPLEMENTATION_STATUS §39): Low / Medium unchanged (safe on integrated GPUs —
+ * the Iris Xe ran Medium 1080p at p95 ≈ 33 ms). High is pushed toward what the owner's hardware
+ * showed headroom for (S26 Ultra / Adreno 840 at High: 97 fps average, vsync-bound, at only 1.5 DPR;
+ * RTX 4060 laptop: 270+ fps at 1080p): DPR 2, longer shadows, better AO, light shafts, grading,
+ * finer shader detail and denser geometry. Ultra is opt-in for strong GPUs: native DPR up to 3,
+ * four PCSS-soft cascades, full-resolution AO, more shaft steps, the densest geometry and a mild
+ * chromatic edge.
+ */
 export const QUALITY_PROFILES: Readonly<Record<QualityLevel, QualityProfile>> = {
   low: {
     level: 'low', pixelRatioCap: 1, renderScale: 0.72,
     shadows: { resolution: 1024, cascades: 1, distance: 26, type: SHADOW_PCF3_32F, bias: 0.22, normalBias: 0.05 },
     post: false, bloom: { intensity: 0, threshold: 1, blurLevel: 0, highQuality: false },
     aa: { smaa: true, threshold: 0.12, searchSteps: 8 }, ssao: false, fxBudget: 0.4, shaderDetail: 0,
+    ssaoQuality: { samples: 10, scale: 0.5, radius: 22, intensity: 0.4 }, shafts: null, grade: null, atmosphere: { spores: 1, richSky: false },
   },
   medium: {
     level: 'medium', pixelRatioCap: 1.25, renderScale: 0.9,
     shadows: { resolution: 2048, cascades: 2, distance: 42, type: SHADOW_PCF3_32F, bias: 0.12, normalBias: 0.035 },
     post: true, bloom: { intensity: 0.022, threshold: 1.6, blurLevel: 12, highQuality: false },
     aa: { smaa: true, threshold: 0.1, searchSteps: 16 }, ssao: false, fxBudget: 1, shaderDetail: 1,
+    ssaoQuality: { samples: 10, scale: 0.5, radius: 22, intensity: 0.4 }, shafts: null, grade: null, atmosphere: { spores: 1, richSky: false },
   },
   high: {
-    level: 'high', pixelRatioCap: 1.5, renderScale: 1,
-    shadows: { resolution: 4096, cascades: 3, distance: 60, type: SHADOW_PCF5_32F, bias: 0.07, normalBias: 0.025 },
-    post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
-    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 2,
+    level: 'high', pixelRatioCap: 2, renderScale: 1,
+    shadows: { resolution: 4096, cascades: 3, distance: 75, type: SHADOW_PCF5_32F, bias: 0.06, normalBias: 0.022 },
+    post: true, bloom: { intensity: 0.03, threshold: 1.5, blurLevel: 14, highQuality: true },
+    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 3,
+    ssaoQuality: { samples: 14, scale: 0.5, radius: 24, intensity: 0.5 },
+    shafts: { steps: 20, scale: 0.5, density: 0.0035, intensity: 1.2, maxDistance: 45 },
+    grade: { saturation: 1.04, contrast: 1.06, vibrance: 0.12, shadows: -0.06, vignette: 0.26, fringing: 0 },
+    atmosphere: { spores: 2, richSky: true },
   },
   ultra: {
-    level: 'ultra', pixelRatioCap: 1.5, renderScale: 1,
-    shadows: { resolution: 4096, cascades: 3, distance: 60, type: SHADOW_PCF5_32F, bias: 0.07, normalBias: 0.025 },
-    post: true, bloom: { intensity: 0.026, threshold: 1.5, blurLevel: 14, highQuality: true },
-    aa: { smaa: true, threshold: 0.08, searchSteps: 24 }, ssao: true, fxBudget: 1, shaderDetail: 2,
+    level: 'ultra', pixelRatioCap: 3, renderScale: 1,
+    shadows: { resolution: 4096, cascades: 4, distance: 95, type: SHADOW_PCSS_32F, bias: 0.05, normalBias: 0.02 },
+    post: true, bloom: { intensity: 0.034, threshold: 1.5, blurLevel: 16, highQuality: true },
+    aa: { smaa: true, threshold: 0.06, searchSteps: 32 }, ssao: true, fxBudget: 1, shaderDetail: 4,
+    ssaoQuality: { samples: 20, scale: 1, radius: 26, intensity: 0.55 },
+    shafts: { steps: 32, scale: 0.5, density: 0.004, intensity: 1.3, maxDistance: 55 },
+    grade: { saturation: 1.05, contrast: 1.08, vibrance: 0.16, shadows: -0.08, vignette: 0.3, fringing: 0.55 },
+    atmosphere: { spores: 3, richSky: true },
   },
 };
 
@@ -143,7 +185,7 @@ export function effectivePixelRatio(level: QualityLevel, userScale: number, devi
  * `localStorage['sporefall.renderDebug']` (e.g. `{"smaa":false,"sharpness":0}`). Compiled out of
  * the shipped build (`__SPOREFALL_TEST_HOOKS__` is false there).
  */
-interface RenderDebug { shaderDetail?: 0 | 1 | 2; haze?: boolean; vista?: boolean; spawnPitch?: number; dynamicResolution?: boolean; shadowBias?: number; normalBias?: number; geo?: Partial<{ normals: boolean; organic: boolean; floor: boolean; ao: boolean }>; smaa?: boolean; sharpness?: number; scale?: number; toneMapping?: number; exposure?: number; bloomIntensity?: number; bloomThreshold?: number }
+interface RenderDebug { shafts?: boolean; grade?: boolean; ssao?: boolean; shaderDetail?: 0 | 1 | 2 | 3 | 4; haze?: boolean; vista?: boolean; spawnPitch?: number; dynamicResolution?: boolean; shadowBias?: number; normalBias?: number; geo?: Partial<{ normals: boolean; organic: boolean; floor: boolean; ao: boolean }>; smaa?: boolean; sharpness?: number; scale?: number; toneMapping?: number; exposure?: number; bloomIntensity?: number; bloomThreshold?: number }
 export function renderDebug(): RenderDebug {
   if (!__SPOREFALL_TEST_HOOKS__) return {};
   try {
@@ -236,6 +278,10 @@ export function isSoftwareRenderer(device: GraphicsDevice): boolean {
   return softwareRenderer;
 }
 
+const SHAFT_TINT = new Color(0.95, 0.72, 0.85);
+const SHAFT_AMBIENT = new Color(0.55, 0.4, 0.85);
+const VIGNETTE_COLOR = new Color(0.03, 0.0, 0.06);
+
 /** The HDR frame around one camera. Safe to call `apply` repeatedly; `destroy` releases it. */
 export class PostFx {
   private frame: CameraFrame | null = null;
@@ -252,6 +298,25 @@ export class PostFx {
   sceneScale = 1;
   /** Dynamic-resolution multiplier (≤ 1, `DynamicResolution`). */
   private dynamic = 1;
+  /** Chunk 19: the light the volumetric shafts scatter (the shadowing key). */
+  private shaftLight: Entity | null = null;
+  /** Reduced motion: no chromatic edge (it reads as motion-like shimmer on camera turns). */
+  private reducedMotion = false;
+  /** Light shafts / grading in effect (diagnostics). */
+  shafts = false;
+  graded = false;
+
+  /** Chunk 19: the shadow-casting key light for the volumetric shafts (null = no shafts). */
+  setShaftLight(e: Entity | null): void {
+    this.shaftLight = e;
+    if (this.profile && this.frame && this.enabled) this.apply(this.profile);
+  }
+
+  setReducedMotion(on: boolean): void {
+    if (on === this.reducedMotion) return;
+    this.reducedMotion = on;
+    if (this.profile && this.frame && this.enabled) this.apply(this.profile);
+  }
   private profile: QualityProfile | null = null;
 
   /** Apply a dynamic-resolution multiplier without touching anything else. */
@@ -306,15 +371,52 @@ export class PostFx {
       f.bloom.threshold = dbg.bloomThreshold ?? profile.bloom.threshold;
       f.bloom.blurLevel = profile.bloom.blurLevel;
       f.bloom.highQuality = profile.bloom.highQuality;
-      f.ssao.type = profile.ssao ? SSAOTYPE_LIGHTING : SSAOTYPE_NONE;
+      f.ssao.type = profile.ssao && dbg.ssao !== false ? SSAOTYPE_LIGHTING : SSAOTYPE_NONE;
       if (profile.ssao) {
-        f.ssao.intensity = 0.4;
-        f.ssao.radius = 22;
-        f.ssao.samples = 10;
+        const q = profile.ssaoQuality;
+        f.ssao.intensity = q.intensity;
+        f.ssao.radius = q.radius;
+        f.ssao.samples = q.samples;
         f.ssao.power = 4;
-        f.ssao.scale = 0.5;
+        f.ssao.scale = q.scale;
       }
-      f.vignette.intensity = 0;
+      // Chunk 19: volumetric light shafts from the key light (needs its shadow map).
+      const sh = dbg.shafts === false ? null : profile.shafts;
+      const vf = f.volumetricFog;
+      const key = this.shaftLight;
+      vf.enabled = !!(sh && key?.light);
+      if (sh && key?.light) {
+        vf.light = key.light;
+        vf.steps = sh.steps;
+        vf.scale = sh.scale;
+        vf.density = sh.density;
+        vf.intensity = sh.intensity;
+        vf.maxDistance = sh.maxDistance;
+        vf.heightFalloff = 0;
+        vf.anisotropy = 0.55;
+        vf.tint = SHAFT_TINT;
+        vf.ambientIntensity = 0;
+        vf.ambientColor = SHAFT_AMBIENT;
+      }
+      this.shafts = vf.enabled;
+      // Chunk 19: colour grading + vignette (+ Ultra's chromatic edge unless reduced motion).
+      const g = dbg.grade === false ? null : profile.grade;
+      f.grading.enabled = !!g;
+      f.colorEnhance.enabled = !!g;
+      if (g) {
+        f.grading.saturation = g.saturation;
+        f.grading.contrast = g.contrast;
+        f.grading.brightness = 1;
+        f.colorEnhance.vibrance = g.vibrance;
+        f.colorEnhance.shadows = g.shadows;
+      }
+      f.vignette.intensity = g ? g.vignette : 0;
+      f.vignette.inner = 0.42;
+      f.vignette.outer = 1.15;
+      f.vignette.curvature = 0.6;
+      f.vignette.color = VIGNETTE_COLOR;
+      f.fringing.intensity = g && !this.reducedMotion ? g.fringing : 0;
+      this.graded = !!g;
       f.update();
       if (!f.enabled) f.enabled = true;
       this.overlayFx?.bindCamera(true);

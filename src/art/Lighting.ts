@@ -145,6 +145,11 @@ export class Lighting {
     const dbg = renderDebug();
     l.shadowBias = dbg.shadowBias ?? p.shadows.bias;
     l.normalOffsetBias = dbg.normalBias ?? p.shadows.normalBias;
+    // Chunk 19: Ultra's PCSS soft shadows (contact-hardening): a modest penumbra so contact
+    // shadows stay crisp at the foot and soften with distance from the caster.
+    l.penumbraSize = 2.2;
+    l.penumbraFalloff = 1.6;
+    l.cascadeDistribution = p.shadows.cascades >= 4 ? 0.62 : 0.55;
   }
 
   setActive(active: boolean): void {

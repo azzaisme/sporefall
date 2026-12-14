@@ -28,6 +28,7 @@ import { SettingsStore, type Settings } from './SettingsStore';
 import { backbufferPixelRatio, effectivePixelRatio, QUALITY_PROFILES, renderDebug, setUserRenderScale } from '../scene/RenderQuality';
 import { setGeoAudit } from '../art/Detail';
 import { DynamicResolution } from '../scene/DynamicResolution';
+import { FxSystem } from '../fx/FxSystem';
 import { FxBatch } from '../fx/FxBatch';
 import { browserStorage, type SafeStorage } from './storage';
 import { TutorialStore } from './TutorialStore';
@@ -709,6 +710,7 @@ export class GameApp {
       this.session?.world.postFx.setDynamicScale(1);
       const profile = QUALITY_PROFILES[s.quality];
       FxBatch.budgetScale = profile.fxBudget;
+      FxSystem.sporeScale = profile.atmosphere.spores;
       setShaderDetail(renderDebug().shaderDetail ?? profile.shaderDetail);
       this.backdrop?.applyQuality(profile);
     }

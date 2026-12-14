@@ -201,6 +201,11 @@ export class RunWorld {
   applyQuality(p: QualityProfile): void {
     this.lighting.applyQuality(p);
     this.debris.setLow(p.level === 'low');
+    // Chunk 19 atmosphere: richer sky layers and more drifting rocks on High / Ultra; the volumetric
+    // light shafts scatter the shadowing key light.
+    this.debris.setRich(p.atmosphere.richSky);
+    this.sky.setRich(p.atmosphere.richSky);
+    this.postFx.setShaftLight(this.lighting.sun);
     this.floraFull = p.level !== 'low';
     for (const b of this.bodies.values()) b.near?.setFloraDensity(this.floraFull);
     this.postFx.apply(p);
@@ -673,6 +678,7 @@ export class RunWorld {
     this.viewmodel.reducedMotion = fx.reducedMotion;
     this.reducedMotion = fx.reducedMotion;
     this.debris.reducedMotion = fx.reducedMotion;
+    this.postFx.setReducedMotion(fx.reducedMotion);
     if (this.deposits) this.deposits.reducedMotion = fx.reducedMotion;
     if (this.fx) this.fx.reducedMotion = fx.reducedMotion;
     if (this.enemyView) this.enemyView.reducedMotion = fx.reducedMotion;
