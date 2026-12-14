@@ -649,7 +649,8 @@ export function mushroomGeometry(p: Parts, rng: Rng, o: { family: number; h: num
     at: top,
     flipNormals: true,
     // Chunk 19 (High / Ultra): twice the gill ribs at higher contrast — fine radial gill fans.
-    ribs: G > 1 ? { n: Math.max(24, Math.round(o.seg * 3)), k: 0.72 } : { n: Math.max(12, Math.round(o.seg * 1.5)), k: 0.45 },
+    // At least ~3 segments per rib (fewer aliases the stripes to one dark phase, seen on Ultra).
+    ribs: G > 1 ? { n: Math.max(12, Math.min(Math.round(o.seg * 3), Math.floor(curvedSegments(o.seg, rim[0]) / 3))), k: 0.72 } : { n: Math.max(12, Math.round(o.seg * 1.5)), k: 0.45 },
     ruffle: { n: o.family === 1 ? 9 : 7, amp: o.family === 1 ? 0.07 : 0.05 },
   });
   // Spots on bell/dome caps.
