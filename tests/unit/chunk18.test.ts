@@ -28,7 +28,9 @@ describe('chunk 18 shader detail', () => {
   it('Low keeps the chunk-17 shading, Medium is albedo-level, High adds the rest', () => {
     expect(QUALITY_PROFILES.low.shaderDetail).toBe(0);
     expect(QUALITY_PROFILES.medium.shaderDetail).toBe(1);
-    expect(QUALITY_PROFILES.high.shaderDetail).toBe(2);
+    // Chunk 19: High 3 (relief, wet ground, gill veins, subsurface, chromatic refraction), Ultra 4.
+    expect(QUALITY_PROFILES.high.shaderDetail).toBe(3);
+    expect(QUALITY_PROFILES.ultra.shaderDetail).toBe(4);
   });
 
   it('every shared surface installs its detail class; the level reaches every material', () => {

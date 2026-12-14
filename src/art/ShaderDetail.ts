@@ -11,8 +11,14 @@
  *              (ground mottling / dust drifts / cracks, rock strata, cap speckle, carapace speckle),
  *              crystal fresnel edges and cap back-light (pure ALU, no extra passes, draws or
  *              textures — near-free next to one shadow-map sample),
- *  - 2 High:   + normal grit (finite-difference bump) on ground and rock, finer speckle, crystal
- *              inner "refraction" and view-dependent sparkle.
+ *  - 2:        + normal grit (finite-difference bump) on ground and rock, finer speckle, crystal
+ *              inner "refraction" and view-dependent sparkle (chunk-18 High),
+ *  - 3 High (chunk 19): + parallax-ish ground relief (the detail lookups shift along the view ray
+ *              by a pebble / channel height field, with cavity darkening and a second bump octave),
+ *              rock cavities, cap subsurface (key-light transmission + soft rim scatter) and
+ *              chromatic crystal refraction (three refraction indices),
+ *  - 4 Ultra:  + a second parallax step, longer detail fade distances (relief / grit / sparkle reach
+ *              farther), a third bump octave.
  *
  * Classes (`SurfaceDetail`):
  *  - terrain: large + medium mottling, lighter dust drifts on flat ground (planet-up from
@@ -37,16 +43,23 @@
 import { SHADERLANGUAGE_GLSL, type GraphicsDevice, type StandardMaterial } from 'playcanvas';
 
 export type SurfaceDetail = 'terrain' | 'rock' | 'waxy' | 'crystal' | 'creature' | 'base';
-export type ShaderDetailLevel = 0 | 1 | 2;
+export type ShaderDetailLevel = 0 | 1 | 2 | 3 | 4;
 
 const DECL_PS = /* glsl */ `
 #ifndef SF_DECL
 #define SF_DECL
+#if SF_DETAIL >= 4
+#define SF_FAR 1.6
+#else
+#define SF_FAR 1.0
+#endif
 uniform vec4 sf_planet;
 uniform vec4 sf_active;
 uniform vec3 sf_sunDir;
 uniform vec3 sf_keyDir;
 uniform vec3 sf_haze;
+// Chunk 19: wetness of the ground under this pixel (set by getAlbedo, read by gloss / specularity).
+float sfWet = 0.0;
 #ifdef SF_OBJ
 varying vec3 vSfObj;
 #define SF_P vSfObj
@@ -109,6 +122,20 @@ void getAlbedo() {
     // ---- terrain: three octaves of mottling (3 m / 0.7 m / 0.2 m), a cool / warm tint drift,
     // pebble speckle, pale dust drifts on flat ground and thin dark cracks.
     vec3 up = normalize(P - sf_planet.xyz);
+#if SF_DETAIL >= 3
+    // Chunk 19 parallax-ish relief: shift the detail lookups along the view ray (in the ground's
+    // tangent plane) by a pebble / channel height field, so grit and cracks read embossed.
+    vec3 Vv = normalize(view_position - P);
+    vec3 Vt = Vv - nW * dot(Vv, nW);
+    float ndv = max(0.28, dot(Vv, nW));
+    float relief = 1.0 - smoothstep(4.0, 18.0 * SF_FAR, dist);
+    float hgt = sfNoise(P * 4.7 + 2.0);
+    P -= Vt * ((hgt - 0.5) * 0.07 / ndv) * relief;
+#if SF_DETAIL >= 4
+    hgt = sfNoise(P * 4.7 + 2.0);
+    P -= Vt * ((hgt - 0.5) * 0.035 / ndv) * relief;
+#endif
+#endif
     float big = sfNoise(P * 0.31);
     float mid = sfNoise(P * 1.43 + 7.1);
     float fine = sfNoise(P * 4.7 + 2.0);
@@ -120,8 +147,9 @@ void getAlbedo() {
     // Pale grit (dusty specks) and dark pebbles at two scales.
     float grit = smoothstep(0.66, 0.78, sfNoise(P * 9.3 + 11.0)) * near;
     dAlbedo = mix(dAlbedo, vec3(0.5, 0.42, 0.56) * (lum * 1.6 + 0.04), grit * 0.5);
-    float pebble = smoothstep(0.74, 0.82, fine) * near;
-    dAlbedo *= 1.0 - pebble * 0.42;
+    // Chunk 19: smaller, softer pebble specks (the old 0.74–0.82 threshold made dark blotches).
+    float pebble = smoothstep(0.8, 0.86, fine) * near;
+    dAlbedo *= 1.0 - pebble * 0.26;
     float flatK = smoothstep(0.86, 0.97, dot(nW, up));
     float dust = smoothstep(0.48, 0.7, sfNoise(P * 0.16 + 3.7)) * flatK;
     dAlbedo = mix(dAlbedo, dAlbedo * 1.6 + vec3(0.04, 0.032, 0.048), dust * 0.6);
@@ -134,6 +162,16 @@ void getAlbedo() {
 #if SF_DETAIL >= 2
     dAlbedo *= mix(0.86, 1.1, sfNoise(P * 11.0 + 5.0));
 #endif
+#if SF_DETAIL >= 3
+    // Cavities between the pebbles darken (ambient occlusion of the relief).
+    dAlbedo *= mix(1.0, 0.7 + 0.3 * smoothstep(0.18, 0.72, hgt), relief);
+    // Chunk 19 (owner: "the floor is slightly wet"): damp patches, pooling in the low spots of the
+    // relief — darker albedo here, a tight glossy sheen in getGlossiness / getSpecularityFactor, so
+    // the warm key light glints off the ground like the reference.
+    float damp = smoothstep(0.42, 0.72, sfNoise(P * 0.23 + 5.0));
+    sfWet = damp * (0.45 + 0.55 * (1.0 - smoothstep(0.25, 0.7, hgt))) * (1.0 - smoothstep(20.0, 45.0 * SF_FAR, dist));
+    dAlbedo *= 1.0 - sfWet * 0.28;
+#endif
 #elif SF_CLASS == 2
     // ---- rock: strata, mottling, dust on up-facing facets
     vec3 rel = P - sf_planet.xyz;
@@ -145,6 +183,11 @@ void getAlbedo() {
     dAlbedo = mix(dAlbedo, vec3(dot(dAlbedo, vec3(0.3333))) * 1.45 + 0.018, upK * 0.18);
 #if SF_DETAIL >= 2
     dAlbedo *= mix(0.88, 1.08, sfNoise(P * 14.0 + 1.0));
+#endif
+#if SF_DETAIL >= 3
+    // Chipped pits: dark cavities in the rock face, fading with distance.
+    float pit = smoothstep(0.68, 0.8, sfNoise(P * 7.3 + 3.0)) * (1.0 - smoothstep(6.0, 22.0 * SF_FAR, dist));
+    dAlbedo *= 1.0 - pit * 0.45;
 #endif
 #elif SF_CLASS == 3
     // ---- waxy caps / flesh: soft speckle
@@ -171,7 +214,13 @@ void getAlbedo() {
 }
 #ifdef SF_EXTRA_EMISSION
 vec3 sfExtraEmission() {
-#if SF_DETAIL >= 1 && SF_CLASS == 3
+#if SF_CLASS == 1
+    // Chunk 19 wet ground: the VISIBLE sun (in front of the first view) glints off damp patches
+    // and the bumped grit — a tight warm reflection lobe, like the reference's wet floor.
+    vec3 Rw = reflect(-dViewDirW, dNormalW);
+    float gl = pow(saturate(dot(Rw, sf_sunDir)), 48.0) * 2.2 + pow(saturate(dot(Rw, sf_sunDir)), 8.0) * 0.12;
+    return vec3(1.0, 0.62, 0.32) * gl * sfWet;
+#elif SF_DETAIL >= 1 && SF_CLASS == 3
     // Fake translucency: wrap light past the key's terminator + the visible sun shining THROUGH
     // thin caps toward the viewer (warm), strongest on the side facing away from the sun.
     vec3 N = dNormalW;
@@ -181,7 +230,15 @@ vec3 sfExtraEmission() {
     float thin = 1.0 - abs(dot(N, V)) * 0.55;
     float nk = dot(N, sf_keyDir);
     float wrap = saturate((nk + 0.5) / 1.5) - saturate(nk);
-    return dAlbedo * (vec3(1.0, 0.6, 0.42) * back * through * thin * 1.25 + vec3(0.62, 0.5, 0.78) * wrap * 0.3);
+    vec3 e = dAlbedo * (vec3(1.0, 0.6, 0.42) * back * through * thin * 1.25 + vec3(0.62, 0.5, 0.78) * wrap * 0.3);
+#if SF_DETAIL >= 3
+    // Chunk 19 cap subsurface: the KEY light transmitted through thin flesh toward the viewer
+    // (warm pink), plus a soft scatter rim at grazing angles — caps read lit from within.
+    float trans = pow(saturate(dot(-V, sf_keyDir)), 2.0) * saturate(0.3 - nk) * thin;
+    float rim = pow(1.0 - saturate(abs(dot(N, V))), 3.0);
+    e += dAlbedo * (vec3(1.0, 0.45, 0.55) * trans * 0.7 + vec3(0.85, 0.5, 0.9) * rim * 0.3);
+#endif
+    return e;
 #else
     return vec3(0.0);
 #endif
@@ -193,12 +250,32 @@ vec3 sfExtraEmission() {
 const NORMAL_PS = /* glsl */ `
 void getNormal() {
     dNormalW = dVertexNormalW;
+#if SF_DETAIL >= 1 && SF_CLASS == 1
+    // Chunk 19 sculpting (owner: "add sculpting to each planet"): broad undulations, ridges and
+    // dips (≈ 2 m and ≈ 0.6 m) shade the ground as uneven on every planet — normal only (ALU), so
+    // collision, placement and feet stay on the height function.
+    float sd = length(view_position - vPositionW);
+    float sculpt = 1.0 - smoothstep(18.0, 60.0 * SF_FAR, sd);
+    dNormalW = sfBump(dNormalW, SF_P + vec3(17.0), 0.5, 0.34 * sculpt);
+    dNormalW = sfBump(dNormalW, SF_P + vec3(5.0), 1.6, 0.13 * sculpt);
+#endif
 #if SF_DETAIL >= 2 && (SF_CLASS == 1 || SF_CLASS == 2)
-    float fade = 1.0 - smoothstep(10.0, 30.0, length(view_position - vPositionW));
+    float fade = 1.0 - smoothstep(10.0, 30.0 * SF_FAR, length(view_position - vPositionW));
 #if SF_CLASS == 1
     dNormalW = sfBump(dNormalW, SF_P, 4.2, 0.075 * fade);
+#if SF_DETAIL >= 3
+    // The relief's pebbles and a finer octave (chunk 19).
+    dNormalW = sfBump(dNormalW, SF_P + vec3(2.0), 4.7, 0.09 * fade);
+    dNormalW = sfBump(dNormalW, SF_P, 10.5, 0.045 * fade);
+#endif
+#if SF_DETAIL >= 4
+    dNormalW = sfBump(dNormalW, SF_P + vec3(9.0), 23.0, 0.025 * fade);
+#endif
 #else
     dNormalW = sfBump(dNormalW, SF_P, 5.5, 0.11 * fade);
+#if SF_DETAIL >= 3
+    dNormalW = sfBump(dNormalW, SF_P + vec3(3.0), 12.0, 0.06 * fade);
+#endif
 #endif
 #endif
 }
@@ -212,7 +289,24 @@ void getGlossiness() {
 #if SF_DETAIL >= 1 && SF_CLASS == 5
     dGlossiness = mix(material_gloss, 0.8, smoothstep(0.08, 0.4, vVertexColor.a));
 #endif
+#if SF_CLASS == 1
+    dGlossiness = mix(material_gloss, 0.84, sfWet);
+#endif
     dGlossiness += 0.0000001;
+}
+`;
+
+/** Chunk 19: terrain specularity (F0) rises on wet ground. */
+const SPEC_FACTOR_PS = /* glsl */ `
+#ifdef STD_SPECULARITYFACTOR_CONSTANT
+uniform float material_specularityFactor;
+#endif
+void getSpecularityFactor() {
+    float specularityFactor = 1.0;
+#ifdef STD_SPECULARITYFACTOR_CONSTANT
+    specularityFactor *= material_specularityFactor;
+#endif
+    dSpecularityFactor = mix(specularityFactor, 1.6, sfWet);
 }
 `;
 
@@ -235,9 +329,33 @@ void getEmission() {
     vec3 Rr = refract(-dViewDirW, dNormalW, 0.67);
     float inner = sfNoise(SF_P * 2.7 + Rr * 1.9);
     dEmission *= mix(1.0, 0.72 + inner * 0.62, 1.0 - ground);
-    float near = 1.0 - smoothstep(6.0, 14.0, length(view_position - vPositionW));
+    float near = 1.0 - smoothstep(6.0, 14.0 * SF_FAR, length(view_position - vPositionW));
     float h = sfHash(floor(SF_P * 15.0) + floor(dViewDirW * 5.0) * 7.0);
     dEmission += step(0.991, h) * near * (1.0 - ground) * vec3(1.5, 1.6, 1.9);
+#endif
+#if SF_DETAIL >= 3 && defined(STD_EMISSIVE_VERTEX)
+    // Chunk 19 (owner: fungus "more intricate and alive"): the glowing gill undersides (downward
+    // facing, opaque vertex alpha — crystals are translucent-alpha) carry a branching vein network:
+    // bright domain-warped veins over a dimmer membrane, fading with distance.
+    float under = smoothstep(0.1, 0.55, -dot(dVertexNormalW, up)) * step(0.95, vVertexColor.a);
+    if (under > 0.0) {
+        vec3 Q = SF_P * 2.3;
+        float wv = sfNoise(Q * 0.6 + 4.0);
+        float vv = abs(sfNoise(Q + vec3(wv * 2.0)) * 2.0 - 1.0);
+        float vein = 1.0 - smoothstep(0.02, 0.06 + fwidth(vv) * 1.5, vv);
+        float vfar = 1.0 - smoothstep(12.0, 30.0 * SF_FAR, length(view_position - vPositionW));
+        // Dim, deeper membrane between thin bright veins (hotter, yellow-white cores).
+        vec3 lit = dEmission * (0.78 + wv * 0.12) + dEmission * vein * 0.45 + vec3(0.18, 0.12, 0.03) * vein;
+        dEmission = mix(dEmission, lit, under * vfar);
+    }
+#endif
+#if SF_DETAIL >= 3
+    // Chunk 19 chromatic refraction: the inner pattern seen through three refraction indices,
+    // so facets show coloured inner glints instead of one flat tone.
+    vec3 Rg = refract(-dViewDirW, dNormalW, 0.64);
+    vec3 Rb = refract(-dViewDirW, dNormalW, 0.61);
+    vec3 disp = vec3(inner, sfNoise(SF_P * 2.7 + Rg * 1.9), sfNoise(SF_P * 2.7 + Rb * 1.9));
+    dEmission *= mix(vec3(1.0), 0.78 + disp * 0.5, (1.0 - ground) * 0.6);
 #endif
 #endif
 #ifdef SF_EXTRA_EMISSION
@@ -322,12 +440,13 @@ export function installDetail(m: StandardMaterial, cls: SurfaceDetail, o: { obje
     chunks.set('diffusePS', DIFFUSE_PS);
     chunks.set('normalMapPS', NORMAL_PS);
   }
-  if (cls === 'crystal' || cls === 'waxy') chunks.set('emissivePS', EMISSIVE_PS);
-  if (cls === 'creature') chunks.set('glossPS', GLOSS_PS);
+  if (cls === 'crystal' || cls === 'waxy' || cls === 'terrain') chunks.set('emissivePS', EMISSIVE_PS);
+  if (cls === 'creature' || cls === 'terrain') chunks.set('glossPS', GLOSS_PS);
+  if (cls === 'terrain') chunks.set('specularityFactorPS', SPEC_FACTOR_PS);
   if (o.objectSpace || cls === 'creature') useObjectSpace(m);
   m.setDefine('SF_CLASS', String(CLASS_ID[cls]));
   m.setDefine('SF_DETAIL', String(level));
-  if (cls === 'waxy') m.setDefine('SF_EXTRA_EMISSION', true);
+  if (cls === 'waxy' || cls === 'terrain') m.setDefine('SF_EXTRA_EMISSION', true);
   // Defaults: no planet (up from the origin), creature gradient scale 1.
   m.setParameter('sf_planet', [0, 0, 0, 1]);
   for (const r of registry) if (r.deref() === m) return;

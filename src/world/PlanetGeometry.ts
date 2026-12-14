@@ -392,6 +392,28 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   }
   const grainNoise = new SimplexNoise3(deriveSeed(sampler.seed, 'ground-grain'));
   const triCount = indices.length / 3;
+  // Chunk 19 (owner: "the tessellation pattern should be fixed, shade smooth"): every preset now
+  // shades the ground SMOOTH — per-VERTEX strata colour, coherent grain and cavity AO shared by
+  // the neighbouring triangles, smooth normals (no facet blend, no per-triangle hash) — so no
+  // triangle pattern shows. Positions are unchanged (still exactly on the height function).
+  const smooth = !legacy;
+  const vCol = smooth ? new Float32Array(count * 3) : null;
+  if (vCol) {
+    const gf0 = sampler.radius * 0.9;
+    const vc = new Uint8Array(4);
+    for (let i = 0; i < count; i++) {
+      if (i > 0 && i % chunk === 0) yield;
+      set(dir, vPos[i * 3] as number, vPos[i * 3 + 1] as number, vPos[i * 3 + 2] as number);
+      normalize(dir, dir);
+      set(nrm, vNrm[i * 3] as number, vNrm[i * 3 + 1] as number, vNrm[i * 3 + 2] as number);
+      colorizer.color(dir, sampler.height(dir), nrm, vc, 0);
+      const coherent = grainNoise.noise(dir.x * gf0, dir.y * gf0, dir.z * gf0) * 0.7 + grainNoise.noise(dir.x * gf0 * 2.7 + 3.1, dir.y * gf0 * 2.7, dir.z * gf0 * 2.7 - 1.7) * 0.3;
+      const k = (1 + DETAIL.groundGrain * coherent) * (cav[i] as number) * DETAIL.groundShade;
+      vCol[i * 3] = (vc[0] as number) * k;
+      vCol[i * 3 + 1] = (vc[1] as number) * k;
+      vCol[i * 3 + 2] = (vc[2] as number) * k;
+    }
+  }
   const outCount = triCount * 3;
   const positions = new Float32Array(outCount * 3);
   const normals = new Float32Array(outCount * 3);
@@ -399,7 +421,7 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
   const outIdx = outCount > 65535 ? new Uint32Array(outCount) : new Uint16Array(outCount);
   const fc = new Uint8Array(4);
   const high = DETAIL.microRelief > 0;
-  const FACET = legacy && high ? 0.55 : DETAIL.facet;
+  const FACET = legacy ? (high ? 0.55 : DETAIL.facet) : 0;
   for (let t = 0; t < triCount; t++) {
     if (t > 0 && t % chunk === 0) yield;
     const ia = indices[t * 3] as number;
@@ -417,7 +439,7 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
     set(dir, (ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
     normalize(dir, dir);
     set(nrm, fx, fy, fz);
-    colorizer.color(dir, sampler.height(dir), nrm, fc, 0);
+    if (!vCol) colorizer.color(dir, sampler.height(dir), nrm, fc, 0);
     // Value grain (chunk 17): spatially COHERENT noise at the facet centroid (≈ 1.1 m patches plus
     // a finer octave) plus a small per-facet hash, instead of a pure per-triangle hash that turned
     // the dense High mesh into salt-and-pepper noise. Low-poly facets still differ slightly.
@@ -444,9 +466,15 @@ function* displaceSteps(sampler: TerrainSampler, palette: StrataPalette, dirs: F
       normals[o * 3] = nx;
       normals[o * 3 + 1] = ny;
       normals[o * 3 + 2] = nz;
-      colors[o * 4] = Math.min(255, Math.round((fc[0] as number) * jit));
-      colors[o * 4 + 1] = Math.min(255, Math.round((fc[1] as number) * jit));
-      colors[o * 4 + 2] = Math.min(255, Math.round((fc[2] as number) * jit));
+      if (vCol) {
+        colors[o * 4] = Math.min(255, Math.round(vCol[src * 3] as number));
+        colors[o * 4 + 1] = Math.min(255, Math.round(vCol[src * 3 + 1] as number));
+        colors[o * 4 + 2] = Math.min(255, Math.round(vCol[src * 3 + 2] as number));
+      } else {
+        colors[o * 4] = Math.min(255, Math.round((fc[0] as number) * jit));
+        colors[o * 4 + 1] = Math.min(255, Math.round((fc[1] as number) * jit));
+        colors[o * 4 + 2] = Math.min(255, Math.round((fc[2] as number) * jit));
+      }
       colors[o * 4 + 3] = 255;
       outIdx[o] = o;
     }
