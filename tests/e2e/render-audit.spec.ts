@@ -8,7 +8,7 @@ import { gotoTitle, snap, startRun, waitForHooks } from './helpers';
  * run, so a before/after pair differs only by the code change under test. Writes
  * `RA_OUT/<quality>-<scene>.png` (default `qa/render-audit/<RA_TAG>`) and `stats.json` with draw
  * calls, scene triangles / mesh instances, canvas backbuffer vs CSS size and a SwiftShader frame
- * time (relative only; not a GPU number). `RA_QUALITY=low,medium,high` picks presets (default
+ * time (relative only; not a GPU number). `RA_QUALITY=low,medium,high,ultra` picks presets (default
  * medium,high); `RA_ONLY=fp,skitter,…` limits scenes.
  */
 test.skip(!process.env.RENDER_AUDIT, 'render audit only');
@@ -127,7 +127,8 @@ async function lookHorizon(page: Page, upTilt: number): Promise<void> {
 
 for (const quality of QUALITIES) {
   test(`render audit ${quality}: Safehaven views, creatures, deposit, belt`, async ({ page }) => {
-    test.setTimeout(900_000);
+    // Chunk 19: Ultra / High at 2.9–3.6M scene triangles take ~1–2 s per SwiftShader frame.
+    test.setTimeout(2_400_000);
     const SCENES = ['fp', 'horizon', 'deposit', 'terminal', 'skitter', 'bulwark', 'sporeling', 'fire', 'world', 'belt'];
     test.skip(ONLY.length > 0 && !ONLY.some((o) => SCENES.includes(o)), 'no scene selected');
     await begin(page, quality, 'CONTRACT-7');
