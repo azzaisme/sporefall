@@ -70,6 +70,7 @@ export class Item {
   timer = 0;
   wind = 0;
   turn = 0;
+  pattern = 0;
   script = false;
   goal = v();
   vel = v();

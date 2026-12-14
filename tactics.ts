@@ -4,6 +4,7 @@ export type Threat = {
   wind: number;
   stage: number;
   turn: number;
+  pattern?: number;
   exposed: number;
   stun: number;
   volley: number;
@@ -13,10 +14,10 @@ export type Threat = {
 };
 export const guide = [
   "Circles in pairs, then bites and darts away. Hit it as its jaws open for double damage.",
-  "Orbits at range and spits three tracking shots. A hit high on its cap during the wind-up or volley silences it.",
+  "The third spore leads your movement. Reverse direction or dash into it. A hit high on its cap during the wind-up or volley silences it.",
   "Springs onto a marked patch of ground. Hit it in midair for double damage and a harmless landing.",
   "Locks its charge direction. Dodge sideways and hit its flank or catch it recovering from a miss. Front plates absorb damage.",
-  "Cycles through a shockwave, a fan of spores and reinforcements. Break either gold crown to cancel an attack. Hit the exposed core after a break or a cast. Below half health, expect a second wave and a wider fan.",
+  "Opens with a shockwave, a fan and reinforcements. Then it favours waves up close and spores at range. Break either gold crown to cancel an attack. Hit the exposed core after a break or a cast. Below half health, expect a second wave and a wider fan.",
 ];
 export const tips = [
   "Hit while biting",
@@ -32,7 +33,7 @@ export function warning(o: Threat) {
     o.hp < o.max / 2 ? "DOUBLE WAVE · JUMP" : "WAVE · JUMP",
     "SPORE FAN",
     "CALLING SWARM",
-  ][o.turn % 3];
+  ][o.pattern ?? o.turn % 3];
 }
 export function opening(o: Threat, front = true) {
   switch (o.i) {
@@ -74,4 +75,23 @@ export function response(o: Threat, front: boolean, high: boolean) {
             ? 0.45
             : 1;
   return { factor, interrupt, disrupt };
+}
+
+// Decide once, before the tell. Crossing a threshold mid-cast must never
+// change the attack after the player has committed to a dodge.
+export function bossPattern(
+  turn: number,
+  range: number,
+  last: number,
+  allies: number,
+) {
+  if (turn < 3) return turn;
+  if (turn % 3 === 2 && allies < 2 && last !== 2) return 2;
+  const preferred = range < 5.4 ? 0 : 1;
+  return preferred === last ? 1 - preferred : preferred;
+}
+export function canCommit(kind: number, active: number, heavy: boolean) {
+  if (kind === 4) return true;
+  if (kind === 2 || kind === 3) return !heavy && active < 2;
+  return active < (heavy ? 2 : 3);
 }

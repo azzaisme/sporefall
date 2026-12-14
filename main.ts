@@ -25,7 +25,15 @@ import {
   keyName,
 } from "./bindings.ts";
 import { animateThreat } from "./pose.ts";
-import { guide, tips, warning, opening, response } from "./tactics.ts";
+import {
+  canCommit,
+  bossPattern,
+  guide,
+  tips,
+  warning,
+  opening,
+  response,
+} from "./tactics.ts";
 import * as pc from "playcanvas";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/space-grotesk/latin-500.css";
@@ -945,8 +953,8 @@ function attack(o: Item) {
     playCue("spit", 0.48, unit(sub(o.pos, eye)).dot(right));
   } else if (i === 4) {
     const rage = o.hp < o.max / 2;
-    if (o.turn % 3 === 2) spawn("00", o.script);
-    else if (o.turn % 3 === 1) {
+    if (o.pattern === 2) spawn("00", o.script);
+    else if (o.pattern === 1) {
       const count = rage ? 3 : 2;
       for (let j = -count; j <= count; j++) spit(o, o.goal, j * 0.21);
       playCue("volley", 0.72);
@@ -969,6 +977,22 @@ function attack(o: Item) {
   o.timer =
     [1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
 }
+function attackWindow(o: Item) {
+  let active = 0,
+    heavy = false;
+  for (const other of w.items) {
+    if (
+      other === o ||
+      other.t !== "enemy" ||
+      other.hp <= 0 ||
+      !(other.wind > 0 || other.stage || other.volley)
+    )
+      continue;
+    active++;
+    if (other.i >= 2) heavy = true;
+  }
+  return canCommit(o.i, active, heavy);
+}
 function enemy(o: Item, dt: number) {
   let i = o.i,
     d = o.n.distance(n) * w.r,
@@ -978,7 +1002,13 @@ function enemy(o: Item, dt: number) {
   o.exposed = Math.max(0, o.exposed - dt);
   if (o.follow > 0 && (o.follow -= dt) <= 0) {
     if (i === 1 && o.volley > 0) {
-      spit(o, add(eye, n, -0.48));
+      const target = add(eye, n, -0.48);
+      if (o.volley === 1)
+        target.addScaled(
+          vel,
+          Math.min(0.22, d / 32, 1.6 / Math.max(0.1, vel.length())),
+        );
+      spit(o, target);
       o.volley--;
       o.recovery = 0.34;
       if (o.volley) o.follow = 0.26;
@@ -1030,8 +1060,7 @@ function enemy(o: Item, dt: number) {
     !o.volley &&
     d < [1.63, 15, 8, 7, 10][i] &&
     o.timer <= 0 &&
-    (i != 0 ||
-      w.list("enemy").filter((a) => a.wind > 0 && a.i == 0).length < 3) &&
+    attackWindow(o) &&
     (!(i == 1 || i == 4) ||
       ray(o.pos, unit(sub(eye, o.pos)), eye.distance(o.pos), true).dist >=
         eye.distance(o.pos))
@@ -1043,6 +1072,8 @@ function enemy(o: Item, dt: number) {
         : i === 1 || i === 4
           ? add(eye, n, -0.48)
           : n.clone();
+    if (i === 4)
+      o.pattern = bossPattern(o.turn, d, o.pattern, w.list("enemy").length - 1);
     o.wind = windup[i];
     playCue(
       "warning",
@@ -4174,6 +4205,15 @@ if (import.meta.env.DEV && location.search == "?qa") {
         foe.timer = foe.exposed = 0;
         run(foe, 70);
         check(w.list("enemy").length === 3, "summon");
+        foe.timer = foe.exposed = 0;
+        run(foe, 1);
+        check(
+          foe.pattern === 1 && warning(foe) === "SPORE FAN",
+          "long-range adaptation",
+        );
+        foe.n = unit(add(n, forward, 3 / w.r));
+        run(foe, 69);
+        check(w.list("shot").length === 14, "commit to announced fan");
         clearImpacts();
         particles = [];
         hit = bonusTime = flash = 0;

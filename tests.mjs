@@ -320,3 +320,20 @@ test("each creature telegraphs its opening and releases the pose on recovery", (
     ),
   );
 });
+
+import { bossPattern, canCommit } from "./tactics.ts";
+test("boss teaches the sequence, adapts after the first cycle and limits summons", () => {
+  assert.deepEqual(
+    [0, 1, 2].map((i) => bossPattern(i, 8, 0, 0)),
+    [0, 1, 2],
+  );
+  assert.equal(bossPattern(3, 4, 2, 2), 0);
+  assert.equal(bossPattern(3, 8, 2, 2), 1);
+  assert.equal(bossPattern(4, 8, 1, 2), 0);
+  assert.equal(bossPattern(5, 8, 0, 0), 2);
+  assert.equal(bossPattern(5, 8, 0, 2), 1);
+  assert.equal(canCommit(2, 1, true), false);
+  assert.equal(canCommit(3, 1, false), true);
+  assert.equal(canCommit(1, 2, true), false);
+  assert.equal(canCommit(0, 3, false), false);
+});
