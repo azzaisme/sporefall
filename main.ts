@@ -89,8 +89,7 @@ import {
   save,
   defaults,
   prefs as opt,
-  tone,
-  sound,
+  clickSound,
   scoreMusic,
   flourish,
 } from "./audio";
@@ -236,8 +235,7 @@ function activate(perfect = false) {
   pip(perfect ? "perfect" : "overdrive");
   ammo[gun] = cap();
   reload = cool = dash = 0;
-  tone(392, 0.42, 1568, "triangle");
-  tone(587, 0.55, 1174);
+  playCue("drive", 0.72);
   puff(add(eye, aim, 2), "#ffdc56");
 }
 function link() {
@@ -246,7 +244,7 @@ function link() {
     return;
   }
   if (drive.link()) activate();
-  else tone(220 * drive.chain, 0.22, 330 * drive.chain);
+  else playCue("chain", 0.55, 0, 1 + (drive.chain - 1) * 0.12);
 }
 function reset() {
   resetRadio();
@@ -340,7 +338,7 @@ function view() {
 function earn(m: number) {
   money += m;
   earned += m;
-  if (!payoutTime) tone(690, 0.18, 1310);
+  if (!payoutTime) playCue("cash", 0.46);
   collected += m;
   payoutTime = 0.85;
 }
@@ -505,7 +503,7 @@ function damage(
     o.kill();
     if (o.t !== "ore") {
       puff(o.pos, "#ff6f80");
-      tone(245, 0.21, 33, "triangle");
+      playCue("break", 0.72);
     }
   }
   if (o.t === "crown" && o.owner && o.owner.hp > 0) {
@@ -558,7 +556,7 @@ function damage(
     else {
       const connected = w.list("tendril").length;
       say(connected ? "One tendril left" : "Heart unlocked", 1.65);
-      tone(connected ? 310 : 465, 0.45, connected ? 155 : 930, "sine");
+      playCue(connected ? "vine" : "unlock", 0.72);
     }
     drop(o, o.t == "node" ? 12 : 10);
   } else if (o.t == "pod") {
@@ -645,14 +643,13 @@ function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
     snapTried = false;
     reloadLength = reload = [1.15, 1.35, 1.5][gun] * (1 - rank[3] * 0.18);
-    tone(180, 0.19, 440, "square", 0.05);
+    playCue("load", 0.33);
   }
 }
 function reward(text: string) {
   bonus = text;
   bonusTime = 0.88;
-  tone(587, 0.18, 1174, "triangle");
-  tone(880, 0.28, 1760);
+  playCue("reward", 0.72);
 }
 function reloadPressed() {
   if (!reload) {
@@ -672,7 +669,7 @@ function equip(i: number) {
     gun = i;
     reload = 0;
     kick = 0.17;
-    tone(175, 0.12, 332);
+    playCue("equip", 0.72);
   }
 }
 function shoot() {
@@ -687,7 +684,7 @@ function shoot() {
       laser = drive.active ? 0.05 : 0.1;
       let { obj, p, slot } = ray(eye, aim, 9);
       spark(muzzle, p, "#43ffee");
-      tone(142, 0.16, 236, "triangle", 0.13);
+      playCue("mine", 0.21);
       if (obj)
         damage(
           obj,
@@ -820,7 +817,7 @@ function spawn(group: string, script = false, opening = false) {
       }
     }
   }
-  tone(75, 0.6, 155, "triangle");
+  playCue("spawn", 0.72);
 }
 function move(q: Vec, dir: Vec, amount: number, radius: number) {
   const count = Math.max(
@@ -858,7 +855,7 @@ function pulse(o: Item) {
   const a = new Item(w, "ring", o.n, pink);
   a.mult = o.mult;
   a.place(0.21);
-  tone(130, 0.46, 37, "triangle");
+  playCue("pulse", 0.72);
 }
 function attack(o: Item) {
   const i = o.i;
@@ -866,14 +863,14 @@ function attack(o: Item) {
     spit(o, o.goal);
     o.volley = 2;
     o.follow = 0.26;
-    tone(620, 0.23, 225, "triangle");
+    playCue("spit", 0.48);
   } else if (i === 4) {
     const rage = o.hp < o.max / 2;
     if (o.turn % 3 === 2) spawn("00", o.script);
     else if (o.turn % 3 === 1) {
       const count = rage ? 3 : 2;
       for (let j = -count; j <= count; j++) spit(o, o.goal, j * 0.21);
-      tone(390, 0.34, 60, "triangle");
+      playCue("volley", 0.72);
     } else {
       pulse(o);
       if (rage) o.follow = 0.88;
@@ -886,7 +883,7 @@ function attack(o: Item) {
     o.stage = 1;
     o.vel = o.n.clone();
     o.interrupted = o.connected = false;
-    tone(i === 2 ? 540 : 140, 0.42, i === 2 ? 990 : 40, "triangle");
+    playCue(i === 2 ? "leap" : "charge", 0.72);
   }
   o.recovery = 0.34;
   o.turn++;
@@ -906,7 +903,7 @@ function enemy(o: Item, dt: number) {
       o.volley--;
       o.recovery = 0.34;
       if (o.volley) o.follow = 0.26;
-      tone(530 + o.volley * 45, 0.2, 180, "triangle");
+      playCue("spit", 0.48);
     } else if (i === 4) pulse(o);
   }
   if (o.age < 1) {
@@ -968,7 +965,7 @@ function enemy(o: Item, dt: number) {
           ? add(eye, n, -0.48)
           : n.clone();
     o.wind = windup[i];
-    tone(325 + i * 45, 0.23, 690, "triangle", 0.085);
+    playCue("warning", 0.52, 0, 1 + i * 0.12);
   } else {
     if (o.stun > 0.58)
       o.n = move(o.n, o.vel, (dt * 15 * (o.stun - 0.58)) / 0.2, r);
@@ -1235,7 +1232,7 @@ function interact() {
       delay = 2;
       w.alarm += 8;
       say("Hold the area   /   Wave incoming");
-      tone(55, 1, 200);
+      playCue("harvest", 0.72);
     } else if (!ready())
       confirmAction("Abort harvest?", () => {
         battle = -1;
@@ -1248,7 +1245,7 @@ function interact() {
     wave = escape = 0;
     pip("beacon");
     say("Defend the rescue cradle");
-    tone(220, 1, 64);
+    playCue("beacon", 0.72);
     let a = new Item(w, "ship", w.list("beacon")[0].n);
     a.place(14);
   }
@@ -1294,7 +1291,7 @@ function complete() {
     ][tier],
     5,
   );
-  tone(120, 2, 29);
+  playCue("heart", 0.72);
   puff(a.pos, "#ff4e94");
 }
 function launch(i: number) {
@@ -1331,7 +1328,7 @@ function launch(i: number) {
     hoop.setLocalScale(1.95, 1.95, 1.95);
     return { at, lane, hoop };
   });
-  tone(72, 1.5, 578);
+  playCue("launch", 0.72);
   resume();
 }
 let gates: { at: number; lane: number; hoop: pc.Entity }[] = [],
@@ -1359,9 +1356,9 @@ function transit(dt: number, x: number, z: number) {
     if (eye.distance(gate.hoop.getPosition()) <= 1.95) {
       rings++;
       pickup = 0.42;
-      tone([440, 554, 659][rings - 1], 0.35, [880, 1108, 1318][rings - 1]);
+      playCue("ring", 0.75, 0, [1, 1.26, 1.498][rings - 1]);
       shield = Math.min(maxShield(), shield + 8);
-    } else tone(165, 0.15, 90, "triangle");
+    } else playCue("miss", 0.43);
     gate.hoop.destroy();
   }
   if (t >= 1) {
@@ -1378,7 +1375,7 @@ function transit(dt: number, x: number, z: number) {
           ? "   /   Perfect flight   •   Overdrive"
           : "   /   Touchdown"),
     );
-    tone(160, 0.6, 28);
+    playCue("land", 0.72);
   }
 }
 let slide = 0,
@@ -1536,7 +1533,7 @@ function tick(dt: number) {
     reload = Math.max(0, reload - dt);
     if (!reload) {
       ammo[gun] = cap();
-      tone(480, 0.13, 196);
+      playCue("ready", 0.72);
     }
   }
   if (since > [3, 5, 6][difficulty])
@@ -1573,7 +1570,7 @@ function tick(dt: number) {
       slide = 0;
     }
     rebound = jump = 0;
-    tone(carry ? 210 : 136, 0.25, carry ? 660 : 393);
+    playCue("jump", 0.6, 0, carry ? 1.35 : 1);
   }
   low += clamp((slide ? 1 : 0) - low, -dt * 8, dt * 9);
   if (slide || carry) {
@@ -1700,7 +1697,7 @@ function tick(dt: number) {
     ending = 0.001;
     state = "ending";
     hud.innerHTML = "";
-    tone(75, 3, 440);
+    playCue("escape", 0.72);
   } else if (ready() && hold >= 2.2) complete();
 }
 let actions: (() => void)[] = [],
@@ -1728,8 +1725,7 @@ function screen(id: string, title: string, body: () => string, wide = false) {
   menu.querySelectorAll("button").forEach(
     (b, i) =>
       (b.onclick = () => {
-        sound();
-        tone(560, 0.085, 830, "sine", 0.09);
+        clickSound();
         actions[i]();
       }),
   );
@@ -2046,7 +2042,7 @@ function credits() {
     "credits",
     "Credits",
     () =>
-      "<p>SPOREFALL • Contract 07<br>Original procedural geometry, graphics and sound design created with OpenAI Codex. Pip’s voice was synthesized with Kokoro-82M.</p><p>PlayCanvas Engine · MIT<br>Barlow Condensed & Space Grotesk · SIL OFL<br>License files included in the build.</p>" +
+      "<p>SPOREFALL • Contract 07<br>Original procedural geometry and graphics created with OpenAI Codex.<br>ElevenLabs generated the music, effects and Pip’s voice (Lily).</p><p>PlayCanvas Engine · MIT<br>Barlow Condensed & Space Grotesk · SIL OFL<br>License files included in the build.</p>" +
       btn("Back", title, true),
   );
 }
@@ -2096,7 +2092,7 @@ function shop(tab: number) {
                 shield = maxShield();
               }
               if (i >= 12) equip(i - 11);
-              tone(380, 0.23, 890);
+              playCue("upgrade", 0.72);
               shop(tab);
             },
             false,
@@ -2238,7 +2234,7 @@ function results(win: boolean) {
     save("history", record);
   }
   conclusion(win);
-  tone(win ? 390 : 166, 1.7, win ? 784 : 28);
+  playCue(win ? "win" : "loss", 0.72);
   screen(
     "results",
     win ? "Contract complete" : "Suit offline",
@@ -2384,7 +2380,7 @@ window.onkeydown = (e) => {
       +keys.has("KeyD") - +keys.has("KeyA"),
     );
     vel = mul(dir.lengthSq() ? unit(dir) : forward, 19);
-    tone(323, 0.25, 56, "triangle");
+    playCue("dash", 0.72);
   }
 };
 window.onkeyup = (e) => keys.delete(logical(bindings, e.code));

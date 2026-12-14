@@ -60,7 +60,7 @@ Run `node gems.mjs` and `REDUCED=1 node gems.mjs` against the dev server to chec
 
 A white hit marker confirms contact, gold highlights weak spots and a wider gold cross confirms a defeat. The Scatter Drill combines hits on each creature into one damage number. Defeated enemies stop blocking shots immediately. Their shells collapse and shed glowing spores as the loot becomes available.
 
-The music adds arpeggios in flight, percussion during waves and a faster pulse at extraction. The game synthesizes and caches short sounds locally. Use Effects to adjust combat volume independently of music. Reduced motion suppresses bright contact pulses and flying shell pieces and softens the collapse.
+The music crossfades between exploration, flight, combat and rescue. Each scene has a 32-second instrumental loop. The mix dips under Pip’s radio dialogue. Use Effects to adjust combat volume independently of music. Reduced motion suppresses bright contact pulses and flying shell pieces and softens the collapse.
 
 Run `node combat.mjs` with the dev server active for the opening hit, defeat and cleanup test. Use `REDUCED=1 node combat.mjs` to check the reduced-motion variant.
 
@@ -111,9 +111,15 @@ Settings include quality, field of view, sensitivity, Y inversion, audio levels,
 - `node crown.mjs`, `node endurance.mjs`, `node mapcheck.mjs` and `node score.mjs` cover boss and heart mechanics, movement and rebinding, map layout and offline Web Audio rendering.
 - `npm run pack` builds and archives release/sporefall-itch.zip with the system zip utility. Upload that ZIP as an HTML game, allow pointer lock and fullscreen, and test privately at 1280 × 720 before publication. No network dependencies after loading.
 
+## Sound production
+
+The game ships with all audio. Playing, testing and deploying it require no ElevenLabs account. The 23 radio messages use Lily, with a single door knock repeated in the opening and ending. The other 49 effects and four music loops are in `public/sound`.
+
+For new takes, install FFmpeg and set `ELEVENLABS_API_KEY` in the shell or ignored local `.env`. Use Node 24.22 or later. Run `npm run audio` for a local plan. The commands `npm run audio -- preview` (Pip’s dash line) and `npm run audio -- all` (all missing takes) spend credits. Raw takes are cached by input hash in `release/takes` on the production machine. A fresh checkout has no raw cache and will regenerate everything if you run the full command. Keep that cache when remixing. The generator validates the encoded clips before replacing the public files.
+
 ## Source map
 
-The main module owns input, simulation at 60 fixed steps per simulated second, enemy actions, UI and rendering. World builds persistent planets, surface heights and simplified distant geometry. Art builds meshes and a shader using a generated noise texture. Sky draws the background. Rules holds seed, graph, encounters and economy data. Audio synthesizes sound and saves local preferences.
+The main module owns input, simulation at 60 fixed steps per simulated second, enemy actions, UI and rendering. World builds persistent planets, surface heights and simplified distant geometry. Art builds meshes and a shader using a generated noise texture. Sky draws the background. Rules holds seed, graph, encounters and economy data. Audio plays the bundled recordings and saves local preferences.
 
 See QA_REPORT.md and IMPLEMENTATION_STATUS.md for evidence and open work. See CREDITS.md for licensing.
 

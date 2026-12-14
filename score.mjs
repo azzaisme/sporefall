@@ -23,7 +23,7 @@ try {
       }
     };
     const music = await import("/audio.ts");
-    music.sound();
+    await music.sound();
     for (let i = 1; i < 120; i++) {
       const second = i / 10;
       offline.suspend(second).then(() => {

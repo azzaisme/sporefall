@@ -9,13 +9,15 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node browser.mjs",
     "pack": "npm run build && mkdir -p release && cd dist && zip -q -r -FS ../release/sporefall-itch.zip .",
-    "test:contract": "node contract.mjs"
+    "test:contract": "node contract.mjs",
+    "audio": "node --env-file-if-exists=.env generate-audio.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.82.0",
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/space-grotesk": "5.3.1",
     "playcanvas": "2.24.4"
