@@ -1,0 +1,252 @@
+import { add, sub, mul, cross, unit, v, tau, type Vec } from "./art";
+import { make, type Item } from "./world";
+import { playCue, prefs } from "./audio";
+
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const colors = [0xff6924, 0xb3ff41, 0xff388e, 0xffac4a, 0xff345e];
+type Burst = {
+  p: Vec;
+  n: Vec;
+  age: number;
+  color: string;
+  scale: number;
+  vel: Vec[];
+};
+const bursts: Burst[] = [];
+let lastImpact = -1;
+export function impact(
+  p: Vec,
+  n: Vec,
+  eye: Vec,
+  right: Vec,
+  weak: boolean,
+  stone: boolean,
+  electric: boolean,
+  time: number,
+) {
+  const audible = lastImpact !== time;
+  lastImpact = time;
+  const delta = sub(p, eye);
+  if (audible)
+    playCue(
+      stone ? "stone" : weak ? "weak" : "shell",
+      stone ? 0.36 : weak ? 0.8 : 0.6,
+      unit(delta).dot(right),
+    );
+  spray(
+    p,
+    n,
+    electric ? "#6cffff" : stone ? "#ffbd82" : weak ? "#ffdc47" : "#ff6839",
+    stone ? 0.58 : weak ? 1.3 : 0.92,
+  );
+}
+function spray(p: Vec, n: Vec, color: string, scale: number) {
+  if (bursts.length >= 24) bursts.shift();
+  const vel = [];
+  for (
+    let j = 0;
+    j < (prefs["Reduced motion"] ? 3 : Math.ceil(11 * scale));
+    j++
+  ) {
+    const d = unit(
+      v(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5),
+    );
+    vel.push(add(mul(d, scale * (2 + Math.random() * 5)), n, 1.5));
+  }
+  bursts.push({ p: p.clone(), n, age: 0, color, scale, vel });
+}
+
+// Only visual ownership survives the lethal hit. AI, collision, drops and
+// encounter completion all see a dead enemy on the original simulation tick.
+class Collapse {
+  age = 0;
+  split = false;
+  parts: { e: Item["e"]; velocity: Vec; spin: number }[] = [];
+  base: Vec;
+  dir: Vec;
+  roll: number;
+  duration: number;
+  constructor(
+    public foe: Item,
+    eye: Vec,
+    right: Vec,
+  ) {
+    foe.hp = 0;
+    this.base = foe.e.getPosition().clone();
+    const away = sub(foe.pos, eye);
+    this.dir = unit(add(away, foe.n, -away.dot(foe.n)));
+    this.roll = away.dot(right) > 0 ? 1 : -1;
+    this.duration = [0.54, 0.65, 0.59, 0.78, 1][foe.i];
+    playCue(
+      foe.i >= 3 ? "heavy" : "shatter",
+      0.97 / (1 + away.length() * 0.024),
+      unit(away).dot(right),
+      [1.1, 1.23, 0.93, 0.88, 0.74][foe.i],
+    );
+  }
+  update(dt: number) {
+    const o = this.foe,
+      t = (this.age += dt) / this.duration,
+      r = o.rad;
+    if (t >= 1) {
+      this.dispose();
+      return false;
+    }
+    const strength = prefs["Reduced motion"] ? 0.16 : 1;
+    const spring = 1 - Math.pow(1 - clamp(t * 3), 3);
+    const fall = clamp((t - 0.22) / 0.55);
+    const center = add(
+      this.base,
+      this.dir,
+      r * strength * (spring * 0.7 + t * 0.5),
+    );
+    const lift =
+      r * strength * (0.58 * Math.sin(Math.PI * clamp(t * 1.6)) - 0.18 * fall);
+    o.e.setPosition(add(center, o.n, lift));
+    o.e.lookAt(add(o.e.getPosition(), this.dir), o.n);
+    o.e.rotateLocal(
+      strength * (spring * 34 - fall * 61),
+      0,
+      strength * this.roll * fall * 74,
+    );
+    o.gait.set([0, 0, spring, (1 - spring) * 0.65 * strength]);
+    const scale = 1 + 0.12 * spring - 0.38 * fall;
+    o.e.setLocalScale(scale, scale * (1 - 0.6 * fall), scale);
+    o.e.render!.meshInstances[0].setParameter(
+      "rupture",
+      clamp((t - 0.16) / 0.75),
+    );
+    if (t > 0.23 && !this.split) {
+      this.split = true;
+      const axis = unit(cross(o.n, this.dir));
+      const p = add(center, o.n, r + lift);
+      spray(p, o.n, "#" + colors[o.i].toString(16), 1.4);
+      if (!prefs["Reduced motion"]) {
+        const count = o.i >= 3 ? 10 : 6;
+        for (let j = 0; j < count; j++) {
+          const a = (tau * j) / count;
+          const d = add(mul(axis, Math.cos(a)), this.dir, Math.sin(a));
+          const e = make("flake", colors[o.i], o.w.root);
+          e.setPosition(add(p, d, r * 0.44));
+          this.parts.push({
+            e,
+            velocity: add(
+              mul(d, 2 + Math.random() * 2),
+              o.n,
+              1 + Math.random() * 3,
+            ),
+            spin: 180 + Math.random() * 460,
+          });
+        }
+      }
+    }
+    for (const { e, velocity, spin } of this.parts) {
+      velocity.addScaled(o.n, -17 * dt);
+      e.setPosition(add(e.getPosition(), velocity, dt));
+      e.rotateLocal(spin * dt, spin * dt * 0.4, dt * 90);
+      const s = r * clamp((1 - t) * 2.7);
+      e.setLocalScale(s, s, s);
+    }
+    return true;
+  }
+  dispose() {
+    this.foe.e.destroy();
+    for (const part of this.parts) part.e.destroy();
+  }
+}
+let bodies: Collapse[] = [];
+export function collapse(o: Item, eye: Vec, right: Vec) {
+  if (bodies.length >= 8) bodies.shift()!.dispose();
+  bodies.push(new Collapse(o, eye, right));
+}
+export function clearImpacts() {
+  for (const b of bodies) b.dispose();
+  bodies = [];
+  bursts.length = 0;
+  lastImpact = -1;
+}
+export function tickImpacts(dt: number) {
+  bodies = bodies.filter((b) => b.update(dt));
+  for (let j = bursts.length - 1; j >= 0; j--)
+    if ((bursts[j].age += dt) > 0.32) bursts.splice(j, 1);
+}
+export const impactCounts = () => [
+  bodies.length,
+  bursts.length,
+  bodies.reduce((sum, b) => sum + b.parts.length, 0),
+];
+export function impactLights() {
+  if (prefs["Reduced motion"]) return [];
+  return bursts
+    .filter((b) => b.age < 0.13)
+    .slice(-3)
+    .map((b) => {
+      const c = parseInt(b.color.slice(1), 16);
+      return {
+        p: b.p,
+        r: b.scale * (1 - b.age / 0.13) * 1.85,
+        c: [c >> 16, (c >> 8) & 255, c & 255].map(
+          (x) => ((1 - b.age / 0.13) * x) / 85,
+        ),
+      };
+    });
+}
+export function drawImpacts(
+  ctx: CanvasRenderingContext2D,
+  eye: Vec,
+  aim: Vec,
+  project: (p: Vec) => Vec,
+) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const { p, n, age, color, scale, vel } of bursts) {
+    const delta = sub(p, eye);
+    if (delta.dot(aim) < 0.45) continue;
+    const point = project(p),
+      fade = 1 - age / 0.32;
+    const size = Math.min(
+      78,
+      (ctx.canvas.height * scale * 0.38) / delta.length(),
+    );
+    if (!prefs["Reduced motion"] && age < 0.13) {
+      ctx.globalAlpha = 0.9 * (1 - age / 0.13);
+      const g = ctx.createRadialGradient(
+        point.x,
+        point.y,
+        0,
+        point.x,
+        point.y,
+        size,
+      );
+      g.addColorStop(0, "#ffffeb");
+      g.addColorStop(0.26, color);
+      g.addColorStop(1, "transparent");
+      ctx.fillStyle = g;
+      ctx.fillRect(point.x - size, point.y - size, size * 2, size * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, size * (0.22 + age * 6), 0, tau);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fade;
+    for (const d of vel) {
+      const at = (t: number) =>
+        add(add(p, d, (1 - Math.exp(-4 * t)) * 0.25), n, -4 * t * t);
+      const head = at(age + 0.026);
+      if (sub(head, eye).dot(aim) < 0.25) continue;
+      const a = project(head),
+        b = project(at(Math.max(0, age - 0.03 * fade)));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1 + fade * 2;
+      ctx.stroke();
+      ctx.strokeStyle = "#fffbe2";
+      ctx.lineWidth = fade;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}

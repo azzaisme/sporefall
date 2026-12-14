@@ -1,3 +1,11 @@
+# SPOREFALL 0.13.0 · Shellbreak
+
+The Rivet Carbine cracks, the Scatter Drill thumps and the Arc Driver leaves an electric tail. Listen for the higher chime on weak spots and a deeper crunch when a heavy creature falls.
+
+Contact sparks light up nearby surfaces. The Scatter Drill combines pellet damage on each target into one number. A wide gold cross confirms a kill.
+
+Enemies recoil, fold their legs and break into glowing shell fragments. Large enemies take longer to collapse. Loot and kill credit arrive immediately. Reduced motion keeps the feedback with fewer sparks, softer movement and no flying pieces.
+
 # SPOREFALL 0.12.0 · Counterplay
 
 Watch the creature brace and open its jaws. When its warning turns cyan, dash into it with Q. A counter interrupts the attack, restores up to 12 shield and refreshes your dash. Survivors get knocked back and stunned.

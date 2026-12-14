@@ -1,10 +1,18 @@
-# SPOREFALL · 0.12.0
+# SPOREFALL · 0.13.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Combat feedback
+
+A white hit marker confirms contact, gold highlights weak spots and a wider gold cross confirms a defeat. The Scatter Drill combines hits on each creature into one damage number. Defeated enemies stop blocking shots immediately. Their shells collapse and shed glowing spores as the loot becomes available.
+
+The game synthesizes and caches short sounds locally. Use Effects to adjust combat volume independently of music. Reduced motion suppresses bright contact pulses and flying shell pieces and softens the collapse.
+
+Run `node combat.mjs` with the dev server active for the opening hit, defeat and cleanup test. Use `REDUCED=1 node combat.mjs` to check the reduced-motion variant.
 
 ## Counter timing
 

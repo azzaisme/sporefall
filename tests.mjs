@@ -96,3 +96,17 @@ test("counter ends on impact and quick reload accepts only the highlighted inter
     false,
   ]);
 });
+
+import { lengths, synth, rate } from "./combat-audio.ts";
+test("combat sounds have bounded peaks, distinct waveforms and clean tails", () => {
+  const prints = new Set();
+  for (const cue of Object.keys(lengths)) {
+    const pcm = synth(cue);
+    assert.equal(pcm.length, Math.ceil(rate * lengths[cue]));
+    assert.ok(pcm.every((v) => Number.isFinite(v) && Math.abs(v) < 0.77));
+    assert.ok(pcm.some((v) => Math.abs(v) > 0.15));
+    assert.ok(Math.abs(pcm[0]) < 1e-6 && Math.abs(pcm.at(-1)) < 0.003);
+    prints.add(pcm.slice(0, 2048).reduce((a, x) => a + Math.abs(x), 0));
+  }
+  assert.equal(prints.size, Object.keys(lengths).length);
+});

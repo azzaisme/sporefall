@@ -36,13 +36,15 @@ export function init(a: pc.Application) {
     },
     vertexGLSL: `
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
- uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+ uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
  if(surface.x==6.){
  float a=crawl*.066+dot(local,vec3(.71,.155,.33));
  local+=vec3(.125*sin(a),.18*cos(a*.91),.19*sin(a*.41));}
  if(surface.x>=10.&&surface.x<16.){
+ float fold=smoothstep(.0,.56,rupture)*(1.-smoothstep(.0,.79,local.y));
+ local.x*=1.-.42*fold;local.y+=.62*fold;
  float phase=surface.x*3.14159+gait.x;
  float weight=(1.-smoothstep(.04,.89,local.y))*gait.y;
  local.y+=max(0.,sin(phase))*.22*weight;
@@ -57,7 +59,7 @@ export function init(a: pc.Application) {
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
- uniform float beat; uniform float rounds;
+ uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -130,6 +132,11 @@ export function init(a: pc.Application) {
  int segment=int(mod(kind-20.+.1,7.));
  result=((mask>>segment)&1)==1?(rounds<5.?vec3(1.,.17,.08):vec3(.11,.96,1.)):vec3(.01,.06,.095);
  }
+ if(rupture>0.){
+ float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
+ if(seam<0.) discard;
+ result+=vec3(1.,.14,.025)*(1.-smoothstep(.0,.095,seam));
+ }
  if(dist>32.)result=mix(result,vec3(.2,.108,.31),min(.39,(dist-32.)*.0015));
  gl_FragColor=vec4(result,1./(1.+dist*.15));}
 `,
@@ -171,6 +178,7 @@ export function init(a: pc.Application) {
     data[4 * i + 3] = 255;
   }
   texture.unlock();
+  mat.setParameter("rupture", 0);
   mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);
   mat.cull = pc.CULLFACE_NONE;
@@ -587,7 +595,17 @@ export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
   g.kind = t == "rock" ? 1 : t == "gun" ? 3 : t == "ore" ? 4 : 2;
-  if (t == "ore") {
+  if (t === "flake") {
+    g.tube(p(-0.22), p(0.05), 0.008, 0.123, 0x611746, 0.05, 4).tube(
+      p(0.05),
+      p(0.18),
+      0.123,
+      0.003,
+      i,
+      0.95,
+      4,
+    );
+  } else if (t == "ore") {
     for (let j = 0; j < 11; j++) {
       let a = j * 2.4,
         b = j ? 0.44 : 0,

@@ -43,7 +43,13 @@ export function tone(
   vol = 0.18,
   music = false,
 ) {
-  if (!ac || voices >= 28) return;
+  if (
+    !ac ||
+    voices >= 28 ||
+    !prefs.Master ||
+    !(music ? prefs.Music : prefs.Effects)
+  )
+    return;
   let n = ac.currentTime,
     o = ac.createOscillator(),
     g = ac.createGain(),
@@ -54,7 +60,7 @@ export function tone(
   g.gain.setValueAtTime(0.00001, n);
   g.gain.linearRampToValueAtTime(amp, n + (music ? 0.15 : 0.005));
   g.gain.exponentialRampToValueAtTime(0.00001, n + len);
-  o.connect(g).connect(ac.destination);
+  o.connect(g).connect(output());
   o.start();
   o.stop(n + len);
   voices++;
@@ -71,4 +77,47 @@ export function song(tier: number, battle: boolean) {
   tone(f * [4, 6, 8, 9, 12, 8, 6, 3][seq % 8], 1.5, f * 4, "sine", 0.065, true);
   if (battle || tier > 1) tone(125, 0.28, 33, "sine", 0.27, true);
   seq++;
+}
+
+import { synth, rate, type Cue } from "./combat-audio.ts";
+const samples = new Map<Cue, AudioBuffer>();
+let bus: DynamicsCompressorNode | undefined;
+let activeCues = 0;
+function output() {
+  if (!bus) {
+    bus = ac.createDynamicsCompressor();
+    bus.threshold.value = -10;
+    bus.knee.value = 10;
+    bus.ratio.value = 8;
+    bus.attack.value = 0.002;
+    bus.release.value = 0.094;
+    bus.connect(ac.destination);
+  }
+  return bus;
+}
+export function playCue(name: Cue, volume = 1, pan = 0, pitch = 1) {
+  if (!ac || activeCues >= 22 || !prefs.Master || !prefs.Effects) return;
+  let buffer = samples.get(name);
+  if (!buffer) {
+    const pcm = synth(name);
+    buffer = ac.createBuffer(1, pcm.length, rate);
+    buffer.copyToChannel(pcm, 0);
+    samples.set(name, buffer);
+  }
+  const src = ac.createBufferSource(),
+    level = ac.createGain(),
+    stereo = ac.createStereoPanner();
+  src.buffer = buffer;
+  src.playbackRate.value = pitch * (0.965 + 0.07 * Math.random());
+  level.gain.value = (volume * prefs.Master * prefs.Effects) / 10000;
+  stereo.pan.value = Math.max(-0.88, Math.min(0.88, pan));
+  src.connect(level).connect(stereo).connect(output());
+  activeCues++;
+  src.onended = () => {
+    activeCues--;
+    src.disconnect();
+    level.disconnect();
+    stereo.disconnect();
+  };
+  src.start();
 }

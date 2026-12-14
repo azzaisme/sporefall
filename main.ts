@@ -44,7 +44,25 @@ import {
 } from "./art";
 import { make, universe, Item, World } from "./world";
 import { Optics } from "./sky";
-import { read, save, defaults, prefs as opt, tone, sound, song } from "./audio";
+import {
+  impact,
+  collapse,
+  clearImpacts,
+  tickImpacts,
+  drawImpacts,
+  impactLights,
+  impactCounts,
+} from "./impacts";
+import {
+  playCue,
+  read,
+  save,
+  defaults,
+  prefs as opt,
+  tone,
+  sound,
+  song,
+} from "./audio";
 const $ = (s: string) => document.querySelector(s) as HTMLElement,
   canvas = $("#game") as HTMLCanvasElement,
   fx = $("#fx") as HTMLCanvasElement,
@@ -189,6 +207,9 @@ function link() {
   else tone(220 * drive.chain, 0.22, 330 * drive.chain);
 }
 function reset() {
+  weakHit = 0;
+  impactsThisTick.clear();
+  clearImpacts();
   drive = new Drive();
   bonusTime = stride = landing = finish = 0;
   snapTried = false;
@@ -295,9 +316,15 @@ function hurt(d: number) {
   taken += Math.min(d, hp + shield);
   hp = Math.max(0, hp - Math.max(0, d - shield));
   shield = Math.max(0, shield - d);
-  tone(98, 0.36, 24, "sawtooth");
+  playCue("shield", 0.92);
 }
-function damage(o: Item, d: number, crit = false) {
+let weakHit = 0;
+// A scatter volley generates one readable total for each creature it hits.
+const impactsThisTick = new Map<
+  Item,
+  { sum: number; label?: (typeof particles)[number] }
+>();
+function damage(o: Item, d: number, crit = false, contact?: Vec) {
   if (!isFinite(o.hp) || o.hp <= 0) return;
   if (o.t == "enemy") {
     if (
@@ -309,19 +336,42 @@ function damage(o: Item, d: number, crit = false) {
     )
       d *= 0.45;
     if (crit || (o.i == 4 && o.timer > 1.3)) d *= 1.5;
+    if (crit) weakHit = 0.15;
+    if (!impactsThisTick.has(o))
+      impact(
+        contact ?? o.pos,
+        o.n,
+        eye,
+        right,
+        crit,
+        false,
+        gun === 2,
+        elapsed,
+      );
     dealt += Math.min(d, o.hp);
     o.recoil = 1;
     hit = 0.12;
   }
   o.hp -= d;
-  if (opt["Damage numbers"])
-    spark(
-      o.pos,
-      add(o.pos, o.n, 1.45),
-      crit ? "#ffd377" : "white",
-      String(Math.round(d)),
-      0.46,
-    );
+  const prior = impactsThisTick.get(o);
+  if (prior) {
+    prior.sum += d;
+    if (prior.label) {
+      prior.label.s = String(Math.round(prior.sum));
+      if (crit) prior.label.c = "#ffd377";
+    }
+  } else {
+    const index = particles.length;
+    if (opt["Damage numbers"])
+      spark(
+        o.pos,
+        add(o.pos, o.n, 1.45),
+        crit ? "#ffd377" : "white",
+        String(Math.round(d)),
+        0.46,
+      );
+    impactsThisTick.set(o, { sum: d, label: particles[index] });
+  }
   if (o.hp > 0) {
     if (o.t == "ore") {
       let k = 0.7 + (0.3 * o.hp) / o.max;
@@ -329,9 +379,12 @@ function damage(o: Item, d: number, crit = false) {
     }
     return;
   }
-  o.kill();
-  puff(o.pos, o.t == "ore" ? "#43fff5" : "#ff6f80");
-  tone(245, 0.21, 33, "triangle");
+  if (o.t === "enemy") collapse(o, eye, right);
+  else {
+    o.kill();
+    puff(o.pos, o.t === "ore" ? "#43fff5" : "#ff6f80");
+    tone(245, 0.21, 33, "triangle");
+  }
   if (o.t == "ore") {
     mined++;
     link();
@@ -471,14 +524,12 @@ function shoot() {
   cool = (drive.active ? 0.66 : 1) / [8, 1.45, 2.5][gun] / (1 + rank[1] * 0.15);
   kick = [0.08, 0.23, 0.14][gun];
   burst = 0.07;
-  tone(
-    [258, 112, 980][gun],
-    gun == 1 ? 0.34 : 0.16,
-    37,
-    gun == 2 ? "triangle" : "sawtooth",
-    0.19,
+  playCue(
+    gun === 0 ? "rivet" : gun === 1 ? "scatter" : "arc",
+    gun === 1 ? 1.08 : 0.86,
+    0.055,
+    drive.active ? 1.1 : 1,
   );
-  tone(99, 0.14, 32);
   let good = false;
   for (let i = 0; i < (gun == 1 ? 8 : 1); i++) {
     let a = i * 2.4 + shots * 0.73,
@@ -494,6 +545,8 @@ function shoot() {
       "",
       gun == 2 ? 0.16 : 0.066,
     );
+    if (i === 0 && dist < [45, 20, 28][gun] && obj?.t !== "enemy")
+      impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed);
     if (!obj) continue;
     let base = [14, 9, 35][gun] * (1 + 0.2 * rank[0]);
     if (obj.t == "enemy") good = true;
@@ -507,6 +560,7 @@ function shoot() {
             ? 1
             : 1 - 0.25 * clamp((dist - 30) / 15)),
       obj.t == "enemy" && sub(p, obj.pos).dot(obj.n) > 0.44 * obj.rad,
+      p,
     );
     if (gun == 2 && obj.t == "enemy") {
       let left = 2;
@@ -908,6 +962,7 @@ function complete() {
 }
 function launch(i: number) {
   if (!w.links.includes(i) || battle >= 0) return;
+  clearImpacts();
   for (let a of w.items)
     if (a.hp > 0 && a.magnet) {
       if (a.t == "loot") earn(a.i);
@@ -997,6 +1052,9 @@ function tick(dt: number) {
   dash -= dt;
   dashing -= dt;
   jump -= dt;
+  impactsThisTick.clear();
+  tickImpacts(dt);
+  weakHit -= dt;
   hit -= dt;
   burst -= dt;
   flash -= dt;
@@ -1073,7 +1131,7 @@ function tick(dt: number) {
         puff(o.pos, "#65fff0");
         damage(o, drive.active ? 150 : 100);
       } else damage(o, drive.active ? 90 : 55);
-      tone(172, 0.19, 38, "sawtooth", 0.16);
+      playCue("smash", 0.82);
     }
   }
   if (keys.has("Space") && near("pad") && battle < 0) {
@@ -1165,6 +1223,7 @@ function btn(
   );
 }
 function title() {
+  clearImpacts();
   paused = false;
   screen(
     "title",
@@ -1177,7 +1236,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.12</footer>",
+      " &nbsp; / &nbsp; V 0.13</footer>",
   );
 }
 function newSeed() {
@@ -1871,6 +1930,7 @@ function draw() {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
+  if (!flight) drawImpacts(ctx, eye, aim, project);
   for (let a of particles) {
     if (sub(a.a, eye).dot(aim) < 0) continue;
     let u = project(a.a),
@@ -2005,14 +2065,19 @@ function draw() {
       ctx.fillRect(x - 67 + 130 * f, y + 28, 4, 16);
     }
     if (bonusTime > 0) label(bonus, x, y - 50, "#67ffef");
-    if (finish > 0) {
+    if (finish > 0 || hit > 0) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = "#ffc864";
-      const gap = opt["Reduced motion"] ? 14 : 13 + (1 - finish / 0.22) * 11;
+      ctx.fillStyle =
+        finish > 0 ? "#ffc864" : weakHit > 0 ? "#ffeb70" : "#fff8ef";
+      const gap = opt["Reduced motion"]
+        ? 14
+        : finish > 0
+          ? 13 + (1 - finish / 0.22) * 11
+          : 6 + hit * 55;
       for (let j = 0; j < 4; j++) {
-        ctx.fillRect(gap, -1, 8, 2);
+        ctx.fillRect(gap, -1, finish > 0 ? 10 : 5, finish > 0 ? 3 : 2);
         ctx.rotate(Math.PI / 2);
       }
       ctx.restore();
@@ -2031,9 +2096,11 @@ function draw() {
         b = tip.y;
       ctx.save();
       ctx.translate(u, b);
+      const flare = (0.6 + (0.4 * burst) / 0.07) * [1, 1.34, 0.85][gun];
+      ctx.scale(flare, flare);
       let g = ctx.createRadialGradient(0, 0, 1, 0, 0, 87);
       g.addColorStop(0, "#fffde1");
-      g.addColorStop(0.32, "#ffa62b");
+      g.addColorStop(0.32, gun === 2 ? "#36faff" : "#ffa62b");
       g.addColorStop(1, "transparent");
       ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = g;
@@ -2048,7 +2115,7 @@ function draw() {
       for (let j = 0; j < 19; j++) {
         let a = Math.random() * tau,
           r = 25 + Math.random() * 70;
-        ctx.strokeStyle = j % 3 ? "#ff822b" : "#ffe5b5";
+        ctx.strokeStyle = gun === 2 ? "#68faff" : j % 3 ? "#ff822b" : "#ffe5b5";
         ctx.lineWidth = 1 + Math.random() * 2;
         ctx.beginPath();
         ctx.moveTo(r * Math.cos(a), r * Math.sin(a));
@@ -2314,20 +2381,23 @@ function render(dt: number) {
     .sort((a, b) => a.pos.distance(center) - b.pos.distance(center))
     .slice(0, 10);
   illuminate(
-    lights.map((a) => ({
-      p: a.t == "trunk" ? w.point(a.n, a.rad * 7) : a.pos,
-      r: a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
-      c:
-        a.t == "rock"
-          ? [0, 0, 0]
-          : a.t == "trunk"
-            ? [2.22, 0.29, 0.065]
-            : a.t == "ore" || a.t == "terminal"
-              ? [0.01, 0.93, 1.61]
-              : a.t == "heart"
-                ? [5, 0.1, 0.53]
-                : [1.3, 0.07, 0.12],
-    })),
+    [
+      ...impactLights(),
+      ...lights.map((a) => ({
+        p: a.t == "trunk" ? w.point(a.n, a.rad * 7) : a.pos,
+        r: a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
+        c:
+          a.t == "rock"
+            ? [0, 0, 0]
+            : a.t == "trunk"
+              ? [2.22, 0.29, 0.065]
+              : a.t == "ore" || a.t == "terminal"
+                ? [0.01, 0.93, 1.61]
+                : a.t == "heart"
+                  ? [5, 0.1, 0.53]
+                  : [1.3, 0.07, 0.12],
+      })),
+    ],
     add(add(eye, aim, 1.12), right, 0.16),
     active && burst > 0 && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
@@ -2402,6 +2472,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
           earned,
           money,
           rank,
+          effects: impactCounts(),
           ammo: ammo[gun],
           reload,
           bonus,
@@ -2461,6 +2532,37 @@ if (import.meta.env.DEV && location.search == "?qa") {
         app.renderNextFrame = true;
       }
       // Controlled timing fixtures use normal key events and fixed simulation steps.
+      if (cmd === "finish") {
+        const e = w
+          .list("enemy")
+          .sort((a, b) => a.pos.distance(eye) - b.pos.distance(eye))[0];
+        for (let i = 0; i < 50 && e.hp > 0; i++) {
+          point(e.pos);
+          fire = true;
+          step();
+        }
+        fire = false;
+        check(
+          e.hp === 0 && !w.list("enemy").includes(e) && impactCounts()[0] === 1,
+          "kill",
+        );
+      }
+      if (cmd === "split") {
+        for (let i = 0; i < 12; i++) step();
+        check(
+          opt["Reduced motion"]
+            ? impactCounts()[2] === 0
+            : impactCounts()[2] > 0,
+          "fragments",
+        );
+      }
+      if (cmd === "settle") {
+        for (let i = 0; i < 65; i++) step();
+        check(
+          impactCounts().every((n) => n === 0),
+          "cleanup",
+        );
+      }
       if (cmd === "partial") {
         app.timeScale = 0;
         ammo[gun] = 5;
