@@ -52,3 +52,18 @@ High quality, 800 × 450, Chromium with SwiftShader, adaptive resolution off. Ei
 | Heart arena | 1607.8 | 1346.2 | −16.3% | 1796.8 → 1829.3 |
 
 The [previous samples](evidence/release21/frames.json) and [new samples](evidence/release22/frames.json) have matching draw and triangle counts. Distant bodies and emissive crystals now skip local lighting work. The flight screenshots matched pixel for pixel. Differences in Safehaven and the arena were concentrated in the updated HUD text. Three scenes had a slower worst frame. These short software runs show a reduction in median cost, with hardware frame pacing still to verify.
+
+## 0.23.0 · From navigation to Safehaven
+
+The orbital menu now uses the game’s orbital artwork with a CSS signal. Chromium submitted zero world draws while the menu was open. Reduced motion disables the signal animation. The selected belt is built after mouse capture, so visiting the menu no longer builds a disposable default belt.
+
+| Median time, seconds | 0.22.0 | 0.23.0 |
+| --- | ---: | ---: |
+| Title button present, five launches | 3.64 | 1.21 |
+| Two animation frames and a WebGL fence after the title appeared, five launches | 6.42 | 1.23 |
+| Navigation through first gameplay frame, three playthroughs of the menus | 25.22 | 9.35 |
+| Begin Descent through first gameplay frame, same three runs | 4.02 | 7.44 |
+
+The two title measurements used separate launches from the gameplay test. The fence measures completion of previously submitted commands. It cannot measure display presentation. The new menu does no 3D scene work, so the first two rows reflect a change in what gets rendered. The gameplay test clicks through the menus as soon as Playwright can interact, waits for the gameplay HUD and then waits on a WebGL fence. Browser input scheduling affects the total. The first pair ran alongside other tests and there was CPU contention during the experiment. The new build reached gameplay sooner in each pair, with more work between Begin Descent and landing.
+
+Chromium, SwiftShader, 800 × 450, fresh browser contexts, local production files. These are small samples taken during development, before final combat and results UI changes. They exclude internet transfer time and do not establish gaming GPU performance. To compare two locally served builds, run `node startup.mjs http://localhost:5197/old/ http://localhost:5197/new/`. The [raw samples](evidence/release23/startup.json) use milliseconds.

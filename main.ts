@@ -1,3 +1,5 @@
+import { DamageLog, threats, type Threat } from "./debrief.ts";
+import { Ripple } from "./ripple.ts";
 import { routeSurface, sampleTrail } from "./trail.ts";
 import { inSeam, takeCut, lowEdge, highEdge } from "./precision.ts";
 import { ResolutionBudget } from "./resolution.ts";
@@ -201,6 +203,7 @@ let particles: {
   max: number;
   c: string;
   s: string;
+  deposit?: Item;
 }[] = [];
 const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
   flat = (a: Vec, u = n) => add(a, u, -a.dot(u)),
@@ -257,8 +260,7 @@ function relayLabel(id: number) {
       ? "✓ Crew log recovered"
       : j.label + " " + j.count + "/" + j.goal + " · +35 M";
 }
-let builtSeed = "",
-  untouched = false;
+let builtSeed = "";
 let drive = new Drive(),
   bounty = 0,
   collected = 0,
@@ -282,8 +284,11 @@ function link() {
 }
 function reset() {
   resetRadio();
+  slamRing.clear();
+  cutRing.clear();
   cut = undefined;
   cleanCuts = 0;
+  hitLog = new DamageLog();
   clearGuide();
   jobs = salvage(seed);
   direction = new Direction();
@@ -308,10 +313,9 @@ function reset() {
     app.root.addChild(root);
     worlds = universe(seed, root);
     builtSeed = seed;
-  } else if (!untouched) {
+  } else {
     for (const world of worlds) world.restart();
   }
-  untouched = false;
   w = worlds[0];
   w.visited = true;
   rank = Array(14).fill(0);
@@ -406,8 +410,10 @@ const warningArcs: {
   loss: number;
   depleted: boolean;
 }[] = [];
-function hurt(d: number, source?: Vec) {
+let hitLog = new DamageLog();
+function hurt(d: number, source: Vec, cause: Threat) {
   if (flight || dashing > 0 || since < 0.29 || ending) return;
+  hitLog.record(cause, elapsed, d, shield, hp);
   if (source) {
     if (warningArcs.length >= 4) warningArcs.shift();
     warningArcs.push({
@@ -514,7 +520,12 @@ function damage(
     }
   } else {
     const index = particles.length;
-    if (opt["Damage numbers"])
+    // A continuous beam keeps one running total until the readout fades.
+    const beam = o.t === "ore" && particles.find((p) => p.deposit === o);
+    if (beam) {
+      beam.s = String(Number(beam.s) + Math.round(d));
+      beam.t = beam.max;
+    } else if (opt["Damage numbers"])
       spark(
         o.pos,
         add(o.pos, o.n, 1.45),
@@ -522,7 +533,11 @@ function damage(
         String(Math.round(d)),
         0.46,
       );
-    impactsThisTick.set(o, { sum: d, label: particles[index] });
+    if (o.t === "ore" && particles[index]) particles[index].deposit = o;
+    impactsThisTick.set(o, {
+      sum: beam ? Number(beam.s) : d,
+      label: beam || particles[index],
+    });
   }
   if (o.t === "enemy" && o.hp > 0) {
     const before = o.broken;
@@ -620,7 +635,7 @@ function damage(
     }
     drop(o, o.t == "node" ? 12 : 10);
   } else if (o.t == "pod") {
-    if (eye.distance(o.pos) < 2.5) hurt(12, o.pos);
+    if (eye.distance(o.pos) < 2.5) hurt(12, o.pos, "pod");
     for (let e of w.list("enemy"))
       if (e.pos.distance(o.pos) < 4)
         damage(e, 45 * (1 - e.pos.distance(o.pos) / 6));
@@ -762,6 +777,47 @@ function equip(i: number) {
     playCue("equip", 0.72);
   }
 }
+// A seam flashes gold while a nearby plate is in range. The preview and
+// the burst share the same occlusion test so a trunk protects both sides.
+const burstRadius = 6;
+function cutTargets(ore: Item) {
+  return w.list("enemy").filter((foe) => {
+    if (foe.i === 4 || foe.age < 1 || foe.stage) return false;
+    const delta = sub(foe.pos, ore.pos);
+    const d = delta.length();
+    return d <= burstRadius && ray(ore.pos, unit(delta), d, true).dist >= d;
+  });
+}
+function shatterPulse(ore: Item, targets: Item[]) {
+  if (!targets.length) return 0;
+  pulseLife = 0.42;
+  pulseCenter = ore.n.clone();
+  playCue("impact", 0.7, 0, 1.18);
+  let caught = 0;
+  for (const foe of targets) {
+    if (foe.hp <= 0) continue;
+    caught++;
+    const transform = foe.e.getWorldTransform();
+    const plate = (side: number) =>
+      transform.transformPoint(v(...shoulder(foe.i, side)));
+    const nearest =
+      plate(0).distance(ore.pos) <= plate(1).distance(ore.pos) ? 0 : 1;
+    const slot = exposed(foe.broken, nearest) ? 1 - nearest : nearest;
+    const contact = plate(slot);
+    if (!opt["Reduced motion"]) spark(ore.pos, contact, "#ffda72", "", 0.18);
+    foe.wind = foe.volley = foe.follow = 0;
+    foe.stun = Math.max(foe.stun, 0.55);
+    foe.timer = Math.max(foe.timer, 0.9);
+    const power = 18;
+    // Split one intact plate regardless of difficulty without scaling health damage.
+    foe.wear[slot] = Math.max(
+      foe.wear[slot],
+      plateStrength(foe.i, foe.max) - power,
+    );
+    damage(foe, power, false, contact, true, slot);
+  }
+  return caught;
+}
 function shoot() {
   const tap = cut;
   cut = undefined;
@@ -774,12 +830,15 @@ function shoot() {
       shield += gain;
       cleanCuts++;
       earn(4);
+      const targets = cutTargets(ore);
       damage(ore, ore.hp, false, point);
+      const caught = shatterPulse(ore, targets);
       puff(point, "#ffcf50");
       playCue("ring", 0.68, 0, 1.26);
       reward(
         "CLEAN CUT   +4 M" +
-          (gain > 0 ? "   +" + Math.ceil(gain) + " SHIELD" : ""),
+          (gain > 0 ? "   +" + Math.ceil(gain) + " SHIELD" : "") +
+          (caught ? "   /   " + caught + " STAGGERED" : ""),
       );
       return;
     }
@@ -1024,7 +1083,7 @@ function attack(o: Item) {
     }
     o.exposed = rage ? 1.15 : 1.55;
   } else if (i === 0) {
-    if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult, o.pos);
+    if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult, o.pos, "bite");
     o.flank *= -1;
   } else {
     o.stage = 1;
@@ -1098,14 +1157,14 @@ function enemy(o: Item, dt: number) {
       alt < 1.4
     ) {
       o.connected = true;
-      hurt(24 * o.mult, o.pos);
+      hurt(24 * o.mult, o.pos, "charge");
     }
     if (f >= 1 || crash) {
       o.stage = 0;
       o.recovery = 0.34;
       if (i === 2) {
         if (!o.interrupted && o.n.distance(n) * w.r < 2.45 && alt < 1.4)
-          hurt(18 * o.mult, o.pos);
+          hurt(18 * o.mult, o.pos, "leap");
         if (o.interrupted) o.exposed = 0.92;
       } else if (crash || !o.connected) o.exposed = crash ? 1.85 : 1.3;
       puff(o.pos, o.exposed ? "#ffdc51" : "#ff8960");
@@ -1299,7 +1358,12 @@ function advanceSpore(o: Item, dt: number) {
       puff(contact, "#63fff0");
       reward("RETURN TO SENDER   /   DASH READY");
       return;
-    } else hurt(12 * o.mult, sub(o.pos, o.vel));
+    } else
+      hurt(
+        12 * o.mult,
+        sub(o.pos, o.vel),
+        caster?.i === 4 ? "spores" : "volley",
+      );
     o.kill();
   } else if (cover < step) o.kill();
   else {
@@ -1320,7 +1384,7 @@ function updateItems(dt: number) {
     if (o.t == "pool") {
       if (o.age > 5) o.kill();
       else if (o.n.distance(n) * w.r < 2 && alt < 0.45 && since > 0.49)
-        hurt(4, o.pos);
+        hurt(4, o.pos, "pool");
     }
     if (o.t == "enemy") enemy(o, dt);
     if (o.t === "crown") orbitBud(o);
@@ -1333,7 +1397,7 @@ function updateItems(dt: number) {
         Math.abs(n.distance(o.n) * w.r - r) < 0.54 &&
         alt < 0.55
       ) {
-        hurt(19 * o.mult, o.pos);
+        hurt(19 * o.mult, o.pos, "pulse");
         o.stage = 1;
       }
       if (r > 11) o.kill();
@@ -1616,9 +1680,15 @@ let slide = 0,
   rebound = 0,
   carry = false,
   shock = 0,
-  shockCenter = up.clone();
+  shockCenter = up.clone(),
+  pulseLife = 0,
+  pulseCenter = up.clone();
+const slamRing = new Ripple(0x48fff0),
+  cutRing = new Ripple(0xffbc3d);
 function resetMoves() {
-  slide = low = slideWait = slamWait = rebound = shock = jump = 0;
+  slamRing.clear();
+  cutRing.clear();
+  slide = low = slideWait = slamWait = rebound = shock = pulseLife = jump = 0;
   dive = carry = false;
 }
 function trick() {
@@ -1864,39 +1934,6 @@ function drawRoute() {
   ctx.fill();
   ctx.restore();
 }
-function drawShock() {
-  if (!shock) return;
-  const t = 1 - shock / 0.42,
-    axis = unit(flat(right, shockCenter)),
-    other = cross(axis, shockCenter);
-  ctx.save();
-  ctx.globalAlpha = 1 - t * t;
-  ctx.strokeStyle = "#66fff3";
-  ctx.lineWidth = 3;
-  for (const scale of [1, 0.84]) {
-    ctx.beginPath();
-    let pen = false;
-    for (let j = 0; j <= 64; j++) {
-      const a = (tau * j) / 64,
-        dir = add(mul(axis, Math.cos(a)), other, Math.sin(a));
-      const radius =
-        4.5 * (opt["Reduced motion"] ? 1 : 1 - (1 - t) ** 3) * scale;
-      const p = w.point(unit(add(shockCenter, dir, radius / w.r)), 0.13);
-      if (sub(p, eye).dot(aim) < 0.42) {
-        pen = false;
-        continue;
-      }
-      const u = project(p);
-      if (pen) ctx.lineTo(u.x, u.y);
-      else ctx.moveTo(u.x, u.y);
-      pen = true;
-    }
-    ctx.stroke();
-    ctx.lineWidth = 1;
-  }
-  ctx.restore();
-}
-
 function tick(dt: number) {
   elapsed += dt;
   trackRoute();
@@ -1964,6 +2001,7 @@ function tick(dt: number) {
   slamWait = Math.max(0, slamWait - dt);
   rebound = Math.max(0, rebound - dt);
   shock = Math.max(0, shock - dt);
+  pulseLife = Math.max(0, pulseLife - dt);
   if (jump > 0 && !alt) {
     const vault = slide > 0 || dashing > 0;
     carry = vault || rebound > 0;
@@ -2165,6 +2203,8 @@ function btn(
   );
 }
 function title() {
+  starting = false;
+  document.body.classList.add("orbit");
   clearGuide();
   resetRadio();
   clearImpacts();
@@ -2181,7 +2221,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.22</footer>",
+      " &nbsp; / &nbsp; V 0.23</footer>",
   );
 }
 function newSeed() {
@@ -2220,13 +2260,12 @@ function brief() {
   );
   if (!read("played", 0)) ($("#seed") as HTMLInputElement).value = "VANTA-07";
 }
-let runs = 0,
+let starting = false,
+  runs = 0,
   lockAttempt = 0;
 function startRun() {
-  paused = true;
+  starting = true;
   resume();
-  reset();
-  pip(runs++ ? "retry" : "intro");
 }
 function resume() {
   if (document.pointerLockElement === canvas) {
@@ -2236,7 +2275,10 @@ function resume() {
   state = "lock";
   const attempt = ++lockAttempt;
   setTimeout(() => {
-    if (state === "lock" && lockAttempt === attempt) denied();
+    if (state === "lock" && lockAttempt === attempt) {
+      if (document.pointerLockElement === canvas) play();
+      else denied();
+    }
   }, 4000);
   menu.innerHTML = "<section>Capturing pointer…</section>";
   try {
@@ -2248,12 +2290,59 @@ function resume() {
   }
 }
 function denied() {
-  if (state == "lock")
-    pause(
-      "Enable mouse capture and click Resume. If embedded, allow pointer lock.",
+  if (state !== "lock") return;
+  if (starting) {
+    screen(
+      "blocked",
+      "Mouse capture paused",
+      () =>
+        "<p>Allow this game to capture your mouse, then try again. Press Escape during play to release it.</p>" +
+        btn("Try again", resume, true) +
+        btn("Main menu", title),
     );
+    return;
+  }
+
+  pause(
+    "Enable mouse capture and click Resume. If embedded, allow pointer lock.",
+  );
 }
 function play() {
+  if (starting) {
+    // Resolve capture before any synchronous world construction. Give the
+    // browser a paint opportunity with the descent notice still visible.
+    state = "descent";
+    menu.className = "descent";
+    menu.innerHTML =
+      '<section role="status"><header>LAST LIGHT &nbsp; / &nbsp; 07</header><h2>Descending to Safehaven</h2><div></div></section>';
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (state !== "descent") return;
+        if (document.pointerLockElement !== canvas || document.hidden) {
+          state = "lock";
+          denied();
+          return;
+        }
+        try {
+          reset();
+          starting = false;
+          paused = true;
+          document.body.classList.remove("orbit");
+          pip(runs++ ? "retry" : "intro");
+          enterPlay();
+        } catch (e) {
+          console.error(e);
+          document.exitPointerLock?.();
+          error();
+        }
+      }),
+    );
+    return;
+  }
+  enterPlay();
+}
+function enterPlay() {
+  app.renderNextFrame = true;
   state = "play";
   menu.innerHTML = "";
   menu.className = "off";
@@ -2262,6 +2351,8 @@ function play() {
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas && state == "lock") play();
   else if (!document.pointerLockElement && state == "play") pause();
+  else if (document.pointerLockElement === canvas && state === "blocked")
+    document.exitPointerLock();
 };
 document.onpointerlockerror = denied;
 function back() {
@@ -2454,6 +2545,7 @@ function apply() {
   save("prefs", opt);
   if (!opt["Adaptive resolution"]) budget = new ResolutionBudget();
   document.body.classList.toggle("contrast", opt.Contrast);
+  document.body.classList.toggle("still", opt["Reduced motion"]);
   resize();
 }
 function bestiary() {
@@ -2478,7 +2570,7 @@ function help() {
     "Field guide",
     () =>
       keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
       ) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -2685,6 +2777,36 @@ function powerGuide() {
     "</div>"
   );
 }
+function lastHits() {
+  const end = hitLog.entries.at(-1);
+  if (!end) return "";
+  const trail = hitLog.entries
+    .map((hit) => {
+      const split = [
+        hit.shield > 0 ? Math.ceil(hit.shield) + " shield" : "",
+        hit.hp > 0 ? Math.ceil(hit.hp) + " HP" : "",
+      ].filter(Boolean);
+      return (
+        "<div><small>" +
+        clock(hit.time) +
+        "</small> " +
+        threats[hit.cause][0] +
+        "<strong>−" +
+        split.join(" · −") +
+        "</strong></div>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="debrief"><header>FINAL HITS &nbsp; / &nbsp; ' +
+    names[w.id] +
+    "</header>" +
+    trail +
+    "<p>" +
+    threats[end.cause][1] +
+    "</p></div>"
+  );
+}
 function results(win: boolean) {
   let total = kills.reduce((s, k) => s + k),
     points = score(tier, total, earned, elapsed, win);
@@ -2712,7 +2834,9 @@ function results(win: boolean) {
       clock(elapsed) +
       "</p><p><strong>PIP</strong> &nbsp; " +
       closing(win) +
-      "</p><h3>" +
+      "</p>" +
+      (win ? "" : lastHits()) +
+      "<h3>" +
       points +
       " PTS • BEST " +
       best[difficulty] +
@@ -2837,7 +2961,10 @@ window.onkeydown = (e) => {
       return;
     }
     if (k == "Escape") {
-      if (["brief", "credits", "help", "settings", "comms"].includes(state))
+      if (state === "blocked") title();
+      else if (
+        ["brief", "credits", "help", "settings", "comms"].includes(state)
+      )
         back();
       else if (["map", "shop", "routes", "confirm"].includes(state)) pause();
     }
@@ -3291,7 +3418,6 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
   if (!flight) {
-    drawShock();
     drawRoute();
   }
   if (!flight) drawImpacts(ctx, eye, aim, project);
@@ -3515,7 +3641,11 @@ function draw() {
         arc(f - 0.012, f + 0.012, "white", 13);
         if (opt.Hints)
           label(
-            ready ? "LMB NOW" : "LMB in gold",
+            ready
+              ? cutTargets(obj).length
+                ? "LMB NOW · ARMOUR BURST"
+                : "LMB NOW"
+              : "LMB in gold",
             x,
             y + 48,
             ready ? "#fff6ab" : "#fff",
@@ -3821,12 +3951,9 @@ function draw() {
   }
 }
 let optics: Optics;
-let time = 0,
-  acc = 0;
-let menuAt = -1;
+let acc = 0;
 function render(dt: number) {
-  time += dt;
-  optics.time = opt["Reduced motion"] ? 0 : paused ? elapsed : time;
+  optics.time = opt["Reduced motion"] ? 0 : elapsed;
   let active = state == "play",
     cinema = state == "ending";
   if (active && !document.hidden) {
@@ -3851,13 +3978,13 @@ function render(dt: number) {
             : 0,
     speaking() ? 0.42 : 1,
   );
-  // Pause freezes the world. Keep the live title at a cinematic cadence.
+  // The orbital menu is composited separately and requires no world draw.
+  if (!paused || state === "descent") {
+    app.renderNextFrame = false;
+    return;
+  }
   if (!captureMode) {
     if (active || cinema) app.renderNextFrame = true;
-    else if (!paused && !opt["Reduced motion"] && time >= menuAt) {
-      app.renderNextFrame = true;
-      menuAt = time + 1 / 24;
-    }
     if (document.hidden) {
       app.renderNextFrame = false;
       return;
@@ -3866,25 +3993,18 @@ function render(dt: number) {
   }
   ctx.clearRect(0, 0, fx.width, fx.height);
   models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
-  cam.camera!.fov = paused
-    ? opt.FOV +
-      (opt["Reduced motion"] ? 0 : low * 5 + (carry ? 2 : 0)) +
-      (!opt["Reduced motion"] && dashing > 0
-        ? 6 * Math.sin((Math.PI * dashing) / 0.19)
-        : 0)
-    : 55;
+  cam.camera!.fov =
+    opt.FOV +
+    (opt["Reduced motion"] ? 0 : low * 5 + (carry ? 2 : 0)) +
+    (!opt["Reduced motion"] && dashing > 0
+      ? 6 * Math.sin((Math.PI * dashing) / 0.19)
+      : 0);
   beat(
     opt["Reduced motion"]
       ? 0.1
-      : Math.sin((paused ? elapsed : time) * (1.5 + tier * 0.7)) * 0.56 +
-          tier * 0.18,
+      : Math.sin(elapsed * (1.5 + tier * 0.7)) * 0.56 + tier * 0.18,
   );
-  if (!paused) {
-    let t = opt["Reduced motion"] ? 0 : time * 0.044,
-      c = worlds[0].c;
-    cam.setPosition(add(c, v(14 + Math.sin(t) * 5, 31, 40)));
-    cam.lookAt(add(c, v(-21, -1, 3)), up);
-  } else if (cinema) {
+  if (cinema) {
     ending += dt;
     let o = w.list("ship")[0];
     // Keep the camera inside the detailed planet while following the ascent.
@@ -3977,6 +4097,22 @@ function render(dt: number) {
         vel.dot(right) * 0.38 * step,
     );
   }
+  slamRing.update(
+    app.graphicsDevice,
+    w,
+    shockCenter,
+    4.5,
+    shock,
+    opt["Reduced motion"],
+  );
+  cutRing.update(
+    app.graphicsDevice,
+    w,
+    pulseCenter,
+    burstRadius,
+    pulseLife,
+    opt["Reduced motion"],
+  );
   const center = cam.getPosition();
   for (const world of worlds) world.show(center);
   const lights = w.items
@@ -4058,8 +4194,6 @@ try {
     models = guns.map((_, i) => make("gun", i, cam));
     apply();
     window.onresize = resize;
-    reset();
-    untouched = true;
     title();
     app.autoRender = false;
     app.renderNextFrame = true;
@@ -4090,6 +4224,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
   }
   Object.assign(window, {
     qa: (cmd: string) => {
+      if (!root) reset();
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
@@ -4227,6 +4362,9 @@ if (import.meta.env.DEV && location.search == "?qa") {
           carry,
           shock,
           speed: vel.length(),
+          burstTargets: w
+            .list("enemy")
+            .map((o) => [o.hp, o.broken, o.wind > 0]),
           targets: w.list("enemy").map((o) => [o.hp, o.stun]),
           airDash,
           vy,
@@ -4427,6 +4565,25 @@ if (import.meta.env.DEV && location.search == "?qa") {
           reset();
           shield = 20;
           point(w.list("ore")[0].pos);
+        } else if (action === "ambush") {
+          const ore = w.list("ore")[0];
+          for (const offset of [2.5, -2.5, 8]) {
+            const foe = new Item(
+              w,
+              "enemy",
+              unit(add(ore.n, right, offset / w.r)),
+              3,
+            );
+            foe.hp = foe.max = 180;
+            foe.age = 2;
+            foe.wind = 0.48;
+          }
+          check(cutTargets(ore).length === 2, "burst range");
+        } else if (action === "cover") {
+          const ore = w.list("ore")[0];
+          const wall = new Item(w, "rock", unit(add(ore.n, right, 1.25 / w.r)));
+          wall.rad = 0.86;
+          check(cutTargets(ore).length === 1, "burst cover");
         } else {
           for (let i = 0; i < Number(action); i++) step();
         }
@@ -4472,7 +4629,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
       }
       if (cmd === "shieldHit" || cmd === "healthHit") {
         for (let i = 0; i < 20; i++) step();
-        hurt(cmd === "shieldHit" ? 10 : 35, add(eye, right, 4));
+        hurt(cmd === "shieldHit" ? 10 : 35, add(eye, right, 4), "bite");
       }
       if (cmd === "finish") {
         const e = w
@@ -4855,6 +5012,11 @@ if (import.meta.env.DEV && location.search == "?qa") {
         mine = true;
         for (let k = 0; k < 5400 && state == "play"; k++) step();
         check(state == "results" && hp == 0, "loss");
+        check(
+          !!menu.querySelector(".debrief strong") &&
+            hitLog.entries.at(-1)!.hp > 0,
+          "missing final hit",
+        );
       }
       const scenario = /^order:([345]{3}):([012]):(.+)$/.exec(cmd);
       if (scenario) {

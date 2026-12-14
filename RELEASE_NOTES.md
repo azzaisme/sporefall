@@ -1,3 +1,11 @@
+# SPOREFALL 0.23.0 · Three knocks, then two
+
+- The receiver on the orbital menu repeats a pattern Mara left in her private draft. The game builds the selected belt once mouse capture succeeds. If capture fails, retry without losing your seed.
+- Lure a Bulwark near a crystal and hold right mouse. Tap left when the mark reaches gold. The burst deals 18 damage, cracks a shoulder plate and staggers nearby attackers. Follow up on the exposed teal spot.
+- Rocks and mushroom stems block the burst. It reaches six metres and cannot interrupt enemies already leaping or charging. The Nodekeeper resists it.
+- Mining damage accumulates in a single number while the beam stays on a deposit. Gold and cyan shockwaves follow the terrain and pass behind foreground objects.
+- After a defeat, review the last three damaging hits, how much shield and health each cost, and what to try against the final attack.
+
 # SPOREFALL 0.22.0 · Clean cut
 
 - Hold right mouse to mine. When the white mark reaches gold, tap left mouse for an instant split, four extra Mycelite and up to eight shield. You get one try per crystal. Keep holding through a miss to finish mining.

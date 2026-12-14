@@ -72,6 +72,40 @@ try {
   assert.equal(hit.mined, 1);
   assert.equal(hit.shots, 0);
   assert.equal(hit.ammo, 24);
+  for (const cover of [false, true]) {
+    await step("reset");
+    await down();
+    await step(29);
+    await step("ambush");
+    if (cover) await step("cover");
+    await tap();
+    await up();
+    const result = await step(1);
+    const foes = result.burstTargets;
+    console.log("Armour burst", cover, foes);
+    assert.equal(result.cleanCuts, 1);
+    assert.equal(result.shots, 0);
+    assert.equal(foes.length, 5);
+    assert.deepEqual(foes.slice(3), [
+      [42, 0, false],
+      [42, 0, false],
+    ]);
+    assert.equal(
+      foes.filter(
+        ([hp, mask, wind]) => hp === 162 && (mask === 1 || mask === 2) && !wind,
+      ).length,
+      cover ? 1 : 2,
+    );
+    assert.equal(
+      foes.filter(([hp, mask, wind]) => hp === 180 && mask === 0 && wind)
+        .length,
+      cover ? 2 : 1,
+    );
+    if (process.env.CAPTURE && !cover) {
+      await step(5);
+      await p.screenshot({ path: "release/burst.jpg", quality: 95 });
+    }
+  }
   await step("reset");
   await down();
   await step(3);

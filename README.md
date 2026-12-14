@@ -1,4 +1,4 @@
-# SPOREFALL · 0.22.0
+# SPOREFALL · 0.23.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -9,6 +9,8 @@ Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed l
 ## Clean cuts and route guidance
 
 For a [clean cut](evidence/release22/precision.jpg), keep the mining beam on a crystal. Tap left mouse as the white mark crosses the gold band. The crystal splits and you immediately gain four bonus Mycelite and up to eight shield. Each crystal gives you one try. If you miss, keep mining for the usual payout.
+
+A [clean cut near enemies](evidence/release23/burst.jpg) also causes an armour burst. Watch for the gold prompt. Each vulnerable enemy within 6 m and in direct sight of the crystal takes 18 damage, loses an intact shoulder plate if it has one, and staggers. The Nodekeeper, emerging enemies and enemies already in a leap or charge resist the burst. Rocks and mushroom trunks block it.
 
 Press F for a [nine-second trail](evidence/release22/route.jpg). Tap again to cycle through nearby objectives, launch pads, stations and ore. Select a destination on the Tab map to get directions to the launch pad on each leg of the trip.
 
@@ -115,7 +117,11 @@ Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Mar
 
 Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. The game requires a desktop browser. Use Low quality on slower machines.
 
+After a defeat, [Final hits](evidence/release23/debrief.jpg) shows the last three hits, splits shield and health loss, and suggests a response to the final attack.
+
 ## Build and test
+
+- With Vite running on port 5182, use `node launch.mjs` for menu draws, reduced motion and mouse capture recovery. Run `node debrief.mjs` for defeat and retry. Set BASE to target another address. See [startup measurements](PERFORMANCE.md) for the production test.
 
 - `BASE=http://localhost:5173 node precision.mjs` tests mining inputs, archive navigation, surface routes and map waypoints on a running dev server. Set CAPTURE=1 to save screenshots.
 - `node movement.mjs` exercises the new controls with real keyboard events and checks audio playback and the log. Set FAST=1 to skip screenshots. The slam targets are staged for this test.

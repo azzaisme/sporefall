@@ -444,3 +444,18 @@ test("route control migration preserves earlier F and C bindings without collisi
   assert.equal(logical(keys, keys.KeyC), "KeyC");
   assert.equal(new Set(Object.values(keys)).size, Object.keys(keys).length);
 });
+
+import { DamageLog } from "./debrief.ts";
+test("final hits split shields, cap overkill and keep only the last three", () => {
+  const log = new DamageLog();
+  log.record("bite", 1, 10, 20, 100);
+  log.record("volley", 2, 8, 10, 100);
+  log.record("charge", 3, 24, 2, 100);
+  log.record("pulse", 4, 90, 0, 78);
+  log.record("pool", 5, 4, 0, 0);
+  assert.deepEqual(log.entries, [
+    { cause: "volley", time: 2, shield: 8, hp: 0 },
+    { cause: "charge", time: 3, shield: 2, hp: 22 },
+    { cause: "pulse", time: 4, shield: 0, hp: 78 },
+  ]);
+});

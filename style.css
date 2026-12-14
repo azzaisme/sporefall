@@ -809,35 +809,276 @@ main:not(.title) button:not(.prime):not(:hover):not(:focus-visible) {
     width: 28vw;
   }
 }
-button:focus-visible, select:focus-visible, input:focus-visible {
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
   outline: 3px solid #b3fff2;
   outline-offset: 2px;
 }
-.contrast .radio {background:#03040c;border:2px solid white}
-@media (prefers-reduced-motion: reduce) {
-  *, *::after, *::before {animation:none!important;transition:none!important}
+.contrast .radio {
+  background: #03040c;
+  border: 2px solid white;
 }
-@media (max-height:600px) {
-  .radio {font-size:12px;width:32vw;bottom:28%}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-height: 600px) {
+  .radio {
+    font-size: 12px;
+    width: 32vw;
+    bottom: 28%;
+  }
 }
 
 #hud .relay {
   color: #89fff0;
-  padding-top: .35em;
-  margin-top: .35em;
+  padding-top: 0.35em;
+  margin-top: 0.35em;
   border-top: 1px solid #68fff43d;
 }
 main.comms h3 {
-  letter-spacing: .22em;
-  margin: 1.4em 0 .9em;
+  letter-spacing: 0.22em;
+  margin: 1.4em 0 0.9em;
 }
 main.comms article {
-  padding: .85em 1.15em;
+  padding: 0.85em 1.15em;
   border-left: 2px solid var(--a);
   background: linear-gradient(100deg, #22435c82, #101f36);
-  margin-bottom: .65em;
+  margin-bottom: 0.65em;
 }
 main.comms article p {
-  margin: .25em 0 0;
+  margin: 0.25em 0 0;
   color: #edeffe;
+}
+
+#orbit {
+  display: none;
+}
+.orbit #orbit {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: #030515 url("/orbit.jpg") center/cover;
+}
+.orbit canvas,
+.orbit #hud {
+  visibility: hidden;
+}
+.ping {
+  position: absolute;
+  left: 71%;
+  top: 48%;
+  width: 0;
+  height: 0;
+}
+.ping:before,
+.ping i {
+  position: absolute;
+  content: "";
+  border-radius: 100%;
+  transform: translate(-50%, -50%);
+}
+.ping:before {
+  width: 7px;
+  height: 7px;
+  background: white;
+  box-shadow:
+    0 0 5px 2px white,
+    0 0 26px 9px #00ffda;
+}
+.ping i {
+  background: none;
+  clip-path: none;
+  width: 20vmin;
+  height: 20vmin;
+  border: 2px solid #a4fffe;
+  opacity: 0;
+}
+.receiver {
+  position: absolute;
+  bottom: 8%;
+  right: 6%;
+  letter-spacing: 0.18em;
+  color: #b5fff3;
+  font: bold clamp(10px, 1vw, 17px) "Space Grotesk";
+  text-shadow: 0 2px 5px black;
+  padding: 0.9em 1.2em;
+  background: linear-gradient(90deg, #050d1cea, #050a19a8);
+  border-left: 2px solid #64ffe5;
+}
+.receiver b {
+  float: none;
+  color: #fff;
+}
+.signal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8%;
+  height: 2em;
+  margin-top: 0.45em;
+  background: linear-gradient(
+    transparent 48%,
+    #6cffea8f 49% 51%,
+    transparent 52%
+  );
+}
+.signal i {
+  background: #6bffdf;
+  width: 13%;
+  height: 100%;
+  clip-path: polygon(
+    0 50%,
+    15% 44%,
+    21% 67%,
+    32% 0%,
+    45% 100%,
+    56% 26%,
+    67% 68%,
+    78% 40%,
+    85% 55%,
+    100% 50%,
+    80% 54%,
+    73% 59%,
+    63% 85%,
+    55% 43%,
+    43% 100%,
+    33% 23%,
+    24% 83%,
+    13% 55%
+  );
+  opacity: 0.58;
+}
+.signal i:nth-child(4) {
+  margin-left: 10%;
+}
+#orbit i:nth-child(2) {
+  --delay: 0.32s;
+}
+#orbit i:nth-child(3) {
+  --delay: 0.64s;
+}
+#orbit i:nth-child(4) {
+  --delay: 1.52s;
+}
+#orbit i:nth-child(5) {
+  --delay: 1.84s;
+}
+.descent section div {
+  height: 3px;
+  background: linear-gradient(90deg, #346992, #7dffea, #346992);
+  background-size: 200%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.still) .ping i {
+    animation: echo 5s var(--delay, 0s) infinite;
+  }
+  body:not(.still) .signal i {
+    animation: reply 5s var(--delay, 0s) infinite;
+  }
+  body:not(.still) .descent section div {
+    animation: scan 1s linear infinite;
+  }
+}
+@keyframes echo {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.09);
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.8);
+  }
+}
+@keyframes reply {
+  0% {
+    opacity: 1;
+    filter: brightness(2);
+  }
+  10%,
+  100% {
+    opacity: 0.58;
+    filter: none;
+  }
+}
+@keyframes scan {
+  to {
+    background-position: 200%;
+  }
+}
+@media (max-aspect-ratio: 6/5) {
+  .receiver {
+    display: none;
+  }
+}
+.debrief {
+  border-left: 3px solid #ff598c;
+  background: #190f25c9;
+  padding: 0.7em 1em;
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+}
+.debrief header {
+  color: #ff90ab;
+  margin: 0 0 0.6em;
+}
+.debrief div {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  line-height: 1.42;
+}
+.debrief small {
+  color: #adbeda;
+}
+.debrief strong {
+  margin-left: auto;
+  color: #ffbaba;
+}
+.debrief p {
+  color: #84ffed;
+  margin: 0.5em 0 0;
+}
+.results h3 {
+  margin: 1em 0 0.65em;
+  letter-spacing: 0.25em;
+}
+.results section > p {
+  margin: 0.7em 0;
+}
+@media (max-height: 720px) {
+  .results section {
+    padding: 2.6vh 3vw;
+  }
+  .results h2 {
+    font-size: 2.65em;
+  }
+  .results section > p {
+    margin: 0.55em 0;
+    line-height: 1.38;
+  }
+  .results .grid button {
+    margin: 0;
+  }
+}
+@media (max-height: 590px) {
+  .results section {
+    font-size: 13px;
+  }
+  .results .grid button {
+    min-height: 34px;
+    padding: 0.33em 0.6em;
+  }
+  .results .debrief {
+    padding: 0.5em 0.85em;
+  }
+  .results section > header {
+    display: none;
+  }
 }
