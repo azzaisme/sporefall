@@ -1,0 +1,155 @@
+export const names = [
+    "Safehaven",
+    "Glass Reef",
+    "Cinder Bloom",
+    "The Graft",
+    "Violet Lung",
+    "Marrow Knot",
+    "Last Light",
+  ],
+  species = ["Skitter", "Sporeling", "Leaper", "Bulwark", "Nodekeeper"],
+  modes = ["Surveyor", "Contractor", "Extinction"],
+  tiers = ["Dormant", "Aware", "Defensive", "Critical"];
+export function random(seed: string) {
+  let s = 1779033703;
+  for (let c of seed) s = Math.imul(s ^ c.charCodeAt(0), 3432918353);
+  return () => {
+    let a = (s += 0x6d2b79f5);
+    a = Math.imul(a ^ (a >>> 15), a | 1);
+    a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
+    return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function belt(seed: string) {
+  const r = random(seed),
+    edges = [
+      "01",
+      "02",
+      "13",
+      "14",
+      "24",
+      "25",
+      "34",
+      "36",
+      "45",
+      "46",
+      "56",
+      r() < 0.5 ? "04" : "12",
+    ].filter((e) => e != "12");
+  return [
+    [0, 1],
+    [-0.866, 0.5],
+    [0.866, 0.5],
+    [-0.866, -0.5],
+    [0, 0],
+    [0.866, -0.5],
+    [0, -1],
+  ].map(([x, z], i) => ({
+    x: x * 119 + r() * 10 - 5,
+    y: r() * 24 - 12,
+    z: z * 119 + r() * 10 - 5,
+    r:
+      i == 0 ? 18 : i < 3 ? 19 + r() * 4 : i == 6 ? 18 + r() * 3 : 22 + r() * 3,
+    links: edges
+      .filter((e) => e.includes(String(i)))
+      .map((e) => Number(e.replace(String(i), ""))),
+  }));
+}
+export function path(g: { links: number[] }[], a: number, b: number) {
+  const q = [[a]],
+    seen = new Set<number>();
+  for (let p of q) {
+    let i = p.at(-1)!;
+    if (i == b) return p;
+    if (!seen.has(i)) {
+      seen.add(i);
+      for (let j of g[i].links) q.push([...p, j]);
+    }
+  }
+  return [];
+}
+export const waves = [
+  ["0000", "0011"],
+  ["000011", "2200", "31"],
+  ["000112", "3322", "400"],
+  ["000011", "22300", "411", "000"],
+];
+export const guns = ["Rivet Carbine", "Scatter Drill", "Arc Driver"];
+export const upgrades = [
+  "Weapon Power",
+  "Cycle Accelerator",
+  "Expanded Magazine",
+  "Quick Loader",
+  "Armour Plating",
+  "Shield Capacitor",
+  "Sprint Actuator",
+  "Dash Capacitor",
+  "Extraction Coil",
+  "Magnet Array",
+  "High-Yield Refining",
+  "Emergency Repair",
+  ...guns.slice(1),
+];
+export const effects = [
+  "+20% damage",
+  "+15% fire rate",
+  "+25% capacity",
+  "−18% reload time",
+  "+25 health",
+  "+20 shield",
+  "+10% speed",
+  "−20% dash delay",
+  "+35% mining power",
+  "+2 m pickup range",
+  "+15% mineral value",
+  "+40 HP • full shield",
+  "8 pellet burst",
+  "Chain to 2 targets",
+];
+export const prices = [
+  [45, 80, 125],
+  [50, 90],
+  [45, 85],
+  [40, 75],
+  [50, 95],
+  [50, 95],
+  [45, 80],
+  [40, 80],
+  [35, 65],
+  [30, 55],
+  [55, 100],
+  [35],
+  [70],
+  [70],
+];
+export const score = (h: number, k: number, m: number, t: number, v: boolean) =>
+  1000 * h +
+  10 * k +
+  m * 2 +
+  (v ? 2000 + Math.max(0, 1200 - Math.floor(t)) : 0);
+export const channel = (old: number, dt: number, valid: boolean) =>
+  valid ? old + dt : 0;
+export const capacity = (g: number, rank: number) =>
+  Math.ceil([24, 6, 10][g] * (1 + rank * 0.25));
+
+export class Drive {
+  chain = 0;
+  window = 0;
+  active = 0;
+  tick(dt: number) {
+    this.active = Math.max(0, this.active - dt);
+    this.window = Math.max(0, this.window - dt);
+    if (!this.window) this.chain = 0;
+  }
+  link() {
+    if (this.active) return false;
+    this.window = 7;
+    if (++this.chain < 3) return false;
+    this.boost();
+    return true;
+  }
+  boost() {
+    this.chain = this.window = 0;
+    this.active = 6;
+  }
+}

@@ -1,0 +1,710 @@
+import * as pc from "playcanvas";
+import {
+  Shape,
+  entity,
+  model,
+  mushroom,
+  up,
+  X,
+  Z,
+  v,
+  rotation,
+  mul,
+  add,
+  unit,
+  cross,
+  colors,
+  caps,
+  pink,
+  tau,
+  type Vec,
+} from "./art";
+import { belt, random } from "./rules.ts";
+const cache = new Map<string, pc.Mesh>();
+export function make(t: string, i = 0, parent?: pc.Entity) {
+  let key = t + i;
+  if (!cache.has(key)) {
+    let m = model(t, i);
+    m.incRefCount();
+    cache.set(key, m);
+  }
+  return entity(cache.get(key)!, parent);
+}
+export class Item {
+  opening = false;
+  slot = "";
+  e: pc.Entity;
+  pos: Vec;
+  hp: number;
+  max: number;
+  rad: number;
+  age = 0;
+  timer = 0;
+  wind = 0;
+  turn = 0;
+  script = false;
+  goal = v();
+  vel = v();
+  stage = 0;
+  scale = 1;
+  magnet = false;
+  mult = 1;
+  last = v();
+  stuck = 0;
+  constructor(
+    public w: World,
+    public t: string,
+    public n: Vec,
+    public i = 0,
+  ) {
+    this.hp = this.max =
+      t == "ore"
+        ? [40, 72, 110][i]
+        : t == "tendril"
+          ? 90
+          : t == "node"
+            ? 60
+            : t == "pod"
+              ? 22
+              : Infinity;
+    this.rad =
+      t == "enemy"
+        ? [0.65, 0.79, 0.74, 1.07, 1.52][i]
+        : t == "rock"
+          ? 1.54
+          : t == "ore"
+            ? 0.84
+            : 0.7;
+    this.e = make(
+      t == "pool" ? "ring" : t,
+      t == "pool"
+        ? 0xb0ff37
+        : ["enemy", "ore", "orb", "shot", "ring"].includes(t)
+          ? i
+          : 0,
+      w.root,
+    );
+    this.pos = v();
+    this.place();
+    w.items.push(this);
+  }
+  place(y = 0) {
+    let base = this.w.point(this.n, y);
+    this.e.setPosition(base);
+    this.e.setRotation(rotation(this.n));
+    this.pos = add(
+      base,
+      this.n,
+      this.t == "enemy"
+        ? [0.52, 1, 0.68, 0.85, 1.33][this.i]
+        : this.t == "rock"
+          ? 0.62
+          : this.t == "loot" || this.t == "heal"
+            ? 0
+            : 1,
+    );
+  }
+  kill() {
+    this.hp = 0;
+    this.e.destroy();
+  }
+}
+export class World {
+  paid = new Set<string>();
+  severed: number[] = [];
+  far: pc.Entity;
+  root = new pc.Entity();
+  items: Item[] = [];
+  visited = false;
+  done = false;
+  alarm: number;
+  budget = 0;
+  quiet = 0;
+  wait = 2;
+  rng: () => number;
+  phase: number;
+  links: number[];
+  c: Vec;
+  r: number;
+  constructor(
+    public id: number,
+    data: ReturnType<typeof belt>[number],
+    seed: string,
+    parent: pc.Entity,
+  ) {
+    parent.addChild(this.root);
+    this.c = v(data.x, data.y, data.z);
+    this.r = data.r;
+    this.links = data.links;
+    let rand = (this.rng = random(seed + "world" + id));
+    this.phase = rand() * 6;
+    this.alarm = !id ? 0 : this.heart ? 20 : 10;
+    const low = new Shape(),
+      g = new Shape(),
+      pt = (j: number, k: number) => {
+        let a = (tau * (j + (k % 2) * 0.5)) / 72,
+          b = (k * Math.PI) / 38;
+        return v(
+          Math.cos(a) * Math.sin(b),
+          Math.cos(b),
+          Math.sin(a) * Math.sin(b),
+        );
+      };
+    g.kind = low.kind = 1;
+    for (let k = 0; k < 38; k++)
+      for (let j = 0; j < 72; j++) {
+        let a = pt(j, k),
+          b = pt(j + 1, k),
+          c = pt(j + 1, k + 1),
+          d = pt(j, k + 1);
+        for (let [x, y, z] of [
+          [a, b, c],
+          [c, d, a],
+        ])
+          g.tri(
+            this.point(x),
+            this.point(y),
+            this.point(z),
+            x,
+            colors[id],
+            0,
+            0.87 + rand() * 0.12,
+          );
+      }
+    for (let k = 0; k < 38; k += 2)
+      for (let j = 0; j < 72; j += 3) {
+        let a = pt(j, k),
+          b = pt(j + 3, k),
+          c = pt(j + 3, k + 2),
+          d = pt(j, k + 2);
+        for (let [x, y, z] of [
+          [a, b, c],
+          [c, d, a],
+        ])
+          low.tri(
+            this.point(x),
+            this.point(y),
+            this.point(z),
+            x,
+            colors[id],
+            0,
+            0.8 + Math.abs(x.z) * 0.18,
+          );
+      }
+    const local = (x: number, z: number) => unit(v(x, this.r, z));
+    new Item(this, "pad", local(5, -6));
+    if (!this.heart) new Item(this, "terminal", local(-5, -1));
+    if (id == 6) new Item(this, "beacon", local(0, -8));
+    if (this.heart) {
+      let n = local(0, -10);
+      new Item(this, "heart", n);
+      for (let s of [-1, 1]) {
+        let q = local(4 * s, -9);
+        new Item(this, "tendril", q);
+        g.tube(this.point(n, 0.24), this.point(q, 0.68), 0.18, 0.1, pink, 0.7);
+      }
+    }
+    new Item(this, "ore", local(this.heart ? -3.55 : -0.29, -3.74));
+    new Item(this, "ore", local(3.36, -4.62));
+    const sphere = () => {
+      let z = rand() * 2 - 1,
+        a = tau * rand(),
+        b = Math.sqrt(1 - z * z);
+      return v(b * Math.cos(a), z, b * Math.sin(a));
+    };
+    const spot = (gap: number) => {
+      for (let i = 0; i < 200; i++) {
+        let n = sphere();
+        if (
+          n.y < 0.82 &&
+          this.items.every((t) => t.n.distance(n) * this.r > gap + t.rad)
+        )
+          return n;
+      }
+      return sphere();
+    };
+    let counts = !id
+      ? [6, 2, 0]
+      : id == 6
+        ? [4, 2, 0]
+        : this.heart
+          ? [6, 3, 1]
+          : [8, 4, 1];
+    counts.forEach((m, i) => {
+      for (let j = i ? 0 : 2; j < m; j++) new Item(this, "ore", spot(2), i);
+    });
+    for (let [t, count] of [
+      ["rock", id && id != 6 ? 12 : 8],
+      ["node", this.heart ? 3 : id ? 2 : 0],
+      ["pod", id == 0 ? 2 : id == 6 ? 3 : 5],
+    ] as const)
+      for (let j = 0; j < count; j++) new Item(this, t, spot(2.4));
+    let garden = random(seed + "garden" + id);
+    for (let [x, z, h] of [
+      [-3.57, -5.38, 4.11],
+      [-5.8, -8, 3.2],
+      [-2.8, -7.2, 3.07],
+      [-3.01, -3.62, 2.1],
+      [7.4, -8, 3.3],
+      [3.6, 13, 5],
+      [-3, 14, 3.8],
+    ]) {
+      let n = local(x, z);
+      mushroom(g, this.point(n), n, h, caps[id], true);
+      let trunk = new Item(this, "trunk", n);
+      trunk.rad = 0.09 * h;
+      trunk.e.enabled = false;
+    }
+    // Light-catching scree, fissures and layered shelves framing the approach.
+    g.kind = 1;
+    for (let j = 0; j < 58; j++) {
+      let side = j % 2 ? 1 : -1,
+        z = -1.1 - garden() * 11,
+        xx = side * (1.82 + garden() * 2.9 + Math.abs(z) * 0.27);
+      let q = local(xx, z),
+        r = 0.14 + garden() ** 2 * (side < 0 ? 0.98 : 0.62);
+      g.boulder(
+        this.point(q, -0.075),
+        r,
+        r * (0.52 + garden() * 0.9),
+        j % 3 ? 0x49384f : 0x352b43,
+        j * 0.93,
+      );
+    }
+    for (let j = 0; j < 215; j++) {
+      let q = local((garden() - 0.5) * 15, -garden() * 11),
+        r = 0.019 + garden() ** 3 * 0.11;
+      g.orb(
+        this.point(q, 0.026),
+        r,
+        r * 0.63,
+        j % 2 ? 0x4b3744 : 0x29253a,
+        0,
+        4,
+      );
+    }
+    for (let k = 0; k < 10; k++) {
+      let z = -2.3 - garden() * 8.5,
+        xx = (k % 2 ? 1 : -1) * (2.1 + garden() * 2.4),
+        s = k % 2 ? 1 : -1;
+      for (let j = 0; j < 3; j++) {
+        let points = Array.from({ length: 13 }, (_, i) =>
+          this.point(
+            local(
+              xx + s * (i * 0.25 + 0.36 * Math.sin(i * 0.75 + k) + j * 0.16),
+              z + i * 0.15 + 0.21 * Math.sin(i * 0.92),
+            ),
+            0.075 + 0.074 * Math.cos(i),
+          ),
+        );
+        g.sweep(
+          points,
+          points.map(
+            (_, i) => 0.016 + Math.sin((i * Math.PI) / 12) * (0.04 + j * 0.018),
+          ),
+          [0xab1d69, 0xdf226e, 0x74134f],
+          0.24,
+          6,
+        );
+      }
+    }
+    // Scatter luminous ferns and tiny fruiting bodies in rosettes.
+    for (let j = 0; j < 34; j++) {
+      let side = j % 2 ? 1 : -1,
+        z = -1.6 - garden() * 8.6,
+        xx = side * (1.54 + garden() * 2.8 + 0.14 * Math.abs(z)),
+        q = local(xx, z);
+      for (let k = 0; k < 14; k++) {
+        let base = this.point(q, 0.025),
+          ang = k * 2.4,
+          tangent = v(Math.sin(ang), 0, Math.cos(ang)),
+          len = 0.11 + garden() * 0.39;
+        base.addScaled(tangent, garden() * 0.22);
+        let tip = add(add(base, q, len), tangent, len * garden() * 0.97),
+          mid = add(v().lerp(base, tip, 0.46), q, 0.058);
+        let color = side > 0 ? 0x2effea : 0xfa37b6;
+        if (k % 4 == 1) {
+          g.tube(base, tip, 0.009, 0.007, color, 0.68, 3);
+          g.orb(
+            tip,
+            0.016 + 0.023 * garden(),
+            0.018,
+            side > 0 ? 0xb0fffd : 0xff99e0,
+            0.99,
+            6,
+          );
+        } else {
+          let across = unit(cross(q, tangent));
+          for (let s of [-1, 1])
+            g.tri(
+              base,
+              add(mid, across, s * 0.034),
+              tip,
+              q,
+              color,
+              0.37 + 0.35 * garden(),
+            );
+        }
+      }
+    }
+    for (let j = 0; j < 130; j++) {
+      let x = garden() * 18 - 9,
+        z = -garden() * 13,
+        n = local(x, z),
+        r = (0.035 + garden() ** 3 * 0.59) * (Math.abs(x) < 2 ? 0.22 : 1);
+      g.orb(
+        this.point(n, -r * 0.21),
+        r,
+        r * (0.45 + garden()),
+        garden() > 0.5 ? 0x403143 : 0x655267,
+        0,
+        5,
+      );
+      if (j % 4 == 0 && Math.abs(x) > 2)
+        for (let l = 0; l < 11; l++) {
+          let p = this.point(n),
+            tip = add(
+              add(p, n, 0.13 + garden() * 0.34),
+              v(garden() - 0.5, 0, garden() - 0.5),
+              0.65,
+            ),
+            c = x > 0 ? 0x25ffee : 0xff45ba;
+          g.tube(p, tip, 0.026, 0.009, c, 0.75, 3);
+          if (l % 3 == 0) g.orb(tip, 0.036, 0.032, c, 1, 4);
+        }
+    }
+    if (this.heart) {
+      for (let j = 0; j <= 18; j++) {
+        let t = (Math.PI * j) / 18,
+          a = local(6.4 * Math.cos(t), -14);
+        g.orb(this.point(a, 6.5 * Math.sin(t)), 1.1, 1.34, 0x453145, 0, 7);
+      }
+    }
+    // A fractured basalt crown carries the heart's vascular network.
+    if (this.heart) {
+      const arc = (t: number, h: number, z: number) =>
+        this.point(local(6.4 * Math.cos(t), -14 + z), 6.5 * Math.sin(t) + h);
+      for (let k = 0; k < 6; k++) {
+        const nodes = Array.from({ length: 49 }, (_, j) =>
+          arc(
+            (j * Math.PI) / 48,
+            0.91 * Math.cos(j * 0.48 + k) + 0.27 * Math.sin(j * 0.61),
+            0.92 + 0.25 * Math.sin(j * 0.73 + k),
+          ),
+        );
+        g.sweep(
+          nodes,
+          nodes.map(
+            (_, i) => 0.028 + 0.11 * (0.5 + 0.5 * Math.sin(i * 0.43 + k)),
+          ),
+          [0x871745, 0xb82c65, 0x721142],
+          0.19,
+          6,
+        );
+        if (k % 2 == 0)
+          g.sweep(
+            nodes.map((p) => add(p, Z, 0.085)),
+            nodes.map(() => 0.025),
+            [0xff3984],
+            0.83,
+            4,
+          );
+      }
+      for (let k = -2; k <= 2; k++) {
+        const base = this.point(local(0, -10), 3.26);
+        let route = [
+          base,
+          add(base, v(0.29 * k, 0.94, -0.31)),
+          add(base, v(0.53 * k + 0.35 * Math.sin(k), 1.62, -1.1)),
+          arc(Math.PI / 2 - k * 0.123, -0.56, 0.65),
+          arc(Math.PI / 2 - k * 0.31, 0.85, 1),
+        ];
+        route = Array.from({ length: 17 }, (_, j) => {
+          const u = j / 16,
+            m = 1 - u;
+          return v()
+            .addScaled(route[0], m ** 4)
+            .addScaled(route[1], 4 * m ** 3 * u)
+            .addScaled(route[2], 6 * m * m * u * u)
+            .addScaled(route[3], 4 * m * u ** 3)
+            .addScaled(route[4], u ** 4);
+        });
+        g.sweep(
+          route,
+          route.map((_, j) => 0.122 + 0.047 * Math.sin(j * 0.61 + k)),
+          [0x851454, 0xad225c, 0x6c1042],
+          0.19,
+          7,
+        );
+        g.sweep(
+          route.map((p) => add(p, Z, 0.122)),
+          route.map(() => 0.023),
+          [0xff2f8f],
+          0.92,
+          5,
+        );
+      }
+    }
+    // Dots live in the same depth buffer as the plants and rock.
+    g.kind = 6;
+    for (let j = 0; j < 340; j++) {
+      const q = local((garden() - 0.5) * 22, -garden() * 14);
+      const loc = this.point(q, 0.22 + garden() ** 2 * 4);
+      const r = 0.004 + garden() ** 3 * 0.019;
+      g.tri(
+        add(loc, X, -r),
+        add(loc, X, r),
+        add(loc, up, 2 * r),
+        Z,
+        j % 3 ? 0xff84b1 : 0xffc051,
+        0.98,
+      );
+    }
+    g.kind = 1;
+    // Silhouette boulders, cascading veins and crystal seams on the orbital side.
+    const rimRand = random("orbit" + seed + id);
+    for (let k = 0; k < 13; k++) {
+      let t = (tau * k) / 13,
+        base = unit(
+          v(0.32 + 0.78 * Math.sin(t), 0.55 + 0.64 * Math.cos(t), 0.87),
+        );
+      for (let j = 0; j < 6; j++) {
+        const q = unit(
+          add(base, v(rimRand() - 0.5, rimRand() - 0.5, rimRand() - 0.5), 0.25),
+        );
+        const r = 0.34 + rimRand() ** 2 * 1.84;
+        g.orb(
+          this.point(q, -0.36 * r),
+          r,
+          r * 0.94,
+          k % 2 ? 0x3b273b : 0x3a3254,
+          0,
+          6,
+        );
+      }
+      let z = unit(add(base, Z, 0.15));
+      for (let j = 0; j < 4; j++) {
+        let q = unit(add(z, X, j * 0.036)),
+          pt = this.point(q, -0.16),
+          end = add(this.point(q, 0.91 + rimRand() * 2.4), X, (j - 1.5) * 0.43);
+        if (k % 3 === 0) {
+          g.tube(pt, end, 0.315, 0.22, 0x00bbe5, 0.77, 5).tube(
+            end,
+            add(end, q, 0.55),
+            0.22,
+            0,
+            0x44ffff,
+            1,
+            5,
+          );
+        }
+      }
+      let path = Array.from({ length: 22 }, (_, i) =>
+        this.point(
+          unit(
+            v()
+              .lerp(base, unit(v(0.25, 0.2, 0.97)), i / 21)
+              .addScaled(X, Math.sin(i * 0.7 + k) * 0.057),
+          ),
+          0.085,
+        ),
+      );
+      g.sweep(
+        path,
+        path.map((_, i) => 0.16 * Math.sin((i / 21) * Math.PI) + 0.03),
+        [0x801543, 0xa02058],
+        0.12,
+        7,
+      );
+      g.sweep(
+        path.map((p, i) => add(p, Z, 0.12 + 0.051 * Math.cos(i))),
+        path.map(() => 0.036),
+        [0xff3c94],
+        1,
+        4,
+      );
+    }
+    for (let j = 0; j < 48; j++) {
+      let n = j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
+        h = 1 + rand() * 3.9;
+      if (j % 3 == 0) {
+        low
+          .tube(
+            this.point(n, -0.5),
+            this.point(n, h),
+            0.32,
+            0.19,
+            0xbc4855,
+            0.4,
+            4,
+          )
+          .tube(
+            this.point(n, h),
+            this.point(n, h + 0.62),
+            h * 0.44,
+            0.22,
+            caps[id],
+            0.72,
+            6,
+          );
+      }
+      if (h > 2.7) {
+        let trunk = new Item(this, "trunk", n);
+        trunk.rad = h * 0.1;
+        trunk.e.enabled = false;
+      }
+      for (let k = 0; k < 3; k++) {
+        let q = unit(add(n, sphere(), k * 0.067));
+        mushroom(g, this.point(q), q, h / (1 + k * 0.64), caps[id]);
+      }
+    }
+    for (let j = 0; j < 110; j++) {
+      let n = sphere();
+      g.orb(
+        this.point(n, -0.045),
+        0.09 + rand() * 0.29,
+        0.19,
+        colors[id],
+        0,
+        4,
+      );
+    }
+    for (let j = 0; j < 21; j++) {
+      let n = sphere(),
+        a = sphere();
+      for (let k = 0; k < 20; k++) {
+        let q = unit(add(add(n, a, 0.084), sphere(), 0.047));
+        g.tube(
+          this.point(n, 0.026),
+          this.point(q, 0.026),
+          0.069,
+          0.043,
+          pink,
+          0.83,
+          3,
+        );
+        n = q;
+      }
+    }
+    for (let a of this.items)
+      if (a.t == "ore" || a.t == "heart")
+        for (let k = -1; k <= 1; k++) {
+          let d = unit(add(a.n, X, 0.064 * k));
+          low.tube(
+            this.point(d, -0.5),
+            this.point(d, k ? 2.6 : 4.4),
+            0.88,
+            0.1,
+            a.t == "ore" ? 0x33ffef : pink,
+            1,
+            5,
+          );
+        }
+    for (let j = 0; j < 9; j++) {
+      let n = sphere(),
+        a = sphere();
+      for (let k = 0; k < 14; k++) {
+        let q = unit(add(add(n, a, 0.18), sphere(), 0.09));
+        low.tube(
+          this.point(n, 0.19),
+          this.point(q, 0.19),
+          0.15,
+          0.1,
+          pink,
+          0.91,
+          3,
+        );
+        n = q;
+      }
+    }
+    let scatter = random(seed + "crust" + id);
+    for (let k = 0; k < 260; k++) {
+      let y = scatter() * 2 - 1,
+        ang = scatter() * tau,
+        f = Math.sqrt(1 - y * y),
+        q = v(Math.cos(ang) * f, y, Math.sin(ang) * f),
+        r = 0.34 + scatter() ** 2 * 3.13;
+      low.orb(
+        this.point(q, -0.33 * r),
+        r,
+        r * 0.87,
+        k % 4 ? colors[id] : 0x342437,
+        0,
+        5,
+      );
+      if (k % 19 == 0) {
+        for (let j = 0; j < 5; j++) {
+          let n = unit(add(q, X, (j - 2) * 0.044));
+          low.tube(
+            this.point(n),
+            this.point(n, 1.75 + scatter() * 3.2),
+            0.73,
+            0.09,
+            0x12e9ff,
+            0.87,
+            5,
+          );
+        }
+      }
+    }
+    this.far = entity(low.mesh(), parent);
+    entity(g.mesh(), this.root);
+  }
+  get heart() {
+    return this.id >= 3 && this.id <= 5;
+  }
+  height(n: Vec) {
+    return (
+      this.r +
+      0.38 *
+        Math.sin(n.x * 9 + this.phase) *
+        Math.sin(n.z * 8) *
+        Math.cos(n.y * 9) +
+      0.13 * Math.cos(n.y * 16 + n.x * 11)
+    );
+  }
+  point(n: Vec, y = 0) {
+    return add(this.c, n, this.height(n) + y);
+  }
+  list(t: string) {
+    return this.items.filter((o) => o.t == t && o.hp > 0);
+  }
+}
+export function universe(seed: string, root: pc.Entity) {
+  let worlds = belt(seed).map((d, i) => new World(i, d, seed, root)),
+    g = new Shape();
+  for (let w of worlds)
+    for (let i of w.links)
+      if (i > w.id) {
+        let b = worlds[i];
+        for (let j = 0; j < 3; j++) {
+          let p = w.c;
+          for (let k = 1; k <= 26; k++) {
+            let t = k / 26,
+              q = v().lerp(w.c, b.c, t);
+            q.y +=
+              Math.sin(t * Math.PI) *
+              (8 + 1.1 * j + 1.3 * Math.cos(t * 11 + j));
+            q.x += Math.sin(t * 8 + j) * 2;
+            q.y += Math.sin(13 * t + j * 1.7) * 1.41;
+            if (k % 5 == 0 && j == 0) g.orb(q, 0.42, 0.41, 0xff88ca, 1, 6);
+            g.tube(p, q, 0.204, 0.145, j ? 0xd33b98 : 0xff91e3, 0.96, 4);
+            p = q;
+          }
+        }
+      }
+  let rng = random(seed + "dust");
+  for (let i = 0; i < 470; i++) {
+    let r = 0.15 + rng() ** 4 * 2.11;
+    g.orb(
+      v(rng() * 380 - 190, 36 + rng() * 36, rng() * 400 - 200),
+      r,
+      r * 0.77,
+      0x423448,
+      0,
+      5,
+    );
+  }
+  entity(g.mesh(), root);
+  return worlds;
+}

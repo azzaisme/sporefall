@@ -1,0 +1,82 @@
+smoke title
+title VANTA   /   EXTRACTION  
+07
+SPOREFALL
+THE BELT IS ALIVE
+START CONTRACT
+›
+SETTINGS
+HOW TO PLAY
+CREDITS
+PERSONAL BEST   000000   /   V 0.10
+smoke start
+start SPOREFALL
+◎   OBJECTIVES
+□   Harvest 3 fungal hearts   (0/3)
+□   Extract to the ship
+FUNGAL HOSTILITY
+DORMANT   /   LOCAL ALARM 0%
+Mycelite
+0
+◈
+Safehaven
+0:01
+✚   100
+/ 100
+SH
+  40  
+Q   DASH   READY
+1
+2
+LOCKED
+3
+LOCKED
+Rivet Carbine   24 / 24
+Hold RMB to mine cyan crystals • WASD to move
+smoke mine
+mine SPOREFALL
+◎   OBJECTIVES
+□   Harvest 3 fungal hearts   (0/3)
+□   Extract to the ship
+FUNGAL HOSTILITY
+DORMANT   /   LOCAL ALARM 6%
+Mycelite
+16
+◈
+Safehaven
+0:03
+✚   100
+/ 100
+SH
+  40  
+Q   DASH   READY
+1
+2
+LOCKED
+3
+LOCKED
+Rivet Carbine   24 / 24
+Wildlife incoming / LMB to fire
+smoke map
+map VANTA   /   EXTRACTION  
+07
+BELT MAP
+* SAFEHAVEN
+SUPPLY STATION
+○ GLASS REEF
+SUPPLY STATION
+○ CINDER BLOOM
+SUPPLY STATION
+○ THE GRAFT
+HEART
+○ VIOLET LUNG
+HEART
+○ MARROW KNOT
+HEART
+○ LAST LIGHT
+BEACON • STATION
+
+Choose waypoint   /   Safehaven → Glass Reef → The Graft
+
+RESUME
+PASS 156.0.8078.79

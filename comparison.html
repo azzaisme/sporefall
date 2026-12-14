@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPOREFALL | Vanta Extraction</title>
+<style>
+@font-face{font-family:Barlow;src:url(game/assets/barlow-condensed-latin-800-normal-BKzMuPgK.woff2)}
+@font-face{font-family:Grotesk;src:url(game/assets/space-grotesk-latin-500-normal-lFbtlQH6.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% 10%,#311031,transparent 49%),radial-gradient(ellipse at 10% 65%,#102141,transparent 46%),#080814;color:#fff;font:15px Grotesk,sans-serif;min-height:100vh}
+main{width:min(92vw,1160px);margin:auto;padding:4vh 0}
+header,footer,nav,.toolbar,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:22px}h1{font:italic clamp(52px,6.8vw,90px)/.96 Barlow,sans-serif;letter-spacing:-.029em;margin:6px 0 0}
+em{color:#59ffdc}b,.caption,.status{font:12px Grotesk;letter-spacing:.14em;text-transform:uppercase;color:#a6b6d5}
+b{color:#57ffde}a,button{color:white;text-decoration:none;cursor:pointer}
+.play{padding:14px 30px;background:#59ffdc;color:#080817;font:24px Barlow;text-transform:uppercase;clip-path:polygon(0 0,100% 0,100% 76%,93% 100%,0 100%)}
+.play:hover,button:hover{background:white;color:#20132a}
+.toolbar{padding:12px 0;border-top:1px solid #a9b7e73d}
+nav{justify-content:flex-start;gap:5px}
+button{background:transparent;color:#c1cae4;border:0;font:14px Grotesk;padding:8px 13px;border-radius:6px}
+button[aria-pressed=true]{color:#67ffe1;box-shadow:inset 0 0 0 1px #68ffe55c;background:#4aeac319}
+#stage{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:9px;background:#070814;outline:1px solid #ccbdef59;box-shadow:0 26px 76px #0006;--pos:23%}
+img,#stage input{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#old{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+#stage input{margin:0;opacity:0;cursor:ew-resize}
+#stage:focus-within{outline-color:#56ffdb}
+#control{position:absolute;left:var(--pos);top:0;height:100%;width:2px;background:#fff;box-shadow:0 0 12px #000c;pointer-events:none}
+#control:after{content:"‹  ›";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:44px;line-height:42px;text-align:center;font-size:26px;background:#0d1027ee;border:2px solid #fff;border-radius:50%}
+.caption{padding:14px 0;display:flex;justify-content:space-between;position:relative}.caption strong{color:#58ffda;font-weight:500}
+footer{border-top:1px solid #a9b7e73d;padding:18px 0;color:#b3bfdb}
+.actions a{border-bottom:1px solid #5dffc7aa;padding:5px 0}.actions a:hover{color:#62ffe2}
+@media(max-width:700px){header{margin-bottom:14px}.play{font-size:19px;padding:12px 16px}b,.status,.caption{font-size:10px}button{padding:6px;font-size:12px}footer{font-size:13px}nav{gap:2px}}
+</style></head>
+<body><main><header><div><b>Vanta Extraction &nbsp; / &nbsp; Overdrive</b><h1>SPORE<em>FALL</em></h1></div>
+<a href="game/" class="play">Play in browser &nbsp; ›</a></header>
+<p style="color:#d0cfea;line-height:1.55;margin:0 0 20px"><strong style="color:#59ffdc">Try this first</strong> &nbsp; Press Q to smash the crystal straight ahead. Clear both attackers to trigger Overdrive. On your first flight, hold A or D as each gold ring approaches.</p>
+<div class="toolbar"><nav aria-label="Gameplay captures"></nav><div class="status">Drag to compare</div></div>
+<div id="stage"><img id="updated" alt="Updated gameplay"><img id="old" alt="Previous gameplay"><div id="control"></div><input type="range" value="23" aria-label="Amount of previous version visible"></div>
+<div class="caption"><span>← &nbsp; Before · v0.9</span><strong>Now · v0.11 &nbsp; →</strong></div>
+<footer><div>Desktop • Mouse and keyboard • WebGL 2</div><div class="actions"><a download href="sporefall-itch.zip">itch.io ZIP ↓</a><a download href="sporefall-source.zip">Source &amp; QA ↓</a></div></footer>
+</main>
+<script>
+const nav=document.querySelector('nav'),stage=document.querySelector('#stage'),slider=document.querySelector('input')
+slider.oninput=()=>stage.style.setProperty('--pos',slider.value+'%')
+for(const [key,name] of Object.entries({start:'Safehaven',arena:'The Graft',contact:'Combat',flight:'Flight',title:'Orbit'})){
+const btn=document.createElement('button');btn.textContent=name;nav.append(btn)
+btn.onclick=()=>{for(const b of nav.children)b.setAttribute('aria-pressed',b===btn)
+document.querySelector('#updated').src='shots/'+key+'.jpg'
+document.querySelector('#old').src='shots/old-'+key+'.jpg'
+}
+}
+nav.firstChild.click()
+</script></body></html>

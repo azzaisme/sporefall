@@ -1,0 +1,2429 @@
+import * as pc from "playcanvas";
+import "@fontsource/barlow-condensed/latin-800.css";
+import "@fontsource/space-grotesk/latin-500.css";
+import "./style.css";
+import {
+  Drive,
+  names,
+  modes,
+  species,
+  tiers,
+  path,
+  waves,
+  capacity,
+  prices,
+  effects,
+  upgrades,
+  guns,
+  channel,
+  score,
+} from "./rules.ts";
+import {
+  illuminate,
+  init,
+  beat,
+  v,
+  up,
+  X,
+  Z,
+  add,
+  sub,
+  mul,
+  cross,
+  unit,
+  rotation,
+  cyan,
+  gold,
+  pink,
+  tau,
+  type Vec,
+} from "./art";
+import { make, universe, Item, World } from "./world";
+import { Optics } from "./sky";
+import { read, save, defaults, prefs as opt, tone, sound, song } from "./audio";
+const $ = (s: string) => document.querySelector(s) as HTMLElement,
+  canvas = $("#game") as HTMLCanvasElement,
+  fx = $("#fx") as HTMLCanvasElement,
+  ctx = fx.getContext("2d")!,
+  menu = $("main"),
+  hud = $("#hud");
+let state = "load",
+  app!: pc.Application,
+  cam: pc.Entity,
+  root: pc.Entity,
+  models: pc.Entity[] = [],
+  worlds: World[],
+  w: World;
+let seed = "VANTA-07",
+  difficulty = 1,
+  elapsed = 0,
+  hp = 100,
+  shield = 40,
+  since = 0,
+  tier = 0,
+  money = 0,
+  earned = 0,
+  spent = 0,
+  kills: number[] = [],
+  mined = 0,
+  dealt = 0,
+  taken = 0,
+  hits = 0,
+  shots = 0,
+  bought = 0;
+let rank: number[] = [],
+  gun = 0,
+  ammo: number[] = [],
+  reload = 0,
+  cool = 0,
+  laser = 0,
+  kick = 0,
+  flash = 0,
+  hit = 0,
+  burst = 0,
+  loud = 0,
+  healDelay = 0;
+let n = up.clone(),
+  forward = mul(Z, -1),
+  pitch = -0.16,
+  alt = 0,
+  vy = 0,
+  vel = v(),
+  dash = 0,
+  dashing = 0,
+  jump = 0,
+  sprint = false,
+  eye = v(),
+  aim = v(),
+  right = v(),
+  destination = 3;
+let battle = -1,
+  wave = 0,
+  delay = 0,
+  hold = 0,
+  escape = 0,
+  ending = 0,
+  flight = 0,
+  start = v(),
+  target = 0,
+  steer = v(),
+  origin = v(),
+  songTime = 0,
+  spaceTime = 0;
+let message = "",
+  messageTime = 0,
+  keys = new Set<string>(),
+  fire = false,
+  mine = false,
+  trigger = false;
+let particles: {
+  a: Vec;
+  b: Vec;
+  t: number;
+  max: number;
+  c: string;
+  s: string;
+}[] = [];
+const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
+  flat = (a: Vec, u = n) => add(a, u, -a.dot(u)),
+  clock = (t: number) =>
+    Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const maxHP = () => 100 + rank[4] * 25 + (difficulty == 0 ? 20 : 0),
+  maxShield = () => 40 + rank[5] * 20,
+  cap = () => capacity(gun, rank[2]),
+  duration = () => 35 + difficulty * 10;
+function say(text: string, t = 3) {
+  message = text;
+  messageTime = t;
+}
+function spark(a: Vec, b: Vec, c: string, s = "", t = 0.12) {
+  if (particles.length < 180)
+    particles.push({ a: a.clone(), b: b.clone(), t, max: t, c, s });
+}
+function puff(p: Vec, c: string) {
+  for (let i = 0; i < 14; i++)
+    spark(
+      p,
+      add(
+        p,
+        v(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5),
+        2,
+      ),
+      c,
+      "•",
+      0.43,
+    );
+}
+let builtSeed = "",
+  untouched = false;
+let drive = new Drive(),
+  bounty = 0,
+  collected = 0,
+  payoutTime = 0;
+const struck = new Set<Item>();
+function activate() {
+  drive.boost();
+  ammo[gun] = cap();
+  reload = cool = dash = 0;
+  tone(392, 0.42, 1568, "triangle");
+  tone(587, 0.55, 1174);
+  puff(add(eye, aim, 2), "#ffdc56");
+}
+function link() {
+  if (drive.active) {
+    dash = 0;
+    return;
+  }
+  if (drive.link()) activate();
+  else tone(220 * drive.chain, 0.22, 330 * drive.chain);
+}
+function reset() {
+  drive = new Drive();
+  bounty = collected = payoutTime = 0;
+  struck.clear();
+  gates = [];
+  rings = 0;
+  if (!untouched || builtSeed !== seed) {
+    root?.destroy();
+    root = new pc.Entity();
+    app.root.addChild(root);
+    worlds = universe(seed, root);
+    builtSeed = seed;
+  }
+  untouched = false;
+  w = worlds[0];
+  w.visited = true;
+  rank = Array(14).fill(0);
+  kills = Array(5).fill(0);
+  ammo = [24, 6, 10];
+  hp = maxHP();
+  shield = maxShield();
+  elapsed =
+    since =
+    tier =
+    money =
+    earned =
+    spent =
+    mined =
+    dealt =
+    taken =
+    hits =
+    shots =
+    bought =
+    gun =
+    reload =
+    cool =
+    laser =
+    kick =
+    flash =
+    hit =
+    burst =
+    loud =
+    healDelay =
+      0;
+  alt =
+    vy =
+    dash =
+    dashing =
+    jump =
+    wave =
+    delay =
+    hold =
+    escape =
+    ending =
+    flight =
+    messageTime =
+    spaceTime =
+      0;
+  battle = -1;
+  destination = 3;
+  particles = [];
+  sprint = false;
+  land();
+}
+function land() {
+  n = up.clone();
+  forward = mul(Z, -1);
+  pitch = -0.253;
+  alt = vy = dashing = 0;
+  vel = v();
+  view();
+}
+function view() {
+  eye = w.point(n, alt + 1.63);
+  right = unit(cross(forward, n));
+  aim = add(mul(forward, Math.cos(pitch)), n, Math.sin(pitch));
+}
+function earn(m: number) {
+  money += m;
+  earned += m;
+  if (!payoutTime) tone(690, 0.18, 1310);
+  collected += m;
+  payoutTime = 0.85;
+}
+function drop(o: Item, m: number, heal = false) {
+  let count = heal ? 1 : m > 10 ? 4 : 2;
+  for (let j = 0; j < count; j++) {
+    let a = new Item(
+      w,
+      heal ? "heal" : "loot",
+      unit(add(o.n, v(w.rng() - 0.5, w.rng() - 0.5, w.rng() - 0.5), 0.08)),
+      Math.floor(m / count) + (j < m % count ? 1 : 0),
+    );
+    a.place(0.65);
+    a.e.setLocalScale(0.18, 0.24, 0.18);
+    if (heal) a.e.setLocalScale(1, 1, 1);
+  }
+}
+function hurt(d: number) {
+  if (flight || dashing > 0 || since < 0.29 || ending) return;
+  since = hold = 0;
+  flash = 0.45;
+  taken += Math.min(d, hp + shield);
+  hp = Math.max(0, hp - Math.max(0, d - shield));
+  shield = Math.max(0, shield - d);
+  tone(98, 0.36, 24, "sawtooth");
+}
+function damage(o: Item, d: number, crit = false) {
+  if (!isFinite(o.hp) || o.hp <= 0) return;
+  if (o.t == "enemy") {
+    if (
+      o.i == 3 &&
+      o.timer < 2 &&
+      o.wind <= 0 &&
+      o.e.forward.dot(sub(eye, o.pos)) < 0
+    )
+      d *= 0.45;
+    if (crit || (o.i == 4 && o.timer > 1.3)) d *= 1.5;
+    dealt += Math.min(d, o.hp);
+    hit = 0.12;
+  }
+  o.hp -= d;
+  if (opt["Damage numbers"])
+    spark(
+      o.pos,
+      add(o.pos, o.n, 1.45),
+      crit ? "#ffd377" : "white",
+      String(Math.round(d)),
+      0.46,
+    );
+  if (o.hp > 0) {
+    if (o.t == "ore") {
+      let k = 0.7 + (0.3 * o.hp) / o.max;
+      o.e.setLocalScale(k, k, k);
+    }
+    return;
+  }
+  o.kill();
+  puff(o.pos, o.t == "ore" ? "#43fff5" : "#ff6f80");
+  tone(245, 0.21, 33, "triangle");
+  if (o.t == "ore") {
+    mined++;
+    link();
+    w.alarm += [6, 9, 14][o.i];
+    drop(o, Math.round([16, 29, 48][o.i] * (1 + rank[10] * 0.15)));
+    if (mined == 1 && w.id == 0) {
+      spawn("00", false, true);
+      say("LMB fire   /   Q dash through enemies", 4);
+    }
+  } else if (o.t == "enemy") {
+    kills[o.i]++;
+    if (!o.script || !w.paid.has(o.slot)) {
+      link();
+      if (o.opening && ++bounty === 2) {
+        earn(30);
+        say("First clearance   +30 M   /   Visit the supply station", 3);
+      }
+      drop(o, [5, 8, 10, 12, 25][o.i]);
+      if (o.script) w.paid.add(o.slot);
+    }
+    if (o.i == 4 || (hp < 70 && kills.reduce((a, b) => a + b) % 8 == 0))
+      drop(o, 0, true);
+  } else if (o.t == "node" || o.t == "tendril") {
+    w.alarm = Math.max(0, w.alarm - 12);
+    if (o.t == "node") w.severed.push(elapsed + 45);
+    drop(o, o.t == "node" ? 12 : 10);
+  } else if (o.t == "pod") {
+    if (eye.distance(o.pos) < 2.5) hurt(12);
+    for (let e of w.list("enemy"))
+      if (e.pos.distance(o.pos) < 4)
+        damage(e, 45 * (1 - e.pos.distance(o.pos) / 6));
+    for (let a of w.list("pod"))
+      if (a.pos.distance(o.pos) < 4 && !a.timer) a.timer = 0.12;
+    if (w.list("pool").length < 6) {
+      let a = new Item(w, "pool", o.n);
+      a.place(0.14);
+      a.e.setLocalScale(2, 1, 2);
+    }
+  }
+}
+function sphere(a: Vec, d: Vec, b: Vec, r: number) {
+  let off = sub(b, a),
+    p = off.dot(d),
+    s = r * r - off.lengthSq() + p * p;
+  return s >= 0 && p + Math.sqrt(s) > 0
+    ? Math.max(0, p - Math.sqrt(s))
+    : Infinity;
+}
+function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
+  let dist = range,
+    obj: Item | undefined;
+  for (let o of w.items) {
+    if (
+      o.hp <= 0 ||
+      !(
+        o.t == "rock" ||
+        o.t == "trunk" ||
+        (!coverOnly && ["enemy", "ore", "tendril", "node", "pod"].includes(o.t))
+      )
+    )
+      continue;
+    let t = sphere(a, d, o.pos, o.rad);
+    if (t < dist) {
+      dist = t;
+      obj = o;
+    }
+  }
+  if (sphere(a, d, w.c, w.r + 0.55) < dist)
+    for (let t = 0.15; t < dist; t += 0.2) {
+      let q = sub(add(a, d, t), w.c);
+      if (q.length() < w.height(unit(q)) - 0.04) {
+        dist = t;
+        obj = undefined;
+        break;
+      }
+    }
+  return { obj, p: add(a, d, dist), dist };
+}
+function loadGun() {
+  if (!drive.active && !reload && ammo[gun] < cap()) {
+    reload = [1.15, 1.35, 1.5][gun] * (1 - rank[3] * 0.18);
+    tone(180, 0.19, 440, "square", 0.05);
+  }
+}
+function equip(i: number) {
+  if (i == 0 || rank[i + 11]) {
+    gun = i;
+    reload = 0;
+    kick = 0.17;
+    tone(175, 0.12, 332);
+  }
+}
+function shoot() {
+  if (hold || flight) return;
+  let muzzle = add(
+    add(add(eye, aim, 1.31), right, 0.142),
+    cross(right, aim),
+    -0.235,
+  );
+  if (mine) {
+    if (laser <= 0) {
+      laser = drive.active ? 0.05 : 0.1;
+      let { obj, p } = ray(eye, aim, 9);
+      spark(muzzle, p, "#43ffee");
+      tone(142, 0.16, 236, "triangle", 0.13);
+      if (obj)
+        damage(obj, 4 * (1 + 0.35 * rank[8]) * (obj.t == "enemy" ? 0.2 : 1));
+    }
+    return;
+  }
+  if (!drive.active && !ammo[gun]) loadGun();
+  if (reload || cool > 0 || !(trigger || (fire && gun == 0))) return;
+  trigger = false;
+  if (!drive.active) ammo[gun]--;
+  shots++;
+  cool = (drive.active ? 0.66 : 1) / [8, 1.45, 2.5][gun] / (1 + rank[1] * 0.15);
+  kick = [0.08, 0.23, 0.14][gun];
+  burst = 0.07;
+  tone(
+    [258, 112, 980][gun],
+    gun == 1 ? 0.34 : 0.16,
+    37,
+    gun == 2 ? "triangle" : "sawtooth",
+    0.19,
+  );
+  tone(99, 0.14, 32);
+  let good = false;
+  for (let i = 0; i < (gun == 1 ? 8 : 1); i++) {
+    let a = i * 2.4 + shots * 0.73,
+      s = gun == 1 ? 0.033 * Math.sqrt(i) : gun ? 0 : 0.006;
+    let d = unit(
+      add(add(aim, right, s * Math.sin(a)), cross(right, aim), s * Math.cos(a)),
+    );
+    let { obj, p, dist } = ray(eye, d, [45, 20, 28][gun]);
+    spark(
+      muzzle,
+      p,
+      gun == 2 ? "#86eaff" : "#ffc663",
+      "",
+      gun == 2 ? 0.16 : 0.066,
+    );
+    if (!obj) continue;
+    let base = [14, 9, 35][gun] * (1 + 0.2 * rank[0]);
+    if (obj.t == "enemy") good = true;
+    damage(
+      obj,
+      base *
+        (obj.t == "ore" ? 0.25 : 1) *
+        (gun == 1
+          ? 1 - 0.55 * clamp((dist - 8) / 12)
+          : gun
+            ? 1
+            : 1 - 0.25 * clamp((dist - 30) / 15)),
+      obj.t == "enemy" && sub(p, obj.pos).dot(obj.n) > 0.44 * obj.rad,
+    );
+    if (gun == 2 && obj.t == "enemy") {
+      let left = 2;
+      for (let e of w.list("enemy"))
+        if (
+          e != obj &&
+          e.pos.distance(obj.pos) < 5 &&
+          left &&
+          ray(obj.pos, unit(sub(e.pos, obj.pos)), e.pos.distance(obj.pos), true)
+            .dist >= e.pos.distance(obj.pos)
+        ) {
+          left--;
+          damage(e, 16 * (1 + 0.2 * rank[0]));
+          spark(obj.pos, e.pos, "#66faff", "", 0.16);
+        }
+    }
+  }
+  if (good) hits++;
+}
+function spawn(group: string, script = false, opening = false) {
+  let k = 0;
+  let slot = 0;
+  for (let char of group) {
+    if (w.list("enemy").length >= 24) break;
+    let i = +char,
+      q = n;
+    for (let j = 0; j < 16; j++) {
+      let a = opening
+        ? (slot ? 1 : -1) * (0.22 + w.rng() * 0.25)
+        : ((k++ % 9) - 4) * 0.42 + w.rng() * 0.27;
+      q = unit(
+        add(
+          n,
+          add(mul(forward, Math.cos(a)), right, Math.sin(a)),
+          (9 + w.rng() * 7) / w.r,
+        ),
+      );
+      if (
+        w.items.every((o) => o.hp <= 0 || o.n.distance(q) * w.r > o.rad + 1.1)
+      )
+        break;
+    }
+    let o = new Item(w, "enemy", q, i);
+    o.opening = opening;
+    o.hp = o.max = Math.round(
+      [42, 65, 78, 180, 450][i] * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
+    );
+    o.mult = [0.65, 1, 1.25][difficulty] * [1, 1.08, 1.16, 1.25][tier];
+    o.timer = 1.2 + w.rng();
+    o.script = script;
+    o.slot = wave + ":" + group + ":" + slot++;
+    o.last = q.clone();
+    o.place(-1);
+  }
+  tone(75, 0.6, 155, "triangle");
+}
+function move(q: Vec, dir: Vec, amount: number, radius: number) {
+  let next = unit(add(q, flat(dir, q), amount / w.r));
+  for (let o of w.items)
+    if (o.hp > 0 && (o.t == "rock" || o.t == "trunk")) {
+      let gap = (radius + o.rad) / w.r;
+      if (next.distance(o.n) < gap) {
+        let out = unit(flat(next, o.n));
+        next = unit(add(o.n, out, gap));
+      }
+    }
+  return next;
+}
+function attack(o: Item) {
+  let i = o.i;
+  if (i == 1 || (i == 4 && o.turn % 3 == 1)) {
+    for (let j = i == 1 ? 0 : -2; j <= (i == 1 ? 0 : 2); j++) {
+      let a = new Item(w, "shot", o.n, 0xff863e);
+      a.pos = o.pos.clone();
+      a.vel = mul(unit(add(unit(sub(o.goal, o.pos)), right, j * 0.17)), 11);
+      a.mult = o.mult;
+      a.e.setPosition(a.pos);
+      a.e.setLocalScale(0.21, 0.21, 0.21);
+    }
+    tone(470, 0.32, 82, "triangle");
+  } else if (i == 4) {
+    if (o.turn % 3 == 2) spawn("00", o.script);
+    else {
+      let a = new Item(w, "ring", o.n, pink);
+      a.mult = o.mult;
+      a.place(0.21);
+    }
+  } else if (i == 0) {
+    if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult);
+  } else {
+    o.stage = 1;
+    o.vel = o.n.clone();
+  }
+  o.turn++;
+  o.timer =
+    [1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
+}
+function enemy(o: Item, dt: number) {
+  let i = o.i,
+    d = o.n.distance(n) * w.r,
+    dir = unit(flat(n, o.n)),
+    r = o.rad;
+  o.timer -= dt;
+  if (o.age < 1) {
+    o.place((o.age - 1) * r * 2);
+    return;
+  }
+  let y = 0.06 * Math.sin(o.age * 10),
+    stretch = 1;
+  if (o.stage) {
+    o.stage += dt * 1.9;
+    let f = clamp(o.stage - 1);
+    let q = unit(v().lerp(o.vel, o.goal, f));
+    o.n = move(q, v(), 0, r);
+    y = i == 2 ? Math.sin(f * Math.PI) * 2 : 0;
+    if (f >= 1 || (i == 3 && q.distance(o.n) > 0.022)) {
+      o.stage = 0;
+      if (d < 2.45 && alt < 1.4) hurt((i == 2 ? 18 : 24) * o.mult);
+      puff(o.pos, "#ff8960");
+    }
+  } else if (o.wind > 0) {
+    o.wind -= dt;
+    stretch = 0.72;
+    if (o.wind <= 0) attack(o);
+  } else if (
+    d < [1.63, 15, 8, 7, 10][i] &&
+    o.timer <= 0 &&
+    (i != 0 ||
+      w.list("enemy").filter((a) => a.wind > 0 && a.i == 0).length < 3) &&
+    (!(i == 1 || i == 4) ||
+      ray(o.pos, unit(sub(eye, o.pos)), eye.distance(o.pos), true).dist >=
+        eye.distance(o.pos))
+  ) {
+    o.goal = i == 1 || i == 4 ? add(eye, n, -0.48) : n.clone();
+    o.wind = [0.4, 0.65, 0.65, 0.95, 1.1][i];
+    tone(325 + i * 45, 0.23, 690, "triangle", 0.085);
+  } else {
+    let speed = [5.8, 3.7, 6.5, 2.9, 3.4][i],
+      walk = mul(dir, i == 1 && d < 6 ? -1 : d < (i == 1 ? 11 : 1.16) ? 0 : 1);
+    for (let a of w.items)
+      if (a != o && a.hp > 0 && ["enemy", "rock", "trunk"].includes(a.t)) {
+        let delta = sub(o.n, a.n),
+          gap = delta.length() * w.r,
+          limit = r + a.rad;
+        if (gap < limit + 0.45)
+          walk.addScaled(unit(delta), clamp((limit + 0.45 - gap) * 1.4, 0, 2));
+        if (a.t != "enemy" && gap < limit + 1.2)
+          walk.addScaled(cross(o.n, dir), 1.2);
+      }
+    o.n = move(o.n, walk, (speed * dt) / Math.max(1, walk.length()), r);
+    o.stuck += dt;
+    if (o.stuck > 6) {
+      if (d > 15 && o.last.distance(o.n) * w.r < 1) {
+        o.age = 0;
+        o.n = unit(add(n, right, 0.53));
+      }
+      o.last = o.n.clone();
+      o.stuck = 0;
+    }
+  }
+  o.place(y);
+  o.e.lookAt(sub(o.e.getPosition(), dir), o.n);
+  o.e.setLocalScale(1, stretch, 1);
+}
+function updateItems(dt: number) {
+  for (let o of w.items) {
+    if (o.hp <= 0) continue;
+    o.age += dt;
+    if (o.t == "pod" && o.timer > 0) {
+      o.timer -= dt;
+      if (o.timer <= 0) damage(o, 22);
+    }
+    if (o.t == "pool") {
+      if (o.age > 5) o.kill();
+      else if (o.n.distance(n) * w.r < 2 && alt < 0.45 && since > 0.49) hurt(4);
+    }
+    if (o.t == "enemy") enemy(o, dt);
+    if (o.t == "shot") {
+      let d = o.vel.length() * dt,
+        a = unit(o.vel);
+      if (sphere(o.pos, a, add(eye, n, -0.56), 0.79) <= d) {
+        hurt(12 * o.mult);
+        o.kill();
+      } else if (o.age > 3 || ray(o.pos, a, d, true).dist < d) o.kill();
+      else {
+        o.pos.addScaled(o.vel, dt);
+        o.e.setPosition(o.pos);
+      }
+    }
+    if (o.t == "ring") {
+      let r = o.age * 8;
+      o.e.setLocalScale(r, 1, r);
+      if (
+        !o.stage &&
+        Math.abs(n.distance(o.n) * w.r - r) < 0.54 &&
+        alt < 0.55
+      ) {
+        hurt(19 * o.mult);
+        o.stage = 1;
+      }
+      if (r > 9) o.kill();
+    }
+    if (o.t == "loot" || o.t == "heal") {
+      let heal = o.t == "heal";
+      if (
+        !o.magnet &&
+        o.pos.distance(eye) <
+          (drive.active && !heal ? 17 : 4.5 + 2 * rank[9]) &&
+        (!heal || hp < maxHP())
+      )
+        o.magnet = true;
+      if (o.magnet) {
+        o.pos.lerp(o.pos, eye, dt * 12);
+        o.e.setPosition(o.pos);
+        if (o.pos.distance(eye) < 0.46) {
+          if (heal) hp = Math.min(maxHP(), hp + 20);
+          else earn(o.i);
+          o.kill();
+        }
+      } else
+        o.place(0.62 + Math.sin(o.age * 4) * 0.13 + Math.max(0, 1 - o.age * 2));
+    }
+    if (o.t == "heart") {
+      let s = 1 + 0.064 * Math.sin(elapsed * 4);
+      o.e.setLocalScale(s, s, s);
+    }
+  }
+  w.items = w.items.filter((o) => o.hp > 0);
+}
+function director(dt: number) {
+  for (let a of worlds) {
+    a.quiet += dt;
+    if (a == w && (fire || mine || battle >= 0)) a.quiet = 0;
+    if (a.quiet > 8 && a.alarm > tier * 8)
+      a.alarm = Math.max(tier * 8, a.alarm - dt * 2);
+    a.alarm = clamp(a.alarm, a == w && battle >= 0 ? 35 : 0, 100);
+  }
+  let enemies = w.list("enemy");
+  if (battle == 3) {
+    escape += dt;
+    if (wave < 4 && escape >= 2 + ([0, 12, 25, 38][wave] * duration()) / 45)
+      spawn(waves[3][wave++], true);
+    if (escape < duration() + 2) return;
+  } else if (battle >= 0) {
+    if (enemies.some((o) => o.script)) return;
+    if (wave < waves[battle].length) {
+      delay -= dt;
+      if (delay <= 0) {
+        if (battle == 2 && wave == 2 && hp < maxHP())
+          drop(w.list("heart")[0], 0, true);
+        spawn(waves[battle][wave++], true);
+        delay = 2.35;
+      }
+    }
+    return;
+  }
+  if (!w.id && !mined && !tier) return;
+  w.wait -= dt;
+  healDelay -= dt;
+  if (hp < 25 && healDelay <= 0 && !w.list("heal").length) {
+    w.wait += 6;
+    healDelay = 45;
+  }
+  w.budget = Math.min(
+    12,
+    w.budget +
+      dt *
+        (1 - Math.min(2, w.severed.filter((t) => t > elapsed).length) * 0.25) *
+        (0.12 + w.alarm * 0.0042 + tier * 0.13) *
+        [0.75, 1, 1.25][difficulty],
+  );
+  if (
+    w.wait <= 0 &&
+    enemies.length < Math.min(18, 6 + tier * 3 + Math.floor(w.alarm / 35))
+  ) {
+    let max =
+      tier == 3 && !enemies.some((o) => o.i == 4)
+        ? 4
+        : tier >= 2
+          ? 3
+          : tier
+            ? 2
+            : w.alarm >= 25 || w.heart
+              ? 1
+              : 0;
+    let i = Math.floor(w.rng() * (max + 1)),
+      cost = [1, 2, 3, 4, 8][i];
+    w.wait = 1.55;
+    if (w.budget >= cost) {
+      spawn(String(i));
+      w.budget -= cost;
+    }
+  }
+}
+function near(t: string, r = 2.8) {
+  return w.list(t).find((o) => n.distance(o.n) * w.r < r && alt < 1.45);
+}
+function ready() {
+  return (
+    battle >= 0 &&
+    battle < 3 &&
+    wave == waves[battle].length &&
+    !w.list("enemy").some((a) => a.script)
+  );
+}
+function interact() {
+  if (flight) return;
+  if (near("terminal", 2.5) && battle < 0) {
+    shop(0);
+    return;
+  }
+  if (near("pad") && battle < 0) {
+    routes();
+    return;
+  }
+  if (near("heart") && !w.list("tendril").length) {
+    if (battle < 0) {
+      battle = tier;
+      wave = 0;
+      delay = 2;
+      w.alarm += 8;
+      say("Hold the area   /   Wave incoming");
+      tone(55, 1, 200);
+    } else if (!ready())
+      confirmAction("Abort harvest?", () => {
+        battle = -1;
+        for (let a of w.list("enemy")) if (a.script) a.kill();
+        resume();
+      });
+  }
+  if (near("beacon") && tier == 3 && battle < 0) {
+    battle = 3;
+    wave = escape = 0;
+    say("Shuttle inbound   /   Survive");
+    tone(220, 1, 64);
+    let a = new Item(w, "ship", w.list("beacon")[0].n);
+    a.place(14);
+  }
+}
+function complete() {
+  let a = w.list("heart")[0];
+  a.kill();
+  new Item(w, "husk", a.n);
+  tier++;
+  w.done = true;
+  w.wait = 3;
+  w.budget = 0;
+  earn(80);
+  hp = Math.min(maxHP(), hp + 25);
+  battle = -1;
+  hold = 0;
+  destination = worlds.find((q) => q.heart && !q.done)?.id ?? 6;
+  say(
+    [
+      "",
+      "Biological signal detected. All bodies responding.",
+      "Classification error. Belt is a single organism.",
+      "Critical response. Last Light beacon active.",
+    ][tier],
+    5,
+  );
+  tone(120, 2, 29);
+  puff(a.pos, "#ff4e94");
+}
+function launch(i: number) {
+  if (!w.links.includes(i) || battle >= 0) return;
+  for (let a of w.items)
+    if (a.hp > 0 && a.magnet) {
+      if (a.t == "loot") earn(a.i);
+      else hp = Math.min(maxHP(), hp + 20);
+      a.kill();
+    }
+  flight = 0.001;
+  target = i;
+  start = eye.clone();
+  origin = w.c.clone();
+  steer = v();
+  hold = 0;
+  rings = 0;
+  pickup = 0;
+  messageTime = 0;
+  const dir = unit(flat(sub(worlds[target].c, origin), up));
+  lateral = cross(dir, up);
+  gates = [0.34, 0.58, 0.81].map((at, i) => {
+    const lane = (w.id + target + i) % 2 ? 1 : -1;
+    const hoop = make("ring", gold, root);
+    hoop.setPosition(
+      add(arc(at), lateral, lane * 4.6 * Math.sin(at * Math.PI)),
+    );
+    hoop.setRotation(rotation(unit(sub(arc(at + 0.01), arc(at - 0.01)))));
+    hoop.setLocalScale(1.95, 1.95, 1.95);
+    return { at, lane, hoop };
+  });
+  tone(72, 1.5, 578);
+  resume();
+}
+let gates: { at: number; lane: number; hoop: pc.Entity }[] = [],
+  pickup = 0,
+  rings = 0,
+  lateral = v();
+function arc(t: number) {
+  return v()
+    .lerp(start, worlds[target].point(up, 1.63), t * t * (3 - 2 * t))
+    .addScaled(up, 36 * Math.sin(t * Math.PI));
+}
+function transit(dt: number, x: number, z: number) {
+  const b = worlds[target];
+  pickup = Math.max(0, pickup - dt);
+  flight += dt / 3.65;
+  const t = clamp(flight);
+  steer.lerp(
+    steer,
+    add(mul(lateral, x * 4.6), cross(up, lateral), z * 1.25),
+    1 - Math.exp(-10 * dt),
+  );
+  eye = arc(t).addScaled(steer, Math.sin(t * Math.PI));
+  if (gates.length && t >= gates[0].at) {
+    const gate = gates.shift()!;
+    if (eye.distance(gate.hoop.getPosition()) <= 1.95) {
+      rings++;
+      pickup = 0.42;
+      tone([440, 554, 659][rings - 1], 0.35, [880, 1108, 1318][rings - 1]);
+      shield = Math.min(maxShield(), shield + 8);
+    } else tone(165, 0.15, 90, "triangle");
+    gate.hoop.destroy();
+  }
+  if (t >= 1) {
+    flight = 0;
+    w = b;
+    land();
+    if (!w.visited) spawn(w.heart ? "001" : "00");
+    w.visited = true;
+    w.wait = 3;
+    if (rings === 3) activate();
+    say(
+      names[w.id] +
+        (rings === 3
+          ? "   /   Perfect flight   •   Overdrive"
+          : "   /   Touchdown"),
+    );
+    tone(160, 0.6, 28);
+  }
+}
+function tick(dt: number) {
+  elapsed += dt;
+  if (!flight) drive.tick(dt);
+  if (payoutTime > 0 && (payoutTime = Math.max(0, payoutTime - dt)) === 0)
+    collected = 0;
+  since += dt;
+  dash -= dt;
+  dashing -= dt;
+  jump -= dt;
+  hit -= dt;
+  burst -= dt;
+  flash -= dt;
+  messageTime -= dt;
+  kick *= 0.84;
+  laser = Math.max(-0.001, laser - dt);
+  cool = Math.max(-0.001, cool - dt);
+  if (reload > 0) {
+    reload = Math.max(0, reload - dt);
+    if (!reload) {
+      ammo[gun] = cap();
+      tone(480, 0.13, 196);
+    }
+  }
+  if (since > [3, 5, 6][difficulty])
+    shield = Math.min(maxShield(), shield + 12 * dt);
+  for (let a of particles) a.t -= dt;
+  particles = particles.filter((a) => a.t > 0);
+  let key = (s: string) => Number(keys.has(s)),
+    x = key("KeyD") - key("KeyA"),
+    z = key("KeyW") - key("KeyS");
+  if (flight) {
+    transit(dt, x, z);
+    return;
+  }
+  let dir = unit(add(mul(forward, z), right, x)),
+    running = opt["Toggle sprint"]
+      ? sprint
+      : keys.has("ShiftLeft") || keys.has("ShiftRight");
+  if (dashing <= 0) {
+    let diff = sub(mul(dir, (running ? 12.5 : 8.5) * (1 + 0.1 * rank[6])), vel);
+    vel.addScaled(unit(diff), Math.min(diff.length(), (alt ? 16 : 52) * dt));
+  }
+  if (jump > 0 && alt <= 0) {
+    vy = 8.5;
+    jump = 0;
+    tone(136, 0.25, 393);
+  }
+  vy -= 22 * dt;
+  alt = Math.max(0, alt + vy * dt);
+  if (!alt) vy = 0;
+  let next = move(n, vel, dt, 0.42),
+    rot = new pc.Quat().setFromDirections(n, next);
+  forward = unit(flat(rot.transformVector(forward), next));
+  vel = rot.transformVector(vel);
+  n = next;
+  view();
+  if (dashing > 0) {
+    const center = add(eye, n, -0.7);
+    for (const o of w.items) {
+      if (o.hp <= 0 || struck.has(o) || (o.t !== "enemy" && o.t !== "ore"))
+        continue;
+      const d = sub(o.pos, center),
+        r = d.length();
+      if (r > o.rad + 0.76 || ray(center, unit(d), r, true).dist < r) continue;
+      struck.add(o);
+      damage(o, drive.active ? 90 : 55);
+      tone(172, 0.19, 38, "sawtooth", 0.16);
+    }
+  }
+  if (keys.has("Space") && near("pad") && battle < 0) {
+    spaceTime += dt;
+    if (spaceTime >= 0.25) {
+      routes();
+      return;
+    }
+  } else spaceTime = 0;
+  if (fire) {
+    loud += dt;
+    if (loud >= 5) {
+      w.alarm += 3;
+      loud = 0;
+    }
+  }
+  shoot();
+  updateItems(dt);
+  director(dt);
+  if (hp <= 0) {
+    results(false);
+    return;
+  }
+  let board = battle == 3 && escape >= duration() + 2;
+  if (battle == 3)
+    w.list("ship")[0].place(Math.max(0.12, (duration() + 2 - escape) * 0.35));
+  hold = channel(
+    hold,
+    dt,
+    !!(
+      keys.has("KeyE") &&
+      !fire &&
+      !mine &&
+      since > 0.15 &&
+      (board ? near("beacon", 2.5) : ready() && near("heart"))
+    ),
+  );
+  if (board && hold >= 1) {
+    ending = 0.001;
+    state = "ending";
+    hud.innerHTML = "";
+    tone(75, 3, 440);
+  } else if (ready() && hold >= 2.2) complete();
+}
+let actions: (() => void)[] = [],
+  paused = false,
+  record = read("history", []),
+  best = read("best", [0, 0, 0]);
+function clear() {
+  keys.clear();
+  fire = mine = trigger = false;
+  spaceTime = 0;
+}
+function screen(id: string, title: string, body: () => string, wide = false) {
+  clear();
+  state = id;
+  actions = [];
+  document.exitPointerLock?.();
+  hud.innerHTML = "";
+  menu.className = id + (wide ? " wide" : "");
+  menu.innerHTML =
+    "<section><header><i></i> VANTA &nbsp; / &nbsp; EXTRACTION &nbsp; <em>07</em></header>" +
+    (title ? "<h2>" + title + "</h2>" : "") +
+    body() +
+    "</section>";
+  menu.querySelectorAll("button").forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        sound();
+        tone(560, 0.085, 830, "sine", 0.09);
+        actions[i]();
+      }),
+  );
+}
+function btn(
+  label: string,
+  action: () => void,
+  main = false,
+  disabled = false,
+) {
+  actions.push(action);
+  return (
+    "<button " +
+    (main ? 'class="prime" ' : "") +
+    (disabled ? "disabled" : "") +
+    ">" +
+    label +
+    "</button>"
+  );
+}
+function title() {
+  paused = false;
+  screen(
+    "title",
+    "",
+    () =>
+      "<h1>SPORE<span>FALL</span></h1><h3>THE BELT IS ALIVE</h3>" +
+      btn("Start contract <b>›</b>", brief, true) +
+      btn("Settings", settings) +
+      btn("How to play", help) +
+      btn("Credits", credits) +
+      "<footer>PERSONAL BEST &nbsp; " +
+      String(Math.max(...best)).padStart(6, "0") +
+      " &nbsp; / &nbsp; V 0.11</footer>",
+  );
+}
+function newSeed() {
+  return Math.random().toString(36).slice(2, 10).toUpperCase();
+}
+function brief() {
+  screen(
+    "brief",
+    "Contract 07",
+    () =>
+      '<p>Recover three Mycelite cores. Board the shuttle at Last Light. Local biological activity believed negligible.</p><label>Difficulty<select id="diff">' +
+      modes
+        .map(
+          (m, i) =>
+            "<option " +
+            (difficulty == i ? "selected" : "") +
+            ">" +
+            m +
+            " • " +
+            ["Easy", "Normal", "Hard"][i] +
+            "</option>",
+        )
+        .join("") +
+      '</select></label><label>Belt seed<input id="seed" maxlength="24" placeholder="Random belt"></label><p>Mouse and keyboard required. Click to capture your pointer.</p>' +
+      btn(
+        "Begin descent <b>→</b>",
+        () => {
+          difficulty = ($("#diff") as HTMLSelectElement).selectedIndex;
+          seed = ($("#seed") as HTMLInputElement).value.trim() || newSeed();
+          save("played", 1);
+          startRun();
+        },
+        true,
+      ) +
+      btn("Back", title),
+  );
+  if (!read("played", 0)) ($("#seed") as HTMLInputElement).value = "VANTA-07";
+}
+function startRun() {
+  paused = true;
+  resume();
+  reset();
+}
+function resume() {
+  if (document.pointerLockElement === canvas) {
+    play();
+    return;
+  }
+  state = "lock";
+  menu.innerHTML = "<section>Capturing pointer…</section>";
+  try {
+    canvas.requestPointerLock()?.catch(denied);
+  } catch {
+    denied();
+  }
+}
+function denied() {
+  if (state == "lock")
+    pause(
+      "Enable mouse capture and click Resume. If embedded, allow pointer lock.",
+    );
+}
+function play() {
+  state = "play";
+  menu.innerHTML = "";
+  menu.className = "off";
+  clear();
+}
+document.onpointerlockchange = () => {
+  if (document.pointerLockElement === canvas && state == "lock") play();
+  else if (!document.pointerLockElement && state == "play") pause();
+};
+document.onpointerlockerror = denied;
+function back() {
+  paused ? pause() : title();
+}
+function confirmAction(text: string, fn: () => void) {
+  screen(
+    "confirm",
+    text,
+    () => btn("Confirm", fn, true) + btn("Cancel", pause),
+  );
+}
+function pause(reason = "") {
+  screen(
+    "pause",
+    "Paused",
+    () =>
+      "<p>" +
+      reason +
+      "</p>" +
+      btn("Resume", resume, true) +
+      btn("Settings", settings) +
+      btn("How to play", help) +
+      btn("Restart", () => confirmAction("Restart belt?", startRun)) +
+      btn("Main menu", () => confirmAction("Leave contract?", title)),
+  );
+}
+function settings() {
+  screen(
+    "settings",
+    "Settings",
+    () =>
+      '<div class="grid">' +
+      Object.entries(opt)
+        .map(([k, val]) => {
+          let [lo, hi, step] =
+            k == "Sensitivity"
+              ? [0.2, 3, 0.1]
+              : k == "FOV"
+                ? [50, 85, 1]
+                : [0, 100, 1];
+          return (
+            "<label>" +
+            k +
+            (typeof val == "boolean"
+              ? '<input type="checkbox" ' + (val ? "checked" : "") + ">"
+              : k == "Quality"
+                ? "<select>" +
+                  ["Low", "Medium", "High"]
+                    .map(
+                      (s, i) =>
+                        "<option " +
+                        (val == i ? "selected" : "") +
+                        ">" +
+                        s +
+                        "</option>",
+                    )
+                    .join("") +
+                  "</select>"
+                : '<input type="range" min="' +
+                  lo +
+                  '" max="' +
+                  hi +
+                  '" step="' +
+                  step +
+                  '" value="' +
+                  val +
+                  '"><output>' +
+                  val +
+                  "</output>") +
+            "</label>"
+          );
+        })
+        .join("") +
+      "</div>" +
+      btn("Done", back, true) +
+      btn("Reset defaults", () => {
+        Object.assign(opt, defaults);
+        apply();
+        settings();
+      }),
+    true,
+  );
+  menu
+    .querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")
+    .forEach(
+      (e, i) =>
+        (e.oninput = () => {
+          let k = Object.keys(opt)[i];
+          Object.assign(opt, {
+            [k]:
+              e instanceof HTMLSelectElement
+                ? e.selectedIndex
+                : e.type == "checkbox"
+                  ? e.checked
+                  : +e.value,
+          });
+          if (e.nextElementSibling) e.nextElementSibling.textContent = e.value;
+          apply();
+        }),
+    );
+}
+function apply() {
+  save("prefs", opt);
+  document.body.classList.toggle("contrast", opt.Contrast);
+  resize();
+}
+function help() {
+  screen(
+    "help",
+    "Field guide",
+    () =>
+      "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Shoot both pink tendrils beside a heart. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>" +
+      btn("Back", back, true),
+    true,
+  );
+}
+function credits() {
+  screen(
+    "credits",
+    "Credits",
+    () =>
+      "<p>SPOREFALL • Contract 07<br>Original procedural geometry, graphics and synthesised audio created for this game with OpenAI Codex.</p><p>PlayCanvas Engine · MIT<br>Barlow Condensed & Space Grotesk · SIL OFL<br>License files included in the build.</p>" +
+      btn("Back", title, true),
+  );
+}
+function shop(tab: number) {
+  screen(
+    "shop",
+    "Supply station",
+    () =>
+      "<p>" +
+      money +
+      " M available &nbsp; • &nbsp; " +
+      Math.ceil(hp) +
+      " HP &nbsp; / &nbsp; " +
+      Math.ceil(shield) +
+      " shield</p><nav>" +
+      ["Weapons", "Suit", "Extraction"]
+        .map((s, i) => btn(s, () => shop(i), i == tab))
+        .join("") +
+      '</nav><div class="grid">' +
+      [
+        [0, 1, 2, 3, 12, 13],
+        [4, 5, 6, 7, 11],
+        [8, 9, 10],
+      ][tab]
+        .map((i) => {
+          let p = prices[i][i == 11 ? 0 : rank[i]],
+            full = i == 11 && hp == maxHP() && shield == maxShield(),
+            lock = !p || p > money || full;
+          return btn(
+            upgrades[i] +
+              " <b>" +
+              (full ? "Full" : !p ? "Max" : p + " M") +
+              "</b><small>" +
+              effects[i] +
+              (i == 11 ? "" : " • " + rank[i] + "/" + prices[i].length) +
+              "</small>",
+            () => {
+              if (lock || money < p) return;
+              money -= p;
+              spent += p;
+              bought++;
+              rank[i]++;
+              if (i == 4) hp += 25;
+              if (i == 5) shield += 20;
+              if (i == 11) {
+                hp = Math.min(maxHP(), hp + 40);
+                shield = maxShield();
+              }
+              if (i >= 12) equip(i - 11);
+              tone(380, 0.23, 890);
+              shop(tab);
+            },
+            false,
+            lock,
+          );
+        })
+        .join("") +
+      "</div>" +
+      btn("Resume", resume, true),
+    true,
+  );
+}
+function routes() {
+  let route = path(worlds, w.id, destination);
+  screen(
+    "routes",
+    "Springcap",
+    () =>
+      "<p>Select a flight from " +
+      names[w.id] +
+      ". Steer with A / D through all three rings to land in Overdrive.</p>" +
+      w.links
+        .map((i) =>
+          btn(
+            names[i] +
+              " <b>" +
+              Math.round(w.c.distance(worlds[i].c)) +
+              " m</b><small>" +
+              role(i) +
+              "</small>",
+            () => launch(i),
+            i == route[1],
+          ),
+        )
+        .join("") +
+      btn("Belt map", map) +
+      btn("Cancel", resume),
+  );
+}
+function role(i: number) {
+  return worlds[i].heart
+    ? worlds[i].done
+      ? "Harvested"
+      : "Heart"
+    : i == 6
+      ? "Beacon • Station"
+      : "Supply station";
+}
+function map() {
+  let route = path(worlds, w.id, destination);
+  let coords = worlds.map((a) => [350 + a.c.x * 2.32, 175 + a.c.z * 1.2]);
+  screen(
+    "map",
+    "Belt map",
+    () =>
+      '<div class="map"><svg viewBox="0 0 700 350">' +
+      worlds
+        .map((a, i) =>
+          a.links
+            .map(
+              (j) =>
+                '<line x1="' +
+                coords[i][0] +
+                '" x2="' +
+                coords[j][0] +
+                '" y1="' +
+                coords[i][1] +
+                '" y2="' +
+                coords[j][1] +
+                '" stroke="' +
+                (route.includes(i) && route.includes(j)
+                  ? "#56fff2"
+                  : "#48546b") +
+                '" stroke-width="2"/>',
+            )
+            .join(""),
+        )
+        .join("") +
+      "</svg>" +
+      worlds
+        .map(
+          (a, i) =>
+            '<div style="left:' +
+            coords[i][0] / 7 +
+            "%;top:" +
+            coords[i][1] / 3.5 +
+            '%">' +
+            btn(
+              (w == a ? "* " : a.visited ? "● " : "○ ") +
+                names[i] +
+                "<small>" +
+                role(i) +
+                "</small>",
+              () => {
+                destination = i;
+                map();
+              },
+              i == destination,
+            ) +
+            "</div>",
+        )
+        .join("") +
+      "</div><p>Choose waypoint &nbsp; / &nbsp; " +
+      route.map((i) => names[i]).join(" → ") +
+      "</p>" +
+      btn("Resume", resume, true),
+    true,
+  );
+}
+function results(win: boolean) {
+  let total = kills.reduce((s, k) => s + k),
+    points = score(tier, total, earned, elapsed, win);
+  if (!(import.meta.env.DEV && location.search == "?qa")) {
+    best[difficulty] = Math.max(best[difficulty], points);
+    save("best", best);
+    record = [{ seed, difficulty, win, points }, ...record].slice(0, 5);
+    save("history", record);
+  }
+  tone(win ? 390 : 166, 1.7, win ? 784 : 28);
+  screen(
+    "results",
+    win ? "Contract complete" : "Suit offline",
+    () =>
+      "<p>" +
+      (win ? "Organism status unknown" : "Contract failed") +
+      " &nbsp; / &nbsp; " +
+      modes[difficulty] +
+      " &nbsp; / &nbsp; " +
+      clock(elapsed) +
+      "</p><h3>" +
+      points +
+      " PTS • BEST " +
+      best[difficulty] +
+      "</h3><p>" +
+      tier +
+      "/3 hearts · " +
+      worlds.filter((a) => a.visited).length +
+      " worlds · " +
+      mined +
+      " crystals · " +
+      earned +
+      " M earned · " +
+      spent +
+      " spent · " +
+      bought +
+      " purchases</p><p>" +
+      species.map((s, i) => s + " " + kills[i]).join(" · ") +
+      "<br>Damage " +
+      Math.round(dealt) +
+      " dealt / " +
+      Math.round(taken) +
+      " taken · Accuracy " +
+      (shots ? Math.round((hits / shots) * 100) + "%" : "—") +
+      '</p><label>Seed<input id="copy" readonly></label><div class="grid">' +
+      btn("Retry same seed", startRun, true) +
+      btn("New belt", () => {
+        seed = newSeed();
+        startRun();
+      }) +
+      btn("Copy seed", () => {
+        ($("#copy") as HTMLInputElement).select();
+        navigator.clipboard?.writeText(seed).catch(() => {});
+      }) +
+      btn("Main menu", title) +
+      "</div>",
+    true,
+  );
+  ($("#copy") as HTMLInputElement).value = seed;
+}
+window.onblur = () => {
+  clear();
+  if (state == "play") pause();
+};
+document.onvisibilitychange = () => {
+  if (document.hidden && state == "play") pause();
+};
+window.onkeydown = (e) => {
+  let k = e.code;
+  if (e.repeat) return;
+  if (state == "ending" && ending > 1) {
+    results(true);
+    return;
+  }
+  if (state != "play") {
+    if (
+      state == "map" &&
+      k == "Tab" &&
+      !e.shiftKey &&
+      document.activeElement == document.body
+    ) {
+      e.preventDefault();
+      resume();
+    }
+    if (k == "Escape") {
+      if (["brief", "credits", "help", "settings"].includes(state)) back();
+      else if (["map", "shop", "routes", "confirm"].includes(state)) pause();
+    }
+    return;
+  }
+  keys.add(k);
+  if (k == "Tab") {
+    e.preventDefault();
+    map();
+    return;
+  }
+  if (k == "Escape") {
+    pause();
+    return;
+  }
+  if (k == "KeyR") loadGun();
+  if (k.startsWith("Digit") && +e.key >= 1 && +e.key <= 3) equip(+e.key - 1);
+  if (k == "KeyE") interact();
+  if (k.startsWith("Shift")) sprint = !sprint;
+  if (k == "Space") jump = 0.12;
+  if (k == "KeyQ" && dash <= 0 && !flight) {
+    dash = 2 * (1 - 0.2 * rank[7]);
+    dashing = 0.19;
+    struck.clear();
+    const dir = add(
+      mul(forward, +keys.has("KeyW") - +keys.has("KeyS")),
+      right,
+      +keys.has("KeyD") - +keys.has("KeyA"),
+    );
+    vel = mul(dir.lengthSq() ? unit(dir) : forward, 19);
+    tone(323, 0.25, 56, "triangle");
+  }
+};
+window.onkeyup = (e) => keys.delete(e.code);
+canvas.oncontextmenu = (e) => e.preventDefault();
+canvas.onmousedown = (e) => {
+  if (state == "play") {
+    if (e.button == 0) {
+      fire = true;
+      trigger = !reload && !mine && !flight && cool < 0.12;
+    }
+    if (e.button == 2) mine = true;
+  }
+};
+window.onmouseup = (e) => {
+  if (!e.button) {
+    fire = false;
+    if (reload || mine || flight) trigger = false;
+  }
+  if (e.button == 2) mine = false;
+};
+canvas.onwheel = (e) => {
+  if (state == "play") {
+    e.preventDefault();
+    let i = gun;
+    do {
+      i = (i + (e.deltaY > 0 ? 1 : 2)) % 3;
+    } while (i && !rank[i + 11]);
+    equip(i);
+  }
+};
+window.onmousemove = (e) => {
+  if (state == "play") {
+    let s = 0.0022 * opt.Sensitivity;
+    forward = unit(
+      add(
+        mul(forward, Math.cos(e.movementX * s)),
+        cross(forward, n),
+        Math.sin(e.movementX * s),
+      ),
+    );
+    pitch = clamp(
+      pitch - e.movementY * s * (opt["Invert Y"] ? -1 : 1),
+      -1.48,
+      1.48,
+    );
+    if (!flight) view();
+  }
+};
+function resize() {
+  let s = [0.6, 0.8, 1][opt.Quality];
+  app.setCanvasResolution(
+    pc.RESOLUTION_FIXED,
+    Math.round(innerWidth * s),
+    Math.round(innerHeight * s),
+  );
+  canvas.style.width = canvas.style.height = "100%";
+  fx.width = innerWidth;
+  fx.height = innerHeight;
+}
+function project(p: Vec) {
+  let a = cam.camera!.worldToScreen(p, undefined, innerWidth, innerHeight);
+  a.x *= fx.width / canvas.clientWidth;
+  a.y *= fx.height / canvas.clientHeight;
+  return a;
+}
+function label(s: string, x: number, y: number, c = "white") {
+  ctx.font = "bold 14px Space Grotesk";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#080e20";
+  ctx.strokeText(s, x, y);
+  ctx.fillStyle = c;
+  ctx.fillText(s, x, y);
+}
+function marker(a: Item, s: string, c: string) {
+  let p = add(a.pos, a.n, 1.95),
+    d = sub(p, eye),
+    dist = Math.round(n.distance(a.n) * w.r);
+  if (dist < 3) return;
+  let q = project(p),
+    x = q.x,
+    y = q.y;
+  if (
+    d.dot(aim) < 0 ||
+    x < 85 ||
+    x > innerWidth - 85 ||
+    y < 90 ||
+    y > innerHeight - 105
+  ) {
+    let left = d.dot(right) < 0;
+    x = left ? 100 : innerWidth - 100;
+    y = innerHeight * (a.t == "pad" ? 0.54 : 0.4);
+    s = left ? "‹ " + s : s + " ›";
+  }
+  const text = s.toUpperCase() + "   " + dist + " M";
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.font = "600 11px Space Grotesk";
+  ctx.textAlign = "center";
+  let width = ctx.measureText(text).width / 2 + 10;
+  ctx.fillStyle = "rgba(7,6,19,.76)";
+  ctx.beginPath();
+  ctx.roundRect(-width, -14, width * 2, 21, 5);
+  ctx.fill();
+  ctx.fillStyle = c;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+function prompt() {
+  if (flight)
+    return (
+      (gates.length
+        ? gates[0].lane > 0
+          ? "D   ▸   Hold right"
+          : "◂   A   Hold left"
+        : names[target]) +
+      " &nbsp; / &nbsp; " +
+      rings +
+      " of 3 rings"
+    );
+  if (near("pad"))
+    return battle >= 0
+      ? "Flight locked during encounter"
+      : "E   /   Launch springcap";
+  if (near("terminal", 2.5) && battle < 0) return "E   /   Upgrade station";
+  if (near("heart"))
+    return w.list("tendril").length
+      ? "Destroy both glowing tendrils"
+      : battle < 0
+        ? "E   /   Begin extraction"
+        : ready()
+          ? "Hold E   /   Harvest " + Math.floor((hold / 2.2) * 100) + "%"
+          : "E   /   Abort harvest";
+  if (near("beacon", 2.5))
+    return tier < 3
+      ? "Beacon locked   /   Recover three cores"
+      : battle < 0
+        ? "E   /   Call shuttle"
+        : escape >= duration() + 2
+          ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
+          : "";
+  if (!opt.Hints) return "";
+  if (!mined && !w.id) return "RMB to mine   •   Q to smash   •   WASD to move";
+  if (!w.id && !bought && money >= 35)
+    return "Visit the cyan station   /   E to upgrade";
+  if (w.heart && !w.done && battle < 0)
+    return w.list("tendril").length
+      ? "Shoot the two pink tendrils"
+      : "Approach the exposed heart";
+  if (battle < 0 && !w.list("enemy").length)
+    return "Gold springcap to travel   •   Tab for belt map";
+  return "";
+}
+let lastHud = "";
+function halo(p: Vec, r: number, c: string) {
+  let delta = sub(p, eye),
+    d = delta.length();
+  if (delta.dot(aim) < 0.24 || d > 27) return;
+  let u = project(p),
+    size = (fx.height * r) / d;
+  if (
+    u.x < -size ||
+    u.x > fx.width + size ||
+    u.y < -size ||
+    u.y > fx.height + size
+  )
+    return;
+  let g = ctx.createRadialGradient(u.x, u.y, 0, u.x, u.y, size);
+  g.addColorStop(0, c);
+  g.addColorStop(1, "transparent");
+  ctx.fillStyle = g;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillRect(u.x - size, u.y - size, 2 * size, 2 * size);
+  ctx.globalCompositeOperation = "source-over";
+}
+function draw() {
+  let W = fx.width,
+    H = fx.height,
+    x = W / 2,
+    y = H / 2;
+  if (flight) {
+    ctx.save();
+    if (!opt["Reduced motion"]) {
+      ctx.translate(x, y);
+      ctx.scale(W / H, 1);
+      for (let j = 0; j < 48; j++) {
+        const phase = (flight * 4 + j * 0.618) % 1,
+          r = H * (0.27 + 0.45 * phase ** 2);
+        ctx.rotate(2.4);
+        ctx.strokeStyle = "rgba(148,242,255," + 0.42 * phase + ")";
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(r + H * 0.075 * phase, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save();
+    }
+    if (pickup) {
+      ctx.globalAlpha = Math.min(1, pickup * 6);
+      label(
+        rings === 3 ? "PERFECT FLIGHT" : "RING  +1",
+        x,
+        H * 0.29,
+        "#ffe178",
+      );
+      if (!opt["Reduced motion"]) {
+        const glow = ctx.createRadialGradient(x, y, H * 0.26, x, y, W * 0.56);
+        glow.addColorStop(0, "transparent");
+        glow.addColorStop(1, "rgba(255,184,60," + pickup + ")");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+    ctx.restore();
+  }
+  if (flash > 0 && !opt["Reduced motion"]) {
+    let g = ctx.createRadialGradient(x, y, H * 0.28, x, y, W * 0.58);
+    g.addColorStop(0, "transparent");
+    g.addColorStop(1, "rgba(255,20,50," + flash + ")");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  for (let a of particles) {
+    if (sub(a.a, eye).dot(aim) < 0) continue;
+    let u = project(a.a),
+      q = project(a.b),
+      f = a.t / a.max;
+    ctx.globalAlpha = Math.min(1, f * 2);
+    if (a.s) {
+      let x0 = q.x + (u.x - q.x) * f,
+        y0 = q.y + (u.y - q.y) * f;
+      if (/^\d+$/.test(a.s)) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font =
+          "italic 800 " + Math.round(21 + f * 8) + "px Barlow Condensed";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#230b1e";
+        ctx.strokeText(a.s, x0 + 26, y0 - 28);
+        ctx.fillStyle = a.c;
+        ctx.fillText(a.s, x0 + 26, y0 - 28);
+        ctx.restore();
+      } else if (a.s == "•") {
+        ctx.fillStyle = a.c;
+        ctx.beginPath();
+        ctx.arc(x0, y0, 1 + 2 * f, 0, tau);
+        ctx.fill();
+      } else label(a.s, x0, y0, a.c);
+    } else {
+      ctx.strokeStyle = ctx.shadowColor = a.c;
+      ctx.shadowBlur = 9;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(u.x, u.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (!flight) {
+    for (let a of w.items) {
+      if (a.n.dot(n) < 0.83 || a.pos.distance(eye) < 1.2) continue;
+      if (a.t == "trunk") halo(w.point(a.n, a.rad * 9), a.rad * 4, "#ff471961");
+      if (a.t == "ore") halo(a.pos, 1.22, "#00dbff4a");
+      if (a.t == "heart" || a.t == "tendril") halo(a.pos, 2, "#ff174559");
+      if (a.t == "enemy" && a.wind > 0) halo(a.pos, 1, "#ff300063");
+    }
+    for (let a of w.list("enemy")) {
+      let d = sub(a.pos, eye);
+      if (d.dot(aim) < 0) {
+        if (d.length() < 8)
+          label("!", x + Math.sign(d.dot(right)) * x * 0.7, y, "#ff755e");
+        continue;
+      }
+      if (
+        d.length() > 28 ||
+        ray(eye, unit(d), d.length(), true).dist < d.length()
+      )
+        continue;
+      let q = project(add(a.pos, a.n, a.rad + 0.35));
+      ctx.fillStyle = "#250b26";
+      ctx.fillRect(q.x - 21, q.y, 42, 4);
+      ctx.fillStyle = "#ff5569";
+      ctx.fillRect(q.x - 21, q.y, (42 * a.hp) / a.max, 4);
+      if (a.wind > 0) label("! " + species[a.i], q.x, q.y - 7, "#ffb341");
+    }
+    let a = w.list("heart")[0] ?? w.list("beacon")[0];
+    if (a) marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
+    if (battle < 0) {
+      marker(w.list("pad")[0], "› Launch", "#ffd081");
+      if (!a && w.list("terminal")[0])
+        marker(w.list("terminal")[0], "Station", "#62fff9");
+    }
+    let { obj, dist } = ray(eye, aim, 45);
+    if (obj && isFinite(obj.hp)) {
+      let enemy = obj.t === "enemy",
+        ore = obj.t === "ore",
+        t = ore
+          ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
+          : enemy
+            ? species[obj.i]
+            : obj.t,
+        accent = ore ? "#51faff" : "#ff6487";
+      let value = Math.ceil(obj.hp) + " / " + obj.max;
+      ctx.save();
+      ctx.font = "500 13px Space Grotesk";
+      ctx.textAlign = "left";
+      const caption =
+        (ore ? (dist <= 9 ? "RMB   Mine " : "Move closer  •  ") : "") + t;
+      const width = ctx.measureText(caption + "     " + value).width + 26;
+      ctx.translate(
+        x - width / 2,
+        y + Math.max(62, H * (enemy ? 0.19 : 0.103)),
+      );
+      ctx.fillStyle = "#070713db";
+      ctx.beginPath();
+      ctx.roundRect(0, 0, width, 33, 6);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(5, 31, ((width - 10) * obj.hp) / obj.max, 2);
+      ctx.fillStyle = "white";
+      ctx.fillText(caption, 11, 21);
+      ctx.textAlign = "right";
+      ctx.fillStyle = accent;
+      ctx.fillText(value, width - 11, 21);
+      ctx.restore();
+    }
+    ctx.fillStyle = hit > 0 ? "#ff6060" : "white";
+    for (let i of [-1, 1]) {
+      ctx.fillRect(x + i * 10 - 3, y - 1, 6, 2);
+      ctx.fillRect(x - 1, y + i * 10 - 3, 2, 6);
+    }
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+    if (burst > 0 && !opt["Reduced motion"]) {
+      const tip = project(
+        models[gun].getWorldTransform().transformPoint(v(0, 0.016, -0.923)),
+      );
+      let u = tip.x,
+        b = tip.y;
+      ctx.save();
+      ctx.translate(u, b);
+      let g = ctx.createRadialGradient(0, 0, 1, 0, 0, 87);
+      g.addColorStop(0, "#fffde1");
+      g.addColorStop(0.32, "#ffa62b");
+      g.addColorStop(1, "transparent");
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = g;
+      ctx.fillRect(-87, -87, 174, 174);
+      ctx.beginPath();
+      for (let j = 0; j < 24; j++) {
+        let a = (j * tau) / 24,
+          r = j % 2 ? 12 : 22 + 37 * Math.random();
+        ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
+      }
+      ctx.fill();
+      for (let j = 0; j < 19; j++) {
+        let a = Math.random() * tau,
+          r = 25 + Math.random() * 70;
+        ctx.strokeStyle = j % 3 ? "#ff822b" : "#ffe5b5";
+        ctx.lineWidth = 1 + Math.random() * 2;
+        ctx.beginPath();
+        ctx.moveTo(r * Math.cos(a), r * Math.sin(a));
+        ctx.lineTo(r * 1.14 * Math.cos(a), r * 1.14 * Math.sin(a));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  let objective =
+    battle == 3
+      ? escape < 2
+        ? "Calling shuttle"
+        : escape >= duration() + 2
+          ? "Board at beacon"
+          : "Extraction in " + Math.ceil(duration() + 2 - escape) + "s"
+      : battle >= 0
+        ? ready()
+          ? "Hold E at heart"
+          : "Wave " +
+            Math.min(
+              waves[tier].length,
+              wave + Number(!w.list("enemy").some((a) => a.script)),
+            ) +
+            " / " +
+            waves[tier].length +
+            " • " +
+            w.list("enemy").filter((o) => o.script).length +
+            " alive"
+        : tier == 3
+          ? "Reach Last Light"
+          : (tier ? "Fungal hearts" : "Recover cores") + "   " + tier + " / 3";
+  let alarm = Math.floor(w.alarm),
+    bar = (v: number, max: number, c: string) =>
+      '<div class="bar"><div style="width:' +
+      (v / max) * 100 +
+      "%;background:" +
+      c +
+      '"></div></div>';
+  const gem =
+    '<svg viewBox="0 0 32 32"><path d="M16 1L28 10V23L16 31L4 23V10Z" fill="#0cc4ea" stroke="white"/><path d="M16 2L11 14L16 29L22 14Z" fill="#7fffff"/><path d="M4 10L11 14L4 22M28 10L22 14L28 22" fill="#1493b8"/></svg>';
+  const spore =
+    '<svg viewBox="0 0 40 40">' +
+    Array.from(
+      { length: 7 },
+      (_, i) =>
+        '<g transform="rotate(' +
+        i * 51.43 +
+        ' 20 20)"><path d="M20 20Q14 14 20 6" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="20" cy="5" r="4.5" fill="currentColor"/></g>',
+    ).join("") +
+    '<circle cx="20" cy="20" r="7" fill="currentColor"/></svg>';
+  const slot = (i: number) =>
+    '<div class="slot ' +
+    (gun == i ? "selected" : "") +
+    '">' +
+    (i + 1) +
+    '<svg viewBox="0 0 80 40"><path fill="currentColor" d="' +
+    [
+      "M3 20L14 16H20L22 11H34V8H45V11H56V15H76V19H55L50 23H43L46 33H38L34 23H28L22 35H15L18 23L3 29Z",
+      "M2 18H22L27 10H64L76 9V15H41V17H72V23H42L33 26H27L24 35H16L19 25L3 31Z",
+      "M6 14H16L21 8H44L54 12H68L77 6L74 17H55L44 19L55 21H75L78 30L68 26H53L44 29H32L29 23L22 36H13L16 23H6Z",
+    ][i] +
+    '"/></svg>' +
+    (i && !rank[11 + i] ? "<small>LOCKED</small>" : "") +
+    "</div>";
+  let html =
+    '<div class="brand">SPOREFALL' +
+    spore +
+    '</div><aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
+    (tier == 3 ? "✓" : "□") +
+    " &nbsp; Harvest 3 fungal hearts &nbsp; (" +
+    tier +
+    "/3)</div><div>□ &nbsp; Extract to the ship</div></aside>" +
+    '<div class="threat">' +
+    spore +
+    "<div>FUNGAL HOSTILITY" +
+    bar(
+      Math.max(2, (tier * 100 + alarm) / 4),
+      100,
+      "linear-gradient(90deg,#ff4e70,#fb27af)",
+    ) +
+    "<small>" +
+    tiers[tier] +
+    " &nbsp; / &nbsp; Local alarm " +
+    alarm +
+    "%</small></div></div>" +
+    '<aside class="tr"><div>' +
+    gem +
+    " Mycelite <b>" +
+    money +
+    "</b></div><div><span>◈</span> " +
+    names[w.id] +
+    " <b>" +
+    clock(elapsed) +
+    "</b></div></aside>" +
+    '<aside class="bl"><div>✚ &nbsp; ' +
+    Math.ceil(hp) +
+    " <small>/ " +
+    maxHP() +
+    "</small></div>" +
+    bar(hp, maxHP(), "linear-gradient(90deg,#aeff54,#0bffbd)") +
+    "<div><span>SH</span> &nbsp; " +
+    Math.ceil(shield) +
+    " &nbsp; " +
+    bar(shield, maxShield(), "#12d9fe") +
+    "</div><small>Q &nbsp; Smash &nbsp; " +
+    (dash > 0 ? dash.toFixed(1) : "Ready") +
+    "</small></aside>" +
+    '<div class="slots">' +
+    slot(0) +
+    slot(1) +
+    slot(2) +
+    '</div><aside class="br">' +
+    guns[gun] +
+    " &nbsp; <span>" +
+    (drive.active
+      ? "∞ AMMO"
+      : reload
+        ? "Reloading"
+        : ammo[gun] + " / " + cap()) +
+    "</span></aside>" +
+    '<div class="hint">' +
+    prompt() +
+    "</div>" +
+    (collected ? '<div class="payout">+' + collected + " M</div>" : "") +
+    (!flight && (drive.active || drive.chain)
+      ? '<div class="combo ' +
+        (drive.active ? "boost" : "") +
+        '">' +
+        (drive.active
+          ? "OVERDRIVE &nbsp; " + drive.active.toFixed(1) + " s"
+          : "CHAIN &nbsp; " +
+            drive.chain +
+            "/3 &nbsp; · &nbsp; BREAK OR KILL") +
+        '<div style="width:' +
+        Math.ceil(100 * (drive.active / 6 || drive.window / 7)) +
+        '%"></div></div>'
+      : "") +
+    (messageTime > 0 || battle >= 0 || tier == 3
+      ? '<div class="notice">' +
+        (messageTime > 0 ? message : objective) +
+        "</div>"
+      : "");
+  if (html !== lastHud || !hud.firstChild) {
+    lastHud = html;
+    hud.innerHTML = html;
+  }
+}
+let optics: Optics;
+let time = 0,
+  acc = 0;
+function render(dt: number) {
+  time += dt;
+  optics.time = opt["Reduced motion"] ? 0 : paused ? elapsed : time;
+  let active = state == "play",
+    cinema = state == "ending";
+  if (active && !document.hidden) {
+    acc += Math.min(0.15, dt);
+    while (acc >= 1 / 60 && state == "play") {
+      tick(1 / 60);
+      acc -= 1 / 60;
+    }
+  }
+  if ((active || !paused) && (songTime -= dt) <= 0) {
+    song(tier, battle >= 0);
+    songTime = battle >= 0 ? 0.32 : 0.56;
+  }
+  ctx.clearRect(0, 0, fx.width, fx.height);
+  models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
+  cam.camera!.fov = paused
+    ? opt.FOV +
+      (!opt["Reduced motion"] && dashing > 0
+        ? 6 * Math.sin((Math.PI * dashing) / 0.19)
+        : 0)
+    : 55;
+  beat(
+    opt["Reduced motion"]
+      ? 0.1
+      : Math.sin((paused ? elapsed : time) * (1.5 + tier * 0.7)) * 0.56 +
+          tier * 0.18,
+  );
+  if (!paused) {
+    let t = opt["Reduced motion"] ? 0 : time * 0.044,
+      c = worlds[0].c;
+    cam.setPosition(add(c, v(14 + Math.sin(t) * 5, 31, 40)));
+    cam.lookAt(add(c, v(-21, -1, 3)), up);
+  } else if (cinema) {
+    ending += dt;
+    let o = w.list("ship")[0];
+    o.place(ending * ending * 2);
+    cam.setPosition(
+      add(w.c, v(14 + ending * 14, 32 + ending * 18, -20 - ending * 20)),
+    );
+    cam.lookAt(add(w.c, v(0, 16, ending * 14)), up);
+    label(
+      "CONTRACT COMPLETE   /   ORGANISM STATUS UNKNOWN",
+      innerWidth / 2,
+      innerHeight * 0.79,
+    );
+    if (ending > 1)
+      label("Press any key to skip", innerWidth / 2, innerHeight * 0.87);
+    if (ending > 5) results(true);
+  } else if (flight) {
+    cam.setPosition(eye);
+    const f = clamp(flight);
+    const tangent = unit(
+      sub(arc(Math.min(1, f + 0.16)), arc(Math.min(f, 0.99))),
+    );
+    const lead = unit(add(tangent, up, -0.36 * clamp((0.81 - f) * 3)));
+    const dir = unit(v().lerp(aim, lead, clamp(f * 6)));
+    cam.lookAt(
+      add(eye, unit(v().lerp(dir, v(0, -0.25, -1), clamp((f - 0.81) / 0.19)))),
+      up,
+    );
+  } else {
+    let sway =
+      opt.Bob && !opt["Reduced motion"]
+        ? Math.sin(elapsed * 12) * vel.length() * 0.00072
+        : 0;
+    cam.setPosition(eye);
+    cam.lookAt(add(eye, aim), n);
+    let m = models[gun];
+    m.setLocalPosition(
+      0.294,
+      -0.259 + sway - Math.min(0.22, reload * 0.54),
+      -0.439 + kick * 0.37,
+    );
+    m.setLocalEulerAngles(
+      (opt.Shake && !opt["Reduced motion"] ? kick * 36 : 0) -
+        Math.min(26, reload * 55),
+      10,
+      -reload * 28,
+    );
+  }
+  for (let a of worlds) {
+    let near = cam.getPosition().distance(a.c) < 65;
+    a.root.enabled = near;
+    a.far.enabled = !near;
+  }
+  const center = cam.getPosition();
+  const lights = w.items
+    .filter(
+      (a) =>
+        a.hp > 0 &&
+        [
+          "rock",
+          "trunk",
+          "ore",
+          "heart",
+          "enemy",
+          "tendril",
+          "pad",
+          "terminal",
+        ].includes(a.t) &&
+        a.pos.distance(center) < 24,
+    )
+    .sort((a, b) => a.pos.distance(center) - b.pos.distance(center))
+    .slice(0, 10);
+  illuminate(
+    lights.map((a) => ({
+      p: a.t == "trunk" ? w.point(a.n, a.rad * 7) : a.pos,
+      r: a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
+      c:
+        a.t == "rock"
+          ? [0, 0, 0]
+          : a.t == "trunk"
+            ? [2.22, 0.29, 0.065]
+            : a.t == "ore" || a.t == "terminal"
+              ? [0.01, 0.93, 1.61]
+              : a.t == "heart"
+                ? [5, 0.1, 0.53]
+                : [1.3, 0.07, 0.12],
+    })),
+    add(add(eye, aim, 1.12), right, 0.16),
+    active && burst > 0 && !opt["Reduced motion"] ? 0.69 : 0,
+    opt["Reduced motion"] ? 0 : elapsed,
+    ammo[gun],
+    w.c,
+  );
+  if (state == "play") draw();
+}
+function error() {
+  state = "error";
+  menu.className = "";
+  menu.innerHTML =
+    "<section>Rendering failed. Enable WebGL 2 and hardware acceleration, then reload.<button>Retry</button></section>";
+  $("button").onclick = () => location.reload();
+}
+try {
+  if (matchMedia("(pointer:coarse)").matches && innerWidth < 1000)
+    menu.innerHTML = "<section>Desktop mouse and keyboard required.</section>";
+  else {
+    app = new pc.Application(canvas, {
+      graphicsDeviceOptions: { alpha: true, antialias: false },
+    });
+    init(app);
+    cam = new pc.Entity();
+    app.root.addChild(cam);
+    cam.addComponent("camera", {
+      clearColor: new pc.Color(0, 0, 0, 0),
+      nearClip: 0.045,
+      farClip: 560,
+    });
+    optics = new Optics(app.graphicsDevice, cam);
+    cam.camera!.postEffects.addEffect(optics);
+    models = guns.map((_, i) => make("gun", i, cam));
+    apply();
+    window.onresize = resize;
+    reset();
+    untouched = true;
+    title();
+    app.on("update", render);
+    app.start();
+  }
+} catch (e) {
+  console.error(e);
+  error();
+}
+if (import.meta.env.DEV && location.search == "?qa") {
+  // Synchronous fixed-step driver. The bot controls movement and aim, and uses
+  // the actual interaction, raycast, reload, enemy and encounter systems.
+  if (location.hash === "#capture" && typeof app !== "undefined") {
+    app.autoRender = false;
+    app.renderNextFrame = true;
+  }
+  Object.assign(window, {
+    qa: (cmd: string) => {
+      const check = (x: unknown, msg: string) => {
+        if (!x) throw Error(msg + " " + JSON.stringify(info()));
+      };
+      function info() {
+        return {
+          state,
+          hp,
+          shield,
+          tier,
+          elapsed,
+          id: w.id,
+          battle,
+          wave,
+          escape,
+          hold,
+          since,
+          flight,
+          earned,
+          money,
+          rank,
+          boost: drive.active,
+          chain: drive.chain,
+          rings,
+          kills,
+          shots,
+          mined,
+          alive: w.list("enemy").length,
+        };
+      }
+      function step() {
+        check(state == "play", "stopped");
+        tick(1 / 60);
+      }
+      function point(p: Vec) {
+        let d = unit(sub(p, eye));
+        forward = unit(flat(d));
+        pitch = Math.asin(clamp(d.dot(n), -0.995, 0.995));
+        view();
+      }
+      function fight() {
+        let a =
+          w
+            .list("enemy")
+            .filter((a) => a.age > 1)
+            .sort((a, b) => a.pos.distance(eye) - b.pos.distance(eye))[0] ??
+          w.list("tendril")[0];
+        if (a) point(a.pos);
+        fire = !!a;
+        step();
+        fire = false;
+      }
+      function walk(t: string) {
+        let o = w.list(t)[0];
+        check(o, t);
+        for (let j = 0; j < 250 && n.distance(o.n) * w.r > 1.92; j++) {
+          point(o.pos);
+          keys.add("KeyW");
+          step();
+        }
+        keys.clear();
+        for (let j = 0; j < 15; j++) step();
+        check(near(t), "walk " + t);
+      }
+      function travel(id: number) {
+        walk("pad");
+        check(w.links.includes(id), "edge");
+        launch(id);
+        for (let k = 0; k < 240 && flight; k++) step();
+        check(w.id == id, "travel");
+      }
+      if (cmd == "still") {
+        app.timeScale = 0;
+        app.renderNextFrame = true;
+      }
+      if (cmd === "smash") {
+        app.timeScale = 0;
+        for (let k = 0; k < 18; k++) step();
+        check(mined === 1, "dash failed");
+      }
+      if (cmd === "perfect") {
+        walk("pad");
+        launch(1);
+        while (flight) {
+          keys.clear();
+          if (gates.length) keys.add(gates[0].lane === 1 ? "KeyD" : "KeyA");
+          step();
+        }
+        keys.clear();
+        check(rings === 3 && drive.active === 6, "flight");
+        travel(3);
+        check(rings === 0, "idle flight");
+      }
+      if (cmd == "contact") {
+        mine = true;
+        for (let k = 0; k < 100; k++) step();
+        mine = false;
+        for (
+          let k = 0;
+          k < 220 && !w.list("enemy").some((a) => a.pos.distance(eye) < 4.5);
+          k++
+        )
+          step();
+        const e = w
+          .list("enemy")
+          .sort((a, b) => a.pos.distance(eye) - b.pos.distance(eye))[0];
+        point(e.pos);
+        fire = true;
+        step();
+        fire = false;
+        app.timeScale = 0;
+      }
+      if (cmd == "station") {
+        for (let k = 0; k < 270; k++) fight();
+        walk("terminal");
+        interact();
+        check(state == "shop", "shop");
+      }
+      if (cmd == "flight") {
+        walk("pad");
+        launch(1);
+        keys.add("KeyD");
+        for (let k = 0; k < 94; k++) step();
+        keys.clear();
+      }
+      if (cmd == "arena") {
+        while (flight) step();
+        travel(3);
+        point(w.list("heart")[0].pos);
+      }
+      if (cmd == "defenders") {
+        for (let k = 0; k < 196; k++) {
+          step();
+          if (w.list("enemy").some((e) => e.pos.distance(eye) < 4.4)) break;
+        }
+        const e = w
+          .list("enemy")
+          .sort((a, b) => a.pos.distance(eye) - b.pos.distance(eye))[0];
+        point(e.pos);
+        fire = true;
+        step();
+        fire = false;
+      }
+      if (cmd == "loss") {
+        mine = true;
+        for (let k = 0; k < 5400 && state == "play"; k++) step();
+        check(state == "results" && hp == 0, "loss");
+      }
+      if (cmd == "run") {
+        mine = true;
+        for (let k = 0; k < 100; k++) step();
+        mine = false;
+        check(mined == 1, "mine");
+        for (let k = 0; k < 310; k++) fight();
+        for (let id of [1, 3, 4, 5, 6]) {
+          travel(id);
+          if (!w.heart) continue;
+          for (
+            let k = 0;
+            k < 900 && (w.list("enemy").length || w.list("tendril").length);
+            k++
+          )
+            fight();
+          check(!w.list("tendril").length, "tendril");
+          walk("heart");
+          interact();
+          check(battle >= 0, "start");
+          for (let k = 0; k < 5400 && !ready(); k++) fight();
+          check(ready(), "wave");
+          keys.add("KeyE");
+          for (let k = 0; k < 400 && !w.done; k++) step();
+          keys.clear();
+          check(w.done, "harvest");
+        }
+        walk("beacon");
+        interact();
+        for (let k = 0; k < 4000 && escape < duration() + 2; k++) fight();
+        keys.add("KeyE");
+        for (let k = 0; k < 600 && state == "play"; k++) step();
+        keys.clear();
+        check(state == "ending", "board");
+      }
+      return info();
+    },
+  });
+}

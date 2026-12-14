@@ -1,0 +1,38 @@
+{
+  state: 'ending',
+  hp: 120,
+  shield: 40,
+  tier: 3,
+  elapsed: 147.9333333333432,
+  id: 6,
+  battle: 3,
+  wave: 4,
+  escape: 38.01666666666579,
+  hold: 1.0000000000000013,
+  since: 10.383333333333429,
+  flight: 0,
+  earned: 611,
+  kills: [ 36, 14, 7, 4, 2 ],
+  shots: 394,
+  mined: 2,
+  alive: 0
+}
+{
+  state: 'results',
+  hp: 0,
+  shield: 0,
+  tier: 0,
+  elapsed: 27.983333333333025,
+  id: 0,
+  battle: -1,
+  wave: 0,
+  escape: 0,
+  hold: 0,
+  since: 0,
+  flight: 0,
+  earned: 16,
+  kills: [ 0, 0, 0, 0, 0 ],
+  shots: 0,
+  mined: 1,
+  alive: 4
+}

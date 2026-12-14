@@ -1,35 +1,29 @@
 {
   "name": "sporefall",
-  "version": "1.0.0-rc.1",
-  "private": true,
-  "description": "SPOREFALL — first-person arcade mining shooter on miniature planets (PlayCanvas Engine, TypeScript, Vite).",
-  "type": "module",
-  "engines": {
-    "node": ">=22.12.0"
-  },
+  "version": "0.11.0",
+  "description": "PlayCanvas radial-gravity mining FPS",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "test": "node --experimental-strip-types --test tests.mjs",
+    "dev": "vite",
+    "build": "vite build --base=./",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:e2e": "npm run build && npm run build:test && playwright test --trace off",
-    "build": "npm run typecheck && vite build",
-    "build:test": "vite build --mode test --outDir dist-test",
-    "preview": "vite preview --host 0.0.0.0",
-    "preview:test": "vite preview --mode test --outDir dist-test --port 4174 --strictPort",
-    "package": "npm run build && node scripts/package-itch.mjs",
-    "package:itch": "node scripts/package-itch.mjs",
-    "package:smoke": "node scripts/smoke-package.mjs",
-    "balance": "vitest run --config vitest.balance.config.ts"
+    "test:e2e": "node browser.mjs",
+    "pack": "npm run build && mkdir -p release && cd dist && zip -q -r -FS ../release/sporefall-itch.zip .",
+    "test:contract": "node contract.mjs"
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
   "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@fontsource/space-grotesk": "5.3.1",
     "playcanvas": "2.24.4"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "@types/node": "22.20.8",
-    "fflate": "0.8.4",
+    "@playwright/test": "1.66.0",
+    "prettier": "3.10.2",
     "typescript": "7.0.2",
-    "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "vite": "8.4.2"
   }
 }

@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  belt,
+  Drive,
+  path,
+  score,
+  random,
+  channel,
+  capacity,
+  waves,
+  prices,
+} from "./rules.ts";
+test("seed determinism and variation", () => {
+  assert.deepEqual(belt("a"), belt("a"));
+  assert.notDeepEqual(belt("a"), belt("b"));
+  let a = random("1"),
+    b = random("1");
+  for (let i = 0; i < 100; i++) assert.equal(a(), b());
+});
+test("1000 belts • connected, reciprocal, clear and bounded", () => {
+  for (let k = 0; k < 1000; k++) {
+    let g = belt(String(k));
+    assert.equal(g.length, 7);
+    for (let [i, a] of g.entries()) {
+      assert.ok(path(g, 0, i).length);
+      if (i >= 3 && i < 6) assert.ok(path(g, i, 6).length <= 3);
+      for (let [j, b] of g.entries())
+        if (i != j) {
+          let d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+          assert.ok(d - a.r - b.r > 40);
+          if (a.links.includes(j)) {
+            assert.ok(b.links.includes(i));
+            assert.ok(d > 90 && d < 155);
+          }
+        }
+    }
+  }
+});
+test("channel interruption and restart", () => {
+  assert.equal(channel(2, 0.1, false), 0);
+  assert.equal(channel(0, 0.1, true), 0.1);
+});
+test("magazine rounds upward, all upgrades priced", () => {
+  assert.equal(capacity(1, 1), 8);
+  assert.equal(capacity(0, 2), 36);
+  assert.equal(prices.length, 14);
+  assert.ok(prices.flat().every((p) => p > 0));
+});
+test("encounters and elite", () => {
+  assert.deepEqual(
+    waves.map((w) => w.length),
+    [2, 3, 3, 4],
+  );
+  assert.equal(waves[2].join("").split("4").length, 2);
+});
+test("victory bonus, time cap and defeat", () => {
+  assert.equal(score(3, 5, 100, 60.8, true), 6390);
+  assert.equal(score(0, 0, 0, 1500, true), 2000);
+  assert.equal(score(1, 10, 5, 60, false), 1110);
+});
+test("three links trigger one bounded boost and a missed window loses progress", () => {
+  const d = new Drive();
+  d.link();
+  d.tick(7);
+  assert.equal(d.chain, 0);
+  d.link();
+  d.tick(6);
+  d.link();
+  d.tick(6);
+  assert.ok(d.link());
+  d.tick(3);
+  assert.equal(d.link(), false);
+  assert.equal(d.active, 3);
+  d.tick(3);
+  assert.equal(d.active, 0);
+  assert.equal(d.chain, 0);
+});

@@ -1,0 +1,195 @@
+import * as pc from "playcanvas";
+import { random } from "./rules.ts";
+
+// A direction-mapped star field: each surface orientation sees a different sky.
+function stellarNoise(device: pc.GraphicsDevice) {
+  const tex = new pc.Texture(device, {
+    width: 1024,
+    height: 1024,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true,
+  });
+  const p = tex.lock() as Uint8Array,
+    rand = random("Coronal ridge");
+  for (let i = 0; i < 1024 * 1024; i++) {
+    p[i * 4] = rand() * 255;
+    p[i * 4 + 1] = rand() * 255;
+    p[i * 4 + 2] = rand() > 0.9988 ? 105 + rand() * 150 : 0;
+    p[i * 4 + 3] = 255;
+  }
+  tex.unlock();
+  return tex;
+}
+const composite = `
+varying vec2 vUv0;
+uniform sampler2D sceneTex;
+uniform sampler2D stars;
+uniform vec3 skyX;
+uniform vec3 skyY;
+uniform vec3 skyZ;
+uniform vec2 pixel;
+uniform float motion;
+float noise(vec2 p){return texture2D(stars,p/1024.).r;}
+float cloud(vec2 p){
+ vec2 z=p;
+ float a=.0;
+ for(int i=0;i<6;i++){a+=abs(noise(z)-.49)*exp2(-.67*float(i));z=mat2(1.7,1.3,-1.3,1.7)*z+13.;}
+ return a;
+}
+vec3 space(vec3 r){
+ vec2 u=vec2(atan(r.x,-r.z),asin(clamp(r.y,-1.,1.)));
+ vec2 q=u*vec2(3.6,5.);
+ float haze=cloud(q*1.7);
+ float ridges=cloud(q*4.+vec2(haze*3.,haze*1.3));
+ float band=exp(-abs(u.y-.36*sin(u.x*2.2)-.08+.33*(haze-.6))*4.);
+ vec3 gas=mix(vec3(.28,.035,.20),vec3(.08,.09,.42),.5+.5*sin(q.x*1.2+q.y+2.*haze));
+ vec3 col=vec3(.034,.034,.069)+gas*band*(.09+2.3*pow(abs(ridges-.24),3.))*haze;
+ float s=texture2D(stars,u*.94).b;
+ float s2=texture2D(stars,u*.39+.33).b;
+ col+=vec3(.62,.76,1.)*s*1.45+vec3(1.,.85,.91)*s2*s2*1.62;
+ vec3 sun=normalize(vec3(.541,.197,-1.));
+ float d=length(r-sun);
+ vec2 local=(r.xy-sun.xy)*21.;
+ float a=atan(local.y,local.x);
+ float fire=cloud(local*3.+motion*.06);
+ float corona=exp(-max(0.,d-.067)*12.);
+ col+=vec3(1.,.36,.105)*(.09/(d*5.+.32)+corona*(.32+.43*fire))+vec3(.74,.13,.045)*exp(-abs(d-.074)*100.)*fire;
+ if(d<.115){
+ float plasma=cloud(local*8.+vec2(fire*2.,motion*.13));
+ float edge=.066+.002*sin(a*14.+motion)*plasma+.003*(fire-.55);
+ for(int j=0;j<4;j++){
+ float angle=a+float(j)*1.59+motion*.028;
+ float loop=length(vec2(cos(angle)*d-.063,sin(angle)*d*.71));
+ col+=vec3(1.,.39,.09)*exp(-abs(loop-.013-.002*fire)*1160.);
+ }
+ float body=1.-smoothstep(edge-.002,edge+.001,d);
+ col=mix(col,vec3(1.4,.58+.55*plasma,.056+1.16*pow(plasma,2.6))+vec3(.7,.42,.12)*pow(d/.07,6.),body);
+ col+=vec3(1.,.45,.08)*smoothstep(.87,1.,plasma)*corona;
+ }
+ return col;
+}
+void main(){
+ vec4 src=texture2D(sceneTex,vUv0);
+ vec2 p=vUv0*2.-1.;
+ if(src.a<.002){gl_FragColor=vec4(space(normalize(skyZ+p.x*skyX+p.y*skyY)),0.);return;}
+ // Estimate short contact shadows from paired logarithmic depth taps.
+ float ao=0.;
+ if(src.a>.27){
+ vec2 dir=vec2(1.,.0);
+ for(int i=0;i<5;i++){
+ vec2 off=dir*pixel*(2.+float(i)*1.9);
+ float a=texture2D(sceneTex,vUv0+off).a-src.a;
+ float b=texture2D(sceneTex,vUv0-off).a-src.a;
+ ao+=smoothstep(.005,.052,a+b)*(1.-smoothstep(.07,.19,max(abs(a),abs(b))));
+ dir=mat2(.36,-.93,.93,.36)*dir;
+ }}
+ gl_FragColor=vec4(src.rgb*(1.-ao*.09),1.);
+}`;
+const down = `
+varying vec2 vUv0;
+uniform sampler2D sceneTex;
+uniform vec2 pixel;
+uniform float threshold;
+void main(){
+ vec3 c=vec3(0.);
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+ vec3 s=texture2D(sceneTex,vUv0+vec2(float(i),float(j))*pixel).rgb;
+ float m=max(s.r,max(s.g,s.b));
+ c+=s*mix(1.,smoothstep(.63,.99,m)*m,threshold);
+ }
+ gl_FragColor=vec4(c/9.,1.);
+}`;
+const finish = `
+varying vec2 vUv0;
+uniform sampler2D sceneTex;
+uniform sampler2D nearBloom;
+uniform sampler2D wideBloom;
+uniform vec2 pixel;
+vec3 tent(sampler2D t,vec2 d){
+ return .25*(texture2D(t,vUv0+d).rgb+texture2D(t,vUv0-d).rgb+texture2D(t,vUv0+vec2(d.x,-d.y)).rgb+texture2D(t,vUv0+vec2(-d.x,d.y)).rgb);
+}
+void main(){
+ vec3 c=texture2D(sceneTex,vUv0).rgb;
+ vec3 blur=tent(sceneTex,pixel*.72);
+ vec3 light=tent(nearBloom,pixel*3.2)*.22+tent(wideBloom,pixel*10.)*.35;
+ vec2 uv=vUv0*2.-1.;
+ float vig=1.-.12*dot(uv,uv);
+ c=mix(c,blur,smoothstep(.21,.64,length(blur-c))*.41);
+ c+=light*(1.02-c*.67);
+ c=(c-.15)*1.21+.129;
+ c=1.-exp(-max(vec3(0.),c)*1.29);
+ c*=vec3(1.24,1.23,1.29)*vig;
+ gl_FragColor=vec4(c,1.);
+}`;
+export class Optics extends pc.PostEffect {
+  private passes: pc.Shader[];
+  private targets: pc.RenderTarget[] = [];
+  private stars: pc.Texture;
+  time = 0;
+  constructor(
+    d: pc.GraphicsDevice,
+    private cam: pc.Entity,
+  ) {
+    super(d);
+    this.passes = [composite, down, finish].map((s, i) =>
+      pc.createShaderFromCode(
+        d,
+        pc.PostEffect.quadVertexShader,
+        s,
+        "SporeOptics" + i,
+        { aPosition: pc.SEMANTIC_POSITION },
+      ),
+    );
+    this.stars = stellarNoise(d);
+  }
+  render(input: pc.RenderTarget, output: pc.RenderTarget, rect: pc.Vec4) {
+    const w = input.width,
+      h = input.height;
+    if (this.targets[0]?.width !== w || this.targets[0]?.height !== h) {
+      this.targets.forEach((t) => {
+        t.destroyTextureBuffers();
+        t.destroy();
+      });
+      this.targets = [1, 4, 16].map(
+        (f) =>
+          new pc.RenderTarget({
+            colorBuffer: new pc.Texture(this.device, {
+              width: Math.ceil(w / f),
+              height: Math.ceil(h / f),
+              format: pc.PIXELFORMAT_RGBA8,
+              mipmaps: false,
+              addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+              addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+            }),
+            depth: false,
+          }),
+      );
+    }
+    const [full, a, b] = this.targets;
+    const set = (k: string, v: unknown) =>
+      this.device.scope.resolve(k).setValue(v);
+    const dir = (v: pc.Vec3, s: number) => [v.x * s, v.y * s, v.z * s];
+    let sy = Math.tan((this.cam.camera!.fov * Math.PI) / 360);
+    set("skyX", dir(this.cam.right, (sy * w) / h));
+    set("skyY", dir(this.cam.up, sy));
+    set("skyZ", dir(this.cam.forward, 1));
+    set("motion", this.time);
+    set("sceneTex", input.colorBuffer);
+    set("stars", this.stars);
+    set("pixel", [1 / w, 1 / h]);
+    this.drawQuad(full, this.passes[0]);
+    set("sceneTex", full.colorBuffer);
+    set("pixel", [1.4 / w, 1.4 / h]);
+    set("threshold", 1);
+    this.drawQuad(a, this.passes[1]);
+    set("sceneTex", a.colorBuffer);
+    set("pixel", [5.5 / w, 5.5 / h]);
+    set("threshold", 0);
+    this.drawQuad(b, this.passes[1]);
+    set("sceneTex", full.colorBuffer);
+    set("pixel", [1 / w, 1 / h]);
+    set("nearBloom", a.colorBuffer);
+    set("wideBloom", b.colorBuffer);
+    this.drawQuad(output, this.passes[2], rect);
+  }
+}
