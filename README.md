@@ -1,10 +1,18 @@
-# SPOREFALL · 0.11.0
+# SPOREFALL · 0.12.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Counter timing
+
+Watch the orange warning bar above a winding-up enemy. When it turns cyan, dash into the attacker with Q. Contact in the last 0.32 seconds interrupts the attack, restores up to 12 shield and refreshes your dash. Survivors stagger, leaving you time to move or follow up.
+
+Press R to reload. Tap R once more as the white tick crosses the cyan band to finish early. An early or late tap uses the attempt and leaves the usual reload time unchanged.
+
+Run `node timing.mjs` against the dev server to test both reload outcomes and the counter with real key events. Set `BASE` to change the server URL for timing, fun, contract and capture scripts.
 
 ## First run
 

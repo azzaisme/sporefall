@@ -1,4 +1,4 @@
-# Implementation status • v0.11.0
+# Implementation status • v0.12.0
 
 This is a playable review build. The full release checklist remains open. The matrix below separates the acceptance targets from the evidence.
 
@@ -6,7 +6,7 @@ This is a playable review build. The full release checklist remains open. The ma
 | --- | --- |
 | M0 | Clean install, startup, settings, pointer capture, retry and end screens exercised in Chromium. Extended restart profiling is open. |
 | M1 | Radial tangent movement, jump, sprint and dash implemented. Bot walked to encounter targets. Pole, collision and endurance sweeps remain open. |
-| M2 | Chromium input exercised the first deposit and pickup. Bot fired 418 shots on its successful run. Audio needs listening tests. |
+| M2 | Chromium input exercised the first deposit and pickup. Bot fired 419 shots on its successful run. Audio needs listening tests. |
 | M3 | 1,000 graphs passed pure tests. The bot visited six worlds on one seed. More travel sequences, revisits and full terrain stress testing are open. |
 | M4 | Weapons, 14 shop entries, director, enemies, difficulty and environmental combat implemented. Exhaustive economy and combat cases remain open. |
 | M5 | Surveyor victory, same-seed retry and defeat observed. All permutations, other difficulty completions and unaided human wins remain open. |

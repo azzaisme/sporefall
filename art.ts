@@ -36,19 +36,24 @@ export function init(a: pc.Application) {
     },
     vertexGLSL: `
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
- uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+ uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
  void main(){surface=aSurface;local=aPosition;
  if(surface.x==6.){
  float a=crawl*.066+dot(local,vec3(.71,.155,.33));
  local+=vec3(.125*sin(a),.18*cos(a*.91),.19*sin(a*.41));}
  if(surface.x>=10.&&surface.x<16.){
- float phase=surface.x*3.14159+crawl+matrix_model[3].z*.65;
- float weight=1.-smoothstep(.04,.76,local.y);
+ float phase=surface.x*3.14159+gait.x;
+ float weight=(1.-smoothstep(.04,.89,local.y))*gait.y;
  local.y+=max(0.,sin(phase))*.22*weight;
- local.z+=cos(phase)*.21*weight;
+ local.z+=cos(phase)*.32*weight;
+ local.x+=sign(local.x)*.1*sin(phase)*weight;
+ }else if(surface.x==16.){
+ local.x*=1.+gait.z*.55;
+ local.y-=gait.z*.14;
+ local.z+=gait.z*.12;
  }
- p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
+ p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
@@ -166,6 +171,7 @@ export function init(a: pc.Application) {
     data[4 * i + 3] = 255;
   }
   texture.unlock();
+  mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);
   mat.cull = pc.CULLFACE_NONE;
   mat.setParameter("beat", 0);
@@ -815,6 +821,7 @@ export function model(t: string, i = 0) {
       );
     }
     for (let side of [-1, 1]) {
+      g.kind = 16;
       g.sweep(
         [
           at(side * 0.65, -0.2, 0.82),
@@ -827,6 +834,7 @@ export function model(t: string, i = 0) {
         0.1,
         10,
       );
+      g.kind = 2;
       for (let [x, y, z, size] of [
         [0.304, 0.394, 1.215, 0.18],
         [0.609, 0.234, 0.998, 0.102],

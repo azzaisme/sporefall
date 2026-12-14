@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   belt,
   Drive,
+  canCounter,
+  canSnap,
   path,
   score,
   random,
@@ -75,4 +77,22 @@ test("three links trigger one bounded boost and a missed window loses progress",
   d.tick(3);
   assert.equal(d.active, 0);
   assert.equal(d.chain, 0);
+});
+test("counter ends on impact and quick reload accepts only the highlighted interval", () => {
+  assert.deepEqual([-0.01, 0, 0.02, 0.32, 0.33].map(canCounter), [
+    false,
+    false,
+    true,
+    true,
+    false,
+  ]);
+  assert.deepEqual([0, 0.47, 0.48, 0.6, 0.72, 0.73, 1].map(canSnap), [
+    false,
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+  ]);
 });

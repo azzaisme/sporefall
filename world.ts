@@ -31,6 +31,10 @@ export function make(t: string, i = 0, parent?: pc.Entity) {
   return entity(cache.get(key)!, parent);
 }
 export class Item {
+  gait = new Float32Array(4);
+  recoil = 0;
+  recovery = 0;
+  stun = 0;
   opening = false;
   slot = "";
   e: pc.Entity;
@@ -84,6 +88,8 @@ export class Item {
           : 0,
       w.root,
     );
+    if (t === "enemy")
+      this.e.render!.meshInstances[0].setParameter("gait", this.gait);
     this.pos = v();
     this.place();
     w.items.push(this);

@@ -8,7 +8,9 @@ try {
   let page = await b.newPage({ viewport: { width: 960, height: 600 } });
   page.setDefaultTimeout(120000);
   page.on("pageerror", console.error);
-  await page.goto("http://localhost:5173/?qa#capture");
+  await page.goto(
+    (process.env.BASE || "http://localhost:5173") + "/?qa#capture",
+  );
   await page.getByText("Start contract").click();
   await page.locator("#diff").selectOption({ index: 0 });
   await page.getByText("Begin descent").click();

@@ -1,3 +1,11 @@
+# SPOREFALL 0.12.0 · Counterplay
+
+Watch the creature brace and open its jaws. When its warning turns cyan, dash into it with Q. A counter interrupts the attack, restores up to 12 shield and refreshes your dash. Survivors get knocked back and stunned.
+
+Tap R again when the reload marker reaches cyan to finish early. You get one attempt per reload. Missing costs no extra time.
+
+Creature footsteps now track distance travelled. Hits make the shell flash and recoil, and a gold cross confirms a defeat. The first-person view responds to running, dashing, landing and reloading. Reduced motion softens these effects.
+
 # SPOREFALL 0.11.0 · Overdrive
 
 Dash into the first crystal with Q. The first two attackers now appear ahead of you. Defeating both earns a 30 M bonus even if you take your time.

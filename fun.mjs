@@ -7,7 +7,7 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage({ viewport: { width: 840, height: 540 } });
   p.setDefaultTimeout(90000);
-  await p.goto("http://localhost:5173/?qa#capture");
+  await p.goto((process.env.BASE || "http://localhost:5173") + "/?qa#capture");
   await p.getByText("Start contract").click();
   await p.getByText("Begin descent").click();
   await p.locator("main.off").waitFor({ state: "attached" });

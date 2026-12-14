@@ -153,3 +153,9 @@ export class Drive {
     this.active = 6;
   }
 }
+
+export const windup = [0.4, 0.65, 0.65, 0.95, 1.1];
+export const canCounter = (seconds: number) => seconds > 0 && seconds <= 0.32;
+export const reloadWindow = [0.48, 0.72];
+export const canSnap = (progress: number) =>
+  progress >= reloadWindow[0] && progress <= reloadWindow[1];

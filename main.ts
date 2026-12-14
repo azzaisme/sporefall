@@ -4,6 +4,10 @@ import "@fontsource/space-grotesk/latin-500.css";
 import "./style.css";
 import {
   Drive,
+  windup,
+  canCounter,
+  canSnap,
+  reloadWindow,
   names,
   modes,
   species,
@@ -74,6 +78,13 @@ let seed = "VANTA-07",
 let rank: number[] = [],
   gun = 0,
   ammo: number[] = [],
+  reloadLength = 1,
+  snapTried = false,
+  bonusTime = 0,
+  bonus = "",
+  stride = 0,
+  landing = 0,
+  finish = 0,
   reload = 0,
   cool = 0,
   laser = 0,
@@ -179,6 +190,8 @@ function link() {
 }
 function reset() {
   drive = new Drive();
+  bonusTime = stride = landing = finish = 0;
+  snapTried = false;
   bounty = collected = payoutTime = 0;
   struck.clear();
   gates = [];
@@ -289,6 +302,7 @@ function damage(o: Item, d: number, crit = false) {
   if (o.t == "enemy") {
     if (
       o.i == 3 &&
+      !o.stun &&
       o.timer < 2 &&
       o.wind <= 0 &&
       o.e.forward.dot(sub(eye, o.pos)) < 0
@@ -296,6 +310,7 @@ function damage(o: Item, d: number, crit = false) {
       d *= 0.45;
     if (crit || (o.i == 4 && o.timer > 1.3)) d *= 1.5;
     dealt += Math.min(d, o.hp);
+    o.recoil = 1;
     hit = 0.12;
   }
   o.hp -= d;
@@ -327,6 +342,7 @@ function damage(o: Item, d: number, crit = false) {
       say("LMB fire   /   Q dash through enemies", 4);
     }
   } else if (o.t == "enemy") {
+    finish = 0.22;
     kills[o.i]++;
     if (!o.script || !w.paid.has(o.slot)) {
       link();
@@ -397,8 +413,28 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
 }
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
-    reload = [1.15, 1.35, 1.5][gun] * (1 - rank[3] * 0.18);
+    snapTried = false;
+    reloadLength = reload = [1.15, 1.35, 1.5][gun] * (1 - rank[3] * 0.18);
     tone(180, 0.19, 440, "square", 0.05);
+  }
+}
+function reward(text: string) {
+  bonus = text;
+  bonusTime = 0.88;
+  tone(587, 0.18, 1174, "triangle");
+  tone(880, 0.28, 1760);
+}
+function reloadPressed() {
+  if (!reload) {
+    loadGun();
+    return;
+  }
+  if (snapTried) return;
+  snapTried = true;
+  if (canSnap(1 - reload / reloadLength)) {
+    reload = 0;
+    ammo[gun] = cap();
+    reward("QUICK RELOAD");
   }
 }
 function equip(i: number) {
@@ -564,6 +600,7 @@ function attack(o: Item) {
     o.stage = 1;
     o.vel = o.n.clone();
   }
+  o.recovery = 0.34;
   o.turn++;
   o.timer =
     [1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
@@ -578,8 +615,11 @@ function enemy(o: Item, dt: number) {
     o.place((o.age - 1) * r * 2);
     return;
   }
-  let y = 0.06 * Math.sin(o.age * 10),
-    stretch = 1;
+  const before = o.n;
+  o.recoil = Math.max(0, o.recoil - dt * 6);
+  o.recovery = Math.max(0, o.recovery - dt);
+  o.stun = Math.max(0, o.stun - dt);
+  let y = 0;
   if (o.stage) {
     o.stage += dt * 1.9;
     let f = clamp(o.stage - 1);
@@ -588,14 +628,17 @@ function enemy(o: Item, dt: number) {
     y = i == 2 ? Math.sin(f * Math.PI) * 2 : 0;
     if (f >= 1 || (i == 3 && q.distance(o.n) > 0.022)) {
       o.stage = 0;
-      if (d < 2.45 && alt < 1.4) hurt((i == 2 ? 18 : 24) * o.mult);
+      o.recovery = 0.34;
+      if (o.n.distance(n) * w.r < 2.45 && alt < 1.4)
+        hurt((i == 2 ? 18 : 24) * o.mult);
       puff(o.pos, "#ff8960");
     }
   } else if (o.wind > 0) {
     o.wind -= dt;
-    stretch = 0.72;
+
     if (o.wind <= 0) attack(o);
   } else if (
+    !o.stun &&
     d < [1.63, 15, 8, 7, 10][i] &&
     o.timer <= 0 &&
     (i != 0 ||
@@ -605,10 +648,12 @@ function enemy(o: Item, dt: number) {
         eye.distance(o.pos))
   ) {
     o.goal = i == 1 || i == 4 ? add(eye, n, -0.48) : n.clone();
-    o.wind = [0.4, 0.65, 0.65, 0.95, 1.1][i];
+    o.wind = windup[i];
     tone(325 + i * 45, 0.23, 690, "triangle", 0.085);
   } else {
-    let speed = [5.8, 3.7, 6.5, 2.9, 3.4][i],
+    if (o.stun > 0.58)
+      o.n = move(o.n, o.vel, (dt * 15 * (o.stun - 0.58)) / 0.2, r);
+    let speed = o.stun ? 0 : [5.8, 3.7, 6.5, 2.9, 3.4][i],
       walk = mul(dir, i == 1 && d < 6 ? -1 : d < (i == 1 ? 11 : 1.16) ? 0 : 1);
     for (let a of w.items)
       if (a != o && a.hp > 0 && ["enemy", "rock", "trunk"].includes(a.t)) {
@@ -631,9 +676,35 @@ function enemy(o: Item, dt: number) {
       o.stuck = 0;
     }
   }
+  // A tripod gait follows distance travelled. Brace before the strike, then spring back.
+  const motion = opt["Reduced motion"] ? 0.24 : 1;
+  const travel = o.stage ? 0 : Math.min(0.2, before.distance(o.n) * w.r);
+  const gait = o.gait;
+  gait[0] += travel * 3.4 * (i === 1 && d < 6 ? -1 : 1);
+  gait[1] += (clamp(travel / (dt * 4)) * motion - gait[1]) * 0.28;
+  const brace =
+    o.wind > 0 ? Math.sin(((1 - o.wind / windup[i]) * Math.PI) / 2) : 0;
+  const strike = (Math.sin((o.recovery / 0.34) * Math.PI) * o.recovery) / 0.34;
+  gait[2] = brace + 0.3 * o.recoil;
+  gait[3] = o.recoil * motion * 0.72;
+  const bob =
+    (Math.sin(o.age * 3.5) * 0.023 + Math.sin(gait[0] * 2) * 0.05 * gait[1]) *
+    motion;
   o.place(y);
+  o.e.translateLocal(0, bob, 0);
   o.e.lookAt(sub(o.e.getPosition(), dir), o.n);
-  o.e.setLocalScale(1, stretch, 1);
+  o.e.rotateLocal(
+    (o.recoil * 13 + brace * 10 - strike * 29) * motion,
+    0,
+    (Math.sin(gait[0]) * 4 * gait[1] + o.stun * 19) * motion,
+  );
+  const stretch = 1 + motion * (strike * 0.23 - brace * 0.23 - o.stun * 0.18);
+  o.e.setLocalScale(1 / Math.sqrt(stretch), stretch, 1);
+  o.e.translateLocal(
+    0,
+    0,
+    (strike * 0.62 - brace * 0.13 - o.recoil * 0.16) * r * motion,
+  );
 }
 function updateItems(dt: number) {
   for (let o of w.items) {
@@ -920,6 +991,9 @@ function tick(dt: number) {
   if (payoutTime > 0 && (payoutTime = Math.max(0, payoutTime - dt)) === 0)
     collected = 0;
   since += dt;
+  landing = Math.max(0, landing - dt);
+  finish -= dt;
+  bonusTime -= dt;
   dash -= dt;
   dashing -= dt;
   jump -= dt;
@@ -963,7 +1037,11 @@ function tick(dt: number) {
   }
   vy -= 22 * dt;
   alt = Math.max(0, alt + vy * dt);
-  if (!alt) vy = 0;
+  if (!alt) {
+    if (vy < -4) landing = 0.26;
+    vy = 0;
+    stride += vel.length() * dt * 1.45;
+  }
   let next = move(n, vel, dt, 0.42),
     rot = new pc.Quat().setFromDirections(n, next);
   forward = unit(flat(rot.transformVector(forward), next));
@@ -979,7 +1057,22 @@ function tick(dt: number) {
         r = d.length();
       if (r > o.rad + 0.76 || ray(center, unit(d), r, true).dist < r) continue;
       struck.add(o);
-      damage(o, drive.active ? 90 : 55);
+      if (o.t === "enemy" && canCounter(o.wind)) {
+        o.wind = 0;
+        o.timer = 1.35;
+        o.stun = 0.78;
+        o.vel = unit(flat(vel, o.n));
+        dash = 0;
+        const gain = Math.min(12, maxShield() - shield);
+        shield += gain;
+        reward(
+          "COUNTER" +
+            (gain > 0 ? "   +" + Math.round(gain) + " SHIELD" : "") +
+            "   /   DASH READY",
+        );
+        puff(o.pos, "#65fff0");
+        damage(o, drive.active ? 150 : 100);
+      } else damage(o, drive.active ? 90 : 55);
       tone(172, 0.19, 38, "sawtooth", 0.16);
     }
   }
@@ -1084,7 +1177,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.11</footer>",
+      " &nbsp; / &nbsp; V 0.12</footer>",
   );
 }
 function newSeed() {
@@ -1268,7 +1361,7 @@ function help() {
     "help",
     "Field guide",
     () =>
-      "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Shoot both pink tendrils beside a heart. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>" +
+      "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Shoot both pink tendrils beside a heart. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>" +
       btn("Back", back, true),
     true,
   );
@@ -1538,7 +1631,7 @@ window.onkeydown = (e) => {
     pause();
     return;
   }
-  if (k == "KeyR") loadGun();
+  if (k == "KeyR" && !flight) reloadPressed();
   if (k.startsWith("Digit") && +e.key >= 1 && +e.key <= 3) equip(+e.key - 1);
   if (k == "KeyE") interact();
   if (k.startsWith("Shift")) sprint = !sprint;
@@ -1696,7 +1789,8 @@ function prompt() {
           ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
           : "";
   if (!opt.Hints) return "";
-  if (!mined && !w.id) return "RMB to mine   •   Q to smash   •   WASD to move";
+  if (!mined && !w.id && !w.list("enemy").length)
+    return "RMB to mine   •   Q to smash   •   WASD to move";
   if (!w.id && !bought && money >= 35)
     return "Visit the cyan station   /   E to upgrade";
   if (w.heart && !w.done && battle < 0)
@@ -1836,11 +1930,21 @@ function draw() {
       )
         continue;
       let q = project(add(a.pos, a.n, a.rad + 0.35));
+      if (a.wind > 0 || a.stun > 0) {
+        q.y = Math.max(q.y, H * 0.27);
+        q.x = clamp(q.x, 58, W - 58);
+      }
       ctx.fillStyle = "#250b26";
       ctx.fillRect(q.x - 21, q.y, 42, 4);
       ctx.fillStyle = "#ff5569";
       ctx.fillRect(q.x - 21, q.y, (42 * a.hp) / a.max, 4);
-      if (a.wind > 0) label("! " + species[a.i], q.x, q.y - 7, "#ffb341");
+      if (a.wind > 0) {
+        const ready = canCounter(a.wind) && dash <= 0 && d.length() < 5;
+        const color = ready ? "#67ffef" : "#ffb341";
+        ctx.fillStyle = color;
+        ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windup[a.i]), 3);
+        label(ready ? "Q  COUNTER" : "! " + species[a.i], q.x, q.y - 7, color);
+      } else if (a.stun > 0) label("STUNNED", q.x, q.y - 7, "#67ffef");
     }
     let a = w.list("heart")[0] ?? w.list("beacon")[0];
     if (a) marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
@@ -1881,6 +1985,36 @@ function draw() {
       ctx.textAlign = "right";
       ctx.fillStyle = accent;
       ctx.fillText(value, width - 11, 21);
+      ctx.restore();
+    }
+    if (reload) {
+      const f = 1 - reload / reloadLength;
+      ctx.fillStyle = "#08091ddd";
+      ctx.fillRect(x - 65, y + 31, 130, 10);
+      if (!snapTried) {
+        ctx.fillStyle = "#4fffe0";
+        ctx.fillRect(
+          x - 65 + 130 * reloadWindow[0],
+          y + 33,
+          130 * (reloadWindow[1] - reloadWindow[0]),
+          6,
+        );
+        label(canSnap(f) ? "R NOW" : "R in cyan", x, y + 57, "#74ffef");
+      }
+      ctx.fillStyle = "white";
+      ctx.fillRect(x - 67 + 130 * f, y + 28, 4, 16);
+    }
+    if (bonusTime > 0) label(bonus, x, y - 50, "#67ffef");
+    if (finish > 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#ffc864";
+      const gap = opt["Reduced motion"] ? 14 : 13 + (1 - finish / 0.22) * 11;
+      for (let j = 0; j < 4; j++) {
+        ctx.fillRect(gap, -1, 8, 2);
+        ctx.rotate(Math.PI / 2);
+      }
       ctx.restore();
     }
     ctx.fillStyle = hit > 0 ? "#ff6060" : "white";
@@ -2130,23 +2264,29 @@ function render(dt: number) {
       up,
     );
   } else {
-    let sway =
-      opt.Bob && !opt["Reduced motion"]
-        ? Math.sin(elapsed * 12) * vel.length() * 0.00072
-        : 0;
+    const motion = opt["Reduced motion"] ? 0 : 1;
+    const step = opt.Bob && !alt ? clamp(vel.length() / 12) * motion : 0;
+    const sway = Math.sin(stride * 2) * step * 0.012;
+    const dip = Math.sin((Math.PI * landing) / 0.26) * motion;
+    const rush =
+      dashing > 0 ? Math.sin((Math.PI * dashing) / 0.19) * motion : 0;
+    const tilt = reload
+      ? Math.sin(Math.PI * (reload / reloadLength)) ** 0.7 *
+        (motion ? 0.99 : 0.2)
+      : 0;
     cam.setPosition(eye);
     cam.lookAt(add(eye, aim), n);
     let m = models[gun];
     m.setLocalPosition(
-      0.294,
-      -0.259 + sway - Math.min(0.22, reload * 0.54),
-      -0.439 + kick * 0.37,
+      0.294 + Math.cos(stride) * step * 0.019 - 0.075 * tilt,
+      -0.259 + sway - 0.062 * tilt - 0.047 * dip - 0.085 * rush,
+      -0.439 + kick * 0.37 * motion + 0.066 * tilt,
     );
     m.setLocalEulerAngles(
       (opt.Shake && !opt["Reduced motion"] ? kick * 36 : 0) -
-        Math.min(26, reload * 55),
-      10,
-      -reload * 28,
+        (dip * 6 + rush * 11 + tilt * 12),
+      10 + tilt * 19,
+      -tilt * 42 - rush * 15 - vel.dot(right) * 0.38 * step,
     );
   }
   for (let a of worlds) {
@@ -2262,6 +2402,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
           earned,
           money,
           rank,
+          ammo: ammo[gun],
+          reload,
+          bonus,
+          dash,
           boost: drive.active,
           chain: drive.chain,
           rings,
@@ -2315,6 +2459,35 @@ if (import.meta.env.DEV && location.search == "?qa") {
       if (cmd == "still") {
         app.timeScale = 0;
         app.renderNextFrame = true;
+      }
+      // Controlled timing fixtures use normal key events and fixed simulation steps.
+      if (cmd === "partial") {
+        app.timeScale = 0;
+        ammo[gun] = 5;
+      }
+      if (cmd === "mid") for (let j = 0; j < 40; j++) step();
+      if (cmd === "threat") {
+        bonusTime = 0;
+        shield = 10;
+        const foe = new Item(w, "enemy", unit(add(n, forward, 3.45 / w.r)), 3);
+        foe.age = 2;
+        foe.hp = foe.max = 180;
+        foe.timer = 0;
+        for (let j = 0; j < 42; j++) step();
+        point(foe.pos);
+        check(canCounter(foe.wind), "counter cue");
+      }
+      if (cmd === "impact") {
+        for (let j = 0; j < 8; j++) step();
+        const foe = w.list("enemy")[0];
+        check(
+          foe.hp === 80 &&
+            foe.stun > 0 &&
+            !foe.wind &&
+            dash <= 0 &&
+            shield === 22,
+          "counter impact",
+        );
       }
       if (cmd === "smash") {
         app.timeScale = 0;

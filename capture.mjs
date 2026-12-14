@@ -16,7 +16,7 @@ try {
   });
   p.on("pageerror", console.error);
   p.setDefaultTimeout(60000);
-  await p.goto("http://localhost:5173/?qa#capture");
+  await p.goto((process.env.BASE || "http://localhost:5173") + "/?qa#capture");
   const qa = (cmd) => p.evaluate((s) => window.qa(s), cmd);
   async function snap(name) {
     await qa("still");
