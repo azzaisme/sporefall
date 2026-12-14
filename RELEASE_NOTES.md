@@ -1,3 +1,13 @@
+# SPOREFALL 0.21.0 · Return to sender
+
+- Dash into an incoming spore to send it back and refresh your dash. Watch for the Sporeling leading its third shot.
+- Read the Skitter’s jaws, the Leaper’s folded legs and the Nodekeeper’s spreading crown. The boss adapts after the first three attacks and commits to its warning.
+- Find two optional jobs on Glass Reef and Cinder Bloom. Each pays 35 Mycelite. Collect six letters from the Last Light crew across different seeds.
+- Pip waits for quiet moments to share memories. The swarm music now follows nearby fights outside the heart arenas.
+- Look for backlit mushroom gills, canopy shadows, new crystal facets and debris silhouetted against the sun. Close threats take priority over station and launch markers.
+- The rescue camera follows the new cradle into orbit. Reduced motion keeps the angle fixed.
+- Adaptive resolution now responds to uneven slow frames and recovers in stages.
+
 # SPOREFALL 0.20.0 · Faster retries
 
 - Retry a contract on the same seed without rebuilding all seven planets. Resources, enemies, rewards and encounters reset each time.

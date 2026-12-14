@@ -67,6 +67,7 @@ jobs:
           FAST=1 node movement.mjs
           node endurance.mjs
           node matrix.mjs
+          FRAMES=3 node rescue-check.mjs
 
       - name: Smoke-test the extracted ZIP (nested path + itch-like iframe)
         run: |

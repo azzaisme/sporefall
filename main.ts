@@ -4183,6 +4183,20 @@ if (import.meta.env.DEV && location.search == "?qa") {
           "cleanup",
         );
       }
+      if (cmd === "ascentState") {
+        const ships = w.list("ship");
+        check(
+          ships.length === 1 && ships[0].e.enabled,
+          "rescue ship visibility",
+        );
+        const position = project(ships[0].e.getPosition());
+        check(
+          Math.abs(position.x / innerWidth - 0.5) < 0.25 &&
+            Math.abs(position.y / innerHeight - 0.5) < 0.34,
+          "rescue framing",
+        );
+        return info();
+      }
       if (cmd.startsWith("rescue:")) {
         app.timeScale = 0;
         w = worlds[6];

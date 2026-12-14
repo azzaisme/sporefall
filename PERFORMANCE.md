@@ -26,3 +26,16 @@ Start the Vite development server with `npm run dev -- --port 5182`. In another 
 ## Hardware sign-off
 
 Run the packaged game on representative integrated and discrete GPUs. Measure cold navigation to an interactive title on the intended connection, sustained frame pacing through a full encounter, frame drops during first use of effects, and a long session with repeated seed changes. Target under five seconds to start, 16.7 ms per frame on mainstream hardware and 8.3 ms on high-end hardware. These targets remain unverified.
+
+## 0.21.0 follow-up
+
+The same four-pose development benchmark on SwiftShader at 800 × 450 High, fixed resolution and eight warm samples per pose, produced the following medians. The last column compares the new art and gameplay with 0.20.0. The timing is for isolated frames and includes browser scheduling.
+
+| Scene | 0.19.0 ms | 0.20.0 ms | 0.21.0 ms | Change from 0.20.0 |
+| --- | ---: | ---: | ---: | ---: |
+| Safehaven | 1,988 | 1,393 | 1,536 | +10.3% |
+| First contact | 1,765 | 1,220 | 1,280 | +4.9% |
+| Flight | 393 | 351 | 341 | −2.9% |
+| Heart arena | 2,372 | 1,440 | 1,608 | +11.6% |
+
+See [the measured frames](evidence/release21/frames.json). The new surface detail carries a rendering cost. No hardware frame rate is implied. Adaptive resolution is excluded from these measurements. During ordinary play it responds to accumulated slow frames, so uneven frame pacing can trigger adjustment. It keeps the HUD at display resolution and gives the renderer a recovery interval before scaling up again.

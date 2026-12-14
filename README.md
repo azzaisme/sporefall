@@ -1,4 +1,4 @@
-# SPOREFALL · 0.20.0
+# SPOREFALL · 0.21.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
@@ -11,6 +11,12 @@ Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed l
 Vanta wrote off the survey ship Last Light and its 47 crew. Then your dispatcher Pip heard a familiar knock from deep in the belt. Collect the three hearts in any order to trace the transmission, lift the rescue cradle at Last Light and get aboard. The crew count in Objectives tracks the transfer.
 
 Pip has 23 recorded lines covering the mission, movement, combat, retries and outcomes. Use Settings → Voice or Subtitles independently. Escape → Radio log shows the current run's transmissions. Mission updates take priority over banter.
+
+## Crew archive
+
+Glass Reef and Cinder Bloom each have a side job. Check the belt map or springcap to see what to recover. Each job pays 35 Mycelite once per run and saves one crew letter in this browser. Find the pair on a belt, then try a new seed for another pair. The six letters are available from the pause menu’s radio log and the title screen after the first recovery.
+
+![Glass Reef archive](evidence/release21/letters.jpg)
 
 ## Movement
 
@@ -41,10 +47,10 @@ See [intact armour](evidence/armoured.jpg), [the break](evidence/shedding.jpg) a
 | Enemy | Read the attack | Exploit the opening |
 | --- | --- | --- |
 | Skitter | Packs split to either side, bite, then retreat. | Hit the open jaws during the wind-up for double damage. |
-| Sporeling | Circles outside melee range and fires three times, aiming again between shots. | Hit the glowing cap during the wind-up or volley to deal double damage and cancel the remaining shots. |
+| Sporeling | Circles outside melee range and fires three times, leading your movement on the third shot. | Hit the glowing cap during the wind-up or volley to deal double damage and cancel the remaining shots. |
 | Leaper | A pink circle marks its landing zone. Move out before it lands. | Hit it in flight to cancel the slam and expose it on landing. |
 | Bulwark | Orange lines mark the charge. Sidestep or lead it into a rock. | Its front takes 45% damage. Flank it or punish a miss for 160% damage. |
-| Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Break either gold crown to interrupt a cast, inflict damage equal to 13% of maximum health and open its core for 1.8 seconds. Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
+| Nodekeeper | Jump the ring, dodge the fan and clear its summons. After the first cycle, it favours waves up close and fans at range. Below half health it sends two rings and seven projectiles on their respective turns. | Break either gold crown to interrupt a cast, inflict damage equal to 13% of maximum health and open its core for 1.8 seconds. Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
 
 Open **How to play → Wildlife and weaknesses** from the title or pause menu. Use `node wildlife.mjs` with Vite running to check the five encounters.
 
@@ -65,6 +71,8 @@ The music crossfades between exploration, flight, combat and rescue. Each scene 
 Run `node combat.mjs` with the dev server active for the opening hit, defeat and cleanup test. Use `REDUCED=1 node combat.mjs` to check the reduced-motion variant.
 
 ## Counter timing
+
+Dash into a spore to return it to its caster for 36 damage and refresh the dash. The cyan return can hit cover. Dashing away avoids the attack without sending it back.
 
 Watch the orange warning bar above a winding-up enemy. When it turns cyan, dash into the attacker with Q. Contact in the last 0.32 seconds interrupts the attack, restores up to 12 shield and refreshes your dash. Survivors stagger, leaving you time to move or follow up.
 
@@ -144,6 +152,12 @@ Run `npm run pack`, then `node make-review.mjs` to recreate the comparison page 
 Every push to `main` runs **Deploy to itch.io** in GitHub Actions. To redeploy, select that workflow and run it on `main`. Other branches can test and package without publishing.
 
 Set the repository Actions secrets `ITCH_KEY` (itch.io API key) and `ITCH_URL` (either `user/game:channel` or `https://user.itch.io/game`, default channel `html5`). The workflow checks types, runs tests, packages the game and exercises the extracted ZIP in Chromium inside a sandboxed iframe. Butler pushes that same artifact using the version in package.json. The ZIP is available on the run for 14 days.
+
+## Rescue sequence
+
+The camera follows the cradle away from Last Light. Reduced motion keeps the viewing angle fixed. To inspect the sequence with the Vite server on port 5182, run `node rescue-check.mjs`. It captures 120 evenly spaced views in `release/ascent`. Set `FRAMES=3` for a shorter check.
+
+![Rescue ascent](evidence/release21/rescue-2.8.jpg)
 
 ## Rendering measurements
 
