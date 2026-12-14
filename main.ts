@@ -1,3 +1,4 @@
+import { touchControls } from "./touch.ts";
 import { Benchmark, deviceInfo } from "./benchmark.ts";
 import { version } from "./package.json";
 import { FrameRate } from "./fps.ts";
@@ -121,6 +122,20 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement,
   ctx = fx.getContext("2d")!,
   menu = $("main"),
   hud = $("#hud");
+let touch = matchMedia("(pointer: coarse)").matches;
+document.body.classList.toggle("touch", touch);
+window.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (state === "play" || state === "descent" || state === "lock") return;
+    const previous = touch;
+    touch =
+      e.pointerType !== "mouse" || matchMedia("(pointer: coarse)").matches;
+    document.body.classList.toggle("touch", touch);
+    if (previous !== touch && app) resize();
+  },
+  true,
+);
 let state = "load",
   app!: pc.Application,
   cam: pc.Entity,
@@ -600,7 +615,12 @@ function damage(
     drop(o, Math.round([16, 29, 48][o.i] * (1 + rank[10] * 0.15)));
     if (mined == 1 && w.id == 0) {
       spawn("00", false, true);
-      say(keyText("LMB fire   /   Q dash through enemies"), 4);
+      say(
+        touch
+          ? "Fire or dash through enemies"
+          : keyText("LMB fire   /   Q dash through enemies"),
+        4,
+      );
     }
   } else if (o.t == "enemy") {
     finish = 0.22;
@@ -1997,9 +2017,10 @@ function tick(dt: number) {
     return;
   }
   let dir = unit(add(mul(forward, z), right, x)),
-    running = opt["Toggle sprint"]
-      ? sprint
-      : keys.has("ShiftLeft") || keys.has("ShiftRight");
+    running =
+      !touch && opt["Toggle sprint"]
+        ? sprint
+        : keys.has("ShiftLeft") || keys.has("ShiftRight");
   slide = Math.max(0, slide - dt);
   slideWait = Math.max(0, slideWait - dt);
   slamWait = Math.max(0, slamWait - dt);
@@ -2145,6 +2166,8 @@ function tick(dt: number) {
   if (board && hold >= 1) {
     clearGuide();
     ending = 0.001;
+    clear();
+    document.body.classList.remove("touch-play");
     state = "ending";
     hud.innerHTML = "";
     playCue("escape", 0.72);
@@ -2161,6 +2184,7 @@ let actions: (() => void)[] = [],
   record = Array.isArray(read("history", [])) ? read("history", []) : [],
   best = safeBest();
 function clear() {
+  pad.clear();
   keys.clear();
   fire = mine = trigger = false;
   cut = undefined;
@@ -2172,6 +2196,7 @@ function screen(id: string, title: string, body: () => string, wide = false) {
   if (state === "play" && id !== "results") silenceEffects();
   app.renderNextFrame = true;
   state = id;
+  document.body.classList.remove("touch-play");
   actions = [];
   document.exitPointerLock?.();
   hud.innerHTML = "";
@@ -2251,7 +2276,11 @@ function brief() {
             "</option>",
         )
         .join("") +
-      '</select></label><label>Belt seed<input id="seed" maxlength="24" placeholder="Random belt"></label><p>Mouse and keyboard required. Click to capture your pointer.</p>' +
+      '</select></label><label>Belt seed<input id="seed" maxlength="24" placeholder="Random belt"></label><p>' +
+      (touch
+        ? "Drag left to move and right to aim. Push farther to sprint. Hold Mine and tap Fire in gold to split a crystal. Hold your phone sideways to play."
+        : "Click to capture your pointer. Press Escape to pause.") +
+      "</p>" +
       btn(
         "Begin descent <b>→</b>",
         () => {
@@ -2269,12 +2298,23 @@ function brief() {
 let starting = false,
   runs = 0,
   lockAttempt = 0;
+async function requestLandscape() {
+  const orientation = window.screen.orientation as
+    | (ScreenOrientation & { lock?: (mode: "landscape") => Promise<void> })
+    | undefined;
+  try {
+    await orientation?.lock?.("landscape");
+  } catch {
+    /* The rotated layout handles locked screens and embedded browsers. */
+  }
+}
 function startRun() {
+  if (touch) void requestLandscape();
   starting = true;
   resume();
 }
 function resume() {
-  if (document.pointerLockElement === canvas) {
+  if (touch || document.pointerLockElement === canvas) {
     play();
     return;
   }
@@ -2324,7 +2364,10 @@ function play() {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         if (state !== "descent") return;
-        if (document.pointerLockElement !== canvas || document.hidden) {
+        if (
+          (!touch && document.pointerLockElement !== canvas) ||
+          document.hidden
+        ) {
           state = "lock";
           denied();
           return;
@@ -2354,11 +2397,13 @@ function enterPlay() {
   benchmark.resume();
   app.renderNextFrame = true;
   state = "play";
+  document.body.classList.toggle("touch-play", touch);
   menu.innerHTML = "";
   menu.className = "off";
   clear();
 }
 document.onpointerlockchange = () => {
+  if (touch) return;
   if (document.pointerLockElement === canvas && state == "lock") play();
   else if (!document.pointerLockElement && state == "play") pause();
   else if (document.pointerLockElement === canvas && state === "blocked")
@@ -2481,7 +2526,28 @@ function pause(reason = "") {
 }
 let bindings = parseKeys(read("keys", null)),
   capture = "";
+const touchLabels: Record<string, string> = {
+  WASD: "Stick",
+  Space: "Jump",
+  Shift: "Full stick",
+  LMB: "Fire",
+  RMB: "Mine",
+  Q: "Dash",
+  E: "Use",
+  F: "Route",
+  C: "Slide",
+  R: "Reload",
+  Tab: "Map",
+  Esc: "Pause",
+  A: "Left",
+  D: "Right",
+};
 function keyText(text: string) {
+  if (touch)
+    return text.replace(
+      /\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADF])\b/g,
+      (k) => touchLabels[k],
+    );
   return text.replace(/\b(WASD|Shift|Space|[CQERADF])\b/g, (k) => {
     if (k === "WASD")
       return ["KeyW", "KeyA", "KeyS", "KeyD"]
@@ -2648,9 +2714,11 @@ function help() {
     "help",
     "Field guide",
     () =>
-      keyText(
-        "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
-      ) +
+      (touch
+        ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
+        : keyText(
+            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+          )) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
     true,
@@ -3053,10 +3121,14 @@ window.onkeydown = (e) => {
   }
   k = logical(bindings, k);
   if (!k) return;
-  if (k === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (k === "Tab" || k === "Space" || e.code.startsWith("Arrow"))
+    e.preventDefault();
+  pressKey(k);
+};
+function pressKey(k: string) {
+  if (state !== "play") return;
   keys.add(k);
   if (k == "Tab") {
-    e.preventDefault();
     map();
     return;
   }
@@ -3065,7 +3137,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (k == "KeyR" && !flight) reloadPressed();
-  if (k.startsWith("Digit") && +e.key >= 1 && +e.key <= 3) equip(+e.key - 1);
+  if (/^Digit[123]$/.test(k)) equip(Number(k.slice(-1)) - 1);
   if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
   if (k == "Space" && !flight) jump = dive ? 0.23 : 0.16;
@@ -3093,12 +3165,15 @@ window.onkeydown = (e) => {
     vel = mul(dir.lengthSq() ? unit(dir) : forward, 19);
     playCue("dash", 0.72);
   }
-};
+}
 window.onkeyup = (e) => keys.delete(logical(bindings, e.code));
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
+  if (!touch) mouseDown(e.button);
+};
+function mouseDown(button: number) {
   if (state == "play") {
-    if (e.button == 0) {
+    if (button == 0) {
       if (mine) {
         if (!hold && !flight && !cut) {
           const { obj, p } = ray(eye, aim, 9);
@@ -3109,49 +3184,60 @@ canvas.onmousedown = (e) => {
       fire = true;
       trigger = !reload && !mine && !flight && cool < 0.12;
     }
-    if (e.button == 2) mine = true;
+    if (button == 2) mine = true;
   }
-};
+}
 window.onmouseup = (e) => {
-  if (!e.button) {
+  if (!touch) mouseUp(e.button);
+};
+function mouseUp(button: number) {
+  if (!button) {
     fire = false;
     if (reload || mine || flight) trigger = false;
   }
-  if (e.button == 2) mine = false;
-};
+  if (button == 2) mine = false;
+}
 canvas.onwheel = (e) => {
   if (state == "play") {
     e.preventDefault();
-    let i = gun;
-    do {
-      i = (i + (e.deltaY > 0 ? 1 : 2)) % 3;
-    } while (i && !rank[i + 11]);
-    equip(i);
+    cycle(e.deltaY > 0 ? 1 : 2);
   }
 };
+function cycle(direction: number) {
+  let i = gun;
+  do {
+    i = (i + direction) % 3;
+  } while (i && !rank[i + 11]);
+  equip(i);
+}
 window.onmousemove = (e) => {
+  if (!touch) look(e.movementX, e.movementY);
+};
+function look(dx: number, dy: number) {
   if (state == "play") {
     let s = 0.0022 * opt.Sensitivity;
     forward = unit(
-      add(
-        mul(forward, Math.cos(e.movementX * s)),
-        cross(forward, n),
-        Math.sin(e.movementX * s),
-      ),
+      add(mul(forward, Math.cos(dx * s)), cross(forward, n), Math.sin(dx * s)),
     );
-    pitch = clamp(
-      pitch - e.movementY * s * (opt["Invert Y"] ? -1 : 1),
-      -1.48,
-      1.48,
-    );
+    pitch = clamp(pitch - dy * s * (opt["Invert Y"] ? -1 : 1), -1.48, 1.48);
     if (!flight) view();
   }
-};
+}
+const pad = touchControls({
+  press: pressKey,
+  release: (code) => keys.delete(code),
+  aim: look,
+  mouse: (button, down) => (down ? mouseDown(button) : mouseUp(button)),
+  cycle: () => cycle(1),
+});
 let budget = new ResolutionBudget();
 function adjustResolution(dt: number) {
   if (opt["Adaptive resolution"] && !captureMode && budget.update(dt)) resize();
 }
 function resize() {
+  const rotated = touch && innerHeight > innerWidth;
+  const width = rotated ? innerHeight : innerWidth,
+    height = rotated ? innerWidth : innerHeight;
   optics.quality = opt.Quality;
   app.renderNextFrame = true;
   const s =
@@ -3159,28 +3245,27 @@ function resize() {
     Math.min(
       [0.6, 0.8, 1][opt.Quality],
       Math.sqrt(
-        [921600, 1620000, 3686400][opt.Quality] /
-          Math.max(1, innerWidth * innerHeight),
+        [921600, 1620000, 3686400][opt.Quality] / Math.max(1, width * height),
       ),
     );
   if (
-    fx.width === innerWidth &&
-    fx.height === innerHeight &&
-    canvas.width === Math.round(innerWidth * s) &&
-    canvas.height === Math.round(innerHeight * s)
+    fx.width === width &&
+    fx.height === height &&
+    canvas.width === Math.round(width * s) &&
+    canvas.height === Math.round(height * s)
   )
     return;
   app.setCanvasResolution(
     pc.RESOLUTION_FIXED,
-    Math.round(innerWidth * s),
-    Math.round(innerHeight * s),
+    Math.round(width * s),
+    Math.round(height * s),
   );
   canvas.style.width = canvas.style.height = "100%";
-  fx.width = innerWidth;
-  fx.height = innerHeight;
+  fx.width = width;
+  fx.height = height;
 }
 function project(p: Vec) {
-  let a = cam.camera!.worldToScreen(p, undefined, innerWidth, innerHeight);
+  let a = cam.camera!.worldToScreen(p, undefined, fx.width, fx.height);
   a.x *= fx.width / canvas.clientWidth;
   a.y *= fx.height / canvas.clientHeight;
   return a;
@@ -3205,13 +3290,13 @@ function marker(a: Item, s: string, c: string) {
   if (
     d.dot(aim) < 0 ||
     x < 85 ||
-    x > innerWidth - 85 ||
+    x > fx.width - 85 ||
     y < 90 ||
-    y > innerHeight - 105
+    y > fx.height - 105
   ) {
     let left = d.dot(right) < 0;
-    x = left ? 100 : innerWidth - 100;
-    y = innerHeight * (a.t == "pad" ? 0.54 : a.t === "enemy" ? 0.34 : 0.4);
+    x = left ? 100 : fx.width - 100;
+    y = fx.height * (a.t == "pad" ? 0.54 : a.t === "enemy" ? 0.34 : 0.4);
     s = left ? "‹ " + s : s + " ›";
   }
   const text = s.toUpperCase() + "   " + dist + " M";
@@ -3283,9 +3368,13 @@ function prompt() {
     return "Q into a spore to return it";
   if (guidePath && !mine && battle < 0) return "F   /   Cycle route";
   if (!mined && !w.id && !w.list("enemy").length)
-    return mine
-      ? "Hold RMB   •   Tap LMB in gold for a clean cut"
-      : "Hold RMB to mine   •   Q to smash   •   WASD to move";
+    return touch
+      ? mine
+        ? "Tap Fire in gold"
+        : "Hold Mine on a crystal"
+      : mine
+        ? "Hold RMB   •   Tap LMB in gold for a clean cut"
+        : "Hold RMB to mine   •   Q to smash   •   WASD to move";
   if (!w.id && !bought && money >= 30)
     return "F to find the station   /   E to upgrade";
   if (w.heart && !w.done && battle < 0)
@@ -3700,7 +3789,13 @@ function draw() {
       ctx.font = "500 13px Space Grotesk";
       ctx.textAlign = "left";
       const caption =
-        (ore ? (dist <= 9 ? "RMB   Mine " : "Move closer  •  ") : "") + t;
+        (ore
+          ? dist <= 9
+            ? touch
+              ? "Mine "
+              : "RMB   Mine "
+            : "Move closer  •  "
+          : "") + t;
       if (
         ore &&
         mine &&
@@ -3732,9 +3827,9 @@ function draw() {
           label(
             ready
               ? cutTargets(obj).length
-                ? "LMB NOW · ARMOUR BURST"
-                : "LMB NOW"
-              : "LMB in gold",
+                ? keyText("LMB NOW · ARMOUR BURST")
+                : keyText("LMB NOW")
+              : keyText("LMB in gold"),
             x,
             y + 48,
             ready ? "#fff6ab" : "#fff",
@@ -3743,10 +3838,12 @@ function draw() {
         ctx.textAlign = "left";
       }
       const width = ctx.measureText(caption + "     " + value).width + 26;
+      const labelScale = touch && W < 660 ? 0.78 : 1;
       ctx.translate(
-        x - width / 2,
+        x - (width * labelScale) / 2,
         y + Math.max(62, H * (enemy ? 0.19 : 0.103)),
       );
+      ctx.scale(labelScale, labelScale);
       ctx.fillStyle = "#070713db";
       ctx.beginPath();
       ctx.roundRect(0, 0, width, 33, 6);
@@ -3983,14 +4080,16 @@ function draw() {
     Math.ceil(shield) +
     " &nbsp; " +
     bar(shield, maxShield(), "#12d9fe") +
-    keyText("</div><small>Q &nbsp; Smash &nbsp; ") +
+    (touch
+      ? "</div><small>Dash &nbsp; "
+      : keyText("</div><small>Q &nbsp; Smash &nbsp; ")) +
     (dash > 0
       ? worlds[4].done && alt > 0.05 && !airDash && dashing <= 0
         ? "Air ready"
         : dash.toFixed(1)
       : "Ready") +
     "</small><small class=trick>" +
-    keyText("C &nbsp; ") +
+    (touch ? "" : keyText("C &nbsp; ")) +
     (dive
       ? "Diving"
       : rebound
@@ -4265,45 +4364,43 @@ function error() {
   $("button").onclick = () => location.reload();
 }
 try {
-  if (matchMedia("(pointer:coarse)").matches && innerWidth < 1000) {
-    menu.className = "";
-    menu.innerHTML = "<section>Desktop mouse and keyboard required.</section>";
-  } else {
-    app = new pc.Application(canvas, {
-      graphicsDeviceOptions: { alpha: true, antialias: false },
-    });
-    init(app);
-    app.scene.layers.getLayerById(pc.LAYERID_WORLD)!.opaqueSortMode =
-      pc.SORTMODE_FRONT2BACK;
-    cam = new pc.Entity();
-    app.root.addChild(cam);
-    cam.addComponent("camera", {
-      clearColor: new pc.Color(0, 0, 0, 0),
-      nearClip: 0.045,
-      farClip: 560,
-    });
-    optics = new Optics(app.graphicsDevice, cam);
-    cam.camera!.postEffects.addEffect(optics);
-    models = guns.map((_, i) => make("gun", i, cam));
-    apply();
-    window.onresize = resize;
-    title();
-    app.autoRender = false;
+  app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { alpha: true, antialias: false },
+  });
+  init(app);
+  app.scene.layers.getLayerById(pc.LAYERID_WORLD)!.opaqueSortMode =
+    pc.SORTMODE_FRONT2BACK;
+  cam = new pc.Entity();
+  app.root.addChild(cam);
+  cam.addComponent("camera", {
+    clearColor: new pc.Color(0, 0, 0, 0),
+    nearClip: 0.045,
+    farClip: 560,
+  });
+  optics = new Optics(app.graphicsDevice, cam);
+  cam.camera!.postEffects.addEffect(optics);
+  models = guns.map((_, i) => make("gun", i, cam));
+  apply();
+  window.onresize = () => {
+    if (touch) clear();
+    resize();
+  };
+  title();
+  app.autoRender = false;
+  app.renderNextFrame = true;
+  app.on("update", render);
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (state === "play")
+      pause(
+        "Graphics interrupted. Wait for the display to return, then resume.",
+      );
+    app.renderNextFrame = false;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
     app.renderNextFrame = true;
-    app.on("update", render);
-    canvas.addEventListener("webglcontextlost", (e) => {
-      e.preventDefault();
-      if (state === "play")
-        pause(
-          "Graphics interrupted. Wait for the display to return, then resume.",
-        );
-      app.renderNextFrame = false;
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      app.renderNextFrame = true;
-    });
-    app.start();
-  }
+  });
+  app.start();
 } catch (e) {
   console.error(e);
   error();
@@ -4430,6 +4527,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         }));
       function info() {
         return {
+          cameraPitch: pitch,
           state,
           hp,
           shield,
@@ -4763,8 +4861,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
         );
         const position = project(ships[0].e.getPosition());
         check(
-          Math.abs(position.x / innerWidth - 0.5) < 0.25 &&
-            Math.abs(position.y / innerHeight - 0.5) < 0.34,
+          Math.abs(position.x / fx.width - 0.5) < 0.25 &&
+            Math.abs(position.y / fx.height - 0.5) < 0.34,
           "rescue framing",
         );
         return info();

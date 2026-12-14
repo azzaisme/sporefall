@@ -1,6 +1,6 @@
 {
   "name": "sporefall",
-  "version": "0.23.2",
+  "version": "0.24.0",
   "description": "PlayCanvas radial-gravity mining FPS",
   "scripts": {
     "test": "node --experimental-strip-types --test tests.mjs",

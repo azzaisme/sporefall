@@ -1118,3 +1118,308 @@ dialog.benchmark::backdrop {
 .benchmark button[hidden] {
   display: none;
 }
+
+#touchpad {
+  display: none;
+}
+.touch-play #touchpad {
+  display: block;
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  --size: clamp(44px, min(7vmax, 13vmin), 64px);
+  --gap: calc(var(--size) + 6px);
+  --edge: max(10px, env(safe-area-inset-right));
+  --base: max(10px, env(safe-area-inset-bottom));
+}
+#touchpad button {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: 0;
+  padding: 0;
+  background: #080e20ac;
+  color: #f3fbff;
+  text-align: center;
+  letter-spacing: 0.03em;
+  border: 1px solid #b8d9ff91;
+  border-radius: 50%;
+  font-size: clamp(13px, 1.65vmax, 17px);
+  right: calc(var(--edge) + var(--col, 0) * var(--gap));
+  bottom: calc(var(--base) + var(--row, 0) * var(--gap));
+  touch-action: none;
+  outline: none;
+}
+#touchpad [data-code="Fire"] {
+  --row: 1;
+  border: 2px solid #ffb963;
+  color: #ffcc87;
+  background: #321927bf;
+}
+#touchpad [data-code="Mine"] {
+  --col: 1;
+  --row: 1;
+  border: 2px solid #70fff5;
+  color: #9ffff8;
+}
+#touchpad [data-code="KeyE"] {
+  --col: 2;
+  --row: 1;
+}
+#touchpad [data-code="KeyQ"] {
+  --col: 1;
+}
+#touchpad [data-code="KeyC"] {
+  --col: 2;
+}
+#touchpad [data-code="Cycle"] {
+  --col: 1;
+  --row: 2;
+}
+#touchpad [data-code="KeyR"] {
+  --row: 2;
+}
+#touchpad :is([data-code="Escape"], [data-code="Tab"], [data-code="KeyF"]) {
+  top: max(7px, env(safe-area-inset-top));
+  left: calc(max(9px, env(safe-area-inset-left)) + var(--ix, 0) * 52px);
+  width: 48px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+#touchpad [data-code="Tab"] {
+  --ix: 1;
+}
+#touchpad [data-code="KeyF"] {
+  --ix: 2;
+}
+#touchpad button.pressed {
+  background: #7bffeb;
+  color: #04101b;
+}
+.stick {
+  position: absolute;
+  left: max(78px, 12vmax);
+  top: calc(100% - max(85px, 22vmin));
+  width: 106px;
+  height: 106px;
+  border: 2px solid #bfffffa6;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: #070d253d;
+  display: grid;
+  place-items: center;
+}
+.stick span {
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  background: #a7fff888;
+  border: 2px solid #c5fff7;
+}
+.touch #hud .brand,
+.touch #hud .slots {
+  display: none;
+}
+.touch #hud {
+  font-size: clamp(10px, 1.35vmax, 14px);
+}
+.touch #hud aside {
+  padding: 0.4em 0.65em;
+}
+.touch #hud .obj {
+  top: 51px;
+  max-width: 28vmax;
+}
+.touch #hud .bl {
+  left: 21%;
+  bottom: 2%;
+  width: 17%;
+}
+.touch #hud .br {
+  left: 46%;
+  right: auto;
+  bottom: 2%;
+  font-size: 1.15em;
+}
+.touch #hud .hint {
+  bottom: 12%;
+  max-width: 23%;
+  padding: 0.35em 0.6em;
+}
+.touch #hud .notice {
+  top: 16%;
+  max-width: 40vmax;
+  padding: 0.4em 0.6em;
+}
+.touch #hud .combo {
+  bottom: auto;
+  top: 30%;
+  max-width: 25vmax;
+  font-size: 0.92em;
+}
+.touch .radio {
+  bottom: 40%;
+  width: 26%;
+  font-size: 11px;
+}
+.touch .title button {
+  min-height: 38px;
+}
+.touch main button {
+  touch-action: manipulation;
+}
+.touch input,
+.touch select {
+  font-size: 16px;
+}
+.touch div.map {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  max-height: none;
+  aspect-ratio: auto;
+}
+.touch div.map > div {
+  position: static;
+  transform: none;
+  width: auto;
+}
+.touch div.map button {
+  margin: 0;
+  height: 100%;
+  min-height: 42px;
+}
+.touch div.map svg {
+  display: none;
+}
+/* Always lay the touch interface out across the longer edge. */
+@media (orientation: portrait) {
+  body.touch {
+    position: fixed;
+    left: 100%;
+    top: 0;
+    width: 100vh;
+    height: 100vw;
+    width: 100dvh;
+    height: 100dvw;
+    transform: rotate(90deg);
+    transform-origin: 0 0;
+  }
+  .touch dialog.benchmark {
+    width: min(92dvh, 690px);
+    max-width: none;
+    max-height: 94dvw;
+    transform: rotate(90deg);
+    inset: -100vmax;
+    margin: auto;
+  }
+  .touch .benchmark textarea {
+    height: 35dvw;
+  }
+}
+.touch main section {
+  width: min(94%, 490px);
+  max-height: 96%;
+  padding: clamp(12px, 3vmin, 26px);
+  overscroll-behavior: contain;
+}
+.touch main.wide section {
+  width: min(94%, 820px);
+}
+.touch main.title section {
+  width: 75%;
+  margin-left: 6vmax;
+}
+.touch .title h1 {
+  font-size: min(10vmax, 16vmin);
+  margin: 1vmin 0;
+}
+.touch .title h3,
+.touch .title footer {
+  margin: 2vmin 0;
+}
+.touch .title button {
+  margin: 5px 0;
+  padding: 5px 12px;
+  width: clamp(212px, 34vmax, 346px);
+}
+.touch main:not(.title) h2 {
+  font-size: clamp(25px, 7vmin, 46px);
+}
+.touch main.map div.map {
+  width: 100%;
+}
+.touch #hud .br {
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.touch #hud .tr {
+  min-width: 18%;
+}
+.touch #hud .bl .trick {
+  margin-top: 0;
+}
+.touch #hud .notice {
+  top: 17%;
+}
+.touch #hud .hint {
+  width: max-content;
+}
+.touch .radio {
+  width: 25%;
+  bottom: 41%;
+}
+.touch .threat {
+  width: 34%;
+  left: 33%;
+}
+.touch .receiver {
+  bottom: 6%;
+  right: 4%;
+}
+@media (max-width: 740px) and (orientation: landscape),
+  (max-height: 740px) and (orientation: portrait) {
+  .touch .stick {
+    width: 88px;
+    height: 88px;
+    left: 11%;
+    top: 79%;
+  }
+  .touch #hud .bl {
+    left: 20%;
+    width: 18%;
+  }
+  .touch .threat svg {
+    display: none;
+  }
+  .touch #hud .br {
+    font-size: 1em;
+  }
+  .touch #hud .hint {
+    bottom: 10%;
+  }
+}
+@media (max-width: 740px) and (orientation: landscape),
+  (max-height: 740px) and (orientation: portrait),
+  (max-height: 360px),
+  (max-width: 360px) {
+  .touch #hud .radio ~ .obj {
+    display: none;
+  }
+  .touch .radio {
+    top: 51px;
+    bottom: auto;
+    width: 30%;
+  }
+  .touch #hud .bl {
+    left: 19%;
+    width: 17%;
+    padding: 0.35em;
+  }
+}

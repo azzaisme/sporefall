@@ -62,6 +62,7 @@ jobs:
           node crown.mjs
           node launch.mjs
           node fps.mjs
+          node mobile.mjs
           node debrief.mjs
           node precision.mjs
           node gems.mjs

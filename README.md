@@ -1,6 +1,6 @@
-# SPOREFALL · 0.23.2
+# SPOREFALL · 0.24.0
 
-A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
+A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 ## Launch
 
@@ -117,7 +117,11 @@ Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Mar
 
 Enable **Settings → FPS overlay** to show the frame rate below the mission timer during play. It defaults to off and saves on this device.
 
-Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. The game requires a desktop browser. Use Low quality on slower machines.
+Settings include quality, field of view, sensitivity, Y inversion, audio levels, reduced motion, bob, shake, damage numbers, hints, contrast and toggle sprint. Desktop play uses pointer capture. Touch play requests landscape orientation and rotates the entire game if the browser keeps the screen in portrait. Use Low quality on slower devices.
+
+### Touch controls
+
+Drag on the left to move and push farther to sprint. Drag on the right to aim, including while holding Fire or Mine. Hold Mine and tap Fire as the mark crosses gold for a clean cut. Tap Slide in midair to slam. Use Swap to cycle equipment, Route to find your next destination and Map to pick a waypoint. Pause opens settings and the benchmark report when the FPS overlay is enabled.
 
 After a defeat, [Final hits](evidence/release23/debrief.jpg) shows the last three hits, splits shield and health loss, and suggests a response to the final attack.
 

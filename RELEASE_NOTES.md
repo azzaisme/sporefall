@@ -1,3 +1,9 @@
+# SPOREFALL 0.24.0 · Landscape mobile play
+
+- Hold your phone sideways to play. Menus, gameplay and benchmark reports stay horizontal even when the browser blocks orientation lock.
+- Move and aim together with touch controls. Drag directly on Fire or Mine to adjust aim. Hold Mine and tap Fire in the gold zone to split a crystal.
+- Touch players can start and resume without mouse capture. WebGL 2 is still required.
+
 # SPOREFALL 0.23.2 · Share a benchmark
 
 - With FPS overlay enabled, open Benchmark report from pause or results to copy or download frame statistics, graphics settings and browser-reported device information. Use Reset sample to isolate a specific encounter.
