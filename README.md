@@ -1,10 +1,22 @@
-# SPOREFALL · 0.13.0
+# SPOREFALL · 0.14.0
 
 A desktop WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. A mouse and keyboard, hardware acceleration and permission to capture the pointer are recommended.
 
 ## Launch
 
 Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed local URL. Select Start Contract, choose Surveyor for a gentler first flight, and click Begin Descent. The first belt defaults to VANTA-07. Leave the seed blank for a random belt. Settings, best scores per difficulty and five results are stored on this device when storage is available.
+
+## Wildlife and weaknesses
+
+| Enemy | Read the attack | Exploit the opening |
+| --- | --- | --- |
+| Skitter | Packs split to either side, bite, then retreat. | Hit the open jaws during the wind-up for double damage. |
+| Sporeling | Circles outside melee range and fires three times, aiming again between shots. | Hit the glowing cap during the wind-up or volley to deal double damage and cancel the remaining shots. |
+| Leaper | A pink circle marks its landing zone. Move out before it lands. | Hit it in flight to cancel the slam and expose it on landing. |
+| Bulwark | Orange lines mark the charge. Sidestep or lead it into a rock. | Its front takes 45% damage. Flank it or punish a miss for 160% damage. |
+| Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
+
+Open **How to play → Wildlife and weaknesses** from the title or pause menu. Use `node wildlife.mjs` with Vite running to check the five encounters.
 
 ## Combat feedback
 

@@ -1,3 +1,15 @@
+# SPOREFALL 0.14.0 · Wildlife
+
+Watch for gold openings, attack names and terrain warnings. Cyan Q prompts still indicate a dash counter. Open the field guide for a refresher.
+
+| Enemy | Read the attack | Exploit the opening |
+| --- | --- | --- |
+| Skitter | Packs split to either side, bite, then retreat. | Hit the open jaws during the wind-up for double damage. |
+| Sporeling | Circles outside melee range and fires three times, aiming again between shots. | Hit the glowing cap during the wind-up or volley to deal double damage and cancel the remaining shots. |
+| Leaper | A pink circle marks its landing zone. Move out before it lands. | Hit it in flight to cancel the slam and expose it on landing. |
+| Bulwark | Orange lines mark the charge. Sidestep or lead it into a rock. | Its front takes 45% damage. Flank it or punish a miss for 160% damage. |
+| Nodekeeper | Jump the ring, dodge the fan and clear its summons. Below half health it sends two rings and seven projectiles on their respective turns. | Hit the gold core after each cast for 185% damage. The opening shortens from 1.55 to 1.15 seconds below half health. |
+
 # SPOREFALL 0.13.0 · Shellbreak
 
 The Rivet Carbine cracks, the Scatter Drill thumps and the Arc Driver leaves an electric tail. Listen for the higher chime on weak spots and a deeper crunch when a heavy creature falls.

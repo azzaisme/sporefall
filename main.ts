@@ -1,3 +1,4 @@
+import { guide, tips, warning, opening, response } from "./tactics.ts";
 import * as pc from "playcanvas";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/space-grotesk/latin-500.css";
@@ -207,6 +208,7 @@ function link() {
   else tone(220 * drive.chain, 0.22, 330 * drive.chain);
 }
 function reset() {
+  bonus = "";
   weakHit = 0;
   impactsThisTick.clear();
   clearImpacts();
@@ -324,18 +326,37 @@ const impactsThisTick = new Map<
   Item,
   { sum: number; label?: (typeof particles)[number] }
 >();
-function damage(o: Item, d: number, crit = false, contact?: Vec) {
+function frontal(o: Item) {
+  return (
+    !o.heading.lengthSq() ||
+    o.heading.dot(unit(flat(sub(eye, o.pos), o.n))) > 0.48
+  );
+}
+function damage(
+  o: Item,
+  d: number,
+  crit = false,
+  contact?: Vec,
+  counter = false,
+) {
   if (!isFinite(o.hp) || o.hp <= 0) return;
   if (o.t == "enemy") {
-    if (
-      o.i == 3 &&
-      !o.stun &&
-      o.timer < 2 &&
-      o.wind <= 0 &&
-      o.e.forward.dot(sub(eye, o.pos)) < 0
-    )
-      d *= 0.45;
-    if (crit || (o.i == 4 && o.timer > 1.3)) d *= 1.5;
+    const reaction = response(o, frontal(o), crit);
+    if (!counter) {
+      d *= reaction.factor * (crit && reaction.factor <= 1 ? 1.5 : 1);
+      crit ||= reaction.factor > 1;
+      if (reaction.interrupt) {
+        o.wind = o.volley = 0;
+        o.stun = 0.56;
+        o.timer = 1.95;
+        reward("CAP BURST   /   VOLLEY STOPPED");
+        puff(o.pos, "#b6ff55");
+      } else if (reaction.disrupt) {
+        o.interrupted = true;
+        reward("LEAP BROKEN");
+        puff(o.pos, "#ff57c6");
+      }
+    }
     if (crit) weakHit = 0.15;
     if (!impactsThisTick.has(o))
       impact(
@@ -434,6 +455,9 @@ function sphere(a: Vec, d: Vec, b: Vec, r: number) {
     ? Math.max(0, p - Math.sqrt(s))
     : Infinity;
 }
+function capCenter(o: Item) {
+  return o.e.getWorldTransform().transformPoint(v(0, 2.44, 0.11));
+}
 function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
   let dist = range,
     obj: Item | undefined;
@@ -448,6 +472,9 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
     )
       continue;
     let t = sphere(a, d, o.pos, o.rad);
+    // The moving cap extends above the body. Test it in its animated pose.
+    if (o.t === "enemy" && o.i === 1)
+      t = Math.min(t, sphere(a, d, capCenter(o), 0.57));
     if (t < dist) {
       dist = t;
       obj = o;
@@ -605,6 +632,7 @@ function spawn(group: string, script = false, opening = false) {
     }
     let o = new Item(w, "enemy", q, i);
     o.opening = opening;
+    o.flank = slot % 2 ? -1 : 1;
     o.hp = o.max = Math.round(
       [42, 65, 78, 180, 450][i] * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
     );
@@ -629,30 +657,49 @@ function move(q: Vec, dir: Vec, amount: number, radius: number) {
     }
   return next;
 }
+function spit(o: Item, target: Vec, spread = 0) {
+  const d = unit(sub(target, o.pos));
+  const lateral = unit(cross(d, o.n));
+  const shot = new Item(w, "shot", o.n, o.i === 1 ? 0xb9ff38 : 0xff6950);
+  shot.pos = o.pos.clone();
+  shot.vel = mul(unit(add(d, lateral, spread)), o.i === 1 ? 12 : 11);
+  shot.mult = o.mult * (o.i === 1 ? 0.66 : 1);
+  shot.e.setPosition(shot.pos);
+  shot.e.setLocalScale(0.21, 0.21, 0.21);
+}
+function pulse(o: Item) {
+  const a = new Item(w, "ring", o.n, pink);
+  a.mult = o.mult;
+  a.place(0.21);
+  tone(130, 0.46, 37, "triangle");
+}
 function attack(o: Item) {
-  let i = o.i;
-  if (i == 1 || (i == 4 && o.turn % 3 == 1)) {
-    for (let j = i == 1 ? 0 : -2; j <= (i == 1 ? 0 : 2); j++) {
-      let a = new Item(w, "shot", o.n, 0xff863e);
-      a.pos = o.pos.clone();
-      a.vel = mul(unit(add(unit(sub(o.goal, o.pos)), right, j * 0.17)), 11);
-      a.mult = o.mult;
-      a.e.setPosition(a.pos);
-      a.e.setLocalScale(0.21, 0.21, 0.21);
+  const i = o.i;
+  if (i === 1) {
+    spit(o, o.goal);
+    o.volley = 2;
+    o.follow = 0.26;
+    tone(620, 0.23, 225, "triangle");
+  } else if (i === 4) {
+    const rage = o.hp < o.max / 2;
+    if (o.turn % 3 === 2) spawn("00", o.script);
+    else if (o.turn % 3 === 1) {
+      const count = rage ? 3 : 2;
+      for (let j = -count; j <= count; j++) spit(o, o.goal, j * 0.21);
+      tone(390, 0.34, 60, "triangle");
+    } else {
+      pulse(o);
+      if (rage) o.follow = 0.88;
     }
-    tone(470, 0.32, 82, "triangle");
-  } else if (i == 4) {
-    if (o.turn % 3 == 2) spawn("00", o.script);
-    else {
-      let a = new Item(w, "ring", o.n, pink);
-      a.mult = o.mult;
-      a.place(0.21);
-    }
-  } else if (i == 0) {
+    o.exposed = rage ? 1.15 : 1.55;
+  } else if (i === 0) {
     if (o.n.distance(n) * w.r < 2 && alt < 1) hurt(10 * o.mult);
+    o.flank *= -1;
   } else {
     o.stage = 1;
     o.vel = o.n.clone();
+    o.interrupted = o.connected = false;
+    tone(i === 2 ? 540 : 140, 0.42, i === 2 ? 990 : 40, "triangle");
   }
   o.recovery = 0.34;
   o.turn++;
@@ -665,6 +712,16 @@ function enemy(o: Item, dt: number) {
     dir = unit(flat(n, o.n)),
     r = o.rad;
   o.timer -= dt;
+  o.exposed = Math.max(0, o.exposed - dt);
+  if (o.follow > 0 && (o.follow -= dt) <= 0) {
+    if (i === 1 && o.volley > 0) {
+      spit(o, add(eye, n, -0.48));
+      o.volley--;
+      o.recovery = 0.34;
+      if (o.volley) o.follow = 0.26;
+      tone(530 + o.volley * 45, 0.2, 180, "triangle");
+    } else if (i === 4) pulse(o);
+  }
   if (o.age < 1) {
     o.place((o.age - 1) * r * 2);
     return;
@@ -675,17 +732,30 @@ function enemy(o: Item, dt: number) {
   o.stun = Math.max(0, o.stun - dt);
   let y = 0;
   if (o.stage) {
-    o.stage += dt * 1.9;
-    let f = clamp(o.stage - 1);
-    let q = unit(v().lerp(o.vel, o.goal, f));
+    o.stage += dt * (i === 2 ? 1.32 : 2.05);
+    const f = clamp(o.stage - 1);
+    const q = unit(v().lerp(o.vel, o.goal, f));
     o.n = move(q, v(), 0, r);
-    y = i == 2 ? Math.sin(f * Math.PI) * 2 : 0;
-    if (f >= 1 || (i == 3 && q.distance(o.n) > 0.022)) {
+    const crash = i === 3 && q.distance(o.n) * w.r > 0.19;
+    if (i === 2) y = Math.sin(f * Math.PI) * 2.65;
+    else if (
+      !crash &&
+      !o.connected &&
+      o.n.distance(n) * w.r < 1.52 &&
+      alt < 1.4
+    ) {
+      o.connected = true;
+      hurt(24 * o.mult);
+    }
+    if (f >= 1 || crash) {
       o.stage = 0;
       o.recovery = 0.34;
-      if (o.n.distance(n) * w.r < 2.45 && alt < 1.4)
-        hurt((i == 2 ? 18 : 24) * o.mult);
-      puff(o.pos, "#ff8960");
+      if (i === 2) {
+        if (!o.interrupted && o.n.distance(n) * w.r < 2.45 && alt < 1.4)
+          hurt(18 * o.mult);
+        if (o.interrupted) o.exposed = 0.92;
+      } else if (crash || !o.connected) o.exposed = crash ? 1.85 : 1.3;
+      puff(o.pos, o.exposed ? "#ffdc51" : "#ff8960");
     }
   } else if (o.wind > 0) {
     o.wind -= dt;
@@ -693,6 +763,8 @@ function enemy(o: Item, dt: number) {
     if (o.wind <= 0) attack(o);
   } else if (
     !o.stun &&
+    !o.exposed &&
+    !o.volley &&
     d < [1.63, 15, 8, 7, 10][i] &&
     o.timer <= 0 &&
     (i != 0 ||
@@ -701,7 +773,13 @@ function enemy(o: Item, dt: number) {
       ray(o.pos, unit(sub(eye, o.pos)), eye.distance(o.pos), true).dist >=
         eye.distance(o.pos))
   ) {
-    o.goal = i == 1 || i == 4 ? add(eye, n, -0.48) : n.clone();
+    o.heading = dir.clone();
+    o.goal =
+      i === 3
+        ? unit(add(o.n, dir, 9 / w.r))
+        : i === 1 || i === 4
+          ? add(eye, n, -0.48)
+          : n.clone();
     o.wind = windup[i];
     tone(325 + i * 45, 0.23, 690, "triangle", 0.085);
   } else {
@@ -709,6 +787,18 @@ function enemy(o: Item, dt: number) {
       o.n = move(o.n, o.vel, (dt * 15 * (o.stun - 0.58)) / 0.2, r);
     let speed = o.stun ? 0 : [5.8, 3.7, 6.5, 2.9, 3.4][i],
       walk = mul(dir, i == 1 && d < 6 ? -1 : d < (i == 1 ? 11 : 1.16) ? 0 : 1);
+    const side = cross(o.n, dir);
+    if (i === 0) {
+      if (o.turn && o.timer > 0.65)
+        walk = add(mul(dir, -0.8), side, o.flank * 0.85);
+      else if (d > 2.4 && d < 9) walk.addScaled(side, o.flank * 0.62);
+    } else if (i === 1) {
+      walk.addScaled(side, o.flank * (o.turn % 2 ? -1 : 1) * 0.8);
+      if (o.volley) speed *= 0.26;
+    } else if (i === 2 && d < 5 && o.timer > 0.6) walk = mul(dir, -0.74);
+    else if (i === 4 && d < 9)
+      walk = add(mul(dir, d < 4 ? -0.36 : 0), side, o.flank * 0.42);
+    if (o.exposed) speed = 0;
     for (let a of w.items)
       if (a != o && a.hp > 0 && ["enemy", "rock", "trunk"].includes(a.t)) {
         let delta = sub(o.n, a.n),
@@ -746,7 +836,21 @@ function enemy(o: Item, dt: number) {
     motion;
   o.place(y);
   o.e.translateLocal(0, bob, 0);
-  o.e.lookAt(sub(o.e.getPosition(), dir), o.n);
+  if (!o.heading.lengthSq()) o.heading = dir.clone();
+  if (!o.wind && !o.stage && !o.exposed && !o.stun) {
+    if (i === 3) {
+      const tangent = unit(flat(o.heading, o.n));
+      const angle = Math.atan2(cross(tangent, dir).dot(o.n), tangent.dot(dir));
+      const step = clamp(angle, -dt * 1.8, dt * 1.8);
+      o.heading = add(
+        mul(tangent, Math.cos(step)),
+        cross(o.n, tangent),
+        Math.sin(step),
+      );
+    } else o.heading = dir.clone();
+  }
+  const facing = unit(flat(o.heading, o.n));
+  if (facing.lengthSq()) o.e.lookAt(sub(o.e.getPosition(), facing), o.n);
   o.e.rotateLocal(
     (o.recoil * 13 + brace * 10 - strike * 29) * motion,
     0,
@@ -754,6 +858,13 @@ function enemy(o: Item, dt: number) {
   );
   const stretch = 1 + motion * (strike * 0.23 - brace * 0.23 - o.stun * 0.18);
   o.e.setLocalScale(1 / Math.sqrt(stretch), stretch, 1);
+  const tell =
+    o.i === 1 && (o.wind > 0 || o.volley > 0)
+      ? 2
+      : opening(o, frontal(o))
+        ? 1
+        : 0;
+  o.e.render!.meshInstances[0].setParameter("vulnerable", tell);
   o.e.translateLocal(
     0,
     0,
@@ -796,7 +907,7 @@ function updateItems(dt: number) {
         hurt(19 * o.mult);
         o.stage = 1;
       }
-      if (r > 9) o.kill();
+      if (r > 11) o.kill();
     }
     if (o.t == "loot" || o.t == "heal") {
       let heal = o.t == "heal";
@@ -1129,7 +1240,7 @@ function tick(dt: number) {
             "   /   DASH READY",
         );
         puff(o.pos, "#65fff0");
-        damage(o, drive.active ? 150 : 100);
+        damage(o, drive.active ? 150 : 100, false, undefined, true);
       } else damage(o, drive.active ? 90 : 55);
       playCue("smash", 0.82);
     }
@@ -1236,7 +1347,7 @@ function title() {
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
-      " &nbsp; / &nbsp; V 0.13</footer>",
+      " &nbsp; / &nbsp; V 0.14</footer>",
   );
 }
 function newSeed() {
@@ -1415,12 +1526,27 @@ function apply() {
   document.body.classList.toggle("contrast", opt.Contrast);
   resize();
 }
+function bestiary() {
+  screen(
+    "help",
+    "Wildlife",
+    () =>
+      species
+        .map(
+          (name, i) =>
+            "<p><strong>" + name + "</strong> &nbsp; " + guide[i] + "</p>",
+        )
+        .join("") + btn("Field guide", help, true),
+    true,
+  );
+}
 function help() {
   screen(
     "help",
     "Field guide",
     () =>
       "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies</p><p>Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Shoot both pink tendrils beside a heart. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>" +
+      btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
     true,
   );
@@ -1882,6 +2008,52 @@ function halo(p: Vec, r: number, c: string) {
   ctx.fillRect(u.x - size, u.y - size, 2 * size, 2 * size);
   ctx.globalCompositeOperation = "source-over";
 }
+function dangerZone(o: Item) {
+  // Project each point on the curved terrain so the warning stays on the surface.
+  const axis = unit(cross(o.n, o.heading)),
+    leap = o.i === 2;
+  ctx.save();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = leap ? "#ff61c6" : "#ffb03b";
+  ctx.shadowColor = ctx.strokeStyle;
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  let pen = false;
+  function point(q: Vec) {
+    const p = w.point(unit(q), 0.09);
+    if (sub(p, eye).dot(aim) < 0.45) {
+      pen = false;
+      return;
+    }
+    const u = project(p);
+    if (pen) ctx.lineTo(u.x, u.y);
+    else ctx.moveTo(u.x, u.y);
+    pen = true;
+  }
+  if (leap) {
+    for (let j = 0; j <= 40; j++) {
+      const angle = (tau * j) / 40;
+      point(
+        add(
+          o.goal,
+          add(
+            mul(axis, Math.cos(angle)),
+            unit(cross(axis, o.goal)),
+            Math.sin(angle),
+          ),
+          2.45 / w.r,
+        ),
+      );
+    }
+  } else
+    for (const sign of [-1, 1]) {
+      pen = false;
+      for (let j = 0; j <= 18; j++)
+        point(add(v().lerp(o.n, o.goal, j / 18), axis, (sign * 1.52) / w.r));
+    }
+  ctx.stroke();
+  ctx.restore();
+}
 function draw() {
   let W = fx.width,
     H = fx.height,
@@ -1989,10 +2161,12 @@ function draw() {
         ray(eye, unit(d), d.length(), true).dist < d.length()
       )
         continue;
+      if ((a.wind > 0 || a.stage) && !a.interrupted && (a.i === 2 || a.i === 3))
+        dangerZone(a);
       let q = project(add(a.pos, a.n, a.rad + 0.35));
       if (a.wind > 0 || a.stun > 0) {
         q.y = Math.max(q.y, H * 0.27);
-        q.x = clamp(q.x, 58, W - 58);
+        q.x = clamp(q.x, 97, W - 97);
       }
       ctx.fillStyle = "#250b26";
       ctx.fillRect(q.x - 21, q.y, 42, 4);
@@ -2003,8 +2177,19 @@ function draw() {
         const color = ready ? "#67ffef" : "#ffb341";
         ctx.fillStyle = color;
         ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windup[a.i]), 3);
-        label(ready ? "Q  COUNTER" : "! " + species[a.i], q.x, q.y - 7, color);
-      } else if (a.stun > 0) label("STUNNED", q.x, q.y - 7, "#67ffef");
+        label(ready ? "Q  COUNTER" : warning(a), q.x, q.y - 7, color);
+      } else if (a.stun > 0 || a.exposed || (a.interrupted && a.stage))
+        label(
+          a.stun
+            ? "STUNNED"
+            : a.stage
+              ? "INTERRUPTED"
+              : opening(a).toUpperCase(),
+          q.x,
+          Math.max(q.y - 7, H * 0.25),
+          "#ffe070",
+        );
+      else if (a.volley) label("SPIT ×" + a.volley, q.x, q.y - 7, "#c6ff62");
     }
     let a = w.list("heart")[0] ?? w.list("beacon")[0];
     if (a) marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
@@ -2020,7 +2205,10 @@ function draw() {
         t = ore
           ? ["Mycelite", "Rich Mycelite", "Rare Mycelite"][obj.i]
           : enemy
-            ? species[obj.i]
+            ? species[obj.i] +
+              (opt.Hints
+                ? "   ·   " + (opening(obj, frontal(obj)) || tips[obj.i])
+                : "")
             : obj.t,
         accent = ore ? "#51faff" : "#ff6487";
       let value = Math.ceil(obj.hp) + " / " + obj.max;
@@ -2562,6 +2750,103 @@ if (import.meta.env.DEV && location.search == "?qa") {
           impactCounts().every((n) => n === 0),
           "cleanup",
         );
+      }
+      if (cmd === "wildlife") {
+        app.timeScale = 0;
+        // Isolate one attacker at a time. Keep shots still for exact volley counts.
+        const place = (kind: number, range: number) => {
+          for (const a of w.items)
+            if (a.hp > 0 && ["shot", "ring", "enemy"].includes(a.t)) a.kill();
+          const o = new Item(
+            w,
+            "enemy",
+            unit(add(n, forward, range / w.r)),
+            kind,
+          );
+          o.hp = o.max = 200;
+          o.age = 2;
+          o.timer = 0;
+          o.place();
+          return o;
+        };
+        const run = (o: Item, steps: number) => {
+          for (let j = 0; j < steps; j++) {
+            o.age += 1 / 60;
+            enemy(o, 1 / 60);
+          }
+        };
+        let foe = place(0, 1.4);
+        run(foe, 1);
+        damage(foe, 10);
+        check(foe.hp === 180, "jaws");
+        run(foe, 42);
+        check(foe.turn === 1 && foe.n.distance(n) * w.r > 1.7, "bite retreat");
+        foe = place(1, 7);
+        run(foe, 80);
+        check(w.list("shot").length === 3, "triple spit");
+        foe = place(1, 7);
+        run(foe, 46);
+        check(w.list("shot").length === 1, "first spit");
+        const capAim = unit(sub(capCenter(foe), eye));
+        const contact = ray(eye, capAim, 15);
+        check(
+          contact.obj === foe &&
+            sub(contact.p, foe.pos).dot(foe.n) > 0.44 * foe.rad,
+          "cap hitbox",
+        );
+        damage(foe, 10, true);
+        run(foe, 36);
+        check(
+          w.list("shot").length === 1 && foe.hp === 180 && !foe.volley,
+          "cap",
+        );
+        since = 5;
+        shield = maxShield();
+        foe = place(2, 5);
+        run(foe, 54);
+        check(foe.stage > 0, "jump");
+        damage(foe, 10);
+        run(foe, 38);
+        check(
+          foe.hp === 180 && foe.exposed > 0 && shield === maxShield(),
+          "air interrupt",
+        );
+        foe = place(2, 5);
+        run(foe, 91);
+        check(shield === maxShield() - 18, "unopposed leap");
+        foe = place(3, 5);
+        run(foe, 1);
+        damage(foe, 10);
+        check(foe.hp === 195.5, "front plate");
+        const saved = n;
+        n = unit(add(n, right, 4 / w.r));
+        view();
+        run(foe, 92);
+        check(!foe.connected && foe.exposed > 0, "charge miss");
+        damage(foe, 10);
+        check(foe.hp === 179.5, "broken plate");
+        n = saved;
+        view();
+        foe = place(4, 6);
+        foe.hp = 90;
+        run(foe, 70);
+        damage(foe, 10);
+        check(foe.hp === 71.5 && w.list("ring").length === 1, "core");
+        run(foe, 61);
+        check(w.list("ring").length === 2, "second wave");
+        foe.timer = foe.exposed = 0;
+        run(foe, 70);
+        check(w.list("shot").length === 7, "fan");
+        foe.timer = foe.exposed = 0;
+        run(foe, 70);
+        check(w.list("enemy").length === 3, "summon");
+        clearImpacts();
+        particles = [];
+        hit = bonusTime = flash = 0;
+        for (const ore of w.list("ore")) ore.kill();
+        foe = place(3, 6);
+        run(foe, 24);
+        point(foe.pos);
       }
       if (cmd === "partial") {
         app.timeScale = 0;

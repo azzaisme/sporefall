@@ -59,7 +59,7 @@ export function init(a: pc.Application) {
     fragmentGLSL: `
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;
- uniform float rupture; uniform float beat; uniform float rounds;
+ uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform sampler2D grit;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -132,6 +132,10 @@ export function init(a: pc.Application) {
  int segment=int(mod(kind-20.+.1,7.));
  result=((mask>>segment)&1)==1?(rounds<5.?vec3(1.,.17,.08):vec3(.11,.96,1.)):vec3(.01,.06,.095);
  }
+ if(vulnerable>0.&&rupture==0.){
+ float reveal=vulnerable>1.5?smoothstep(2.08,2.34,local.y):.62*rim+.55*c.a;
+ result+=vec3(1.,.61,.09)*reveal;
+ }
  if(rupture>0.){
  float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
  if(seam<0.) discard;
@@ -178,6 +182,7 @@ export function init(a: pc.Application) {
     data[4 * i + 3] = 255;
   }
   texture.unlock();
+  mat.setParameter("vulnerable", 0);
   mat.setParameter("rupture", 0);
   mat.setParameter("gait", [0, 0, 0, 0]);
   mat.setParameter("grit", texture);

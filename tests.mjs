@@ -110,3 +110,43 @@ test("combat sounds have bounded peaks, distinct waveforms and clean tails", () 
   }
   assert.equal(prints.size, Object.keys(lengths).length);
 });
+import { opening, response, warning } from "./tactics.ts";
+test("species have distinct vulnerability windows and the warning matches the cast", () => {
+  const o = {
+    i: 0,
+    wind: 0.2,
+    stage: 0,
+    turn: 0,
+    exposed: 0,
+    stun: 0,
+    volley: 0,
+    interrupted: false,
+    hp: 100,
+    max: 100,
+  };
+  assert.equal(response(o, true, false).factor, 2);
+  o.wind = 0;
+  assert.equal(response(o, true, false).factor, 1);
+  o.i = 1;
+  o.volley = 2;
+  assert.equal(response(o, true, false).interrupt, false);
+  assert.equal(response(o, true, true).interrupt, true);
+  o.i = 2;
+  o.stage = 1.5;
+  assert.ok(response(o, true, false).disrupt);
+  o.interrupted = true;
+  assert.equal(response(o, true, false).disrupt, false);
+  o.i = 3;
+  o.stage = 0;
+  assert.ok(response(o, true, false).factor < 1);
+  assert.ok(response(o, false, false).factor > 1);
+  o.exposed = 0.5;
+  assert.equal(opening(o, true), "Plates broken");
+  o.i = 4;
+  assert.equal(response(o, true, false).factor, 1.85);
+  o.hp = 30;
+  assert.deepEqual(
+    [0, 1, 2].map((turn) => warning({ ...o, turn })),
+    ["DOUBLE WAVE · JUMP", "SPORE FAN", "CALLING SWARM"],
+  );
+});

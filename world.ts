@@ -35,6 +35,13 @@ export class Item {
   recoil = 0;
   recovery = 0;
   stun = 0;
+  flank = 1;
+  volley = 0;
+  follow = 0;
+  exposed = 0;
+  interrupted = false;
+  heading = v();
+  connected = false;
   opening = false;
   slot = "";
   e: pc.Entity;
