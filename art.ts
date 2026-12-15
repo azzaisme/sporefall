@@ -129,8 +129,8 @@ export function init(a: pc.Application) {
  uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
  uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform samplerCube reflections;
- uniform float pressure,lodFade,tierDetail;
- uniform sampler2D faults,shadowTile;uniform vec4 bakedCenter;
+ uniform float pressure;uniform float lodFade;uniform float tierDetail;
+ uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
