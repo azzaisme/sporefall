@@ -122,7 +122,7 @@ export class Item {
       t == "pool" ? "ring" : t,
       t == "pool"
         ? 0xb0ff37
-        : ["enemy", "ore", "orb", "shot", "ring", "spike"].includes(t)
+        : ["enemy", "ore", "orb", "shot", "ring", "spike","part"].includes(t)
           ? i
           : 0,
       w.actors,

@@ -46,7 +46,7 @@ test("channel interruption and restart", () => {
 test("magazine rounds upward, all upgrades priced", () => {
   assert.equal(capacity(1, 1), 8);
   assert.equal(capacity(0, 2), 36);
-  assert.equal(prices.length, 16);
+  assert.equal(prices.length, 26);
   assert.ok(prices.flat().every((p) => p > 0));
 });
 test("encounters and elite", () => {
@@ -764,7 +764,7 @@ test("five slots cycle through ownership in either direction", () => {
   assert.equal(nextSlot(4,-1,slots),2);
   assert.equal(nextSlot(0,1,[1,0,0,0,0]),0);
   assert.deepEqual([capacity(3,0),capacity(4,0)], [18,5]);
-  assert.deepEqual(prices.slice(-2),[[80],[105]]);
+  assert.deepEqual(prices.slice(14,16),[[80],[105]]);
 });
 test("rift input respects a previous keyboard assignment to G", () => {
   const old=defaultKeys();
@@ -791,4 +791,58 @@ test("outer links stay reciprocal, distinct and clear of the landing and pad",()
       assert(!cycle.some((_,k)=>cast(i+9,k,rage,3)===3));
     }
   });
+});
+
+import {oddities,keySlot,keyLabel,signatures,album,tuning,parts,level,tint} from "./collection.ts";
+import {guns,upgrades,effects as gearText} from "./rules.ts";
+test("every tool has an affordable purchase, full UI and one evolution",()=>{
+ assert.equal(guns.length,15);
+ assert.equal(new Set(guns).size,15);
+ assert.equal(new Set(signatures.map(a=>a[0])).size,15);
+ assert.equal(upgrades.length,prices.length);
+ assert.equal(gearText.length,prices.length);
+ for(let i=5;i<15;i++){
+   const o=oddities[i-5];
+   assert.equal(o.name,upgrades[i+11]);assert.equal(o.hint,gearText[i+11]);
+   assert.equal(prices[i+11][0],o.cost);
+   assert.ok(o.rate>0&&o.reach>0&&o.load>0&&o.icon.startsWith("M"));
+   assert.equal(capacity(i,2),Math.ceil(o.cap*1.5));
+   assert.match(tint(i),/^#[0-9a-f]{6}$/);
+ }
+});
+test("the ten experimental slots share five keys without locking out single purchases",()=>{
+ for(let i=0;i<15;i++){
+   const n=Number(keyLabel(i));
+   assert.equal(keySlot(n,0,k=>k===i),i);
+   if(i<5)assert.equal(keySlot(n,14,()=>true),i);
+   else assert.equal(keySlot(n,i,()=>true),i>=10?i-5:i+5);
+   assert.equal(nextSlot(i,1,Array(15).fill(1)),(i+1)%15);
+ }
+});
+test("invalid part saves cannot unlock unavailable effects",()=>{
+ for(const broken of [{found:[-1,true,null],slots:[0,5.7,"2"]},null,{},false]){
+   const a=album(broken);assert.equal(a.found.reduce((x,y)=>x+y),0);assert(a.slots.every(k=>k===-1));
+ }
+});
+test("all six parts strengthen on the twin find and affect only the chosen tool",()=>{
+ for(let i=0;i<parts.length;i++){
+    const a=album(),key=["rate","load","power","size","opener","slip"][i];
+    const base=tuning(a,1)[key];
+    a.found[i]=1;a.slots[1]=i;
+    const one=tuning(a,1)[key];
+    a.found[i+6]=1;
+    const two=tuning(a,1)[key];
+    assert.notEqual(one,base);assert(Math.abs((two-base)/(one-base)-1.5)<.00001);
+    assert.equal(tuning(a,0)[key],base);assert.equal(level(a,i),2);
+    assert.deepEqual(album(JSON.parse(JSON.stringify(a))),a);
+ }
+});
+import {partEffect} from "./collection.ts";
+test("twin cards quote the fitted effect",()=>{
+ const a=album({found:Array(12).fill(1),slots:[0,1,2,3,4,5]});
+ for(const [i,field] of ["rate","load","power","size","opener"].entries()){
+   const displayed=Number(partEffect(i,2).match(/[\d.]+/)[0]);
+   assert(Math.abs(displayed-Math.abs(tuning(a,i)[field]-1)*100)<1e-6);
+   assert.equal(partEffect(i,1),parts[i][1]);
+ }
 });

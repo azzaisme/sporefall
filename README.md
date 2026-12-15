@@ -1,10 +1,29 @@
-# SPOREFALL · 0.40.0
+# SPOREFALL · 0.41.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 [Presentation checks and matched gameplay captures](PRESENTATION.md)
+
+## Oddities and collectibles
+
+Supply stations sell ten new tools under **Oddities**. Every purchase equips the tool immediately. Use the wheel, Swap or Y to cycle through everything you own. Keys 1–5 still select the original five. Keys 6–0 select the pairs below. Press a key again to swap to its partner. If you own just one of the pair, that key selects it.
+
+| Key | First tool | Partner |
+| --- | --- | --- |
+| 6 | **Skipjack** cuts out and back. Strafe to catch another bug on the return. | **Second Hand** leaves a ticking clock. Kill its host early and the remaining echoes seek a new one. |
+| 7 | **Snow Day** chills a creature. A second hit shatters the ice and hits the pack. | **Blood Orange** drains shield energy from a single target. Hold fire and stay close. |
+| 8 | **Pit Band** plants a singing flower that fires six notes at nearby enemies. | **Trip Stitch** strings a live wire between two pins. Place them on opposite sides of a path. |
+| 9 | **Jam Jar** leaves a sticky trap. Give it a moment to arm, then lure the pack past it. | **Glowbug Hotel** sends a swarm after creatures in view. The bugs split up when they have a choice. |
+| 0 | **Backchat** blasts a wide cone and sends incoming spores home. | **Puff Parade** inflates a creature. Pop it with a second shot before the balloon deflates. |
+
+Visit **Tune** at a station to browse owned tools. Each has one signature upgrade costing 60 Mycelite for this contract. For example, Pit Band gets a second flower, Trip Stitch gains pulsing solo pins, and Blood Orange restores health once your shield fills.
+
+Each world holds one floating diamond. Cycle the route guide with **F** or **Route** to find it outside combat. Walk into the diamond to collect it. The six kinds of parts change cooldowns, reloads, power, capacity, opening shots or dash recovery. Fit one per tool for free in **Tune**. Tap the same part again to remove it. The same part can be used on multiple tools. Find its twin on another world for a 50% stronger effect. The station lists worlds you still need to visit.
+
+Parts and fitting choices stay in this browser across contracts. Purchases and signature upgrades reset with the run. Clearing site data clears the collection.
+
 
 ## Three new worlds
 
@@ -194,7 +213,8 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | Hold right mouse | Mine crystals within 9 m, then move near loose shards |
 | Left mouse • R | Fire and reload. Click for each Scatter Drill or Arc Driver shot |
 | G | Throw a gravity grenade |
-| 1–5 or mouse wheel | Select an owned weapon |
+| 1–5 / 6–0 | Select standard / paired experimental tools |
+| Mouse wheel | Cycle owned equipment |
 | E | Use a cyan station, travel from a gold mushroom, or activate an objective |
 | Tab • Esc | Belt map and pause. Click Resume to recapture the pointer |
 

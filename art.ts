@@ -1,3 +1,5 @@
+import {curiosity,mascot} from "./curios";
+import {oddities} from "./collection.ts";
 import {realms} from "./outer.ts";
 import {indexFaces} from "./shards.ts"
 import {fruitGeometry} from "./fruit"
@@ -979,7 +981,7 @@ const nonOccluding = new Set([
   "flake",
   "loot",
   "heal",
-  "gun",
+  "gun", "odd", "part",
 ]);
 export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
   let e = new pc.Entity();
@@ -1081,7 +1083,17 @@ export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
   g.kind = t == "rock" ? 1 : t == "gun" ? 3 : t == "ore" ? 4 : 2;
-  if(t==="spike"){
+  if(t==="part"){
+    for(let j=0;j<2;j++){
+      const at=(a:number)=>v(.448*Math.cos(a)*Math.cos(j*1.571),1+.448*Math.sin(a),.448*Math.cos(a)*Math.sin(j*1.571));
+      for(let k=0;k<12;k++){
+        g.tube(at(tau*k/12),at(tau*(k+1)/12),.022,.022,k%3?0xd09b59:i,k%3?.25:1,7)
+        if(k%3===0)g.orb(at(tau*k/12),.048,.047,0xffefb9,.79)
+      }
+    }
+    for(const s of [-1,1])g.tube(v(0,1),v(0,1+s*.337),.208,.01,i,.92,6);
+    g.tube(v(0,.04),v(0,.613),.036,.008,i,.58,6)
+  }else if(t==="odd"){mascot(g,i)} else if(t==="spike"){
     for(let j=-1;j<=1;j++) {
       const a=v(j*.26,-.17,0),b=v(j*.54,2.4-Math.abs(j),.14*j);
       g.tube(a,b,.28,.008,i,.57,6);
@@ -1681,7 +1693,7 @@ export function model(t: string, i = 0) {
         );
       }
   } else if (t == "gun") {
-    let c = [0xb64d17, 0xae2644, 0x168ca5, 0x963957, 0x4a357c][i],
+    let c = oddities[i-5]?.body ?? [0xb64d17, 0xae2644, 0x168ca5, 0x963957, 0x4a357c][i],
       steel = 0x827986,
       black = 0x11121f;
     function block(
@@ -1730,7 +1742,7 @@ export function model(t: string, i = 0) {
         block(.041*side,.109,z,.009,.002,.032,0x312b38)
         g.tube(v(.04*side,.109,z),v(.04*side,.113,z),.005,.004,steel,0,6)
       }
-      for(let j=0;j<4+i;j++){
+      if(i<5)for(let j=0;j<4+i;j++){
         block(side*(.094+i*.009),.043,-.485-j*.026,.012,.04,.016,j%2?c:steel)
       }
     }
@@ -1742,6 +1754,7 @@ export function model(t: string, i = 0) {
     block(0, 0.004, 0.18, 0.084, 0.089, 0.24, c);
     block(0, 0.008, -0.055, 0.113, 0.11, 0.18, steel);
     block(0, 0.006, -0.115, 0.116, 0.113, 0.025, black);
+    if(i<5){
     block(0, 0.008, -0.243, 0.108, 0.098, 0.225, c);
     block(0, 0.005, -0.472, 0.096, 0.087, 0.167, steel);
     block(0, 0.106, -0.15, 0.057, 0.024, 0.45, black);
@@ -1764,7 +1777,8 @@ export function model(t: string, i = 0) {
           6,
         );
     }
-    block(0, 0.143, -0.05, 0.069, 0.052, 0.134, steel);
+    }else curiosity(g,i);
+    block(0, 0.143, -0.05, 0.069, 0.052, 0.134, i<5?steel:c);
     block(0, 0.143, -0.043, 0.058, 0.045, 0.01, black);
     block(0, 0.145, -0.04, 0.042, 0.026, 0.01, 0x083b49, 0.28);
     // Recessed seven-segment ammo display, individual bolts and carbon ribs.
@@ -1798,6 +1812,7 @@ export function model(t: string, i = 0) {
       }
     }
     g.kind = 3;
+    if(i<5){
     for (let side of [-1, 1]) {
       block(0.076 * side, 0.069, -0.048, 0.018, 0.022, 0.219, black);
       block(0.076 * side, 0.091, -0.079, 0.013, 0.005, 0.119, c);
@@ -1840,6 +1855,7 @@ export function model(t: string, i = 0) {
     for (let j = 0; j < 5; j++)
       block(-0.034 + j * 0.017, 0.116, -0.296, 0.004, 0.027, 0.015, 0xa2a2ab);
     block(0, 0.157, -0.571, 0.012, 0.009, 0.015, 0xff6435, 0.92);
+    }
     g.sweep(
       [
         v(-0.316, -0.32, 0.12),
@@ -1901,10 +1917,19 @@ export function model(t: string, i = 0) {
           6,
         );
     }
-    block(0, 0.095, 0.158, 0.085, 0.012, 0.044, 0x2c2730);
+    block(0, 0.095, 0.158, 0.085, 0.012, 0.044, i<5?0x2c2730:c);
     block(0, 0.098, 0.189, 0.081, 0.014, 0.029, c);
     for (let j = 0; j < 3; j++)
-      block(0, 0.105, 0.103 - 0.036 * j, 0.028, 0.004, 0.017, cyan, 0.96);
+      block(0, 0.105, 0.103 - 0.036 * j, 0.028, 0.004, 0.017, oddities[i-5]?.glow??cyan, 0.96);
+    if(i>=5){
+      const l=oddities[i-5].glow;
+      for(const s of [-1,1]){
+        block(s*.064,.111,.148,.016,.012,.207,c);
+        block(s*.058,.124,.113,.004,.002,.139,l,.71);
+        for(let j=0;j<4;j++)block(s*.081,.116,.102-j*.036,.006,.008,.013,steel);
+      }
+    }
+    if(i<5){
     // The three Vanta tools share a readout but carry different salvage modules.
     // Leave a clear window around the crosshair even on the narrow FOV preset.
     if(i===3){
@@ -1998,6 +2023,7 @@ export function model(t: string, i = 0) {
           0,
           10,
         );
+    }
     }
     g.tube(
       v(-0.22, -0.32, 0.07),

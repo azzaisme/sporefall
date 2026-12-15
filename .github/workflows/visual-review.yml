@@ -42,7 +42,7 @@ jobs:
           node audit-world.mjs --opengame
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" 1ecbe08ed8f5a24bcd5f2cd1fedba5ba0280cf96
+          git worktree add --detach "$RUNNER_TEMP/base" 9358b55615f65e38900dbb967d64afde6c593da9
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow

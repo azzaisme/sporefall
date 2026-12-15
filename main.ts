@@ -1,3 +1,5 @@
+import {oddities,keySlot,keyLabel,tint,signatures,album,tuning,parts,level,partEffect} from "./collection.ts";
+import {createTricks} from "./tricks";
 import {chart,realm,realms,cast,tell} from "./outer.ts";
 import {drawRift,type Rift} from "./rift";
 import {pressureWave,landingPack,rechargeTime,podCapacity,nextSlot} from "./encounters.ts";
@@ -273,9 +275,19 @@ const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
   flat = (a: Vec, u = n) => add(a, u, -a.dot(u)),
   clock = (t: number) =>
     Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const kit=album(read("parts",null));
+const evolved=new Set<number>();
+const mods=(i:number)=>tuning(kit,i);
+const rounds=(i:number)=>Math.ceil(capacity(i,rank[2])*mods(i).size);
+const owned=(i:number)=>i===0||!!rank[11+i];
+let encore=0;
+const tricks=createTricks({damage,spark,puff,visible:clearLine,ray,heal:(amount,donate)=>{
+ if(donate&&shield>=maxShield())hp=Math.min(maxHP(),hp+amount*.5);
+ else shield=Math.min(maxShield(),shield+amount)
+}});
 const maxHP = () => 100 + rank[4] * 25 + (difficulty == 0 ? 20 : 0),
   maxShield = () => 40 + rank[5] * 20 + (worlds?.[9]?.cleared ? 20 : 0),
-  cap = () => capacity(gun, rank[2]),
+  cap = () => rounds(gun),
   duration = () => liftSeconds(difficulty, lift ?? "cut", calibrated);
 let lift: Lift | null = null,
   calibrated = 0;
@@ -363,6 +375,7 @@ import {Transmission} from "./transmission"
 let transmission:Transmission|undefined
 let shotTime:number|undefined
 function reset() {
+  tricks.clear(); evolved.clear(); encore=0;
   lighting=undefined;litWorld=undefined;
   transmission?.destroy();transmission=undefined;shotTime=undefined
   benchmark.clear();
@@ -408,11 +421,12 @@ function reset() {
     for (const world of worlds) world.restart();
   }
   w = worlds[0];
+  for(const world of worlds)placePart(world);
   w.visited = true;
   rank = Array(prices.length).fill(0);
   pods=podCapacity;charge=throwDelay=0;rifts.length=0;
   kills = Array(5).fill(0);
-  ammo = guns.map((_,i)=>capacity(i,0));
+  ammo = guns.map((_,i)=>rounds(i));
   hp = maxHP();
   shield = maxShield();
   elapsed =
@@ -458,6 +472,19 @@ function reset() {
   particles = [];
   sprint = false;
   land();
+}
+// Search a spiral around the landing site without advancing the encounter RNG.
+function placePart(w:World){
+  if(kit.found[w.id]||w.list("part").length)return;
+  let best=up,space=-Infinity;
+  for(let j=0;j<88;j++){
+    const a=w.id*2.13+j*2.4,r=(w.id?11:7)+j*.074;
+    const q=unit(v(r*Math.sin(a),w.r,-r*Math.cos(a)));
+    const clearance=w.items.reduce((m,o)=>Math.min(m,q.distance(o.n)*w.r-o.rad),Infinity);
+    if(clearance>space){best=q;space=clearance}
+    if(space>2.3)break;
+  }
+  new Item(w,"part",best,parts[w.id%6][2]);
 }
 function land() {
   n = up.clone();
@@ -948,12 +975,12 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
 }
 let pods = podCapacity, charge = 0, throwDelay = 0;
 const rifts:Rift[] = [];
-function newRift(center:Vec, thrown:boolean) {
+function newRift(center:Vec, thrown:boolean,boost=1) {
   const up=unit(sub(center,w.c));
   rifts.push({
     source:thrown?add(add(eye,aim,.83),right,-.26):center.clone(),center:center.clone(),
     up,age:0,travel:thrown?.38:0,span:thrown?.88:.42,
-    radius:thrown?6.6:3.6,power:(thrown?92:39)*(1+rank[0]*.2),
+    radius:thrown?6.6:evolved.has(4)?4.9:3.6,power:thrown?92*(1+rank[0]*.2):(evolved.has(4)?52:39)*boost,
     thrown,resolved:false
   });
   playCue(thrown?"plunge":"chain",.52,0,thrown?.88:1.27);
@@ -1075,7 +1102,7 @@ function drawPowers(){
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
     snapTried = false;
-    reloadLength = reload = [1.15, 1.35, 1.5, 1.28, 1.68][gun] * (1 - rank[3] * 0.18);
+    reloadLength = reload = (oddities[gun-5]?.load??[1.15, 1.35, 1.5, 1.28, 1.68][gun])*mods(gun).load * (1 - rank[3] * 0.18);
     playCue("load", 0.33);
   }
 }
@@ -1098,7 +1125,8 @@ function reloadPressed() {
   }
 }
 function equip(i: number) {
-  if (i == 0 || rank[i + 11]) {
+  if (owned(i)) {
+    if(!models[i]){models[i]=make("gun",i,cam);models[i].enabled=false}
     gun = i;
     reload = 0;
     kick = 0.17;
@@ -1220,11 +1248,21 @@ function shoot() {
     return;
   }
   if (!drive.active && !ammo[gun]) loadGun();
-  if (reload || cool > 0 || !(trigger || (fire && (gun === 0 || gun === 3)))) return;
+  if (reload || cool > 0 || !(trigger || (fire && (gun === 0 || gun === 3 || gun===11)))) return;
   trigger = false;
+  const mod=mods(gun),power=(1+rank[0]*.2)*mod.power*(ammo[gun]===cap()&&!drive.active?mod.opener:1),special=evolved.has(gun);
   if (!drive.active) ammo[gun]--;
+  dash=Math.max(0,dash-mod.slip/Math.max(1,(oddities[gun-5]?.rate??[8,1.45,2.5,7.4,1.25][gun])*.4));
   shots++;
-  cool = (drive.active ? 0.66 : 1) / [8, 1.45, 2.5, 7.4, 1.25][gun] / (1 + rank[1] * 0.15);
+  const strange=oddities[gun-5];
+  cool = (drive.active ? 0.66 : 1) / (strange?.rate??[8, 1.45, 2.5, 7.4, 1.25][gun]) / (1 + rank[1] * 0.15)/mod.rate;
+  if(strange){
+    kick=strange.kick;burst=.07;
+    playCue(strange.cue,gun===11?.35:.78,.04,strange.tone);
+    if(tricks.shoot(gun,w,eye,aim,right,muzzle,power,special))hits++;
+    return;
+  }
+  const doubleShot=gun===0&&special&&++encore%4===0;
   kick = [0.08, 0.23, 0.14, 0.09, 0.18][gun];
   burst = 0.07;
   playCue(
@@ -1236,7 +1274,7 @@ function shoot() {
   let good = false;
   for (let i = 0; i < (gun == 1 ? 8 : 1); i++) {
     let a = i * 2.4 + shots * 0.73,
-      s = gun == 1 ? 0.033 * Math.sqrt(i) : gun ? 0 : 0.006;
+      s = gun == 1 ? (special?.022:.033) * Math.sqrt(i) : gun ? 0 : 0.006;
     let d = unit(
       add(add(aim, right, s * Math.sin(a)), cross(right, aim), s * Math.cos(a)),
     );
@@ -1255,9 +1293,10 @@ function shoot() {
       obj?.t !== "ore"
     )
       impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed);
-    if(gun===4) newRift(obj?.t==="enemy" ? obj.pos : add(p,d,-.18),false);
+    if(doubleShot){spark(add(muzzle,right,-.12),p,"#60faff","",.13);playCue("weak",.38,0,1.4)}
+    if(gun===4) newRift(obj?.t==="enemy" ? obj.pos : add(p,d,-.18),false,power);
     if (!obj) continue;
-    let base = [14, 9, 35, 11, 21][gun] * (1 + 0.2 * rank[0]);
+    let base = [14, 9, 35, 11, 21][gun] * power * (doubleShot||(special&&gun===1&&i===0)?2:1);
     if (obj.t == "enemy") good = true;
     damage(
       obj,
@@ -1278,19 +1317,19 @@ function shoot() {
     if (gun===3 && obj.t==="enemy" && obj.hp>0) {
       obj.bloomCount=obj.bloomTime>0?obj.bloomCount+1:1;
       obj.bloomTime=2;
-      if(obj.bloomCount>=3){
+      if(obj.bloomCount>=(special?2:3)){
         obj.bloomTime=obj.bloomCount=0;
         const at=obj.pos.clone();
         puff(at,"#ff749c");playCue("fracture",.62,0,1.18);
         for(const other of w.list("enemy")){
           if(other.pos.distance(at)>4.2||!clearLine(at,other.pos))continue;
           spark(at,other.pos,"#ff77bb","",.24);
-          damage(other,Math.round((other===obj?36:23)*(1+.2*rank[0])),false,other.pos,true);
+          damage(other,Math.round((other===obj?36:23)*power),false,other.pos,true);
         }
       }
     }
     if (gun == 2 && obj.t == "enemy") {
-      let left = 2;
+      let left = special?4:2;
       for (let e of w.list("enemy"))
         if (
           e != obj &&
@@ -1300,7 +1339,7 @@ function shoot() {
             .dist >= e.pos.distance(obj.pos)
         ) {
           left--;
-          damage(e, 16 * (1 + 0.2 * rank[0]));
+          damage(e, 16 * power);
           spark(obj.pos, e.pos, "#66faff", "", 0.16);
         }
     }
@@ -1329,7 +1368,7 @@ function spawn(group: string, script = false, opening = false) {
       if (
         w.items.every(
           (o) =>
-            o.hp <= 0 || o.n.distance(q) * w.r > o.rad + (i === 4 ? 1.58 : 1.1),
+            o.t==="part" || o.hp <= 0 || o.n.distance(q) * w.r > o.rad + (i === 4 ? 1.58 : 1.1),
         )
       )
         break;
@@ -1340,7 +1379,7 @@ function spawn(group: string, script = false, opening = false) {
       let j = 0;
       j < 48 &&
       w.items.some(
-        (o) => o.hp > 0 && o.n.distance(q) * w.r < o.rad + clearance,
+        (o) => o.t!=="part" && o.hp > 0 && o.n.distance(q) * w.r < o.rad + clearance,
       );
       j++
     ) {
@@ -1359,7 +1398,7 @@ function spawn(group: string, script = false, opening = false) {
       for(let j=0;j<24;j++){
         const theta=(slot-(group.length-1)*.5)*.44+Math.ceil(j/2)*(j%2?1:-1)*.31;
         const trial=unit(add(n,add(mul(forward,Math.cos(theta)),right,Math.sin(theta)),(9.4+j%3)/w.r));
-        if(w.items.some(a=>a.hp>0&&a.n.distance(trial)*w.r<a.rad+clearance+.28))continue;
+        if(w.items.some(a=>a.t!=="part"&&a.hp>0&&a.n.distance(trial)*w.r<a.rad+clearance+.28))continue;
         if(!clearLine(eye,w.point(trial,1)))continue;
         q=trial;break;
       }
@@ -1859,6 +1898,18 @@ function updateItems(dt: number) {
   for (let o of w.items) {
     if (o.hp <= 0) continue;
     o.age += dt;
+    if(o.t==="part"){
+      if(!opt["Reduced motion"])o.e.rotateLocal(0,67*dt,0);
+      if(o.pos.distance(eye)<2.16&&clearLine(eye,o.pos)){
+        const index=w.id%6;
+        kit.found[w.id]=1;save("parts",kit);
+        puff(o.pos,"#"+parts[index][2].toString(16));
+        playCue("unlock",.78);
+        say(parts[index][0]+" "+(level(kit,index)===2?"II":"I")+"   /   Fit at station → Tune",3.5);
+        o.kill();
+      }
+      continue;
+    }
     if (o.t == "pod" && o.timer > 0) {
       o.timer -= dt;
       if (o.timer <= 0) damage(o, 22);
@@ -2138,7 +2189,7 @@ function launch(i: number) {
     }
   resetMoves();
   clearGuide();
-  rifts.length=0;
+  tricks.clear();rifts.length=0;
   flight = 0.001;
   target = i;
   start = eye.clone();
@@ -2386,6 +2437,7 @@ function routeTargets() {
   if (!bought && money >= 30) offer("terminal", "Upgrade");
   offer("pad", launchName());
   offer("terminal", "Upgrade");
+  offer("part",parts[w.id%6][0]+" part");
   offer("ore", "Mycelite");
   return options;
 }
@@ -2693,6 +2745,7 @@ function tick(dt: number) {
   }
   shoot();
   tickRifts(dt);
+  tricks.tick(dt,w,eye,opt["Reduced motion"]);
   updateItems(dt);
   director(dt);
   if (hp <= 0) {
@@ -2793,6 +2846,7 @@ function btn(
   );
 }
 function title() {
+  tricks.clear();
   starting = false;
   document.body.classList.add("orbit");
   clearGuide();
@@ -3352,9 +3406,9 @@ function help() {
     "Field guide",
     () =>
       (touch
-        ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
+        ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Find a floating diamond on each world. At a station, open Oddities to buy tools and Tune to fit parts or buy a signature upgrade. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
         : "<p>Controller · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the sticks to sprint or scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>" + keyText(
-            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–5 or wheel switch · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
+            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade. Oddities sells experimental gear. Cycle F to find the floating part on each world. Tune fits one reusable part and one signature upgrade per weapon.</p><p><strong>LMB</strong> fire · R reload · 1–5 equipment · 6–0 Oddities (tap again for the paired tool) · Wheel cycles owned gear · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
           )) +
       "<p><strong>Outer belt</strong> · Defeat the local pack to draw out its guardian. Break either gold crown during a warning to cancel it. If both survive to half health, they guard the next cast. Each victory earns 90 M and a bonus for this run.</p>"+realms.map(a=>"<p><b>"+a.name+" · "+a.boss+"</b> · "+a.description+" Reward · "+a.perk+"</p>").join("")+
       "<p><strong>Gravity grenades</strong> · "+keyText("G")+" casts a rift. It pulls enemies in, eats incoming spores and collapses. Carry two. One returns every 16 seconds. Thorn Choir blooms on three quick hits. Rift Loom opens smaller wells.</p>" +
@@ -3372,7 +3426,31 @@ function credits() {
       btn("Back", title, true),
   );
 }
-function shop(tab: number) {
+function tunePane(i:number){
+  const switchTo=(d:number)=>shop(4,nextSlot(i,d,guns.map((_,j)=>Number(owned(j)))));
+  const cost=60;
+  const [name,hint]=signatures[i];
+  const fitted=kit.slots[i];
+  return '<div class="bench"><nav>'+btn("‹ Prev",()=>switchTo(-1))+
+    btn(guns[i]+(gun===i?" · Equipped":" · Equip"),()=>{equip(i);shop(4,i)},true,gun===i)+btn("Next ›",()=>switchTo(1))+'</nav>'+
+    btn('★ '+name+' <b>'+(evolved.has(i)?"Fitted":cost+" M")+'</b><small>'+hint+' · This contract</small>',()=>{
+      if(money<cost||evolved.has(i))return;
+      money-=cost;spent+=cost;bought++;evolved.add(i);playCue("upgrade",.8);shop(4,i);
+    },false,evolved.has(i)||money<cost)+
+    '<p>Parts · '+kit.found.reduce((a,b)=>a+b,0)+'/12 · Fit one per weapon. Find its twin for +50% effect. Tap again to remove.</p><div class="grid">'+
+    parts.map(([label,,color],k)=>{
+      const l=level(kit,k);
+      const sources=[k,k+6].filter(j=>!kit.found[j]).map(j=>names[j]).join(" / ");
+      return btn('<em style="color:#'+color.toString(16)+'">◆</em> '+label+(l===2?" II":"")+(k===fitted?" <b>Fitted</b>":"")+
+        '<small>'+partEffect(k,l)+(sources?" · "+sources:"")+'</small>',()=>{
+        if(!l)return;
+        kit.slots[i]=fitted===k?-1:k;
+        ammo[i]=Math.min(ammo[i],rounds(i));save("parts",kit);
+        playCue("equip",.72);shop(4,i);
+      },fitted===k,!l)
+    }).join("")+'</div></div>'
+}
+function shop(tab: number,selected=gun) {
   const lesson = currentLesson();
   const tip = lesson && stationTip(lesson, money);
   screen(
@@ -3387,28 +3465,32 @@ function shop(tab: number) {
       Math.ceil(shield) +
       " shield</p>" +
       (tip ? '<p class="lesson-tip">' + tip + '</p>' : "") + "<nav>" +
-      ["Weapons", "Suit", "Extraction"]
+      ["Weapons", "Suit", "Extraction", "Oddities", "Tune"]
         .map((s, i) => btn(s, () => shop(i), i == tab))
         .join("") +
-      '</nav><div class="grid">' +
+      '</nav>' + (tab===4?tunePane(selected):'<div class="grid'+(tab===3?' experimental':'')+'">' +
       [
         [0, 1, 2, 3, 12, 13, 14, 15],
         [4, 5, 6, 7, 11],
         [8, 9, 10],
+        oddities.map((_,i)=>i+16),
       ][tab]
         .map((i) => {
           let p = prices[i][i == 11 ? 0 : rank[i]],
             full = i == 11 && hp == maxHP() && shield == maxShield(),
-            lock = !p || p > money || full;
+            acquired=i>=12&&!p,
+            lock = acquired?gun===i-11:!p||p>money||full;
           return btn(
+            (i>=16?'<svg viewBox="0 0 80 40" fill="'+tint(i-11)+'"><path fill-rule="evenodd" d="'+oddities[i-16].icon+'"/></svg>':"")+
             upgrades[i] +
               " <b>" +
-              (full ? "Full" : !p ? "Max" : p + " M") +
+              (acquired?(lock?"Equipped":"Equip"):full ? "Full" : !p ? "Max" : p + " M") +
               "</b><small>" +
               effects[i] +
-              (i == 11 ? "" : " • " + rank[i] + "/" + prices[i].length) +
+              (i >= 11 ? "" : " • " + rank[i] + "/" + prices[i].length) +
               "</small>",
             () => {
+              if(acquired){equip(i-11);shop(tab);return}
               if (lock || money < p) return;
               money -= p;
               spent += p;
@@ -3431,7 +3513,7 @@ function shop(tab: number) {
           );
         })
         .join("") +
-      "</div>" +
+      "</div>") +
       btn("Resume", resume, true),
     true,
   );
@@ -3606,6 +3688,7 @@ function lastHits() {
   );
 }
 function results(win: boolean) {
+  tricks.clear();
   if (win && lift) {
     reports.add(lift);
     if (!(import.meta.env.DEV && location.search === "?qa"))
@@ -3826,7 +3909,7 @@ function pressKey(k: string) {
   }
   if (k == "KeyR" && !flight) reloadPressed();
   if (k==="KeyG") tossPod();
-  if (/^Digit[12345]$/.test(k)) equip(Number(k.slice(-1)) - 1);
+  if (/^Digit[0-9]$/.test(k)) equip(keySlot(Number(k.slice(-1)),gun,owned));
   if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
   if (k == "Space" && !flight) jump = dive ? 0.23 : 0.16;
@@ -4401,10 +4484,10 @@ function draw() {
     for (let a of w.items) {
       if (a.n.dot(n) < 0.83 || a.pos.distance(eye) < 1.2) continue;
       if (a.t == "trunk") halo(w.point(a.n, a.rad * 9), a.rad * 4, "#ff471961");
-      if(a.deposit||a.t==="heal"||a.t==="loot" ){
+      if(a.deposit||a.t==="heal"||a.t==="loot"||a.t==="part"){
         const delta=sub(a.pos,eye),d=delta.length()
         if(delta.dot(aim)>0&&d<18&&ray(eye,unit(delta),d,true).dist>=d-.08){
-          halo(a.pos,a.deposit?1.36:.54,a.deposit?"#266cff45":"#247aff77")
+          halo(a.pos,a.deposit?1.36:.54,a.deposit?"#266cff45":a.t==="part"?"#"+a.i.toString(16)+"66":"#247aff77")
           if(!opt["Reduced motion"])sparkle(ctx,a.pos,a.n,a.deposit?1:.27,elapsed,project)
         }
       }
@@ -4412,6 +4495,7 @@ function draw() {
       if (a.t === "crown" && a.e.enabled) halo(a.pos, 0.94, "#ffad3090");
       if (a.t == "enemy" && a.wind > 0) halo(a.pos, 1, "#ff300063");
     }
+    for(const a of tricks.active)if(a.at.distance(eye)>1.3&&clearLine(eye,a.at))halo(a.at,a.id===13?.37:.7,tint(a.id)+"55");
     drawTethers();
     if (hold > 0) {
       ctx.save();
@@ -4513,6 +4597,9 @@ function draw() {
       )
     ) {
       marker(w.list("pad")[0], "Launch", "#ffd081");
+      const find=w.list("part")[0];
+      if(find&&opt.Hints&&sub(find.pos,eye).dot(aim)>2&&clearLine(eye,find.pos))
+        marker(find,parts[w.id%6][0]+" ◆","#ffdb8a");
       if (!a && w.list("terminal")[0])
         marker(w.list("terminal")[0], "Station", "#62fff9");
     }
@@ -4692,11 +4779,11 @@ function draw() {
         b = tip.y;
       ctx.save();
       ctx.translate(u, b);
-      const flare = (0.6 + (0.4 * burst) / 0.07) * [1, 1.34, 0.85, .71, .84][gun];
+      const flare = (0.6 + (0.4 * burst) / 0.07) * ([1, 1.34, 0.85, .71, .84][gun]??.73);
       ctx.scale(flare, flare);
       let g = ctx.createRadialGradient(0, 0, 1, 0, 0, 87);
       g.addColorStop(0, "#fffde1");
-      g.addColorStop(0.32, gun===3?"#ff5189":gun===4?"#bb71ff":gun === 2 ? "#36faff" : "#ffa62b");
+      g.addColorStop(0.32, gun>=5?tint(gun):gun===3?"#ff5189":gun===4?"#bb71ff":gun === 2 ? "#36faff" : "#ffa62b");
       g.addColorStop(1, "transparent");
       ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = g;
@@ -4770,14 +4857,15 @@ function draw() {
     '<div class="slot ' +
     (gun == i ? "selected" : "") +
     '">' +
-    (i + 1) +
-    '<svg viewBox="0 0 80 40"><path fill="currentColor" d="' +
+    keyLabel(i) +
+    '<svg viewBox="0 0 80 40"><path fill-rule="evenodd" fill="'+(i>=5&&owned(i)?tint(i):"currentColor")+'" d="' +
     [
       "M3 20L14 16H20L22 11H34V8H45V11H56V15H76V19H55L50 23H43L46 33H38L34 23H28L22 35H15L18 23L3 29Z",
       "M2 18H22L27 10H64L76 9V15H41V17H72V23H42L33 26H27L24 35H16L19 25L3 31Z",
       "M6 14H16L21 8H44L54 12H68L77 6L74 17H55L44 19L55 21H75L78 30L68 26H53L44 29H32L29 23L22 36H13L16 23H6Z",
       "M5 18L28 10L43 15L63 4L57 16L76 20L57 24L63 36L43 25L28 30Z",
       "M4 16H28L41 7H57L74 17H57L50 13L42 20L50 27L57 23H74L57 33H41L27 24H4Z",
+      ...oddities.map(x=>x.icon)
     ][i] +
     '"/></svg>'  +
     (i && !rank[11 + i] ? "<small>LOCKED</small>" : "") +
@@ -4887,11 +4975,13 @@ function draw() {
               : "Slide ready") +
     "</small></aside>" +
     '<div class="slots">' +
-    slot(0) +
-    slot(1) +
-    slot(2) + slot(3) + slot(4) +
+    Array.from({length:5},(_,j)=>{
+      const i=Math.floor(gun/5)*5+j;
+      const other=i>=10?i-5:i+5;
+      return slot(i>=5&&!owned(i)&&owned(other)?other:i);
+    }).join("") +
     '</div><aside class="br"><div>' +
-    guns[gun] +
+    guns[gun] + (evolved.has(gun)?" ★":"") + (kit.slots[gun]>=0?' <span style="color:#'+parts[kit.slots[gun]][2].toString(16)+'">◆</span>':"") +
     " &nbsp; <span>" +
     (drive.active
       ? "∞ AMMO"
@@ -5198,7 +5288,7 @@ function render(dt: number) {
     cam.lookAt(center,junction)
     cam.camera!.fov=58
     hud.innerHTML=""
-    for(const m of models)m.enabled=false
+    models.forEach(m=>m.enabled=false)
   }else if(import.meta.env.DEV&&specimen){
     const fp=specimenView==="player"
     const front=specimenView==="side"
@@ -5393,7 +5483,7 @@ try {
   cam.camera!.renderSceneColorMap=true
   optics = new Optics(app, cam);
   cam.camera!.postEffects.addEffect(optics);
-  models = guns.map((_, i) => make("gun", i, cam));
+  models = guns.slice(0,5).map((_, i) => make("gun", i, cam));
   apply();
   window.onresize = () => {
     if (touch) clear();
@@ -5479,6 +5569,70 @@ if (import.meta.env.DEV && location.search == "?qa") {
         caller.goal=unit(add(n,right,5/w.r));since=3;
         attack(caller);check(shield===hitShield,"roots followed player");
         return info();
+      }
+      if(cmd==="catalogue"){
+        app.timeScale=0;earn(5200);shop(0);return info();
+      }
+      if(cmd==="partsCheck"){
+        app.timeScale=0;clear();reset();
+        for(const world of worlds){
+          w=world;land();const part=w.list("part")[0];
+          check(part&&w.list("part").length===1,"missing part "+w.id);
+          check(w.items.every(a=>a===part||!["trunk","rock"].includes(a.t)||a.n.distance(part.n)*w.r>a.rad+.45),"blocked part");
+          n=part.n.clone();view();step();
+          check(!w.list("part").length&&kit.found[w.id],"part pickup");
+          land();check(!w.list("part").length,"duplicate part");
+        }
+        reset();check(!w.list("part").length&&evolved.size===0,"new contract");
+        return kit;
+      }
+      if(cmd==="collection")return {kit,evolved:[...evolved],money,gun,mods:mods(gun),cap:cap()};
+      if(cmd.startsWith("odd:")){
+        app.timeScale=0;
+        const id=Number(cmd.slice(4));
+        check(owned(id)&&id===gun,"switch failed "+id);
+        tricks.clear();clear();rifts.length=0;particles=[];kick=reload=cool=burst=0;
+        for(const o of w.items)if(["ore","enemy","shot"].includes(o.t)&&o.hp>0)o.kill();
+        land();const foes=[0,1.84,-1.84].map(offset=>{
+          const a=new Item(w,"enemy",unit(v(offset,w.r,-5.8)),0);
+          a.age=2;a.hp=a.max=900;a.timer=15;a.place();return a;
+        });
+        const foe=foes[0];
+        const hpSum=()=>foes.reduce((s,o)=>s+o.hp,0);
+        shield=12;
+        ammo[id]=cap();
+        const fireAt=(o:Item)=>{
+          point(o.pos);check(ray(eye,aim,20).obj===o,"target not visible");
+          cool=0;trigger=true;shoot();
+        };
+        const run=(steps:number)=>{for(let j=0;j<steps;j++)tricks.tick(1/60,w,eye,false)};
+        if(id===9)spit(foe,eye);
+        fireAt(foe);run(8);
+        if(id===6||id===14){check(tricks.active.some(a=>a.id===id),"missing status");fireAt(foe)}
+        if(id===11)for(let j=0;j<4;j++)fireAt(foe);
+        if(id===12)fireAt(foes[1]);
+        run(48);
+        check(hpSum()<2700,"no effect "+id);
+        if(id===5)check(foe.hp<=840,"no return strike");
+        if(id===6||id===14)check(foes[1].hp<900,"no splash");
+        if(id===7)check(tricks.active.some(a=>a.offset>0),"no note");
+        if(id===8)check(foes[1].hp<900,"trap missed group");
+        if(id===9)check(w.list("shot").some(o=>o.returned),"return failed");
+        if(id===10)check(foe.hp<865,"echo missed");
+        if(id===11)check(shield>12,"siphon failed");
+        if(id===12)check(tricks.active.every(a=>!!a.pair)&&foe.hp<875,"link failed");
+        if(id===13)check(hpSum()<2659,"swarm missed");
+        const total=2700-hpSum();
+        run(760);check(!tricks.active.length,"effect leak "+id);
+        for(const o of w.list("shot"))o.kill();
+        ammo[id]=cap()-1;loadGun();check(reload>0,"reload failed "+id);
+        for(let k=0;k<135;k++){
+          for(const o of foes)o.stun=.08;
+          step();
+        }
+        check(ammo[id]===cap()&&reload===0,"reload incomplete");
+        clear();point(add(foe.pos,foe.n,1.48));app.renderNextFrame=true;
+        return {id,total,shield,ammo:ammo[id]};
       }
       if (cmd === "fundShop") {
         app.timeScale = 0;
@@ -5596,6 +5750,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
           let count = 0;
           for (const target of x.items.filter((o) =>
             [
+              "part",
               "ore",
               "pad",
               "terminal",
@@ -5644,7 +5799,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
             })),
           anchors: world.items
             .filter((o) =>
-              ["ore", "pad", "terminal", "tendril", "heart", "beacon", "node"].includes(
+              ["ore", "pad", "terminal", "tendril", "heart", "beacon", "node","part"].includes(
                 o.t,
               ),
             )

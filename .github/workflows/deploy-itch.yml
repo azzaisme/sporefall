@@ -142,6 +142,7 @@ jobs:
           node audit-front.mjs
           node rift-check.mjs
           node outer-check.mjs
+          node oddities-check.mjs
           node audit-first-person.mjs
           REDUCED=1 node audit-first-person.mjs
       - uses: actions/upload-artifact@v7

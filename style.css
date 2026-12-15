@@ -1587,3 +1587,27 @@ main.settings .grid {min-height:0;overflow-y:auto;padding:5px 9px 8px 5px;scroll
 .touch #hud .br {display:flex;flex-direction:column;align-items:center;font-size:clamp(10px,1.25vmax,13px);line-height:1.05;padding:.32em .6em}
 .touch #hud .br span {display:inline}
 .touch #hud .hint {bottom:17%}
+
+/* Keep the station tabs, resource balance and exit accessible on short displays. */
+main.shop section{display:flex;flex-direction:column;max-height:96dvh;padding:clamp(12px,2vw,24px);overflow-y:auto}
+main.shop section>nav button{font-size:clamp(12px,1.48vw,20px);padding:.52em .28em;text-align:center;letter-spacing:.015em}
+main.shop section>nav{gap:4px;flex:none}
+main.shop section>.grid,main.shop .bench{overflow:auto;min-height:82px;scrollbar-color:#68f5de #0a1123;padding:3px 5px 4px 2px;gap:0 10px}
+main.shop .grid button,main.shop .bench button{font-size:clamp(14px,1.4vw,19px);padding:.5em .67em;letter-spacing:.02em}
+main.shop .grid small,main.shop .bench small{font-size:clamp(10px,1vw,14px);letter-spacing:.01em;line-height:1.25;text-transform:none}
+main.shop .experimental svg{width:2.15em;height:1.1em;float:left;margin-right:.6em}
+main.shop .bench nav button{text-align:center;flex:1}
+main.shop .bench nav button:nth-child(2){flex:3}
+main.shop .bench p{margin:6px 0;font-size:.86em}
+main.shop .bench button:disabled{opacity:.75}
+main.shop .bench .grid{gap:0 8px}
+main.shop section>p{margin:.35em 0}
+main.shop section>button{flex:none}
+@media(max-height:544px){
+ main.shop section>header{display:none}
+ main.shop section>h2{font-size:1.45em;margin:0}
+ main.shop section>p{font-size:12px}
+ main.shop section button{margin:2px 0}
+ main.shop section>nav button{padding:.42em .22em}
+}
+@media(max-width:580px){main.shop .grid{grid-template-columns:1fr}}
