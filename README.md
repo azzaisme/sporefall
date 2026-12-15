@@ -1,8 +1,14 @@
-# SPOREFALL · 0.32.1
+# SPOREFALL · 0.33.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Living crust
+
+The nine worlds share an indexed ground mesh design. The close mesh has 43,490 vertices and 86,976 triangles, with a lighter mesh during approach and the existing orbital proxy beyond it. Raised, chipped shelves use shared instanced meshes. Collision, loot and encounter placement still use the simulation surface.
+
+The mycelium grows across exposed stone using a wrapped branching relief map. It uses thickness-dependent coloured transmission and wrapped diffuse lighting to approximate subsurface scattering. Mycelite bends the scene through bevelled faces. High and Ultra High separate the colour channels. The screen-space effect uses the environment probe where the scene grab has no background.
 
 ## Living canopies
 

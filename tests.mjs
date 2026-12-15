@@ -602,3 +602,23 @@ test("veil roots, thinning margin and pendant tips across all five profiles",()=
     }
   }
 })
+
+import { growColony } from "./mycelium.ts";
+test("hyphae fork into fine fibres, leave bare stone and wrap across map seams", () => {
+  const rgba=growColony()
+  let fine=0, thick=0, bare=0, seam=0
+  const h=(x,y)=>rgba[4*((x&1023)+1024*(y&1023))+2]
+  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
+    const value=h(x,y)
+    if(!value)bare++
+    else if(value<160)fine++
+    else thick++
+    if(x===0||y===0){
+      if(value>0)seam++
+      const i=4*(x+1024*y)
+      assert.ok(Math.abs(rgba[i]-128-126*(h(x-1,y)-h(x+1,y))/255)<2)
+      assert.ok(Math.abs(rgba[i+1]-128-126*(h(x,y-1)-h(x,y+1))/255)<2)
+    }
+  }
+  assert.ok(fine>30000&&thick>30000&&bare>400000&&seam>80)
+})

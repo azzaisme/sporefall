@@ -4802,6 +4802,8 @@ try {
     nearClip: 0.045,
     farClip: 560,
   });
+  cam.camera!.sceneColorMapMipmaps=false
+  cam.camera!.renderSceneColorMap=true
   optics = new Optics(app, cam);
   cam.camera!.postEffects.addEffect(optics);
   models = guns.map((_, i) => make("gun", i, cam));

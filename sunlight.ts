@@ -12,6 +12,7 @@ export function installSunLayer(app: pc.Application) {
     opaqueSortMode: pc.SORTMODE_NONE,
   });
   app.scene.layers.insertOpaque(sunLayer, 0);
+  app.scene.layers.insertTransparent(sunLayer, 1);
 }
 
 const scatter = (steps: number) => `
@@ -170,7 +171,7 @@ export class Sunlight {
     app.scene.on(
       pc.EVENT_POSTRENDER_LAYER,
       (camera: pc.CameraComponent, layer: pc.Layer) => {
-        if (camera === this.maskCamera.camera && layer === sunLayer) {
+        if (camera === this.maskCamera.camera && layer === sunLayer && !this.ready) {
           this.ready = true;
           this.draws.mask++;
         }

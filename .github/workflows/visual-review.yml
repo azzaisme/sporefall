@@ -30,10 +30,14 @@ jobs:
           node frontier.mjs
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3 scene-0 grove-0 grove-1 grove-2" node gallery.mjs after
           SHOTS="specimen-side specimen-top specimen-gills specimen-player specimen-plain specimen-side-1 specimen-side-2 specimen-side-3 specimen-side-4" node gallery.mjs showcase
+          mkdir -p evidence
+          node gems.mjs
+          mkdir -p release/mining
+          cp evidence/{chip,fracture}.jpg release/mining/
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" 85c95a0
+          git worktree add --detach "$RUNNER_TEMP/base" 490a1da
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow

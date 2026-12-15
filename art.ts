@@ -1,3 +1,4 @@
+import {colonyMap} from "./mycelium"
 import {fruitGeometry} from "./fruit"
 import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
 import { shoulder, heights, sizes, exposed } from "./armour.ts";
@@ -124,12 +125,27 @@ export function init(a: pc.Application) {
  uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
  uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform samplerCube reflections;
+ #ifdef CRYSTAL
+ uniform sampler2D uSceneColorMap;
+ uniform mat4 matrix_view;
+ #endif
  uniform float pressure;uniform float lodFade;uniform float tierDetail;
  uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
+ uniform sampler2D colony;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
  uniform vec4 flare;uniform vec3 planet;
+ // Wrap diffuse light around the sheath and attenuate transmitted light
+ // per channel with increasing optical path.
+ vec3 tissue(vec3 normal,vec3 viewDir,float thickness,float shadow){
+   float nl=dot(normal,solarDir);
+   float wrap=max(0.,(nl+.6)*.625);
+   float forward=pow(max(0.,dot(-viewDir,solarDir)),5.);
+   float path=thickness/(.36+.64*abs(dot(normal,viewDir)));
+   vec3 transmit=exp(-vec3(.84,3.2,1.94)*path);
+   return shadow*(vec3(.28,.041,.077)*wrap+transmit*vec3(1.,.26,.26)*(.16+max(0.,-nl))*(.36+1.74*forward));
+ }
  void main(){
  #if defined(DISTANT) || defined(CROSSING)
  if(lodFade!=0.){
@@ -182,28 +198,54 @@ export function init(a: pc.Application) {
  #ifdef CRYSTAL
  vec3 result=c.rgb*.16;
  if(kind==4.){
- vec3 refracted=refract(-eye,n,.69);
- vec3 inside=local+refracted*.24;
- float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
- float edge=pow(max(0.,1.-abs(dot(n,eye))),3.);
- vec3 layers=texture2D(faults,inside.xy*.98+inside.z*.45).bgr;
- float cut=abs(fract(dot(inside,vec3(.92,1.48,-.73))+.076*tex.r)-.5);
- float seam=exp(-cut*88.);
- float core=exp(-abs(dot(inside,vec3(1.,.113,.54)))*42.);
- float speck=smoothstep(.81,.96,dust.b)*smoothstep(.56,.81,tex.r);
- float windowBand=fract(inside.y*.81+inside.x*.42+.082*tex.r);
- float depth=(.009+.19*pow(facet,4.)+.034*layers.g+.035*surface.y)*(.54+smoothstep(.39,.53,windowBand));
- vec3 reflection=reflect(-eye,n);
- float glint=pow(max(0.,dot(reflection,light)),32.);
- result=mix(vec3(.008,.009,.08),c.rgb,depth)*(.14+1.02*layers.x)*(.36+1.24*layers.z);
- result+=c.rgb*(core*1.35+seam*.34+speck*2.8+edge*.37);
- result+=vec3(.01,.15,.33)*smoothstep(.18,.67,layers.z);
- result+=vec3(.6,.9,1.)*pow(max(0.,1.-abs(windowBand-.48)*2.),90.)*(.24+edge);
- result+=vec3(.12,.57,.86)*pow(layers.z,7.)+vec3(.69,.89,1.)*pow(abs(dot(refracted,light)),32.)*.55;
- result+=vec3(.65,.83,1.)*(glint*2.5+pow(facet,12.)*.47+edge*.29);
- result*=.36+.74*smoothstep(.0,.39,surface.y);
+ vec3 face=normalize(n);
+ vec3 ray=refract(-eye,face,.675);
+ vec3 reflection=reflect(-eye,face);
+ float grazing=1.-clamp(dot(face,eye),0.,1.);
+ float fresnel=.042+.958*pow(grazing,4.);
+ vec2 uv=gl_FragCoord.xy/vec2(textureSize(uSceneColorMap,0));
+ vec2 bend=(mat3(matrix_view)*(ray+eye)).xy*.28/max(1.,dist);
+ vec2 sampleUV=clamp(uv+bend,.002,.998);
+ vec4 scene=texture2D(uSceneColorMap,sampleUV);
+ if(tierDetail>1.5){
+   scene.r=texture2D(uSceneColorMap,sampleUV+bend*.09).r;
+   scene.b=texture2D(uSceneColorMap,sampleUV-bend*.09).b;
  }
- if(kind==5.)result=c.rgb*(.62+.72*tex.r)+gloss;
+ // Reject nearer silhouettes at refracted coordinates.
+ if(scene.a>1./(1.+dist*.15)+.012)scene=texture2D(uSceneColorMap,uv);
+ vec3 through=mix(textureLod(reflections,ray,0.).rgb,scene.rgb,step(.001,scene.a));
+ float height=smoothstep(0.,.55,surface.y);
+ float path=(1.45-.81*height)*(.86+grazing);
+ vec3 inside=local+ray*(.24+.17*path);
+ float facet=.5+.5*dot(face,normalize(vec3(.83,.25,.48)));
+ vec3 absorption=mix(vec3(3.8,1.85,.52),vec3(3.4,.43,.28),facet);
+ vec3 deep=mix(vec3(.042,.008,.26),vec3(.001,.164,.23),facet*facet);
+ result=through*exp(-absorption*path)*1.52+deep*(.14+.49*height);
+ // Intersect two families of internal planes with the refracted ray.
+ vec2 prism=vec2(dot(inside,vec3(1.1,.57,-.76)),dot(inside,vec3(-.76,.91,.56)));
+ vec2 cut=abs(fract(prism)-.5);
+ float caustic=exp(-min(cut.x,cut.y)*94.);
+ vec2 split=fract(prism);
+ float internal=smoothstep(.12,.84,split.x*split.y);
+ vec3 secondary=reflect(ray,normalize(vec3(.56,-.36,.75)));
+ vec3 mirror=textureLod(reflections,secondary,0.).rgb;
+ result*=.38+.86*split.y;
+ result+=internal*(mirror*vec3(.07,.84,1.)+vec3(.018,.36,.69));
+ result+=vec3(.084,.008,.31)*pow(1.-split.x,4.)*(1.-split.y);
+ result+=vec3(.03,.88,.96)*pow(split.y,18.)*split.x;
+ float flash=pow(max(0.,dot(light,reflection)),44.);
+ float sweep=.5+.5*sin(inside.y*5.+inside.z*4.-crawl*.19);
+ float spark=pow(max(0.,1.-length(fract(inside*8.)-.5)*7.),3.);
+ result+=vec3(.25,.95,1.)*(caustic*(.025+.52*sweep*sweep)+spark*13.);
+ result+=vec3(.42,.07,.9)*pow(1.-facet,4.)*.84;
+ result=mix(result,textureLod(reflections,reflection,0.).rgb*1.27+vec3(.04,.52,.8),fresnel);
+ result+=vec3(.74,1.,1.)*(flash*4.+pow(grazing,7.)*.86+pow(facet,24.)*.08);
+ }
+ if(kind==5.)result=c.rgb*(.81+.8*tex.r)+gloss;
+ if(kind==-10.){
+   float sheen=pow(.5+.5*sin(dot(local,vec3(3.,5.,1.))+crawl*.18+eye.x*8.),6.);
+   result=mix(vec3(.018,.24,.48),vec3(.23,1.13,1.46),rim)+vec3(.9,1.,1.)*sheen*1.31;
+ }
  if(kind==4. && fracture>0.){
  // Object-space branching seams stay attached as the camera moves.
  float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
@@ -382,6 +424,41 @@ ${Array.from(
    float filament=pow(max(0.,sin(cylinder*16.+3.*sin(local.y*6.+crawl*.05))),14.);
    result=c.rgb*(.08+filament*.33+tex.r*tex.r*.86+.46*rim)+vec3(.29,.49,.63)*gloss;
  }
+ // Radial weights stay continuous across ledge normals. Each sample
+ // belongs to a depth-tested surface, including the sides of broken slabs.
+ if(rock&&bakedCenter.w>.5&&c.a<.1){
+   vec3 weights=normalize(coord);weights*=weights;weights*=weights;
+   weights/=dot(weights,vec3(1.));
+   // Steep walls would otherwise stretch a single texel up the cliff.
+   float wall=1.-smoothstep(.24,.72,abs(dot(n,normalize(coord))));
+   weights=mix(weights,w,wall);
+   vec3 q=coord*.079+sin(coord.yzx*1.3)*.009+bakedCenter.xyz*.023;
+   vec4 x=texture2D(colony,q.zy),y=texture2D(colony,q.xz),z=texture2D(colony,q.xy);
+   vec4 layer=x*weights.x+y*weights.y+z*weights.z;
+   // Offset the raised skin in the tangent plane at close range only.
+   if(tierDetail>1.5&&dist<8.&&layer.a>.02){
+     vec3 tangent=eye-n*dot(n,eye);
+     q+=tangent*.0018*layer.b*(1.-smoothstep(4.,8.,dist))/(.56+abs(dot(n,eye)));
+     x=textureLod(colony,q.zy,0.);y=textureLod(colony,q.xz,0.);z=textureLod(colony,q.xy,0.);
+     layer=x*weights.x+y*weights.y+z*weights.z;
+   }
+   float mass=layer.b;
+   float skin=smoothstep(.065,.39,mass);
+   vec3 slope=vec3(0.,x.g-.502,x.r-.502)*weights.x+vec3(y.r-.502,0.,y.g-.502)*weights.y+vec3(z.rg-.502,0.)*weights.z;
+   vec3 sheath=normalize(n+2.7*(slope-n*dot(n,slope)));
+   float wave=.5+.5*sin(dot(coord,vec3(1.7,1.1,-1.34))+tex.r*3.-crawl*.29);
+   float sap=pow(wave,8.)*(.7+pressure*.42);
+   float highlight=pow(max(0.,dot(sheath,normalize(eye+light))),31.);
+   vec3 flesh=vec3(.134,.006,.041)+tissue(sheath,eye,.12+.78*mass,occ)+lightPool*vec3(.31,.05,.14);
+   flesh+=vec3(.97,.045,.38)*mass*mass*(.34+sap)+vec3(.8,.45,.56)*highlight*occ;
+   float range=(1.-.78*smoothstep(12.,64.,dist))*(1.-wall*.43);
+   result=mix(result*(1.-.59*layer.a),flesh,skin*range);
+   result+=vec3(.18,.006,.065)*layer.a*(.21+sap)*range;
+ }
+ if(kind==-9.||kind==-2.||kind==7.||(kind==0.&&surface.y>1.)){
+   float path=.17+.56*(1.-c.a)+.21*tex.r;
+   result+=tissue(N,eye,path,occ)*(.38+.31*rim);
+ }
  if(kind==-2.)result*=1.+.17*beat;
  if(kind==0.&&surface.y>1.){
    float t=fract(surface.y-crawl*(.004+.001*pressure));
@@ -427,7 +504,7 @@ ${Array.from(
  float fill=max(0.,dot(N,giantDir)*.72+.28);
  result+=giantTint*(.002+.026*fill*fill+.045*rim*fill)*(.49+.51*c.rgb);
  #ifdef CRYSTAL
- result+=textureLod(reflections,reflect(-eye,n),1.).rgb*.63+giantTint*.18*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
+ result+=textureLod(reflections,reflect(-eye,n),0.).rgb*.035+giantTint*.075*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
  gl_FragColor=vec4(result,1./(1.+dist*.15));
  #else
  // Compress reflected light and purple haze on backlit silhouettes.
@@ -487,15 +564,18 @@ ${Array.from(
   creature.setDefine("CREATURE", true);
   crystal = new pc.ShaderMaterial(mat.shaderDesc!);
   crystal.setDefine("CRYSTAL", true);
+  // Draw after the scene grab, preserving the distance channel for Optics.
+  crystal.blendState=new pc.BlendState(true)
   crystal.depthWrite=true
   distant=new pc.ShaderMaterial(mat.shaderDesc!);distant.setDefine("DISTANT",true)
   gear=new pc.ShaderMaterial(mat.shaderDesc!);gear.setDefine("EQUIPMENT",true)
+  const colony=colonyMap(a.graphicsDevice)
   const faults=strataMap(a.graphicsDevice),probe=skyProbe(a.graphicsDevice)
   crossing=new pc.ShaderMaterial(mat.shaderDesc!);crossing.setDefine("CROSSING",true)
   scatter=new pc.ShaderMaterial({...mat.shaderDesc!,attributes:{...mat.shaderDesc!.attributes,colA:pc.SEMANTIC_ATTR11,colB:pc.SEMANTIC_ATTR12,colC:pc.SEMANTIC_ATTR14,colD:pc.SEMANTIC_ATTR15}})
   scatter.setDefine("SCATTER",true)
   shared=[crossing,scatter,gear,creature,mat,crystal,distant]
-  a.once("destroy",()=>{probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
+  a.once("destroy",()=>{colony.destroy();probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
   for (const mat of shared) {
     mat.setParameter("solarDir", [
       sunDirection.x,
@@ -509,6 +589,7 @@ ${Array.from(
     mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
     mat.setParameter("grit", texture);mat.setParameter("reflections",probe)
+    mat.setParameter("colony",colony)
     mat.setParameter("faults",faults);mat.setParameter("lodFade",0)
     mat.setParameter("shadowTile",texture);mat.setParameter("bakedCenter",[0,0,0,0]);
     mat.setParameter("contacts", texture);
@@ -579,7 +660,7 @@ export class Shape {
     private origin?: Vec,
     private cell = 8,
   ) {}
-  private indices: number[] = [];
+  readonly indices: number[] = [];
   kind = 0;
   uv: number[] = [];
   link?:{a:Vec,b:Vec,start:number,end:number};
@@ -659,9 +740,9 @@ export class Shape {
     if(r>.74){const a=variant*2.4;this.orb(add(o,v(Math.sin(a),.32,Math.cos(a)),r*.69),r*.37,h*.52,0x564341,0,5)}
     return this
   }
-  boulder(o: Vec, r: number, height: number, col: number, seed: number) {
+  boulder(o: Vec, r: number, height: number, col: number, seed: number, shale=false) {
     let rings: Vec[][] = [];
-    const cnt = 7;
+    const cnt = shale?12:7;
     for (let k = 0; k < 4; k++) {
       let row: Vec[] = [];
       for (let j = 0; j < cnt; j++) {
@@ -695,7 +776,23 @@ export class Shape {
           e = rings[k][q];
         this.tri(a, b, d, sub(a, o), col, 0, 0.45 + k * 0.16,undefined,true);
         this.tri(b, d, e, sub(b, o), col, 0, 0.48 + k * 0.16,undefined,true);
-        if (k === 3) this.tri(d, e, add(o, up, height), up, col,0,1,undefined,true);
+        if(k!==3) continue
+        const peak=add(o,up,height)
+        if(!shale){this.tri(d,e,peak,up,col,0,1,undefined,true);continue}
+        // Cut stepped concentric flakes into the crown of each large slab.
+        const point=(i:number,t:number,step:number)=>{
+          const p=v().lerp(rings[3][i],peak,t)
+          p.y+=height*(step+.068*Math.sin(i*2.7+t*5+seed)+.055*Math.cos(seed+i*5.3))
+          return p
+        }
+        let prev=d,next=e
+        for(const [t,h] of [[.13,.082],[.45,.092],[.49,.205],[.79,.147]]){
+          const u=point(j,t,h),w=point(q,t,h)
+          this.tri(prev,next,u,up,col,0,.87+h,undefined,true)
+          this.tri(u,w,next,up,col,0,.92+h,undefined,true)
+          prev=u;next=w
+        }
+        this.tri(prev,next,add(peak,up,height*.17),up,col,0,1,undefined,true)
       }
     return this;
   }
@@ -928,7 +1025,7 @@ export function model(t: string, i = 0) {
  for(let j=0;j<4;j++){
  const r=j? .11+rand()*.37:1
  const o=j?v((rand()-.5)*1.6,-.016,(rand()-.5)*1.6):v()
- g.boulder(o,r,r*(.11+rand()*.15),[0x493d46,0x524748,0x393543,0x77554b][(i+j)%4],rand()*6)
+ g.boulder(o,r,r*(.11+rand()*.15),[0x493d46,0x524748,0x393543,0x77554b][(i+j)%4],rand()*6,j===0)
  }
  g.kind=2
  const hue=[0xff6fa1,0xffc372,0xeb418e][i%3]
@@ -980,21 +1077,24 @@ export function model(t: string, i = 0) {
           w = rim(a, piece.r, k + 1),
           m = rim(b, piece.s, k + 1),
           l = rim(b, piece.s, k);
-        const out = sub(u, a);
-        g.tri(u, w, m, out, color, 1, 0.93 + (k % 3) * 0.04, undefined, true);
-        g.tri(u, l, m, out, color, 1, 1, undefined, true);
-        if (piece.tip) g.tri(l, m, tip, out, color, 1, 1, undefined, true);
+        // Cut away each long corner. Bevels meet across mining stages.
+        const out=sub(u,a), inset=(a:Vec,b:Vec)=>v().lerp(a,b,.052)
+        const U=inset(u,w),W=inset(w,u),L=inset(l,m),M=inset(m,l)
+        const V=inset(u,rim(a,piece.r,k-1)),T=inset(l,rim(b,piece.s,k-1))
+        g.tri(U,W,M,out,color,1,1,undefined,true)
+        g.tri(U,L,M,out,color,1,1,undefined,true)
+        if(piece.tip)g.tri(L,M,tip,out,color,1,1,undefined,true)
+        g.kind=-10
+        g.tri(V,U,L,out,color,1,1,undefined,true)
+        g.tri(V,T,L,out,color,1,1,undefined,true)
+        if(piece.tip)g.tri(T,L,tip,out,color,1,1,undefined,true)
         g.kind = detached ? 5 : 4;
         if (detached)
-          g.tri(a, u, w, mul(dir, -1), color, 1, 1, undefined, true);
+          {g.tri(a,U,W,mul(dir,-1),color,1,1,undefined,true);g.tri(a,V,U,mul(dir,-1),color,1,1,undefined,true)}
         if (!piece.tip && (detached || segments[id + 1].stage <= index))
-          g.tri(b, m, l, dir, color, 1, 1, undefined, true);
+          {g.tri(b,M,L,dir,color,1,1,undefined,true);g.tri(b,L,T,dir,color,1,1,undefined,true)}
         g.kind = 4;
       }
-      if(piece.tip){
- const edge=rim(b,piece.s,1)
- g.kind=5;g.tube(edge,tip,.009,.002,white,.93,3);g.kind=4
- }
  if(!detached&&piece.base[1]<0){
  g.kind=1;g.boulder(a,piece.r*1.67,.32,0x372c48,id*.41);g.kind=4
  }

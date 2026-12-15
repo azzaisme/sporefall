@@ -117,6 +117,7 @@ export class Item {
           : 0,
       w.actors,
     );
+    if(t==="rock")this.e.render!.meshInstances[0].setParameter("bakedCenter",[w.c.x,w.c.y,w.c.z,1])
     if (t === "enemy") {
       const mesh = this.e.render!.meshInstances[0];
       mesh.setParameter("gait", this.gait);
@@ -153,6 +154,10 @@ export class World {
   private shelves:pc.MeshInstance[]=[]
   private grove=new Grove()
   private transitioning=false
+  private shadow!:pc.Texture
+  private terrain!:pc.MeshInstance
+  private fine!:pc.Mesh
+  private medium!:pc.Mesh
   show(camera: Vec,quality:number,view:pc.Entity) {
     const distance=camera.distance(this.c)
     const coverage=Math.min(1,Math.max(0,(distance-58)/18))
@@ -168,6 +173,8 @@ export class World {
     this.root.enabled=coverage<1
     this.far.enabled=coverage>0
     if(!this.root.enabled)return
+    const near=distance-this.r<[4,9,15,24][quality]+(this.terrain.mesh===this.fine?2:0)
+    this.terrain.mesh=near?this.fine:this.medium
     this.grove.show(camera,quality,this.c,this.r,view.forward,view.right,view.up,view.camera!.fov,view.camera!.aspectRatio)
     for(const shelf of this.shelves){
       const b=shelf.aabb
@@ -210,6 +217,7 @@ export class World {
     this.rng = this.restartRandom();
     for (const { t, n, i, rad, stemHeight } of this.initial) {
       const item = new Item(this, t, n.clone(), i);
+      if(t==="rock")item.e.render!.meshInstances[0].setParameter("shadowTile",this.shadow)
       item.rad = rad;
       item.stemHeight = stemHeight;
       if (t === "trunk") item.e.enabled = false;
@@ -262,7 +270,9 @@ export class World {
       const tangent=(d:Vec)=>this.point(unit(add(n,d,.003))).sub(this.point(unit(add(n,d,-.003))))
       return unit(cross(tangent(x),tangent(z)))
     }
-    g.kind = 8;
+    // Retain the original shadow proxy and seeded placement stream.
+    const proxy=new Shape()
+    proxy.kind=8
     low.kind = 1;
     for (let k = 0; k < 38; k++)
       for (let j = 0; j < 72; j++) {
@@ -274,7 +284,7 @@ export class World {
           [a, b, c],
           [c, d, a],
         ])
-          g.tri(
+          proxy.tri(
             this.point(x),
             this.point(y),
             this.point(z),
@@ -468,31 +478,9 @@ export class World {
         4,
       );
     }
-    for (let k = 0; k < 10; k++) {
-      let z = -2.3 - garden() * 8.5,
-        xx = (k % 2 ? 1 : -1) * (2.1 + garden() * 2.4),
-        s = k % 2 ? 1 : -1;
-      for (let j = 0; j < 3; j++) {
-        let points = Array.from({ length: 13 }, (_, i) =>
-          this.point(
-            local(
-              xx + s * (i * 0.25 + 0.36 * Math.sin(i * 0.75 + k) + j * 0.16),
-              z + i * 0.15 + 0.21 * Math.sin(i * 0.92),
-            ),
-            0.075 + 0.074 * Math.cos(i),
-          ),
-        );
-        g.sweep(
-          points,
-          points.map(
-            (_, i) => 0.016 + Math.sin((i * Math.PI) / 12) * (0.04 + j * 0.018),
-          ),
-          [0xab1d69, 0xdf226e, 0x74134f],
-          0.24,
-          6,
-        );
-      }
-    }
+    // Surface growth no longer consumes positions in the garden stream.
+    for(let k=0;k<20;k++)garden()
+    g.kind=2
     // Scatter luminous ferns and tiny fruiting bodies in rosettes.
     for (let j = 0; j < 34; j++) {
       let side = j % 2 ? 1 : -1,
@@ -532,6 +520,7 @@ export class World {
         }
       }
     }
+    g.kind=1
     for (let j = 0; j < 130; j++) {
       let x = garden() * 18 - 9,
         z = -garden() * 13,
@@ -554,8 +543,10 @@ export class World {
               0.65,
             ),
             c = x > 0 ? 0x25ffee : 0xff45ba;
+          g.kind=2
           g.tube(p, tip, 0.026, 0.009, c, 0.75, 3);
           if (l % 3 == 0) g.orb(tip, 0.036, 0.032, c, 1, 4);
+          g.kind=1
         }
     }
     if (this.heart) {
@@ -567,6 +558,7 @@ export class World {
     }
     // A fractured basalt crown carries the heart's vascular network.
     if (this.heart) {
+      g.kind=-9
       const arc = (t: number, h: number, z: number) =>
         this.point(local(6.4 * Math.cos(t), -14 + z), 6.5 * Math.sin(t) + h);
       for (let k = 0; k < 6; k++) {
@@ -673,6 +665,7 @@ export class World {
           pt = this.point(q, -0.16),
           end = add(this.point(q, 0.91 + rimRand() * 2.4), X, (j - 1.5) * 0.43);
         if (k % 3 === 0) {
+          g.kind=-4
           g.tube(pt, end, 0.315, 0.22, 0x00bbe5, 0.77, 5).tube(
             end,
             add(end, q, 0.55),
@@ -682,32 +675,9 @@ export class World {
             1,
             5,
           );
+          g.kind=1
         }
       }
-      let path = Array.from({ length: 22 }, (_, i) =>
-        this.point(
-          unit(
-            v()
-              .lerp(base, unit(v(0.25, 0.2, 0.97)), i / 21)
-              .addScaled(X, Math.sin(i * 0.7 + k) * 0.057),
-          ),
-          0.085,
-        ),
-      );
-      g.sweep(
-        path,
-        path.map((_, i) => 0.16 * Math.sin((i / 21) * Math.PI) + 0.03),
-        [0x801543, 0xa02058],
-        0.12,
-        7,
-      );
-      g.sweep(
-        path.map((p, i) => add(p, Z, 0.12 + 0.051 * Math.cos(i))),
-        path.map(() => 0.036),
-        [0xff3c94],
-        1,
-        4,
-      );
     }
     for (let j = 0; j < 48; j++) {
       let n = j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
@@ -735,23 +705,8 @@ export class World {
         4,
       );
     }
-    for (let j = 0; j < 21; j++) {
-      let n = sphere(),
-        a = sphere();
-      for (let k = 0; k < 20; k++) {
-        let q = unit(add(add(n, a, 0.084), sphere(), 0.047));
-        g.tube(
-          this.point(n, 0.026),
-          this.point(q, 0.026),
-          0.069,
-          0.043,
-          pink,
-          0.83,
-          3,
-        );
-        n = q;
-      }
-    }
+    // Retire chord meshes without changing subsequent encounter rolls.
+    for(let k=0;k<2*(21*22+9*16);k++)rand()
     for (let a of this.items)
       if (a.t == "ore" || a.t == "heart")
         for (let k = -1; k <= 1; k++) {
@@ -766,23 +721,6 @@ export class World {
             5,
           );
         }
-    low.kind=1;for (let j = 0; j < 9; j++) {
-      let n = sphere(),
-        a = sphere();
-      for (let k = 0; k < 14; k++) {
-        let q = unit(add(add(n, a, 0.18), sphere(), 0.09));
-        low.tube(
-          this.point(n, 0.19),
-          this.point(q, 0.19),
-          0.15,
-          0.1,
-          pink,
-          0.91,
-          3,
-        );
-        n = q;
-      }
-    }
     let scatter = random(seed + "crust" + id);
     for (let k = 0; k < 260; k++) {
       let y = scatter() * 2 - 1,
@@ -846,6 +784,7 @@ export class World {
       }
     }
     for(const row of groups.values())this.shelves.push(cluster(cachedMesh("shelf",row.variant),this.root,row.data,row.box))
+    for(const shelf of this.shelves)shelf.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
     this.initial = this.items.map(({ t, n, i, rad, stemHeight }) => ({
       t,
       n: n.clone(),
@@ -857,13 +796,23 @@ export class World {
     this.restartRandom = rand.checkpoint();
     this.rng = rand;
     this.far = entity(low.mesh(), parent, "distant");
-    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),this.grove.shadow()])
+    this.far.render!.meshInstances[0].setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
+    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),proxy,this.grove.shadow()])
+    this.shadow=atlas
+    for(const rock of this.list("rock"))rock.e.render!.meshInstances[0].setParameter("shadowTile",atlas)
+    for(const shelf of this.shelves)shelf.setParameter("shadowTile",atlas)
     this.grove.bind(this.root,atlas,this.c)
     this.root.once("destroy",()=>atlas.destroy())
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
-    for (const part of g.chunks.values()) {
-      const batch = entity(part.mesh(), this.root).render!.meshInstances[0];
+    this.fine=this.ground(288,152).mesh()
+    this.medium=this.ground(144,76).mesh()
+    this.root.once("destroy",()=>{
+      for(const m of [this.fine,this.medium])if(m.vertexBuffer)m.destroy()
+    })
+    for (const part of [null,...g.chunks.values()]) {
+      const batch = entity(part?part.mesh():this.medium, this.root).render!.meshInstances[0];
+      if(!part)this.terrain=batch
       batch.setParameter("contacts", shadow);
       batch.setParameter("shadowTile",atlas);batch.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1]);
       this.batches.push(batch);
@@ -871,6 +820,31 @@ export class World {
   }
   get heart() {
     return this.id >= 3 && this.id <= 5;
+  }
+  // One indexed draw per near world. Wrap longitude and weld both poles.
+  private ground(cols:number,rows:number){
+    const mesh=new Shape(),col=colors[this.id]
+    const at=(x:number,y:number)=>y===0?0:y===rows?1+cols*(rows-1):1+cols*(y-1)+(x+cols)%cols
+    for(let y=0;y<=rows;y++){
+      const latitude=Math.PI*y/rows,f=Math.sin(latitude)
+      for(let x=0;x<(y===0||y===rows?1:cols);x++){
+        const a=tau*x/cols,n=v(Math.cos(a)*f,Math.cos(latitude),Math.sin(a)*f)
+        const u=n.x*this.r,b=n.y*this.r,z=n.z*this.r
+        const h=.027*Math.sin(4*u+2*b+this.phase)*Math.sin(5*z-3*b)+.014*Math.sin(7*b-5*z+4*u)
+        const p=this.point(n,h)
+        mesh.p.push(p.x,p.y,p.z)
+        mesh.c.push(col>>16,(col>>8)&255,col&255,0)
+        mesh.uv.push(8,0)
+        if(y<rows){
+          const i=at(x,y),j=at(x+1,y),k=at(x,y+1),l=at(x+1,y+1)
+          if(y)mesh.indices.push(i,j,k)
+          if(y&&y<rows-1)mesh.indices.push(j,l,k)
+        }
+      }
+    }
+    for(let x=0;x<cols;x++)mesh.indices.push(0,at(x+1,1),at(x,1))
+    mesh.n=pc.calculateNormals(mesh.p,mesh.indices)
+    return mesh
   }
   height(n: Vec) {
     return (
@@ -897,12 +871,27 @@ export function universe(seed: string, root: pc.Entity) {
       if (i > w.id) {
         let b = worlds[i];
         const phase=2+((w.id*7+i*3)%13)/13
-        const curve=(t:number,j:number)=>{
+        const raw=(t:number,j:number)=>{
           const q=v().lerp(w.c,b.c,t),rise=Math.sin(t*Math.PI)
           q.y+=rise*(8+1.35*Math.cos(t*11+i)+j*(1.9*Math.sin(t*13+w.id)+.42*Math.sin(30*t+i)))
           q.x+=rise*(1.6*Math.sin(t*8)+j*1.9*Math.sin(17*t+i))
           q.z+=rise*j*1.28*Math.cos(t*18+w.id)
           return q
+        }
+        // Trim each arc at both terrain contacts instead of burying its ends.
+        const boundary=(body:World,j:number,sign:number)=>{
+          let lo=0,hi=.5
+          for(let k=0;k<14;k++){
+            const t=(lo+hi)*.5,d=raw(sign>0?t:1-t,j).sub(body.c)
+            if(d.length()>body.height(unit(d))+.045)hi=t
+            else lo=t
+          }
+          return sign>0?hi:1-hi
+        }
+        const arcs=new Map([0,1,-.47].map(j=>[j,[boundary(w,j,1),boundary(b,j,-1)]]))
+        const curve=(t:number,j:number)=>{
+          const [start,end]=arcs.get(j)!
+          return raw(start+(end-start)*t,j)
         }
         g.kind=0
         for(const j of [0,1,-.47]){
