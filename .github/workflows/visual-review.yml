@@ -36,6 +36,8 @@ jobs:
           mkdir -p release/mining
           cp evidence/{chip,fracture}.jpg release/mining/
           node audit-controls.mjs
+          node mapcheck.mjs
+          node audit-context.mjs
           node audit-world.mjs --opengame
           node sun.mjs
           node endurance.mjs

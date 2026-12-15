@@ -1516,3 +1516,23 @@ main.settings .grid {min-height:0;overflow-y:auto;padding:5px 9px 8px 5px;scroll
 @media (max-width:980px) and (max-height:610px) {
  body:not(.touch) #hud .radio {bottom:calc(50% - 49px)}
 }
+
+/* Keep the belt controls on screen in short desktop windows. */
+@media (max-height:680px) {
+ body:not(.touch) main.map section {padding:10px 20px}
+ body:not(.touch) main.map p {margin:5px 0}
+ body:not(.touch) main.map .powers {margin-bottom:5px}
+ body:not(.touch) main.map .powers div {padding:.48em}
+ body:not(.touch) main.map div.map {margin:6px auto}
+ body:not(.touch) main.map section>button {margin:3px 0}
+}
+@media (max-height:519px), (max-width:609px) {
+ body:not(.touch) main.map header,body:not(.touch) main.map svg {display:none}
+ body:not(.touch) main.map h2 {font-size:1.55em;margin:0 0 5px}
+ body:not(.touch) main.map div.map {display:grid;grid-template-columns:repeat(3,1fr);width:100%;aspect-ratio:auto;max-height:none;gap:4px}
+ body:not(.touch) div.map>div {position:static;transform:none;width:auto}
+ body:not(.touch) div.map button {height:100%;margin:0;padding:3px 4px;font-size:1em}
+ body:not(.touch) div.map small {font-size:10px;margin-top:2px;letter-spacing:0}
+ body:not(.touch) main.map section {padding:9px 14px}
+ body:not(.touch) main.map p {line-height:1.2}
+}

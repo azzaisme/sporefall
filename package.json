@@ -1,6 +1,6 @@
 {
   "name": "sporefall",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "description": "PlayCanvas radial-gravity mining FPS",
   "scripts": {
     "test": "node --experimental-strip-types --test tests.mjs",
@@ -14,7 +14,7 @@
     "skills:check": "node scripts/check-skills.mjs",
     "skills:global": "node scripts/install-skills.mjs",
     "audit:tools": "npm run skills:check && node audit-tools.mjs",
-    "audit:opengame": "npm run audit:tools && node audit-world.mjs --opengame && node audit-controls.mjs && node audit-play.mjs",
+    "audit:opengame": "npm run audit:tools && node audit-world.mjs --opengame && node audit-controls.mjs && node mapcheck.mjs && node audit-context.mjs && node audit-play.mjs",
     "postbuild": "node -e \"require('node:fs').copyFileSync('.agents/OPEN-GAME-LICENSE','dist/OpenGame.txt')\""
   },
   "keywords": [],
