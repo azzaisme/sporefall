@@ -1,0 +1,42 @@
+name: Visual review
+on:
+  push:
+    branches: [art/surface-031]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test && npm run pack && unzip -t release/sporefall-itch.zip | tail -1
+      - run: npx playwright install --with-deps chromium
+      - name: Capture both builds and measure WebGL
+        run: |
+          set -euo pipefail
+          export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          export BASE=http://127.0.0.1:5182
+          npm run dev -- --port 5182 --host 127.0.0.1 &
+          curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
+          node gallery.mjs after
+          node audit-world.mjs
+          node sun.mjs
+          node endurance.mjs
+          git worktree add --detach "$RUNNER_TEMP/base" 17c0024
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
+          node gallery.mjs before "$RUNNER_TEMP/base"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sporefall-review
+          path: release/
+          retention-days: 30

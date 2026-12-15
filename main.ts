@@ -5016,6 +5016,29 @@ if (import.meta.env.DEV && location.search == "?qa") {
         for (let k = 0; k < 240 && flight; k++) step();
         check(w.id == id, "travel");
       }
+      if(cmd.startsWith("photo-")){
+        app.timeScale=0
+        const viewName=cmd.slice(6)
+        w=worlds[Number(viewName)||0];land()
+        if(["surface","plain","neutral"].includes(viewName)){n=unit(v(0,w.r,3.4));forward=unit(cross(n,X));pitch=-.345}
+        if(viewName==="vista"){n=unit(v(0,w.r,5.35));forward=unit(cross(n,X));pitch=-.465}
+        if(viewName==="grid"){const samples=new Shape();for(let i=0;i<5;i++)for(let j=0;j<3;j++){samples.kind=[1,2,3][j];samples.orb(add(eye,v((i-2)*.52,(j-1)*.48,-2.55)),.22,.22,[0x232323,0x777777,0xbebebe,0xf28543,0x36c4de][i],0,24)}entity(samples.mesh(),root)}
+        if(viewName==="canopy"){alt=5;view();point(add(w.list("trunk")[0].pos,w.list("trunk")[0].n,3.5))}
+        if(viewName==="terrain")pitch=-1.08
+        if(viewName==="near"){pitch=-1.39;alt=-1.05}
+        if(viewName==="high"){pitch=-1.21;alt=13}
+        if(viewName==="south"){n=mul(up,-1);pitch=-.54}
+        if(viewName==="side"){n=X.clone();pitch=-.6}
+        if(viewName==="cap")point(add(w.list("trunk")[0].pos,w.list("trunk")[0].n,2.78))
+        if(viewName==="gem"){n=unit(v(0,w.r,-2.35));view();point(w.list("ore")[0].pos)}
+        if(viewName==="station")point(w.list("terminal")[0].pos)
+        if(viewName==="pad")point(w.list("pad")[0].pos)
+        if(viewName==="swarm"){w=worlds[6];land();tier=3;for(let j=0;j<14;j++)new Item(w,"enemy",unit(v(5*Math.sin(j*2.4),w.r,-4-j*.55)),j===13?4:j%4)}
+        opt["Sun shafts"]=viewName!=="plain"
+        Object.assign(optics,{film:viewName==="neutral"?0:1,ao:viewName!=="noao",bloom:viewName!=="plain"&&viewName!=="nobloom"})
+        view();if(viewName==="surface"&&elapsed<1)for(let i=0;i<420;i++){step();radioTick(1/60,true)}
+        app.renderNextFrame=true;return
+      }
       if (cmd == "still") {
         app.timeScale = 0;
         app.renderNextFrame = true;
