@@ -70,6 +70,7 @@ jobs:
           node debrief.mjs
           node precision.mjs
           node gems.mjs
+          FAST=1 node shard-check.mjs
           REDUCED=1 node gems.mjs
           FAST=1 node armour.mjs
           REDUCED=1 node armour.mjs

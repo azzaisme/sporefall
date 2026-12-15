@@ -1,3 +1,4 @@
+import {Deposit} from "./shards.ts"
 import {Grove} from "./grove"
 import {shadowAtlas} from "./strata"
 import { canopy } from "./canopy.ts";
@@ -80,6 +81,8 @@ export class Item {
   vel = v();
   stage = 0;
   scale = 1;
+  deposit?: Deposit
+  groundedAt = -1
   magnet = false;
   mult = 1;
   last = v();
@@ -117,6 +120,10 @@ export class Item {
           : 0,
       w.actors,
     );
+    if(t==="ore"){
+      this.deposit=new Deposit(i)
+      this.e.render!.meshInstances[0].setParameter("mineralWear[0]",this.deposit.wear)
+    }
     if(t==="rock")this.e.render!.meshInstances[0].setParameter("bakedCenter",[w.c.x,w.c.y,w.c.z,1])
     if (t === "enemy") {
       const mesh = this.e.render!.meshInstances[0];

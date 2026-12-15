@@ -1,3 +1,4 @@
+import {indexFaces} from "./shards.ts"
 import {colonyMap} from "./mycelium"
 import {fruitGeometry} from "./fruit"
 import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
@@ -44,7 +45,17 @@ export function init(a: pc.Application) {
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
  uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
+ #ifdef CRYSTAL
+ uniform vec4 mineralWear[3];
+ varying float fracture;
+ #endif
  void main(){surface=aSurface;local=aPosition;
+ #ifdef CRYSTAL
+ int shard=int(surface.y*.5);
+ surface.y-=float(shard)*2.;
+ fracture=mineralWear[shard/4][shard%4];
+ if(fracture>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ #endif
  #ifdef SOLAR_PASS
  // Ground and drifting spores share the scenery batches. Clip all three
  // vertices together before rasterisation, keeping the solid scenery.
@@ -123,7 +134,7 @@ export function init(a: pc.Application) {
  #else
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
- uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform float crawl;uniform vec2 plateWear;varying float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform samplerCube reflections;
  #ifdef CRYSTAL
  uniform sampler2D uSceneColorMap;
@@ -246,6 +257,7 @@ export function init(a: pc.Application) {
    float sheen=pow(.5+.5*sin(dot(local,vec3(3.,5.,1.))+crawl*.18+eye.x*8.),6.);
    result=mix(vec3(.018,.24,.48),vec3(.23,1.13,1.46),rim)+vec3(.9,1.,1.)*sheen*1.31;
  }
+ if(kind==4.)result+=vec3(.006,.048,.16)*(.27+rim+.19*sin(crawl*.24+local.y*4.));
  if(kind==4. && fracture>0.){
  // Object-space branching seams stay attached as the camera moves.
  float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
@@ -455,6 +467,7 @@ ${Array.from(
    result=mix(result*(1.-.59*layer.a),flesh,skin*range);
    result+=vec3(.18,.006,.065)*layer.a*(.21+sap)*range;
  }
+ if(kind==17.)result+=vec3(.018,.08,.34)*(.82+.18*sin(crawl*.42)+rim);
  if(kind==-9.||kind==-2.||kind==7.||(kind==0.&&surface.y>1.)){
    float path=.17+.56*(1.-c.a)+.21*tex.r;
    result+=tissue(N,eye,path,occ)*(.38+.31*rim);
@@ -585,7 +598,7 @@ ${Array.from(
     mat.setParameter("vulnerable", 0);
     mat.setParameter("rupture", 0);
     mat.setParameter("plateWear", [0, 0]);
-    mat.setParameter("fracture", 0);
+    mat.setParameter("mineralWear[0]",new Float32Array(12));
     mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
     mat.setParameter("grit", texture);mat.setParameter("reflections",probe)
@@ -1050,7 +1063,8 @@ export function model(t: string, i = 0) {
       color = mineralColors[i % 3],
       index = Math.floor(i / 3);
     for (const [id, piece] of segments.entries()) {
-      if (detached ? id !== index : piece.stage <= index) continue;
+      if (detached && id !== index) continue;
+      const first=g.p.length
       const a = v(...piece.base),
         b = v(...piece.end),
         axis = unit(b);
@@ -1094,6 +1108,10 @@ export function model(t: string, i = 0) {
         if (!piece.tip && (detached || segments[id + 1].stage <= index))
           {g.tri(b,M,L,dir,color,1,1,undefined,true);g.tri(b,L,T,dir,color,1,1,undefined,true)}
         g.kind = 4;
+      }
+      if(!detached){
+        if(i===0)indexFaces(piece.shard,g.p,first)
+        for(let j=first/3*2+1;j<g.uv.length;j+=2)g.uv[j]+=piece.shard*2
       }
  if(!detached&&piece.base[1]<0){
  g.kind=1;g.boulder(a,piece.r*1.67,.32,0x372c48,id*.41);g.kind=4
@@ -1835,6 +1853,14 @@ export function model(t: string, i = 0) {
     }
     for (let j of [-1, 1])
       g.tube(v(j * 0.74), v(j * 0.42, 1.77), 0.19, 0.027, bone);
+  } else if(t==="loot"){
+    g.kind=17
+    for(let j=0;j<6;j++){
+      const rim=(k:number)=>v(Math.cos(k*tau/6)*.88,.02,Math.sin(k*tau/6)*.88)
+      const a=rim(j),b=rim(j+1)
+      g.tri(a,b,v(.16,1.18,0),a,j%2?0x5eeeff:0x398aff,1,1,undefined,true)
+      g.tri(a,b,p(-.83),a,j%2?0x2749ea:0x73caff,1,1,undefined,true)
+    }
   } else if (t == "heal") {
     g.tube(p(-0.3), p(0.3), 0.1, 0.1, 0x44ff75, 1).tube(
       v(-0.3),

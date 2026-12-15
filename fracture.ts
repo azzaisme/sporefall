@@ -17,6 +17,7 @@ export const segments = Array.from({ length: 11 }, (_, j) => {
   ];
   const radius = (t: number) => (j ? 0.17 - 0.02 * t : 0.32 - 0.04 * t);
   return cuts.slice(1).map((t, k) => ({
+    shard:j,
     base: point(cuts[k]),
     end: point(t),
     r: radius(cuts[k]),

@@ -622,3 +622,36 @@ test("hyphae fork into fine fibres, leave bare stone and wrap across map seams",
   }
   assert.ok(fine>30000&&thick>30000&&bare>400000&&seam>80)
 })
+
+import {Deposit} from "./shards.ts"
+test("individual crystals retain damage and conserve the graded payout in any order",()=>{
+ for(const grade of [0,1,2]){
+  for(const direction of [1,-1]){
+   const d=new Deposit(grade),total=[16,29,48][grade]
+   let lost=0,paid=0
+   for(let k=0;k<11;k++){
+     const i=(11+direction*k)%11
+     const before=d.health.slice()
+     assert.equal(d.hit(i,1).broken.length,0)
+     assert.ok(d.wear[i]>0&&d.wear[i]<1)
+     const hit=d.hit(i,999)
+     assert.deepEqual(hit.broken,[i])
+     assert.deepEqual(d.hit(i,999),{damage:0,broken:[]})
+     before[i]=0
+     assert.deepEqual(d.health,before)
+     paid+=d.value(i,total)
+     lost+=1+hit.damage
+   }
+   assert.equal(paid,total)
+   assert.equal(lost,[40,72,110][grade])
+  }
+ }
+})
+test("area damage breaks only remaining crystals after a targeted hit",()=>{
+ const d=new Deposit(0)
+ d.hit(4,4)
+ const hit=d.hit(-1,40)
+ assert.equal(hit.damage,38)
+ assert.equal(hit.broken.length,10)
+ assert.ok(!hit.broken.includes(4))
+})

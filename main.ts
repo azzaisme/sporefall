@@ -10,6 +10,8 @@ import {
   dispatches,
   aftercare,
 } from "./story.ts";
+import {clearDust,scatter,drawDust,tickDust,footstep,sparkle,dustCount} from "./motes.ts"
+import {tips as shardTips} from "./shards.ts"
 import { planetFor } from "./planet.ts";
 import { sunDirection } from "./sunlight";
 import { touchControls } from "./touch.ts";
@@ -344,6 +346,8 @@ function reset() {
   transmission?.destroy();transmission=undefined;shotTime=undefined
   benchmark.clear();
   resetRadio();
+
+  clearDust()
   slamRing.clear();
   cutRing.clear();
   cut = undefined;
@@ -455,19 +459,65 @@ function earn(m: number) {
   collected += m;
   payoutTime = 0.85;
 }
-function drop(o: Item, m: number, heal = false) {
-  let count = heal ? 1 : m > 10 ? 4 : 2;
-  for (let j = 0; j < count; j++) {
-    let a = new Item(
-      w,
-      heal ? "heal" : "loot",
-      unit(add(o.n, v(w.rng() - 0.5, w.rng() - 0.5, w.rng() - 0.5), 0.08)),
-      Math.floor(m / count) + (j < m % count ? 1 : 0),
-    );
-    a.place(0.65);
-    a.e.setLocalScale(0.18, 0.24, 0.18);
-    if (heal) a.e.setLocalScale(1, 1, 1);
+function drop(o: Item, m: number, heal = false, origin=o.pos) {
+  const count=heal?1:Math.min(m,m>10?4:2)
+  const axis=unit(cross(o.n,Math.abs(o.n.y)>.94?Z:up)),side=cross(o.n,axis)
+  for(let j=0;j<count;j++){
+    const a=new Item(w,heal?"heal":"loot",o.n.clone(),Math.floor(m/count)+(j<m%count?1:0))
+    // Keep pickup scatter independent of director and encounter rolls.
+    const angle=j*tau/count+o.n.x*52+elapsed*12
+    const dir=add(mul(axis,Math.cos(angle)),side,Math.sin(angle))
+    const slow=opt["Reduced motion"]
+    a.last.copy(o.pos)
+    a.pos=add(origin,dir,.055)
+    a.vel=add(mul(dir,slow?.75:1.65+.55*Math.sin(angle*3)),o.n,slow?2:4.45+.82*Math.cos(angle))
+    a.e.setPosition(a.pos)
+    if(!heal)a.e.setLocalScale(.133,.179,.133)
   }
+}
+function tickPickup(o:Item,dt:number){
+  const heal=o.t==="heal",slow=opt["Reduced motion"]
+  const range=drive.active&&!heal?17:4.5+2*rank[9]
+  if(!o.magnet){
+    o.vel.addScaled(o.n,-25*dt)
+    o.pos.addScaled(o.vel,dt)
+    const radial=sub(o.pos,w.c)
+    o.n=unit(radial)
+    const floor=w.height(o.n)+(heal?.33:.21)
+    if(radial.length()<floor){
+      o.pos=add(w.c,o.n,floor)
+      const speed=o.vel.dot(o.n)
+      const bounce=o.groundedAt<0&&!slow
+      o.vel.addScaled(o.n,-speed).mulScalar(.46).addScaled(o.n,bounce?-speed*.22:0)
+      if(o.groundedAt<0){
+        o.groundedAt=o.age
+        if(!slow)pulseDust(o.pos,o.n,"tap")
+      }
+    }
+    if(o.groundedAt>=0&&o.age-o.groundedAt>.18&&o.age>.54&&
+       (o.pos.distance(eye)<range||o.last.distance(eye)<range)&&(!heal||hp<maxHP())){
+      o.magnet=true
+      o.timer=0
+      o.goal.copy(o.pos)
+    }
+  }
+  if(o.magnet){
+    o.timer+=dt
+    const t=clamp(o.timer/.29)
+    const target=add(add(eye,aim,.16),n,-.31)
+    o.pos.lerp(o.goal,target,t*t).addScaled(o.n,(slow?.14:.58)*Math.sin(t*Math.PI))
+    if(!slow&&t<.91)spark(o.pos,add(o.pos,o.n,.1),"#7ddaff","•",.135)
+    const size=1-.86*t*t
+    o.e.setLocalScale((heal?1:.133)*size,(heal?1:.179)*size,(heal?1:.133)*size)
+    if(t>=1){
+      if(heal)hp=Math.min(maxHP(),hp+20)
+      else earn(o.i)
+      o.kill()
+      return
+    }
+  }
+  if(!slow)o.e.rotateLocal(0,dt*(o.magnet?600:122),0)
+  o.e.setPosition(o.pos)
 }
 const warningArcs: {
   dir: Vec;
@@ -523,6 +573,7 @@ function damage(
   contact?: Vec,
   counter = false,
   slot = -1,
+  shard = -1,
 ) {
   if (!isFinite(o.hp) || o.hp <= 0) return;
   const power = d,
@@ -572,12 +623,24 @@ function damage(
     hit = 0.12;
   }
   const previous = o.hp;
+  const strike=o.deposit?.hit(shard,d)
+  if(strike){
+    if(!strike.damage)return
+    d=strike.damage
+  }
   o.trailHP = trail(o);
   o.lastDamage = elapsed;
   o.hp -= d;
   const prior = impactsThisTick.get(o);
-  if (o.t === "ore")
-    fractureOre(o, previous, contact ?? o.pos, eye, right, !prior);
+  if(strike&&o.deposit){
+    if(o.hp<1e-6)o.hp=0
+    fractureOre(o,previous,contact??o.pos,eye,right,!prior,strike.broken)
+    const total=o.deposit.payout??=Math.round([16,29,48][o.i]*(1+rank[10]*.15))
+    for(const id of strike.broken){
+      const origin=o.e.getWorldTransform().transformPoint(shardTips[id])
+      drop(o,o.deposit.value(id,total),false,origin)
+    }
+  }
   if (prior) {
     prior.sum += d;
     if (prior.label) {
@@ -663,7 +726,7 @@ function damage(
     if (mined === 1 && !slide) pip(dashing > 0 ? "dash" : "mine");
     link();
     w.alarm += [6, 9, 14][o.i];
-    drop(o, Math.round([16, 29, 48][o.i] * (1 + rank[10] * 0.15)));
+
     if (mined == 1 && w.id == 0) {
       spawn("00", false, true);
       say(
@@ -745,6 +808,7 @@ function capCenter(o: Item) {
 function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
   let slot = -1,
     dist = range,
+    shard=-1,
     obj: Item | undefined;
   for (let o of w.items) {
     if (
@@ -759,6 +823,14 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
     )
       continue;
     let t = sphere(a, d, o.pos, o.rad);
+    let facet=-1
+    if(o.deposit){
+      if(sphere(a,d,o.pos,1.67)>=dist)continue
+      const inv=new pc.Mat4().invert(o.e.getWorldTransform())
+      const hit=o.deposit.trace(inv.transformPoint(a),inv.transformVector(d))
+      t=hit.distance
+      facet=hit.index
+    }
     if (o.t === "trunk") {
       // Intersect the finite stem along the local surface normal.
       const rel = sub(a, o.e.getPosition()),
@@ -809,6 +881,7 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
       }
     }
     if (t < dist) {
+      shard=facet
       slot = plate;
       dist = t;
       obj = o;
@@ -823,7 +896,7 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
         break;
       }
     }
-  return { obj, p: add(a, d, dist), dist, slot: obj ? slot : -1 };
+  return { obj, p: add(a, d, dist), dist, slot: obj ? slot : -1,shard:obj?shard:-1 };
 }
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
@@ -899,6 +972,29 @@ function shatterPulse(ore: Item, targets: Item[]) {
   }
   return caught;
 }
+// A beam aimed through a gap may resume the closest visible face of
+// that deposit. Ordinary shots use only exact triangle intersections.
+function beamRay(range=9){
+  const direct=ray(eye,aim,range)
+  if(!mine||direct.obj?.deposit)return direct
+  let o:Item|undefined,limit=Math.min(9,direct.dist)
+  for(const candidate of w.items){
+    if(!candidate.deposit||candidate.hp<=0)continue
+    const t=sphere(eye,aim,candidate.pos,.9)
+    if(t<limit){limit=t;o=candidate}
+  }
+  if(!o?.deposit)return direct
+  const matrix=o.e.getWorldTransform()
+  let best=direct,alignment=-1
+  for(let i=0;i<shardTips.length;i++){
+    if(!o.deposit.health[i])continue
+    const direction=unit(sub(matrix.transformPoint(shardTips[i]),eye))
+    if(aim.dot(direction)<=alignment)continue
+    const candidate=ray(eye,direction,9)
+    if(candidate.obj===o){best=candidate;alignment=aim.dot(direction)}
+  }
+  return best
+}
 function shoot() {
   const tap = cut;
   cut = undefined;
@@ -933,7 +1029,8 @@ function shoot() {
   if (mine) {
     if (laser <= 0) {
       laser = drive.active ? 0.05 : 0.1;
-      let { obj, p, slot } = ray(eye, aim, 9);
+      const {obj,p,slot,shard}=beamRay()
+
       spark(muzzle, p, "#43ffee");
       playCue("mine", 0.21);
       if (obj)
@@ -943,7 +1040,7 @@ function shoot() {
           false,
           p,
           false,
-          slot,
+          slot,shard,
         );
     }
     return;
@@ -969,7 +1066,7 @@ function shoot() {
     let d = unit(
       add(add(aim, right, s * Math.sin(a)), cross(right, aim), s * Math.cos(a)),
     );
-    let { obj, p, dist, slot } = ray(eye, d, [45, 20, 28][gun]);
+    let { obj, p, dist, slot, shard } = ray(eye, d, [45, 20, 28][gun]);
     spark(
       muzzle,
       p,
@@ -1001,7 +1098,7 @@ function shoot() {
         sub(p, obj.pos).dot(obj.n) > 0.44 * obj.rad,
       p,
       false,
-      slot,
+      slot,shard,
     );
     if (gun == 2 && obj.t == "enemy") {
       let left = 2;
@@ -1501,26 +1598,7 @@ function updateItems(dt: number) {
       }
       if (r > 11) o.kill();
     }
-    if (o.t == "loot" || o.t == "heal") {
-      let heal = o.t == "heal";
-      if (
-        !o.magnet &&
-        o.pos.distance(eye) <
-          (drive.active && !heal ? 17 : 4.5 + 2 * rank[9]) &&
-        (!heal || hp < maxHP())
-      )
-        o.magnet = true;
-      if (o.magnet) {
-        o.pos.lerp(o.pos, eye, dt * 12);
-        o.e.setPosition(o.pos);
-        if (o.pos.distance(eye) < 0.46) {
-          if (heal) hp = Math.min(maxHP(), hp + 20);
-          else earn(o.i);
-          o.kill();
-        }
-      } else
-        o.place(0.62 + Math.sin(o.age * 4) * 0.13 + Math.max(0, 1 - o.age * 2));
-    }
+    if(o.t==="loot"||o.t==="heal")tickPickup(o,dt)
     if (o.t == "heart") {
       let s = 1 + 0.064 * Math.sin(elapsed * 4);
       o.e.setLocalScale(s, s, s);
@@ -1840,6 +1918,9 @@ let slide = 0,
   pulseCenter = up.clone();
 const slamRing = new Ripple(0x48fff0),
   cutRing = new Ripple(0xffbc3d);
+function pulseDust(pos:Vec,normal:Vec,kind:Parameters<typeof scatter>[2]){
+  if(!opt["Reduced motion"])scatter(pos,normal,kind,forward,right,vel,opt.Quality)
+}
 function resetMoves() {
   slamRing.clear();
   cutRing.clear();
@@ -1872,6 +1953,7 @@ function trick() {
       : forward;
   vel = mul(direction, Math.max(vel.length(), 15.6 * (1 + 0.1 * rank[6])));
   slide = 0.68;
+  pulseDust(w.point(n),n,"slide")
   slideWait = 1.12;
   dashing = 0;
   rebound = 0;
@@ -2120,6 +2202,8 @@ function tick(dt: number) {
   jump -= dt;
   impactsThisTick.clear();
   tickImpacts(dt);
+  if(opt["Reduced motion"])clearDust()
+  else tickDust(dt)
   weakHit -= dt;
   hit -= dt;
   burst -= dt;
@@ -2171,6 +2255,7 @@ function tick(dt: number) {
       slide = 0;
     }
     rebound = jump = 0;
+    pulseDust(w.point(n),n,"jump")
     playCue("jump", 0.6, 0, carry ? 1.35 : 1);
   }
   low += clamp((slide ? 1 : 0) - low, -dt * 8, dt * 9);
@@ -2199,7 +2284,12 @@ function tick(dt: number) {
   if (!alt) {
     carry = false;
     airDash = false;
-    if (vy < -4) landing = 0.26;
+    if (vy < -4){
+      landing=.26
+      pulseDust(w.point(n),n,slammed?"slam":"land")
+    }
+    if(vel.length()>6&&footstep(vel.length()*dt,slide>0))
+      pulseDust(w.point(n),n,slide?"slide":"run")
     vy = 0;
     stride += vel.length() * dt * 1.45;
   }
@@ -2317,6 +2407,7 @@ let actions: (() => void)[] = [],
 function clear() {
   pad.clear();
   keys.clear();
+
   fire = mine = trigger = false;
   cut = undefined;
   spaceTime = 0;
@@ -3378,7 +3469,7 @@ function mouseDown(button: number) {
     if (button == 0) {
       if (mine) {
         if (!hold && !flight && !cut) {
-          const { obj, p } = ray(eye, aim, 9);
+          const { obj, p } = beamRay();
           if (obj?.t === "ore") cut = { ore: obj, point: p };
         }
         return;
@@ -3397,7 +3488,7 @@ function mouseUp(button: number) {
     fire = false;
     if (reload || mine || flight) trigger = false;
   }
-  if (button == 2) mine = false;
+  if (button == 2){mine=false}
 }
 canvas.onwheel = (e) => {
   if (state == "play") {
@@ -3802,6 +3893,7 @@ function draw() {
   if (!flight) {
     drawRoute();
   }
+  if(!flight)drawDust(ctx,eye,aim,project)
   if (!flight) drawImpacts(ctx, eye, aim, project);
   for (let a of particles) {
     if (sub(a.a, eye).dot(aim) < 0) continue;
@@ -3845,7 +3937,13 @@ function draw() {
     for (let a of w.items) {
       if (a.n.dot(n) < 0.83 || a.pos.distance(eye) < 1.2) continue;
       if (a.t == "trunk") halo(w.point(a.n, a.rad * 9), a.rad * 4, "#ff471961");
-      if (a.t == "ore") halo(a.pos, 1.22, "#00dbff4a");
+      if(a.deposit||a.t==="heal"||a.t==="loot" ){
+        const delta=sub(a.pos,eye),d=delta.length()
+        if(delta.dot(aim)>0&&d<18&&ray(eye,unit(delta),d,true).dist>=d-.08){
+          halo(a.pos,a.deposit?1.36:.54,a.deposit?"#266cff45":"#247aff77")
+          if(!opt["Reduced motion"])sparkle(ctx,a.pos,a.n,a.deposit?1:.27,elapsed,project)
+        }
+      }
       if (a.t == "heart" || a.t == "tendril") halo(a.pos, 2, "#ff174559");
       if (a.t === "crown" && a.e.enabled) halo(a.pos, 0.94, "#ffad3090");
       if (a.t == "enemy" && a.wind > 0) halo(a.pos, 1, "#ff300063");
@@ -3950,7 +4048,7 @@ function draw() {
       if (!a && w.list("terminal")[0])
         marker(w.list("terminal")[0], "Station", "#62fff9");
     }
-    let { obj, dist, slot } = ray(eye, aim, 45);
+    let { obj, dist, slot, shard } = beamRay(45);
     if (obj && isFinite(obj.hp)) {
       let enemy = obj.t === "enemy",
         ore = obj.t === "ore",
@@ -3991,6 +4089,10 @@ function draw() {
               ? "#51faff"
               : "#ff6487";
       let value = Math.ceil(obj.hp) + " / " + obj.max;
+      if(shard>=0&&obj.deposit){
+        const remaining=Math.ceil(obj.deposit.health[shard])
+        value=(shard?"Shard ":"Core ")+remaining+"  ·  "+value
+      }
       ctx.save();
       ctx.font = "500 13px Space Grotesk";
       ctx.textAlign = "left";
@@ -4740,6 +4842,8 @@ function render(dt: number) {
           "rock",
           "trunk",
           "ore",
+          "loot",
+          "heal",
           "heart",
           "enemy",
           "tendril",
@@ -4755,9 +4859,9 @@ function render(dt: number) {
       ...impactLights(),
       ...lights.map((a) => ({
         p: a.t == "trunk" ? w.point(a.n, a.rad * 7) : a.pos,
-        r: a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
+        r: a.t==="loot"||a.t==="heal"?0:a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
         c:
-          a.t == "rock"
+          a.t==="loot"||a.t==="heal"?[.01,.16,.72]:a.t == "rock"
             ? [0, 0, 0]
             : a.t == "trunk"
               ? [2.22, 0.29, 0.065]
@@ -5028,6 +5132,9 @@ if (import.meta.env.DEV && location.search == "?qa") {
           vy,
           effects: impactCounts(),
           chips: chipCount(),
+          dust:dustCount(),
+          shards:w.list("ore")[0]?.deposit?.health,
+          pickups:w.list("loot").map(o=>[o.i,o.groundedAt,o.magnet,o.age,o.pos.distance(eye)]),
           recentHit: warningArcs.at(-1),
           ammo: ammo[gun],
           reload,
@@ -5336,6 +5443,36 @@ if (import.meta.env.DEV && location.search == "?qa") {
           for (let i = 0; i < Number(action); i++) step();
         }
         app.renderNextFrame = true;
+      }
+      if(cmd==="dustLane"){
+        app.timeScale=0
+        forward=right.clone()
+        pitch=-.25
+        view()
+      }
+      if(cmd==="pluck"){
+        app.timeScale=0
+        const ore=w.list("ore")[0]
+        const index=shardTips.findIndex((tip,j)=>{
+          if(!j)return false
+          point(ore.e.getWorldTransform().transformPoint(tip))
+          const hit=ray(eye,aim,9)
+          return hit.obj===ore&&hit.shard===j
+        })
+        check(index>0,"visible side shard")
+        mine=true
+        step()
+        mine=false
+        check(ore.deposit!.health[index]===0&&ore.hp===38,"targeted shard")
+        check(ray(eye,aim,9).shard!==index,"empty space")
+        check(ore.deposit!.health.filter(h=>h===0).length===1,"adjacent crystals")
+      }
+      if(cmd==="drill"){
+        app.timeScale=0
+        mine=true
+        for(let i=0;i<100&&!mined;i++)step()
+        mine=false
+        check(mined===1,"initial sightline")
       }
       if (cmd === "mineFrame") {
         app.timeScale = 0;

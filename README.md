@@ -1,8 +1,14 @@
-# SPOREFALL · 0.33.0
+# SPOREFALL · 0.34.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Crystal mining
+
+Aim at a single prism to damage just that crystal. Hold the beam over a gap to continue along the seam. The small number shows the remaining strength of the core or side crystal, and the bar tracks the whole deposit for clean cuts. A slide or clean cut can still smash the entire cluster.
+
+Blue pickups bounce on the local surface before flying to you within magnet range. The archive and contract credit a deposit once, when the last crystal breaks. Reduced motion suppresses dust, twinkles and pickup trails.
 
 ## Living crust
 

@@ -32,12 +32,13 @@ jobs:
           SHOTS="specimen-side specimen-top specimen-gills specimen-player specimen-plain specimen-side-1 specimen-side-2 specimen-side-3 specimen-side-4" node gallery.mjs showcase
           mkdir -p evidence
           node gems.mjs
+          node shard-check.mjs
           mkdir -p release/mining
           cp evidence/{chip,fracture}.jpg release/mining/
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" 490a1da
+          git worktree add --detach "$RUNNER_TEMP/base" a8a25d3
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow

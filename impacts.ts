@@ -1,7 +1,7 @@
 import { shoulder } from "./armour.ts";
 import { add, sub, mul, cross, unit, v, tau, type Vec } from "./art";
 import { segments, stageAt, mineralColors } from "./fracture.ts";
-import { cachedMesh, make, type Item } from "./world";
+import { make, type Item } from "./world";
 import { playCue, prefs } from "./audio";
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -78,20 +78,17 @@ export function fractureOre(
   eye: Vec,
   right: Vec,
   first: boolean,
+  pieces: number[],
 ) {
   const from = stageAt(previous, o.max),
     to = stageAt(o.hp, o.max);
   const broken = to === 5;
   const color = "#" + mineralColors[o.i].toString(16);
-  if (!broken) {
-    const mesh = o.e.render!.meshInstances[0];
-    if (from !== to) mesh.mesh = cachedMesh("ore", o.i + 3 * to);
-    mesh.setParameter("fracture", 1 - o.hp / o.max);
-  }
-  if (first || broken) {
+  const split=pieces.length>0
+  if (first || split) {
     playCue(
-      broken ? "fracture" : "crystal",
-      broken ? 0.88 : 0.28,
+      split ? "fracture" : "crystal",
+      broken ? 0.88 : split ? .52 : 0.28,
       unit(sub(o.pos, eye)).dot(right),
       1 + 0.055 * to + 0.065 * o.i,
     );
@@ -99,7 +96,7 @@ export function fractureOre(
       spray(broken ? o.pos : contact, o.n, color, 0.34);
     else {
       const count =
-        (broken ? 48 : from === to ? 6 : 12) / (prefs.Quality === 0 ? 2 : 1);
+        (broken ? 68 : split ? 24 : from === to ? 10 : 16) / (prefs.Quality === 0 ? 2 : 1);
       const vel = Array.from({ length: count }, (_, i) => {
         const angle = i * 2.4 + Math.random() * 0.35;
         const out = add(
@@ -120,16 +117,16 @@ export function fractureOre(
         n: o.n,
         color,
         age: 0,
-        scale: broken ? 1.5 : 0.38,
+        scale: broken ? 1.5 : split ? .78 : .38,
         vel,
         prism: broken ? "break" : "strike",
       });
     }
   }
-  if (from === to || prefs["Reduced motion"]) return;
+  if (!split || prefs["Reduced motion"]) return;
   const rotation = o.e.getRotation();
   for (const [index, part] of segments.entries()) {
-    if (part.stage <= from || part.stage > to) continue;
+    if (!pieces.includes(part.shard)) continue;
     if (chips.length >= 48) chips.shift()!.e.destroy();
     const e = make("chip", index * 3 + o.i, o.w.root);
     const pivot = rotation.transformVector(
@@ -154,7 +151,7 @@ export function fractureOre(
         1.6 + Math.random() * 3.25,
       ),
       age: 0,
-      life: 0.72 + Math.random() * 0.38,
+      life: 1.17 + Math.random() * 0.11,
       spin: (index % 2 ? -1 : 1) * (200 + Math.random() * 330),
       bounced: false,
     });
