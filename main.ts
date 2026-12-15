@@ -494,8 +494,11 @@ function tickPickup(o:Item,dt:number){
         if(!slow)pulseDust(o.pos,o.n,"tap")
       }
     }
-    if(o.groundedAt>=0&&o.age-o.groundedAt>.18&&o.age>.54&&
-       (o.pos.distance(eye)<range||o.last.distance(eye)<range)&&(!heal||hp<maxHP())){
+    // A fast slide can carry the player away before the first bounce.
+    if(!heal||hp<maxHP()){
+      if(o.pos.distance(eye)<range||o.last.distance(eye)<range)o.inReach=true
+    }else o.inReach=false
+    if(o.inReach&&o.groundedAt>=0&&o.age-o.groundedAt>.18&&o.age>.54){
       o.magnet=true
       o.timer=0
       o.goal.copy(o.pos)
@@ -1821,7 +1824,7 @@ function launch(i: number) {
   particles = [];
   bonusTime = 0;
   for (let a of w.items)
-    if (a.hp > 0 && a.magnet) {
+    if (a.hp > 0 && (a.magnet||a.inReach)) {
       if (a.t == "loot") earn(a.i);
       else hp = Math.min(maxHP(), hp + 20);
       a.kill();

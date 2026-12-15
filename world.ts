@@ -82,6 +82,7 @@ export class Item {
   stage = 0;
   scale = 1;
   deposit?: Deposit
+  inReach = false
   groundedAt = -1
   magnet = false;
   mult = 1;

@@ -14,17 +14,17 @@ export function scatter(p:Vec,normal:Vec,kind:Kind,forward:Vec,right:Vec,velocit
  for(let i=0;i<Math.ceil(count*[.54,.8,1,1.25][quality]);i++){
    const side=(i%2?1:-1)
    const kick=kind==="jump"
-   const lead=tap?.1:moving?.88:kick?1:.65
+   const lead=tap?.1:moving?1.03:kick?1.24:.7
    const out=add(mul(forward,lead+Math.random()*.38),right,side*(.34+Math.random()*.44))
    const start=add(add(p,out,tap?.09:.53+Math.random()*.45),normal,.06)
    // The leading fan carries boot velocity so it rises into peripheral
    // vision. Keep the larger, slow rolling clouds near the ground.
    const speed=mul(out,(moving?6.3:kick?9:6)*strength)
-   speed.addScaled(normal,(kick?6.8:kind==="slide"?1.45:3.3)*strength+Math.random()*2.6*strength)
+   speed.addScaled(normal,(kick?8.3:kind==="slide"?1.6:3.8)*strength+Math.random()*2.6*strength)
    if(!tap)speed.addScaled(velocity,1.12)
    if(motes.length>=cap)motes.shift()
    motes.push({p:start,velocity:speed,normal,age:0,life:(.26+Math.random()*.29)*Math.min(1,strength+.38),
-     r:strength*(.09+Math.random()*.185),stone:i%2===0})
+     r:strength*(.09+Math.random()*.185),stone:i%4<2})
  }
 }
 export function footstep(distance:number,slide:boolean){
