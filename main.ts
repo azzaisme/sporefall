@@ -2829,7 +2829,7 @@ function apply() {
     opt.FOV,
     opt["Adaptive resolution"],
     opt["Sun shafts"],
-    opt["FPS overlay"],
+    opt.Bloom,opt.Flashes,opt["FPS overlay"],
   ].join("/");
   if (config !== samplingSettings) benchmark.clear();
   samplingSettings = config;
@@ -3754,7 +3754,7 @@ function draw() {
     }
     ctx.restore();
   }
-  if (flash > 0 && !opt["Reduced motion"]) {
+  if (flash > 0 && opt.Flashes && !opt["Reduced motion"]) {
     let g = ctx.createRadialGradient(x, y, H * 0.28, x, y, W * 0.58);
     g.addColorStop(0, "transparent");
     g.addColorStop(
@@ -4079,7 +4079,7 @@ function draw() {
       ctx.fillRect(x - 1, y + i * 10 - 3, 2, 6);
     }
     ctx.fillRect(x - 1, y - 1, 2, 2);
-    if (burst > 0 && !opt["Reduced motion"]) {
+    if (burst > 0 && opt.Flashes && !opt["Reduced motion"]) {
       const tip = project(
         models[gun].getWorldTransform().transformPoint(v(0, 0.016, -0.923)),
       );
@@ -4222,7 +4222,7 @@ function draw() {
       ? '<div class="relay">◇ ' + relayLabel(w.id) + "</div>"
       : "") +
     "</aside>" +
-    '<div class="threat">' +
+    '<div class="threat" data-tier="'+tier+'">' +
     spore +
     "<div>FUNGAL HOSTILITY" +
     bar(
@@ -4468,6 +4468,7 @@ let optics: Optics;
 let acc = 0;
 function render(dt: number) {
   optics.sunlight.enabled = paused && opt["Sun shafts"] && state !== "descent";
+  optics.bloom=opt.Bloom;
   optics.time = opt["Reduced motion"] ? 0 : elapsed;
   let active = state == "play",
     intro = state === "opening",
@@ -4662,7 +4663,7 @@ function render(dt: number) {
     opt["Reduced motion"],
   );
   const center = cam.getPosition();
-  for (const world of worlds) world.show(center);
+  for (const world of worlds) world.show(center,opt.Quality);
   const lights = w.items
     .filter(
       (a) =>
@@ -4700,11 +4701,11 @@ function render(dt: number) {
       })),
     ],
     add(add(eye, aim, 1.12), right, 0.16),
-    active && burst > 0 && !opt["Reduced motion"] ? 0.69 : 0,
+    active && burst > 0 && opt.Flashes && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
     ammo[gun],
     intro && filmTime < 4 ? worlds[6].c : w.c,
-    opt.Quality,
+    opt.Quality,tier,
   );
   if (state == "play") draw();
 }
@@ -5016,6 +5017,9 @@ if (import.meta.env.DEV && location.search == "?qa") {
         for (let k = 0; k < 240 && flight; k++) step();
         check(w.id == id, "travel");
       }
+      if(cmd==="resources")return {entities:root.find(()=>true).length,memory:{...(app.stats as unknown as {vram:Record<string,number>}).vram}}
+      if(cmd.startsWith("preset:")){opt.Quality=Number(cmd.slice(7));apply();return}
+      if(cmd==="advance"){for(let j=0;j<30;j++)step();return}
       if(cmd.startsWith("photo-")){
         app.timeScale=0
         const viewName=cmd.slice(6)
@@ -5035,6 +5039,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         if(viewName==="pad")point(w.list("pad")[0].pos)
         if(viewName==="swarm"){w=worlds[6];land();tier=3;for(let j=0;j<14;j++)new Item(w,"enemy",unit(v(5*Math.sin(j*2.4),w.r,-4-j*.55)),j===13?4:j%4)}
         opt["Sun shafts"]=viewName!=="plain"
+        opt.Bloom=viewName!=="plain"&&viewName!=="nobloom"
         Object.assign(optics,{film:viewName==="neutral"?0:1,ao:viewName!=="noao",bloom:viewName!=="plain"&&viewName!=="nobloom"})
         view();if(viewName==="surface"&&elapsed<1)for(let i=0;i<420;i++){step();radioTick(1/60,true)}
         app.renderNextFrame=true;return

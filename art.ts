@@ -26,6 +26,9 @@ export const colors = [
     0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,
   ],
   caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c];
+import {strataMap,skyProbe} from "./strata"
+let gear:pc.ShaderMaterial,scatter:pc.ShaderMaterial,crossing:pc.ShaderMaterial
+export function lodMaterial(blend:boolean){return blend?crossing:mat}
 let shared: pc.ShaderMaterial[];
 let app: pc.Application,
   mat: pc.ShaderMaterial,
@@ -44,6 +47,9 @@ export function init(a: pc.Application) {
       aNormal: pc.SEMANTIC_NORMAL,
     },
     vertexGLSL: `
+ #ifdef SCATTER
+ attribute vec4 colA,colB,colC,colD;
+ #endif
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
  uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
  varying vec3 n,p; varying vec4 c; varying vec3 local;
@@ -53,6 +59,7 @@ export function init(a: pc.Application) {
  // vertices together before rasterisation, keeping the solid scenery.
  if(surface.x==8.||surface.x==6.){gl_Position=vec4(2.,2.,2.,1.);return;}
  #endif
+ if(surface.x==-2.)local.xz*=1.+.041*sin(crawl*.18+local.y*1.8);
  if(surface.x==35.)local.y+=min(0.,local.y)*(.21*sin(crawl*1.9+local.x));
  if(surface.x==7.){
  float lift=smoothstep(.4,2.8,local.y);
@@ -96,13 +103,23 @@ export function init(a: pc.Application) {
  local.z+=pose.x*.12;
  }
  #endif
- p=(matrix_model*vec4(local,1.)).xyz;n=normalize(mat3(matrix_model)*aNormal);c=aColor;
+ #ifdef SCATTER
+ mat4 transform=mat4(colA,colB,colC,colD);
+ #else
+ mat4 transform=matrix_model;
+ #endif
+ p=(transform*vec4(local,1.)).xyz;n=normalize(mat3(transform)*aNormal);c=aColor;
+ c.rgb=mix(c.rgb/12.92,pow((c.rgb+.055)/1.055,vec3(2.4)),step(.04045,c.rgb));
  // The integer above 35 is the guide arrow index along the geodesic.
  if(surface.x>=36.){
    float pulse=max(0.,cos((surface.x-36.)*.88-crawl*.42));
    c.rgb=mix(c.rgb,vec3(1.,.92,.49),pulse*pulse*pulse*pulse);
  }
- c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);}`,
+ c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);
+ #ifdef EQUIPMENT
+ gl_Position.z=gl_Position.z*.25-gl_Position.w*.75;
+ #endif
+ }`,
     // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
  #ifdef SOLAR_PASS
@@ -111,56 +128,87 @@ export function init(a: pc.Application) {
  varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
  uniform float crawl;uniform vec2 plateWear;uniform float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
+ uniform samplerCube reflections;
+ uniform float pressure,lodFade,tierDetail;
+ uniform sampler2D faults,shadowTile;uniform vec4 bakedCenter;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
  uniform vec4 flare;uniform vec3 planet;
  void main(){
+ #if defined(DISTANT) || defined(CROSSING)
+ if(lodFade!=0.){
+  float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+  if(lodFade>0.?threshold<lodFade:threshold>=-lodFade)discard;
+ }
+ #endif
  vec3 eye=normalize(view_position-p);
  float dist=distance(view_position,p);
- vec3 light=normalize(vec3(.541,.32,-1.));
+ vec3 light=solarDir;
  vec3 w=n*n;w=w*w*abs(n);w/=max(.001,w.x+w.y+w.z);
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
  bool ground=kind==8.;bool rock=kind==1.||ground;
- bool organic=kind==2.;
+ bool organic=kind==2.||kind==9.||kind==18.||kind==19.;
  float scale=alloy?1.25:.14;
- vec3 t=local*scale;
+ vec3 coord=p-(bakedCenter.w>.5?bakedCenter.xyz:planet);
+ #ifdef DISTANT
+ coord=local;
+ #endif
+ vec3 t=rock?coord*scale:local*scale;
  vec3 tex=texture2D(grit,t.yz).rgb*w.x+texture2D(grit,t.xz).rgb*w.y+texture2D(grit,t.xy).rgb*w.z;
  vec3 dust=texture2D(grit,t.xz*5.6+t.y*.71).rgb;
  float strata=smoothstep(.09,.59,tex.r*.78+tex.b*.22);
  vec3 N=normalize(n+(tex-.5)*(rock?.62:alloy?.078:.15)+(dust-.5)*.11);
+ float cavity=1.,bed=.5,oxide=0.,vein=0.,fine=.5;
+ if(rock){
+ vec3 pos=coord*.185;
+ #ifdef SCATTER
+ pos=local*.143+vec3(.29,.12,.44);
+ #endif
+ vec4 A=texture2D(faults,pos.zy),B=texture2D(faults,pos.xz),C=texture2D(faults,pos.xy);
+ vec4 layer=A*w.x+B*w.y+C*w.z;
+ vec3 slope=vec3(0.,A.g-.5,A.r-.5)*w.x+vec3(B.r-.5,0.,B.g-.5)*w.y+vec3(C.rg-.5,0.)*w.z;
+ if(tierDetail>1.5&&dist<17.){
+ vec3 q=pos*4.31;
+ vec4 a=texture2D(faults,q.zy),b=texture2D(faults,q.xz),f=texture2D(faults,q.xy);
+ float nearDetail=1.-smoothstep(6.,17.,dist);
+ slope+=(vec3(0.,a.g-.5,a.r-.5)*w.x+vec3(b.r-.5,0.,b.g-.5)*w.y+vec3(f.rg-.5,0.)*w.z)*.44*nearDetail;
+ fine=mix(.5,dot(vec3(a.a,b.a,f.a),w),nearDetail);
+ layer.b*=mix(1.,dot(vec3(a.b,b.b,f.b),w),nearDetail*.62);
+ }
+ N=normalize(n+.84*(slope-n*dot(n,slope))+(tex-.5)*.09);
+ cavity=.25+.75*layer.b;bed=layer.a;
+ float patchiness=.47+.23*sin(coord.x*.96+sin(coord.z*1.3))+.16*sin(coord.z*1.84+coord.y*2.1)+.28*(bed-.5)+.29*(tex.r-.5);
+ oxide=smoothstep(.54,.74,patchiness);vein=smoothstep(.67,.82,bed+.16*(fine-.5));
+ }
  float d=max(0.,dot(N,light)),rim=pow(1.-clamp(abs(dot(N,eye)),0.,1.),3.);
  float gloss=pow(max(0.,dot(N,normalize(eye+light))),alloy?39.:organic?34.:16.);
  #ifdef CRYSTAL
- float opacity=.52;
- vec3 result=vec3(0.);
+ vec3 result=c.rgb*.16;
  if(kind==4.){
- float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
- float core=clamp(surface.y*.56+.2+.38*sin(local.y*4.+dot(local,vec3(2.2,-.5,4.5)))+.24*tex.r,0.,1.);
- float edge=pow(max(0.,1.-abs(dot(n,eye))),2.);
- opacity=clamp(.225+.18*facet+.54*edge+.24*pow(surface.y,5.)+.085*fracture,.22,.94);
- float sparks=step(.988,dust.b)*smoothstep(.43,.8,tex.r);
- vec3 deep=c.g>c.r?vec3(.08,.036,.38):vec3(.64,.12,.04);
- // Internal bands shift in opposite directions on adjacent facets.
  vec3 refracted=refract(-eye,n,.69);
- vec3 inside=local+refracted*(.32+.23*facet);
- float band=abs(fract(dot(inside,vec3(.93,1.57,-.66))+.12*tex.r)-.5);
- float caustic=1.-smoothstep(.0,.047,band);
- vec3 glass=mix(deep,c.rgb,clamp(core*.52+facet*.26+.22*step(.48,band+facet*.36),0.,1.));
- opacity=max(opacity,.71*caustic);
- glass+=vec3(.06,.51,.46)*caustic*(.36+.64*edge);
- glass*=vec3(.46,1.06,1.12);
- float vein=abs(fract(local.y*2.3+tex.r*.68+local.x*1.5+.05*sin(local.z*34.))-.5);
- glass+=vec3(.26,.66,.72)*pow(max(0.,1.-vein*2.),16.)*(.2+facet*.7);
- glass+=vec3(.05,.37,.54)*smoothstep(.6,.96,tex.r+.15*dust.b);
- glass+=vec3(.42,.55,.72)*edge+pow(facet,6.)*.19+sparks*.76+gloss*.75;
- glass+=vec3(.28,.5,.45)*pow(abs(dot(refracted,light)),12.);
- glass+=mix(c.rgb,vec3(1.),.6)*pow(1.-abs(dot(eye,n)),4.)*.64;
- result=glass*(.76+facet*.47+.24*surface.y)+vec3(.24,.41,.49)*pow(surface.y,6.);
+ vec3 inside=local+refracted*.24;
+ float facet=.5+.5*dot(n,normalize(vec3(.87,.31,.29)));
+ float edge=pow(max(0.,1.-abs(dot(n,eye))),3.);
+ vec3 layers=texture2D(faults,inside.xy*.98+inside.z*.45).bgr;
+ float cut=abs(fract(dot(inside,vec3(.92,1.48,-.73))+.076*tex.r)-.5);
+ float seam=exp(-cut*88.);
+ float core=exp(-abs(dot(inside,vec3(1.,.113,.54)))*42.);
+ float speck=smoothstep(.81,.96,dust.b)*smoothstep(.56,.81,tex.r);
+ float windowBand=fract(inside.y*.81+inside.x*.42+.082*tex.r);
+ float depth=(.009+.19*pow(facet,4.)+.034*layers.g+.035*surface.y)*(.54+smoothstep(.39,.53,windowBand));
+ vec3 reflection=reflect(-eye,n);
+ float glint=pow(max(0.,dot(reflection,light)),32.);
+ result=mix(vec3(.008,.009,.08),c.rgb,depth)*(.14+1.02*layers.x)*(.36+1.24*layers.z);
+ result+=c.rgb*(core*1.35+seam*.34+speck*2.8+edge*.37);
+ result+=vec3(.01,.15,.33)*smoothstep(.18,.67,layers.z);
+ result+=vec3(.6,.9,1.)*pow(max(0.,1.-abs(windowBand-.48)*2.),90.)*(.24+edge);
+ result+=vec3(.12,.57,.86)*pow(layers.z,7.)+vec3(.69,.89,1.)*pow(abs(dot(refracted,light)),32.)*.55;
+ result+=vec3(.65,.83,1.)*(glint*2.5+pow(facet,12.)*.47+edge*.29);
+ result*=.36+.74*smoothstep(.0,.39,surface.y);
  }
- if(kind==5.)result=c.rgb*(.65+.65*tex.r)+vec3(.12,.19,.23)+gloss;
- if(kind==4.)result*=.6+.4*smoothstep(.0,.4,surface.y);
+ if(kind==5.)result=c.rgb*(.62+.72*tex.r)+gloss;
  if(kind==4. && fracture>0.){
  // Object-space branching seams stay attached as the camera moves.
  float seam=local.y+.31*local.x-.22*local.z+.065*abs(sin(local.x*14.+local.z*10.))+.028*abs(sin(local.z*35.-local.x*29.));
@@ -168,7 +216,7 @@ export function init(a: pc.Application) {
  float branch=abs(fract((local.x+.45*local.y+.13*sin(local.y*9.+local.z*3.))*2.2)-.5)*.45;
  float gap=min(distToCut,branch+.18*max(0.,distToCut-fracture*.16));
  float crack=1.-smoothstep(.005,.012+.012*fracture,gap);
- opacity=mix(opacity,.94,crack);
+
  result=mix(result,vec3(.016,.008,.09),crack);
  float pulse=.5+.5*sin(crawl*1.3-local.y*6.);
  result+=c.rgb*pow(fracture,2.)*(.4+.7*pulse)*exp(-gap*38.);
@@ -180,6 +228,13 @@ export function init(a: pc.Application) {
  float bounce=0.;float occ=1.;float contact=1.;vec3 radial=normalize(p-planet);
  vec3 lightPool=vec3(0.);
  #ifndef DISTANT
+ if(bakedCenter.w>0.&&tierDetail>.5&&dist<32.){
+ vec3 axis=normalize(cross(light,vec3(0.,1.,0.)));vec3 q=p-bakedCenter.xyz+n*.061;
+ vec2 uv=.5+vec2(dot(q,axis),dot(q,cross(axis,light)))/64.;
+ float depth=dot(q,light)+32.087;float mask=0.;
+ for(int j=0;j<4;j++){vec2 tap=vec2(j%2,j/2)-.5;float z=dot(texture2D(shadowTile,uv+tap/1024.).rg,vec2(63.75,.24902344));mask+=smoothstep(.0,.144,z-depth);}
+ occ*=1.-.189*mask*(1.-smoothstep(23.,32.,dist));
+ }
  if(ground && radial.y>.57){
   vec2 uv=(p.xz-planet.xz)/24.+.5;
   vec2 border=abs(uv-.5);
@@ -213,33 +268,84 @@ ${Array.from(
  }
  lightPool+=vec3(1.16,.214,.061)*bounce;
  #endif
- vec3 sky=vec3(.29,.265,.43);
- vec3 rimColor=vec3(.26,.08,.46)+sun*d*1.17;
- vec3 tone=c.rgb*(sky+vec3(1.26,.78,.56)*d*occ+lightPool)*grain;
- tone+=rose*pow(max(0.,dot(N,normalize(vec3(-.9,.18,-.5)))),3.)*(organic?.46:.16);
- tone+=vec3(.06,.14,.31)*pow(max(0.,dot(N,normalize(vec3(.68,.15,.7)))),4.);
- tone+=sun*gloss*(rock?.14+.66*dust.b:alloy?.92:.69)*occ+rim*rimColor*(rock?.41:.84);
- if(rock){
-  float wet=smoothstep(.39,.69,tex.r+.13*tex.b);
-  tone*=.52+.45*strata;
-  tone+=vec3(.34,.125,.056)*wet*occ*rim*max(.0,dot(-eye,light));
-  tone+=vec3(.13,.068,.22)*rim*strata;
-  tone+=pow(dust.b,9.)*d*.14*sun;
-  tone+=lightPool*(.046+.106*wet)*(.34+.66*grain);
-  tone+=sun*pow(gloss,2.)*wet*occ*.66;
+ float rough=rock?.68:organic?.34+.32*tex.r:.55;
+ float metal=0.,wear=0.;
+ if(alloy){
+ vec3 bevel=abs(normalize(n));
+ #ifdef EQUIPMENT
+ bevel=abs(normalize(cross(dFdx(local),dFdy(local))));
+ #endif
+ float roll=1.-max(bevel.x,max(bevel.y,bevel.z));
+ vec2 uv=local.zy+vec2(local.x*.61,local.x*.19);
+ vec4 scratches=texture2D(faults,uv*vec2(1.64,8.23));
+ float scratch=(1.-scratches.b)*smoothstep(.57,.85,tex.r);
+ wear=clamp(.6*scratch+smoothstep(.06,.29,roll)*smoothstep(.42,.76,tex.r),0.,1.);
+ metal=mix(c.r>c.b*1.55?.055:.63,.95,wear);
+ rough=clamp(.48+.21*(tex.r-.5)+.15*(scratches.a-.5)-.16*wear,.24,.68);
  }
- if(organic){tone+=vec3(.63,.11,.36)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.64;}
- if(alloy){tone+=vec3(.46,.54,.68)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.38; tone*=.84+.14*tex.r;}
- vec3 lit=c.rgb*(1.01+.18*beat)*(.8+tex.r*.35)+rim*.22;
+ vec3 base=c.rgb*grain;
+ if(alloy)base=mix(base,vec3(.32,.31,.29),wear*.72);
+ if(organic)base*=.72+.46*tex.r;
+ if(rock){
+ vec3 basalt=mix(vec3(.026,.023,.034),c.rgb,.33);
+ base=mix(basalt,vec3(.107,.083,.075),bed*.61);
+ base=mix(base,vec3(.137,.128,.154),vein*.62);
+ base=mix(base,vec3(.144,.028,.098),oxide*.8);
+ base=mix(base,vec3(.33,.103,.018),smoothstep(.64,.88,fine)*oxide*.84);
+ base*=cavity*(.5+.61*fine+.26*tex.r+.19*dust.r);
+ #ifdef SCATTER
+ base*=vec3(.73,.76,.87)*(.32+.68*smoothstep(-.018,.12,local.y));vein+=.14;
+ #endif
+ rough=mix(.86,.39,vein)*(.92+.13*fine);
+ }
+ float nv=max(.04,abs(dot(N,eye)));
+ vec3 H=normalize(light+eye);
+ float nh=max(0.,dot(N,H)),vh=max(0.,dot(eye,H));
+ float a2=rough*rough*rough*rough;
+ float den=nh*nh*(a2-1.)+1.;
+ float D=a2/(3.14159*den*den+.00001);
+ float k=(rough+1.)*(rough+1.)*.125;
+ vec3 f0=mix(vec3(.04),base,metal);
+ vec3 F=f0+(1.-f0)*pow(max(0.,1.-vh),5.);
+ vec3 spec=F*D/(4.*mix(nv,1.,k)*mix(d,1.,k));
+ vec3 R=reflect(-eye,N);
+ vec3 env=(tierDetail>.5?textureLod(reflections,R,rough*5.).rgb*4.:vec3(.08,.13,.22))+giantTint*.42*pow(max(0.,dot(R,giantDir)),4.);
+ vec3 sky=vec3(.37,.34,.52);
+ vec3 tone=base*(sky+lightPool*1.24)+((1.-F)*(1.-metal)*base*.3183+spec)*vec3(4.6,2.28,1.18)*d*occ;
+ tone+=env*(f0+(.38-f0)*rim)*(1.-rough*.55);
+ tone+=vec3(.18,.009,.062)*pow(max(0.,dot(N,normalize(vec3(-.9,.18,-.5)))),5.)*(organic?.8:.12);
+ tone+=rim*vec3(.059,.021,.105)*(.42+d);
+ if(rock)tone=(tone+lightPool*.018)*(.33+.67*cavity);
+ if(organic)tone+=vec3(.41,.032,.134)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.55;
+ if(alloy)tone+=vec3(.22,.29,.46)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.44;
+ vec3 lit=c.rgb*(1.53+.19*beat)*(.71+tex.r*.51)+rim*.038;
  vec3 result=mix(tone*contact,lit,c.a);
  if(kind==9.){
-  float folds=smoothstep(.33,.73,tex.r+.12*tex.g);
-  float gill=smoothstep(.42,.85,c.a);
-  vec3 tissue=mix(result*.63,result*1.14,folds);
-  tissue+=vec3(.87,.11,.34)*rim*(.7+.3*folds);
-  tissue+=vec3(.91,.36,.52)*pow(max(.0,dot(N,normalize(eye+light))),24.)*.63;
-  vec3 transmission=c.rgb*vec3(1.53,1.22,.77)*(.66+.46*folds)+vec3(.41,.085,.008)*rim;
+  float folds=smoothstep(.29,.81,tex.r+.07*tex.g);
+  float skin=texture2D(faults,local.xz*.83+local.y*.29).a;
+  folds*=.61+.69*skin;
+  float gill=smoothstep(.48,.97,c.a);
+  float wrap=clamp(.52-.48*dot(N,light),.0,1.);
+  vec3 tissue=result*(.28+.84*folds)+vec3(.27,.01,.06)*rim;
+  tissue+=vec3(.56,.22,.31)*gloss*(.2+folds);
+  tissue+=vec3(.54,.075,.12)*smoothstep(.77,.96,tex.r)*.31;
+  vec3 transmission=c.rgb*vec3(1.85,1.12,.6)*(.69+.53*folds)*(.62+.57*wrap+.14*beat)+vec3(.25,.026,.001)*rim;
   result=mix(tissue,transmission,gill);
+ }
+ if(kind==-4.){
+  float facing=.5+.5*dot(n,normalize(vec3(.83,.41,.56)));
+  result=c.rgb*(.09+.87*facing*facing)+vec3(.018,.09,.19)*rim;
+ }
+ if(kind==-3.){
+   float cylinder=atan(local.x,local.z);
+   float filament=pow(max(0.,sin(cylinder*16.+3.*sin(local.y*6.+crawl*.05))),14.);
+   result=c.rgb*(.08+filament*.33+tex.r*tex.r*.86+.46*rim)+vec3(.29,.49,.63)*gloss;
+ }
+ if(kind==-2.)result*=1.+.17*beat;
+ if(kind==0.&&surface.y>1.){
+   float t=fract(surface.y-crawl*(.004+.001*pressure));
+   float pulse=exp(-t*25.)*smoothstep(0.,.014,t);
+   result+=vec3(1.75,.044,.79)*pulse*(1.+pressure*.45);
  }
  if(kind>=20.&&kind<34.){
  int digit=int(kind>26.5?mod(rounds,10.):floor(rounds*.1));
@@ -272,24 +378,24 @@ ${Array.from(
  if(dist>7.){
   float sunward=max(.0,dot(-eye,light));sunward*=sunward;sunward*=sunward;sunward*=sunward;
   float mist=(dist-7.)/(dist+28.);
-  vec3 haze=vec3(.17,.126,.30)+vec3(.29,.12,.04)*sunward;
+  vec3 haze=vec3(.046,.021,.095)+vec3(.15,.046,.007)*sunward;
   result=mix(result,haze,.29*mist);
-  result+=vec3(.43,.10,.34)*rim*mist*.39;
+  result+=vec3(.11,.014,.069)*rim*mist*.39;
  }
  // Broad green bounce and a tighter reflection on edges facing the planet.
  float fill=max(0.,dot(N,giantDir)*.72+.28);
- result+=giantTint*(.017+.126*fill*fill+.17*rim*fill)*(.49+.51*c.rgb);
+ result+=giantTint*(.002+.026*fill*fill+.045*rim*fill)*(.49+.51*c.rgb);
  #ifdef CRYSTAL
- result+=giantTint*.34*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
- gl_FragColor=vec4(result,opacity);
+ result+=textureLod(reflections,reflect(-eye,n),1.).rgb*.63+giantTint*.18*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
+ gl_FragColor=vec4(result,1./(1.+dist*.15));
  #else
  // Compress reflected light and purple haze on backlit silhouettes.
  // Keep close equipment, terrain and emissive gameplay cues readable.
  #ifndef CREATURE
  if(kind==1. || kind==2.){
    float alignment=dot(-eye,solarDir);
-   float eclipse=smoothstep(.956,.989,alignment)*smoothstep(1.5,4.,dist);
-   result=mix(result,vec3(.047,.041,.055)+min(result,vec3(1.))*.053,eclipse);
+   float eclipse=smoothstep(.976,.995,alignment)*smoothstep(1.5,4.,dist);
+   result=mix(result,vec3(.0018,.0012,.0027)+min(result,vec3(1.))*.003,eclipse);
  }
  #endif
  gl_FragColor=vec4(result,1./(1.+dist*.15));
@@ -340,13 +446,15 @@ ${Array.from(
   creature.setDefine("CREATURE", true);
   crystal = new pc.ShaderMaterial(mat.shaderDesc!);
   crystal.setDefine("CRYSTAL", true);
-  crystal.blendType = pc.BLEND_NORMAL;
-  crystal.depthWrite = false;
-  // Preserve the opaque depth channel used by contact shading.
-  crystal.alphaWrite = false;
-  distant = new pc.ShaderMaterial(mat.shaderDesc!);
-  distant.setDefine("DISTANT", true);
-  shared = [creature, mat, crystal, distant];
+  crystal.depthWrite=true
+  distant=new pc.ShaderMaterial(mat.shaderDesc!);distant.setDefine("DISTANT",true)
+  gear=new pc.ShaderMaterial(mat.shaderDesc!);gear.setDefine("EQUIPMENT",true)
+  const faults=strataMap(a.graphicsDevice),probe=skyProbe(a.graphicsDevice)
+  crossing=new pc.ShaderMaterial(mat.shaderDesc!);crossing.setDefine("CROSSING",true)
+  scatter=new pc.ShaderMaterial({...mat.shaderDesc!,attributes:{...mat.shaderDesc!.attributes,colA:pc.SEMANTIC_ATTR11,colB:pc.SEMANTIC_ATTR12,colC:pc.SEMANTIC_ATTR14,colD:pc.SEMANTIC_ATTR15}})
+  scatter.setDefine("SCATTER",true)
+  shared=[crossing,scatter,gear,creature,mat,crystal,distant]
+  a.once("destroy",()=>{probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
   for (const mat of shared) {
     mat.setParameter("solarDir", [
       sunDirection.x,
@@ -359,7 +467,9 @@ ${Array.from(
     mat.setParameter("fracture", 0);
     mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
-    mat.setParameter("grit", texture);
+    mat.setParameter("grit", texture);mat.setParameter("reflections",probe)
+    mat.setParameter("faults",faults);mat.setParameter("lodFade",0)
+    mat.setParameter("shadowTile",texture);mat.setParameter("bakedCenter",[0,0,0,0]);
     mat.setParameter("contacts", texture);
     mat.cull = pc.CULLFACE_BACK;
     mat.setParameter("beat", 0);
@@ -398,7 +508,7 @@ export function illuminate(
   clock: number,
   rounds: number,
   center: Vec,
-  quality = 2,
+  quality = 2,pressure=0,
 ) {
   lamps.fill(0);
   glows.fill(0);
@@ -411,6 +521,7 @@ export function illuminate(
       "lightCount",
       Math.min(points.length, [4, 7, 10, 10][quality]),
     );
+    mat.setParameter("tierDetail",quality);mat.setParameter("pressure",pressure)
     mat.setParameter("planet", [center.x, center.y, center.z]);
     mat.setParameter("rounds", rounds);
     mat.setParameter("crawl", clock * 12);
@@ -430,6 +541,7 @@ export class Shape {
   private indices: number[] = [];
   kind = 0;
   uv: number[] = [];
+  link?:{a:Vec,b:Vec,start:number,end:number};
   // Rings share a continuous frame around each curved stem, spine and limb.
   sweep(
     points: Vec[],
@@ -489,16 +601,33 @@ export class Shape {
     }
     return this;
   }
+  meteor(o:Vec,r:number,h:number,col:number,id:number){
+    const variant=id%13
+    const spin=new pc.Quat().setFromEulerAngles(variant*37,variant*71,variant*53)
+    const point=(j:number,k:number)=>{
+      const a=j*tau/7,t=k*Math.PI/5
+      const notch=.95+.19*Math.cos(a*3+id+t)+.19*Math.sin(a*2-t*3+variant)
+      const y=Math.cos(t)*h
+      return add(o,spin.transformVector(v(r*Math.sin(t)*Math.cos(a)*notch+y*.28,y,r*Math.sin(t)*Math.sin(a)*(.75+.13*Math.cos(a*3+id)))))
+    }
+    for(let j=0;j<7;j++)for(let k=0;k<5;k++){
+      const a=point(j,k),b=point(j+1,k),c=point(j+1,k+1),d=point(j,k+1)
+      this.tri(a,b,c,sub(a,o),col,0,.92,undefined,true)
+      this.tri(a,c,d,sub(c,o),col,0,1,undefined,true)
+    }
+    if(r>.74){const a=variant*2.4;this.orb(add(o,v(Math.sin(a),.32,Math.cos(a)),r*.69),r*.37,h*.52,0x564341,0,5)}
+    return this
+  }
   boulder(o: Vec, r: number, height: number, col: number, seed: number) {
     let rings: Vec[][] = [];
     const cnt = 7;
     for (let k = 0; k < 4; k++) {
       let row: Vec[] = [];
       for (let j = 0; j < cnt; j++) {
-        let a = (j * tau) / cnt + 0.16 * k + seed,
+        let a = (j * tau) / cnt + 0.047 * k + seed,
           rr =
             r *
-            [0.81, 1, 0.78, 0.49][k] *
+            [.88,1,.94,.84][k] *
             (0.88 + 0.21 * Math.sin(seed * 12 + j * 21 + k * 0.47));
         row.push(
           add(
@@ -506,7 +635,7 @@ export class Shape {
             v(
               rr * Math.cos(a) - k * 0.065 * r,
               height *
-                ([-0.48, 0.18, 0.68, 0.91][k] +
+                ([-.94,.12,.71,.88][k] +
                   0.12 * Math.cos(a * 3.4 + seed) +
                   0.09 * Math.sin(a)),
               rr * Math.sin(a),
@@ -523,9 +652,9 @@ export class Shape {
           b = rings[k - 1][q],
           d = rings[k][j],
           e = rings[k][q];
-        this.tri(a, b, d, sub(a, o), col, 0, 0.45 + k * 0.16);
-        this.tri(b, d, e, sub(b, o), col, 0, 0.48 + k * 0.16);
-        if (k === 3) this.tri(d, e, add(o, up, height), up, col);
+        this.tri(a, b, d, sub(a, o), col, 0, 0.45 + k * 0.16,undefined,true);
+        this.tri(b, d, e, sub(b, o), col, 0, 0.48 + k * 0.16,undefined,true);
+        if (k === 3) this.tri(d, e, add(o, up, height), up, col,0,1,undefined,true);
       }
     return this;
   }
@@ -554,7 +683,7 @@ export class Shape {
         chunk = new Shape();
         this.chunks.set(key, chunk);
       }
-      chunk.kind = this.kind;
+      chunk.kind = this.kind;chunk.link=this.link;
       chunk.tri(a, b, c, out, color, light, k, normals, closed);
       return;
     }
@@ -571,7 +700,7 @@ export class Shape {
       green = Math.min(255, ((color >> 8) & 255) * k),
       blue = Math.min(255, (color & 255) * k);
     for (const t of [a, b, c]) {
-      this.uv.push(this.kind, Math.min(1, Math.max(0, t.y / 2.1)));
+      this.uv.push(this.kind, this.link?(t.distance(this.link.a)<t.distance(this.link.b)?this.link.start:this.link.end):Math.min(1, Math.max(0, t.y / 2.1)));
       this.p.push(t.x, t.y, t.z);
       const nn = normals ? normals[j++] : n;
       this.n.push(nn.x, nn.y, nn.z);
@@ -663,7 +792,7 @@ export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
     meshInstances: [
       new pc.MeshInstance(
         mesh,
-        type === "enemy"
+        type === "gun"?gear:type === "enemy"
           ? creature
           : type === "ore" || type === "chip"
             ? crystal
@@ -676,6 +805,14 @@ export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
   });
   return e;
 }
+export function cluster(mesh:pc.Mesh,parent:pc.Entity,matrices:number[],bounds:pc.BoundingBox){
+ const d=app.graphicsDevice,e=entity(mesh,parent,"distant")
+ const mi=e.render!.meshInstances[0];mi.material=scatter
+ const vb=new pc.VertexBuffer(d,pc.VertexFormat.getDefaultInstancingFormat(d),matrices.length/16,{data:new Float32Array(matrices).buffer})
+ mi.setInstancing(vb,true);mi.setCustomAabb(bounds)
+ e.once("destroy",()=>vb.destroy())
+ return mi
+}
 export function mushroom(
   g: Shape,
   o: Vec,
@@ -686,6 +823,8 @@ export function mushroom(
 ) {
   const x = unit(cross(u, Math.abs(u.x) > 0.9 ? Z : X)),
     z = cross(u, x);
+  const form=Math.abs(Math.floor(h*79+o.x*7+o.z*9))%5
+  const twist=form*1.257
   if (detail) {
     const old = g.kind;
     g.kind = 2;
@@ -694,7 +833,7 @@ export function mushroom(
         add(
           add(o, u, y * h),
           x,
-          h * (r * Math.cos(a) + 0.093 * Math.sin(y * 6 + 0.1)),
+          h * (r * Math.cos(a) + (0.055+.012*form) * Math.sin(y * 6 + 0.1)),
         ),
         z,
         h * (r * Math.sin(a) + y * 0.085),
@@ -708,20 +847,20 @@ export function mushroom(
       0.11,
     );
     g.kind = 9;
-    let m = 40;
+    let m = 36;
     for (let j = 0; j < m; j++) {
       let a = (tau * j) / m,
         b = (tau * (j + 1)) / m;
       function point(t: number, k: number) {
         let radius =
           [0.058, 0.22, 0.36, 0.415, 0.43, 0.395, 0.32, 0.18, 0.002][k] *
-          (1 + 0.045 * Math.sin(5 * t) + 0.025 * Math.cos(8 * t));
+          (1+.052*Math.sin(5*t+twist)+.041*Math.cos(8*t)+.016*Math.sin(13*t))*(.96+.026*form);
         let y =
-          [0.73, 0.845, 0.887, 0.865, 0.89, 0.953, 1.037, 1.086, 1.111][k] +
+          [0.73, 0.845, 0.887, 0.865, 0.89, 0.953, 1.02, 1.057+.017*form, 1.069+.019*form][k] +
           radius *
             (0.047 * Math.sin(t * 7) +
-              0.15 * Math.sin(t + 0.65) +
-              0.069 * Math.cos(t * 3));
+              0.177 * Math.sin(t + twist) +
+              0.083 * Math.cos(t * 3+twist)+.018*Math.sin(t*16));
         return add(
           add(add(at(0, 1, 0), u, (y - 1) * h), x, Math.cos(t) * radius * h),
           z,
@@ -746,32 +885,41 @@ export function mushroom(
           nc = normal(b, k + 1),
           nd = normal(a, k + 1);
         let color = [
-            0xff5909,
-            0xaa2208,
-            0xbd192d,
+            0xcf270c,
+            0x922012,
+            0x891029,
             0xff4681,
             col,
             col,
             col,
             0x89276b,
           ][k],
-          emissive = [1, 0.91, 0.76, 0.45, 0.12, 0.095, 0.075, 0.05][k];
+          emissive = [.84,.64,.48,.31,.035,.018,.012,.008][k];
         g.tri(A, B, C, na, color, emissive, 1, [na, nb, nc]);
         g.tri(A, D, C, na, color, emissive, 1, [na, nd, nc]);
       }
       let positions = [
         at(a - 0.33, 0.68, 0.056),
-        point(a, 1),
-        point(a, 2),
+        add(point(a,1),u,-.022*h),
+        add(point(a,2),u,-.015*h),
         point(a, 3),
       ];
       g.sweep(
         positions,
-        [0.003, 0.014, 0.008, 0.001].map((r) => r * h),
+        [.003, 0.009, 0.006, 0.001].map((r) => r * h),
         j % 2 ? [0xda2b21, 0xfe5811, 0xfa711b] : [0xff4512, 0xffb123, 0xff7322],
         0.95,
         4,
       );
+      const crest=add(positions[1],u,-.019*h)
+      g.tri(positions[0],crest,positions[1],x,0xcf4419,.77)
+      g.tri(positions[1],positions[2],crest,x,0xee6912,.84)
+      if(j%2===0)g.sweep([positions[1],add(point((a+b)*.5,2),u,-.013*h),point((a+b)*.5,3)],[.009*h,.006*h,.001*h],[0xff7122,0xff9438],.91,4)
+      if((j+form)%7===0){
+        const end=add(point(a,3),u,-h*(.036+.02*(j%4)))
+        g.tube(point(a,3),end,h*.003,h*.001,0xf66396,.31,4)
+        g.orb(end,h*.006,h*.01,0xff9b84,.68,5)
+      }
       if (j % 5 === 0) {
         let t = a + 0.42;
         g.sweep(
@@ -812,15 +960,15 @@ export function mushroom(
     mid = add(add(o, u, h * 0.45), x, -h * 0.05);
   g.tube(add(o, u, -0.19), mid, h * 0.107, h * 0.054, 0x60204e, 0, 7)
     .tube(mid, q, h * 0.054, h * 0.088, 0xbb3766, 0.16)
-    .tube(q, p, h * 0.079, h * 0.35, 0xff7424, 0.92, 12);
-  let m = detail ? 26 : 9;
+    .tube(q, p, h * 0.079, h * 0.35, 0x992231, 0.45, 12);
+  let m = h>2.2?14:10;
   function rim(i: number, r: number, y: number) {
     let a = (tau * i) / m,
-      R = r * h * (1 + 0.052 * Math.cos(5 * a) + 0.04 * Math.sin(3 * a));
+      R = r * h * (1 + 0.085 * Math.cos(5 * a+twist) + 0.04 * Math.sin(3 * a));
     return add(
       add(add(p, x, Math.sin(a) * R), z, Math.cos(a) * R),
       u,
-      h * (y + 0.026 * Math.sin(4 * a) + 0.043 * Math.cos(a)),
+      h * (y + 0.026 * Math.sin(4 * a) + 0.063 * Math.cos(a+twist)),
     );
   }
   for (let i = 0; i < m; i++) {
@@ -828,12 +976,12 @@ export function mushroom(
       b = rim(i + 1, 0.42, -0.047),
       c = rim(i, 0.34, 0.065),
       d = rim(i + 1, 0.34, 0.065),
-      e = add(p, u, 0.144 * h);
+      e = add(p, u, (.1+.02*(form%3)) * h);
     g.tri(a, b, c, u, col, 0.31, 0.86 + 0.13 * Math.sin(i));
     g.tri(b, d, c, u, col, 0.22);
     g.tri(c, d, e, u, col, 0.21);
-    g.tri(a, b, q, mul(u, -1), i % 2 ? 0xff6735 : 0xffaa38, 0.97);
-    if (detail) {
+    g.tri(a, b, q, mul(u, -1), i % 2 ? 0xe75516 : 0xb1431c, 0.71);
+    if (h>2.2 && i%2===0) {
       let k = rim(i, 0.24, -0.104);
       g.tube(a, k, 0.009 * h, 0.014 * h, 0xff8d16, 0.97, 4).tube(
         k,
@@ -898,7 +1046,22 @@ export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
   g.kind = t == "rock" ? 1 : t == "gun" ? 3 : t == "ore" ? 4 : 2;
-  if (t === "flake") {
+  if(t==="shelf"){
+ const rand=random("shale"+i)
+ g.kind=1
+ for(let j=0;j<4;j++){
+ const r=j? .11+rand()*.37:1
+ const o=j?v((rand()-.5)*1.6,-.016,(rand()-.5)*1.6):v()
+ g.boulder(o,r,r*(.11+rand()*.15),[0x493d46,0x524748,0x393543,0x77554b][(i+j)%4],rand()*6)
+ }
+ g.kind=2
+ const hue=[0xff6fa1,0xffc372,0xeb418e][i%3]
+ for(let j=0;j<9;j++){
+ const a=j*.5+i,o=v(Math.cos(a)*.87,-.03,Math.sin(a)*.87),top=add(o,v(.05*rand(),.11+rand()*.25,.09*rand()))
+ if(j%3===0){g.tube(o,top,.014,.006,0xbd4357,.33,4);g.orb(top,.021+.025*rand(),.024,hue,.87,5)}
+ else g.tri(o,add(o,X,.059),top,Z,j%2?0xb92562:0xe28133,.19)
+ }
+ }else if (t === "flake") {
     g.tube(p(-0.22), p(0.05), 0.008, 0.123, 0x611746, 0.05, 4).tube(
       p(0.05),
       p(0.18),
@@ -930,12 +1093,12 @@ export function model(t: string, i = 0) {
           radial = add(mul(x, Math.cos(angle)), z, Math.sin(angle));
         const phase = (center.y + pivot.y) * 11;
         return add(
-          add(center, radial, r),
+          add(center, radial, r*(1+.078*Math.cos(3*angle+dir.x*11))),
           dir,
           r * (0.51 * Math.sin(angle + phase) + 0.17 * Math.cos(angle * 3)),
         );
       };
-      const tip = add(b, axis, piece.tip);
+      const tip = add(add(b, axis, piece.tip),x,piece.tip*.16);
       for (let k = 0; k < 6; k++) {
         const u = rim(a, piece.r, k),
           w = rim(a, piece.r, k + 1),
@@ -952,7 +1115,13 @@ export function model(t: string, i = 0) {
           g.tri(b, m, l, dir, color, 1, 1, undefined, true);
         g.kind = 4;
       }
-      g.tube(add(a, X, 0.11), add(b, X, 0.11), 0.011, 0.006, cyan, 1, 4);
+      if(piece.tip){
+ const edge=rim(b,piece.s,1)
+ g.kind=5;g.tube(edge,tip,.009,.002,white,.93,3);g.kind=4
+ }
+ if(!detached&&piece.base[1]<0){
+ g.kind=1;g.boulder(a,piece.r*1.67,.32,0x372c48,id*.41);g.kind=4
+ }
     }
   } else if (t == "rock") {
     g.boulder(p(0.3), 1.52, 1.7, 0x3f3344, 0.43)
@@ -960,15 +1129,36 @@ export function model(t: string, i = 0) {
       .tube(v(-0.8), v(-0.45, 2.6), 0.62, 0.32, 0x434963, 0, 5);
   } else if (t == "pad") {
     mushroom(g, v(), up, 0.95, gold);
+    g.kind=3
+    for(let j=0;j<16;j++){
+      const a=j*tau/16, at=(r:number,y:number,t=a)=>v(r*Math.sin(t),y,r*Math.cos(t))
+      g.tube(at(2.03,-.26),at(2.03,.17),.28,.215,ink,0,7)
+       .tube(at(2.17,.18),at(2.17,.18,a+.35),.132,.132,j%2?0x68483f:0x303044,0,6)
+       .tube(at(2.16,.306),at(2.16,.306,a+.21),.035,.022,gold,.83,5)
+      if(j%4===0)g.sweep([at(.45,.31),at(1.21,.134,a+.24),at(1.97,.213)],[.1,.064,.085],[0xb95820,ink],0,7)
+    }
     g.ring(p(0.21), 2.3, 0.065, gold).ring(p(0.27), 1.95, 0.025, white);
     for (let y of [1.3, 1.68])
       for (let s of [-1, 1])
         g.tube(v(s * 0.45, y), p(y + 0.28), 0.08, 0.08, gold, 1);
   } else if (t == "terminal" || t == "beacon") {
     let c = t == "terminal" ? cyan : gold;
+    g.kind=3
+    for(let j=0;j<14;j++){
+      const a=j*tau/14, at=(r:number,y:number,t=a)=>v(r*Math.sin(t),y,r*Math.cos(t))
+      for(const y of [.51,1.64,1.88]){
+        g.tube(at(.72,y),at(.72,y,a+.414),.108,.108,j%4?0x484856:0x93532c,0,8)
+        g.tube(at(.81,y),at(.848,y),.031,.026,j%3?ink:gold,j%3?0:.58,6)
+      }
+      g.tube(at(.87,-.18),at(.77,.42),.155,.092,0x393848,0,6)
+      if(j%2===0)g.tube(at(.786,.53),at(.72,1.64),.032,.046,ink,0,6)
+      if(j%3===0)g.sweep([at(.83,.49),at(1.1,.37),at(1.35,.09),at(1.51,-.11,a+.27)],[.075,.063,.067,.11],[0xe5752a,0x423344],0,8)
+    }
     g.tube(p(-0.2), p(0.32), 1.2, 0.96, ink)
       .tube(p(0.32), p(1.9), 0.7, 0.54, 0x405169, 0, 6)
-      .tube(p(0.66), p(1.52), 0.74, 0.65, c, 0.83, 6)
+      ;g.kind=-3
+      g.tube(p(.6),p(1.57),.75,.716,c,.37,28)
+      g.kind=3;g
       .ring(p(2), 0.65, 0.06, c)
       .tube(p(2), p(10), 0.039, 0.014, c, 1);
     for (let s of [-1, 1])
@@ -1043,6 +1233,12 @@ export function model(t: string, i = 0) {
       }
     }
     if (t == "heart") {
+      g.kind=-2
+      for(let j=0;j<6;j++){
+       const a=j*tau/6,at=(y:number,r:number,t=a)=>v(Math.sin(t)*r,y,Math.cos(t)*r)
+       g.sweep([at(.58,.22),at(1.14,.57),at(1.84,.79),at(2.32,.63),at(2.91,.28)],[.14,.37,.46,.34,.046],[0x791034,0xff3430,0xff6843,0xae1445],.55,11)
+       g.sweep([at(.13,1.76,a-.31),at(.69,.94),at(1.61,1.27,a+.12),at(2.48,.98,a+.26),at(3.31,.14)],[.026,.115,.072,.139,.014],[0x460c39,0x801334],.048,8)
+      }
       g.orb(p(1.81), 1.04, 1.3, 0xff270d, 0.76, 20);
       for (let i = 0; i < 11; i++) {
         let a = (i * tau) / 11;
@@ -1144,6 +1340,11 @@ export function model(t: string, i = 0) {
           0,
           8,
         );
+        for(const k of [1,3,4]){
+          const a=leg[k],b=leg[k+1],along=(t:number)=>v().lerp(a,b,t)
+          g.sweep([a,along(.21),along(.67),along(.95)],widths(.101,.163,.129,.076),[0x30162b,shell,0x471536],.035,7)
+          g.tube(along(.15),along(.214),r*.165,r*.168,0xec4076,.37,6)
+        }
         g.orb(leg[3], r * 0.146, r * 0.135, shell, 0.03);
         g.tube(
           leg[3],
@@ -1392,6 +1593,25 @@ export function model(t: string, i = 0) {
         g.tri(a, b, v(x, y, z), Z, col, l, 1, undefined, true);
         g.tri(d, e, v(x, y, z - len), mul(Z, -1), col, l, 1, undefined, true);
       }
+    }
+    for(const side of [-1,1]){
+      for(let j=0;j<8;j++){
+        const z=.123-j*.019
+        block(.092*side,.031,z,.009,.036,.012,j%3?0x352e3a:c)
+        block(.101*side,.033,z,.002,.022,.005,black)
+      }
+      for(let j=0;j<3;j++){
+        const z=.089-j*.04
+        block(.041*side,.109,z,.009,.002,.032,0x312b38)
+        g.tube(v(.04*side,.109,z),v(.04*side,.113,z),.005,.004,steel,0,6)
+      }
+      for(let j=0;j<4+i;j++){
+        block(side*(.094+i*.009),.043,-.485-j*.026,.012,.04,.016,j%2?c:steel)
+      }
+    }
+    for(let j=0;j<6;j++){
+      const k=j*.118,a=v().lerp(v(-.285,-.255,-.058),v(-.173,-.132,-.39),k)
+      g.tube(a,add(a,v(.013,.015,-.028)),.123-j*.006,.119-j*.006,j===2?c:0x282132,0,16)
     }
     block(0, 0, 0.14, 0.098, 0.099, 0.76, black);
     block(0, 0.004, 0.18, 0.084, 0.089, 0.24, c);

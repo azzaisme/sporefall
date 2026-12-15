@@ -28,6 +28,20 @@ jobs:
           npm run dev -- --port 5182 --host 127.0.0.1 &
           curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
           node gallery.mjs after
+          node -e 'const fs=require("fs"); console.log(fs.readdirSync("release/after"))'
+          python3 -m pip install Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import io, base64
+          for name in ['photo-surface','contact','flight','photo-terrain']:
+              image=Image.open('release/after/'+name+'.png').convert('RGB')
+              image.thumbnail((660,372))
+              buf=io.BytesIO()
+              image.save(buf,'JPEG',quality=78)
+              data=base64.b64encode(buf.getvalue()).decode()
+              for i in range(0,len(data),7200):
+                  print('FRAME_'+name+' '+data[i:i+7200])
+          PY
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
@@ -40,3 +54,23 @@ jobs:
           name: sporefall-review
           path: release/
           retention-days: 30
+
+  stability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: |
+          set -euo pipefail
+          export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          export BASE=http://127.0.0.1:5182
+          npm run dev -- --port 5182 --host 127.0.0.1 &
+          curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
+          node stability.mjs

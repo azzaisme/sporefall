@@ -16,6 +16,11 @@ type Burst = {
   prism?: "strike" | "break";
 };
 const bursts: Burst[] = [];
+const recycled:Vec[][]=[]
+function retire(index:number){
+ const b=bursts.splice(index,1)[0]
+ if(!b.prism&&recycled.length<24)recycled.push(b.vel)
+}
 let lastImpact = -1;
 export function impact(
   p: Vec,
@@ -44,18 +49,14 @@ export function impact(
   );
 }
 function spray(p: Vec, n: Vec, color: string, scale: number) {
-  if (bursts.length >= 24) bursts.shift();
-  const vel = [];
-  for (
-    let j = 0;
-    j < (prefs["Reduced motion"] ? 3 : Math.ceil(11 * scale));
-    j++
-  ) {
-    const d = unit(
-      v(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5),
-    );
-    vel.push(add(mul(d, scale * (2 + Math.random() * 5)), n, 1.5));
+  if (bursts.length >= 24) retire(0);
+  const vel=recycled.pop()??[]
+  const count=prefs["Reduced motion"]?3:Math.ceil([6,9,12,15][prefs.Quality]*scale)
+  for(let j=0;j<count;j++){
+    const d=vel[j]??v()
+    vel[j]=d.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().mulScalar(scale*(2+Math.random()*5)).addScaled(n,1.5)
   }
+  vel.length=count
   bursts.push({ p: p.clone(), n, age: 0, color, scale, vel });
 }
 
@@ -113,7 +114,7 @@ export function fractureOre(
           broken ? 2.2 : 0.85,
         );
       });
-      if (bursts.length >= 24) bursts.shift();
+      if (bursts.length >= 24) retire(0);
       bursts.push({
         p: (broken ? o.pos : contact).clone(),
         n: o.n,
@@ -330,7 +331,7 @@ export function tickImpacts(dt: number) {
   bodies = bodies.filter((b) => b.update(dt));
   for (let j = bursts.length - 1; j >= 0; j--)
     if ((bursts[j].age += dt) > (bursts[j].prism === "break" ? 1 : 0.32))
-      bursts.splice(j, 1);
+      retire(j);
 }
 export const impactCounts = () => [
   bodies.length,
@@ -338,7 +339,7 @@ export const impactCounts = () => [
   bodies.reduce((sum, b) => sum + b.parts.length, 0),
 ];
 export function impactLights() {
-  if (prefs["Reduced motion"]) return [];
+  if (prefs["Reduced motion"]||!prefs.Flashes) return [];
   return bursts
     .filter((b) => b.age < lightTime(b))
     .slice(-3)
@@ -375,7 +376,7 @@ export function drawImpacts(
       78,
       (ctx.canvas.height * scale * 0.38) / delta.length(),
     );
-    if (!prefs["Reduced motion"] && age < 0.13) {
+    if (prefs.Flashes && !prefs["Reduced motion"] && age < 0.13) {
       ctx.globalAlpha = 0.9 * (1 - age / 0.13);
       const g = ctx.createRadialGradient(
         point.x,
@@ -395,6 +396,13 @@ export function drawImpacts(
       ctx.beginPath();
       ctx.arc(point.x, point.y, size * (0.22 + age * 6), 0, tau);
       ctx.stroke();
+    }
+    if(!prefs["Reduced motion"]&&age>.045){
+      ctx.save();ctx.globalCompositeOperation="source-over";ctx.globalAlpha=.22*fade*fade
+      const drift=project(add(p,n,.69*age)),radius=size*(.32+age*1.86)
+      const fog=ctx.createRadialGradient(drift.x,drift.y,0,drift.x,drift.y,radius)
+      fog.addColorStop(0,"#c08575");fog.addColorStop(.51,"#914856");fog.addColorStop(1,"transparent")
+      ctx.fillStyle=fog;ctx.fillRect(drift.x-radius,drift.y-radius,2*radius,2*radius);ctx.restore()
     }
     ctx.globalAlpha = fade;
     for (const d of vel) {

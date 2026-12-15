@@ -133,7 +133,8 @@ vec3 giant(vec3 ray,vec3 background){
    planet=highClouds(planet,ray,normal,xy,rotation,basis,z,day);
    planet=mix(planet,vec3(.04,.33,.30),.17*(1.-z));
  }
- planet+=rim*(.08+.36*day)*pow(1.-z,2.)+rim*(.38+.68*day)*exp(-abs(1.-d)*134.);
+ planet*=vec3(.72,.85,.91)*(.64+.43*bank);
+ planet+=rim*(.08+.36*day)*pow(1.-z,2.)+rim*(.52+.81*day)*exp(-abs(1.-d)*134.);
  return mix(background+halo,planet,1.-smoothstep(.996,1.004,d));
 }
 `;

@@ -1,8 +1,9 @@
+import {shadowAtlas} from "./strata"
 import { canopy } from "./canopy.ts";
 import { behindPlanet } from "./visibility.ts";
 import * as pc from "playcanvas";
 import {
-  Shape,
+  cluster,ink,cyan,gold,lodMaterial,Shape,
   contactMap,
   entity,
   model,
@@ -147,11 +148,27 @@ export class Item {
 }
 export class World {
   private batches: pc.MeshInstance[] = [];
-  show(camera: Vec) {
-    const near = camera.distance(this.c) < 65;
-    this.root.enabled = near;
-    this.far.enabled = !near;
-    if (!near) return;
+  private shelves:pc.MeshInstance[]=[]
+  private transitioning=false
+  show(camera: Vec,quality=2) {
+    const distance=camera.distance(this.c)
+    const coverage=Math.min(1,Math.max(0,(distance-58)/18))
+    const overlap=coverage>0&&coverage<1
+    if(overlap||this.transitioning){
+      this.far.render!.meshInstances[0].setParameter("lodFade",overlap?-coverage:0)
+      for(const mi of this.batches){
+        if(overlap!==this.transitioning)mi.material=lodMaterial(overlap)
+        mi.setParameter("lodFade",overlap?coverage:0)
+      }
+    }
+    this.transitioning=overlap
+    this.root.enabled=coverage<1
+    this.far.enabled=coverage>0
+    if(!this.root.enabled)return
+    for(const shelf of this.shelves){
+      const b=shelf.aabb
+      shelf.visible=b.center.distance(camera)<[4,8,13,18][quality]+b.halfExtents.length()+(shelf.visible?.8:0)&&!behindPlanet(camera,this.c,this.r-.72,b.center,b.halfExtents)
+    }
     for (const batch of this.batches) {
       const bounds = batch.aabb;
       batch.visible = !behindPlanet(
@@ -235,6 +252,11 @@ export class World {
           Math.sin(a) * Math.sin(b),
         );
       };
+    const normal=(n:Vec)=>{
+      const x=unit(cross(n,Math.abs(n.y)>.9?X:up)),z=cross(n,x)
+      const tangent=(d:Vec)=>this.point(unit(add(n,d,.003))).sub(this.point(unit(add(n,d,-.003))))
+      return unit(cross(tangent(x),tangent(z)))
+    }
     g.kind = 8;
     low.kind = 1;
     for (let k = 0; k < 38; k++)
@@ -254,8 +276,8 @@ export class World {
             x,
             colors[id],
             0,
-            0.87 + rand() * 0.12,
-            undefined,
+            0.93 + rand() * 0.06,
+            [normal(x),normal(y),normal(z)],
             true,
           );
       }
@@ -717,7 +739,7 @@ export class World {
       if (a.t == "ore" || a.t == "heart")
         for (let k = -1; k <= 1; k++) {
           let d = unit(add(a.n, X, 0.064 * k));
-          low.tube(
+          low.kind=-4;low.tube(
             this.point(d, -0.5),
             this.point(d, k ? 2.6 : 4.4),
             0.88,
@@ -727,7 +749,7 @@ export class World {
             5,
           );
         }
-    for (let j = 0; j < 9; j++) {
+    low.kind=1;for (let j = 0; j < 9; j++) {
       let n = sphere(),
         a = sphere();
       for (let k = 0; k < 14; k++) {
@@ -751,16 +773,14 @@ export class World {
         f = Math.sqrt(1 - y * y),
         q = v(Math.cos(ang) * f, y, Math.sin(ang) * f),
         r = 0.34 + scatter() ** 2 * 3.13;
-      low.orb(
+      low.kind=1;low.meteor(
         this.point(q, -0.33 * r),
         r,
         r * 0.87,
-        k % 4 ? colors[id] : 0x342437,
-        0,
-        5,
+        k % 4 ? colors[id] : 0x342437,k,
       );
       if (k % 19 == 0) {
-        for (let j = 0; j < 5; j++) {
+        low.kind=-4;for (let j = 0; j < 5; j++) {
           let n = unit(add(q, X, (j - 2) * 0.044));
           low.tube(
             this.point(n),
@@ -774,11 +794,41 @@ export class World {
         }
       }
     }
+    low.kind=3
+    for(const item of this.items){
+      const n=item.n,at=(h:number)=>this.point(n,h)
+      if(item.t==="terminal"||item.t==="beacon"){
+        low.tube(at(-.18),at(2.1),1.12,.79,ink,0,8)
+        low.tube(at(.67),at(1.6),1,.94,item.t==="terminal"?cyan:gold,.78,8)
+      }
+      if(item.t==="pad")low.tube(at(-.25),at(.22),2.32,2.1,0xe99a3a,.44,9)
+    }
+    low.kind=2
     // An asymmetric garden on each distant silhouette.
     for (let k = 0; k < 3; k++) {
       const n = unit(v(0.42 + 0.085 * k, 1, 0.12 * Math.cos(k + id)));
       mushroom(low, this.point(n), n, [3, 5.2, 2.7][k], caps[id]);
     }
+    // Independent stream. Keep authored placements and the simulation RNG intact.
+    const stones=random(seed+"shelves"+id),groups=new Map<number,{data:number[],box:pc.BoundingBox,variant:number}>()
+    for(let j=0;j<425;j++){
+      const y=stones()*2-1,angle=stones()*tau,f=Math.sqrt(1-y*y)
+      const anchor=j<91?local((stones()-.5)*12,4-stones()*13):v(f*Math.cos(angle),y,f*Math.sin(angle))
+      const x=unit(cross(anchor,Math.abs(anchor.y)>.96?X:up)),z=cross(anchor,x)
+      for(let k=0;k<4;k++){
+        const q=unit(add(add(anchor,x,(stones()-.5)*.12),z,(stones()-.5)*.08))
+        const r=(.34+.62*stones())/(1+k*.72)
+        if(this.items.some(o=>o.n.distance(q)*this.r<r*.62+o.rad))continue
+        const pos=this.point(q,-r*.013),cell=Math.round(q.x*2)+7*Math.round(q.y*2)+49*Math.round(q.z*2),variant=Math.abs(cell*5+j%2)%9,group=2*cell+j%2
+        const b=new pc.BoundingBox(pos.clone(),v(r*1.65,r*1.65,r*1.65))
+        let row=groups.get(group)
+        if(!row){row={data:[],box:b,variant};groups.set(group,row)}else row.box.add(b)
+        const rot=rotation(normal(q)).mul(new pc.Quat().setFromAxisAngle(up,angle*57+k*9))
+        row.data.push(...new pc.Mat4().setTRS(pos,rot,v(r,r,r)).data)
+        if(q.y>.6)footprint(q,r*.86)
+      }
+    }
+    for(const row of groups.values())this.shelves.push(cluster(cachedMesh("shelf",row.variant),this.root,row.data,row.box))
     this.initial = this.items.map(({ t, n, i, rad, stemHeight }) => ({
       t,
       n: n.clone(),
@@ -790,11 +840,14 @@ export class World {
     this.restartRandom = rand.checkpoint();
     this.rng = rand;
     this.far = entity(low.mesh(), parent, "distant");
+    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,g.chunks.values())
+    this.root.once("destroy",()=>atlas.destroy())
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
     for (const part of g.chunks.values()) {
       const batch = entity(part.mesh(), this.root).render!.meshInstances[0];
       batch.setParameter("contacts", shadow);
+      batch.setParameter("shadowTile",atlas);batch.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1]);
       this.batches.push(batch);
     }
   }
@@ -825,40 +878,42 @@ export function universe(seed: string, root: pc.Entity) {
     for (let i of w.links)
       if (i > w.id) {
         let b = worlds[i];
-        for (let j = 0; j < 3; j++) {
-          let p = w.c;
-          for (let k = 1; k <= 26; k++) {
-            let t = k / 26,
-              q = v().lerp(w.c, b.c, t);
-            q.y +=
-              Math.sin(t * Math.PI) *
-              (8 + 0.52 * j + 1.15 * Math.cos(t * 11 + j * 0.61));
-            q.x += Math.sin(t * 8 + j * 0.25) * 1.6;
-            q.y += Math.sin(13 * t + j * 1.7) * 0.65;
-            if (k % 5 == 0 && j == 0) g.orb(q, 0.42, 0.41, 0xff88ca, 1, 6);
-            g.tube(
-              p,
-              q,
-              j ? 0.128 : 0.22,
-              j ? 0.107 : 0.184,
-              j ? 0x992485 : 0xff91e3,
-              0.92,
-              4,
-            );
-            p = q;
+        const phase=2+((w.id*7+i*3)%13)/13
+        const curve=(t:number,j:number)=>{
+          const q=v().lerp(w.c,b.c,t),rise=Math.sin(t*Math.PI)
+          q.y+=rise*(8+1.35*Math.cos(t*11+i)+j*(1.9*Math.sin(t*13+w.id)+.42*Math.sin(30*t+i)))
+          q.x+=rise*(1.6*Math.sin(t*8)+j*1.9*Math.sin(17*t+i))
+          q.z+=rise*j*1.28*Math.cos(t*18+w.id)
+          return q
+        }
+        g.kind=0
+        for(const j of [0,1,-.47]){
+          const pts=Array.from({length:43},(_,k)=>curve(k/42,j))
+          const arc=[0]
+          for(let k=1;k<pts.length;k++)arc.push(arc[k-1]+pts[k-1].distance(pts[k]))
+          const width=(k:number)=>(j?.083:.221)*(.84+.26*Math.cos(k*.79+i)+.41*Math.cos(k*.34)**6)
+          for(let k=1;k<pts.length;k++){
+            const p=pts[k-1],q=pts[k],r=width(k-1),s=width(k)
+            g.link={a:p,b:q,start:phase+arc[k-1]/arc[42],end:phase+arc[k]/arc[42]}
+            g.tube(p,q,r,s,j?0xd34393:0x72134f,j?.56:.21,j?3:6)
+            if(!j){
+              g.tube(add(p,up,r*.91),add(q,up,s*.91),.063,.053,0xff449a,.91,4)
+              if(k%7===2)g.orb(q,.42,.37,0xe33780,.52,6)
+              if(k%6===0)g.tube(q,curve((k+2)/42,1),.096,.016,0xe83594,.48,3)
+            }
           }
         }
+        g.link=undefined
       }
+  g.kind=1
   let rng = random(seed + "dust");
   for (let i = 0; i < 470; i++) {
     let r = 0.15 + rng() ** 4 * 2.11;
-    g.orb(
+    g.meteor(
       v(rng() * 380 - 190, 36 + rng() * 36, rng() * 400 - 200),
       r,
       r * 0.77,
-      0x423448,
-      0,
-      5,
+      0x423448,i,
     );
   }
   // Fragments caught along the sunward side of the belt.
@@ -873,7 +928,7 @@ export function universe(seed: string, root: pc.Entity) {
       distance,
     );
     p.y += worlds[0].r;
-    g.orb(p, r, r * (0.52 + debris()), i % 3 ? 0x342736 : 0x483448, 0, 4);
+    g.meteor(p, r, r * (0.52 + debris()), i % 3 ? 0x342736 : 0x483448,i);
   }
   for (const part of g.chunks.values()) entity(part.mesh(), root);
   return worlds;

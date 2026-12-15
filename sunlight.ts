@@ -71,7 +71,7 @@ void main(){
  float shaft=path*smoothstep(.26,.79,radius)*exp(-.39*radius)*(.57+2.45*eclipse);
  float visible=1.-texture2D(sunMask,vUv0).r;
  float glow=pow(light*(64./float(STEPS))/12.,1.4);
- vec3 rays=sunTint*visible*(glow*(.65+.35*path)+1.7*shaft);
+ vec3 rays=sunTint*visible*(glow*(.19+.19*path)*smoothstep(.32,.77,radius)+1.62*shaft*smoothstep(.32,.6,radius));
  gl_FragColor=vec4((rays+leak*sqrt(sunTint)*1.8)*sunStrength,1.);
 }`;
 const composite = `
