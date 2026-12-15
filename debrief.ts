@@ -1,4 +1,12 @@
 export const threats = {
+  bell: [
+    "Bellback wave",
+    "Jump as the ring reaches your feet. You can also dash into the Bellback while its warning is cyan.",
+  ],
+  choir: [
+    "Choirmouth fan",
+    "Hit the cap during the call to stop all three spores and keep it from healing a neighbour.",
+  ],
   bite: [
     "Skitter bite",
     "Dash when the warning turns cyan to interrupt the bite and regain shield.",

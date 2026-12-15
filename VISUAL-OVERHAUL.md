@@ -78,3 +78,9 @@ Four timed frames per state after warmup, including a GPU fence. The CPU rendere
 ## Art review
 
 Subjective scores out of four, using photo-surface, photo-plain, photo-terrain, photo-gem, contact and flight. Geology 3, ground contact 3, mushroom anatomy 3, crystal optics 2, lighting and shadows 3, orbital depth 3, network 3, industrial detail 3, combat readability 3, composition and HUD 3. The clearest differences from the target are the uniform density of the crystal interiors and the cleaner, more angular tool panels. Crystal interiors sample a warped material field and reflection, so terrain cannot literally be seen through them. The depth-writing approach keeps fracture boundaries readable. Exact ray refraction, moving per-limb shadows and the illustrated target's microdetail remain outside this build.
+
+### 0.31.1 · Field hints
+
+The Bellback reticle now calls out its ring. The Choirmouth reticle calls out its heal. debrief.ts lists both attacks separately from the parent species, including counterplay. The 0.31.0 comparison archive predates those text changes. The geometry and settings are unchanged.
+
+A separate live browser check called the heart completion handler in order 5, 3, 4 with reduced motion. The clock held at 0.5 seconds during the first cutaway, playback resumed automatically, Enter skipped the second, and the Story scenes toggle bypassed the third while preserving all three hearts. Nine map buttons had zero intersecting pairs at widths 768, 1280 and 1920.

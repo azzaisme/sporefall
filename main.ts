@@ -1143,6 +1143,7 @@ function spit(o: Item, target: Vec, spread = 0) {
 }
 function pulse(o: Item) {
   const a = new Item(w, "ring", o.n, pink);
+  a.strain = o.strain;
   a.mult = o.mult;
   a.place(0.21);
   playCue("pulse", 0.72);
@@ -1458,7 +1459,7 @@ function advanceSpore(o: Item, dt: number) {
       hurt(
         12 * o.mult,
         sub(o.pos, o.vel),
-        caster?.i === 4 ? "spores" : "volley",
+        caster?.strain === 1 ? "choir" : caster?.i === 4 ? "spores" : "volley",
       );
     o.kill();
   } else if (cover < step) o.kill();
@@ -1493,7 +1494,7 @@ function updateItems(dt: number) {
         Math.abs(n.distance(o.n) * w.r - r) < 0.54 &&
         alt < 0.55
       ) {
-        hurt(19 * o.mult, o.pos, "pulse");
+        hurt(19 * o.mult, o.pos, o.strain === 2 ? "bell" : "pulse");
         o.stage = 1;
       }
       if (r > 11) o.kill();
@@ -3975,6 +3976,8 @@ function draw() {
                           (opening(obj, frontal(obj)) ||
                             (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
                               ? "Break gold crown"
+                              : obj.strain === 2 ? "Jump the ring"
+                              : obj.strain === 1 ? "Hit cap to stop heal"
                               : tips[obj.i]))
                         : "")
                     : obj.t,
@@ -5079,7 +5082,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
           const mate=patrol[1]
           mate.hp-=20;mate.n=leader.n.clone();mate.place()
           attack(leader)
-          check(id===7?mate.hp===mate.max-4&&w.list("shot").length===3:w.list("ring").length===1,"special attack")
+          check(id===7?mate.hp===mate.max-4&&w.list("shot").length===3:w.list("ring").length===1&&w.list("ring")[0].strain===2,"special attack")
           for(const a of patrol)damage(a,9000,true)
           check(w.cleared&&money>=60,"patrol bounty")
           travel(id===7?3:5);travel(id)
