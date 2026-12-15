@@ -338,6 +338,7 @@ function link() {
   else playCue("chain", 0.55, 0, 1 + (drive.chain - 1) * 0.12);
 }
 import {fruitMesh} from "./fruit"
+let rootView=""
 let specimen:pc.Entity|undefined, specimenView="",sampleForm=0
 import {Transmission} from "./transmission"
 let transmission:Transmission|undefined
@@ -4689,7 +4690,16 @@ function render(dt: number) {
       ? 0.1
       : Math.sin(elapsed * (1.5 + tier * 0.7)) * 0.56 + tier * 0.18,
   );
-  if(import.meta.env.DEV&&specimen){
+  if(import.meta.env.DEV&&rootView){
+    const junction=unit(v(-1.16,w.r,-2.38))
+    const center=w.point(junction,.3)
+    const angle=rootView==="roots"||rootView==="roots-plain"?v(-.65,.68,2.32):rootView==="roots-side"?v(2.28,.51,.36):v(0,3.5,.58)
+    cam.setPosition(add(center,angle))
+    cam.lookAt(center,junction)
+    cam.camera!.fov=58
+    hud.innerHTML=""
+    for(const m of models)m.enabled=false
+  }else if(import.meta.env.DEV&&specimen){
     const fp=specimenView==="player"
     const front=specimenView==="side"
     const top=specimenView==="top"
@@ -4882,7 +4892,7 @@ function render(dt: number) {
     intro && filmTime < 4 ? worlds[6].c : w.c,
     opt.Quality,tier,
   );
-  if (state == "play" && !specimen) draw();
+  if (state == "play" && !specimen && !rootView) draw();
 }
 const captureMode =
   import.meta.env.DEV &&
@@ -5252,6 +5262,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         app.renderNextFrame=true;return
       }
       if(cmd.startsWith("grove-")){
+        rootView=""
         app.timeScale=0;reset()
         w=worlds[0];land()
         const trunks=w.list("trunk").slice(7).filter(o=>o.stemHeight>3)
@@ -5266,6 +5277,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
       if(cmd.startsWith("photo-")){
         app.timeScale=0
         const viewName=cmd.slice(6)
+        rootView=viewName.startsWith("roots")?viewName:""
         w=worlds[Number(viewName)||0];land()
         if(["surface","plain","neutral"].includes(viewName)){n=unit(v(0,w.r,3.4));forward=unit(cross(n,X));pitch=-.345}
         if(viewName==="vista"){n=unit(v(0,w.r,5.35));forward=unit(cross(n,X));pitch=-.465}
@@ -5282,7 +5294,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         if(viewName==="pad")point(w.list("pad")[0].pos)
         if(viewName==="swarm"){w=worlds[6];land();tier=3;for(let j=0;j<14;j++)new Item(w,"enemy",unit(v(5*Math.sin(j*2.4),w.r,-4-j*.55)),j===13?4:j%4)}
         opt["Sun shafts"]=viewName!=="plain"
-        opt.Bloom=viewName!=="plain"&&viewName!=="nobloom"
+        opt.Bloom=viewName!=="roots-plain"&&viewName!=="plain"&&viewName!=="nobloom"
         Object.assign(optics,{film:viewName==="neutral"?0:1,ao:viewName!=="noao",bloom:viewName!=="plain"&&viewName!=="nobloom"})
         view();if(viewName==="surface"&&elapsed<1)for(let i=0;i<420;i++){step();radioTick(1/60,true)}
         app.renderNextFrame=true;return

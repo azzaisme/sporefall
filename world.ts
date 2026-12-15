@@ -1,3 +1,4 @@
+import {Mantle,type Bundle} from "./mycelium.ts"
 import {Deposit} from "./shards.ts"
 import {Grove} from "./grove"
 import {shadowAtlas} from "./strata"
@@ -157,7 +158,19 @@ export class Item {
     this.e.destroy();
   }
 }
+// Reuse the same vertex streams and transforms that draw the instanced stone.
+const stoneMeshes=new WeakMap<pc.Mesh,{p:number[],indices:number[],uv:number[]}>()
+function stone(mesh:pc.Mesh){
+  let shape=stoneMeshes.get(mesh)
+  if(!shape){
+    shape={p:[],indices:[],uv:[]}
+    mesh.getPositions(shape.p); mesh.getIndices(shape.indices); mesh.getUvs(0,shape.uv)
+    stoneMeshes.set(mesh,shape)
+  }
+  return shape
+}
 export class World {
+  private hyphae:{bundle:Bundle,mi?:pc.MeshInstance}[]=[]
   private batches: pc.MeshInstance[] = [];
   private shelves:pc.MeshInstance[]=[]
   private grove=new Grove()
@@ -178,12 +191,32 @@ export class World {
       }
     }
     this.transitioning=overlap
+    if(coverage===1&&this.root.enabled){
+      for(const cell of this.hyphae){
+        if(cell.mi)(cell.mi.node as pc.Entity).destroy()
+        cell.mi=undefined
+      }
+    }
     this.root.enabled=coverage<1
     this.far.enabled=coverage>0
     if(!this.root.enabled)return
     const near=distance-this.r<[4,9,15,24][quality]+(this.terrain.mesh===this.fine?2:0)
     this.terrain.mesh=near?this.fine:this.medium
     this.grove.show(camera,quality,this.c,this.r,view.forward,view.right,view.up,view.camera!.fov,view.camera!.aspectRatio)
+    for(const cell of this.hyphae){
+      const {center,extent}=cell.bundle
+      const visible=center.distance(camera)<[5,9,14,19][quality]+extent.length()&&!behindPlanet(camera,this.c,this.r-.72,center,extent)
+      if(visible&&!cell.mi){
+        const patch=cell.bundle.mesh(this.c)
+        if(!patch.indices.length)continue
+        const mesh=Object.assign(new Shape(),patch).mesh()
+        const mi=entity(mesh,this.root,"hypha").render!.meshInstances[0]
+        mi.setParameter("shadowTile",this.shadow)
+        mi.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
+        cell.mi=mi
+      }
+      if(cell.mi)cell.mi.visible=visible
+    }
     for(const shelf of this.shelves){
       const b=shelf.aabb
       shelf.visible=b.center.distance(camera)<[4,8,13,18][quality]+b.halfExtents.length()+(shelf.visible?.8:0)&&!behindPlanet(camera,this.c,this.r-.72,b.center,b.halfExtents)
@@ -803,9 +836,19 @@ export class World {
     this.initialAlarm = this.alarm;
     this.restartRandom = rand.checkpoint();
     this.rng = rand;
+    const fine=this.ground(288,152)
+    const mantle=new Mantle(this,seed)
+    mantle.skin.paint(fine)
+    for(const part of g.chunks.values())mantle.skin.paint(part)
+    for(const rock of this.list("rock"))mantle.skin.paint(stone(rock.e.render!.meshInstances[0].mesh!),rock.e.getWorldTransform().data)
+    for(const row of groups.values()){
+      const shape=stone(cachedMesh("shelf",row.variant))
+      for(let i=0;i<row.data.length;i+=16)mantle.skin.paint(shape,row.data,i)
+    }
+    const patches=mantle.bake(low)
     this.far = entity(low.mesh(), parent, "distant");
     this.far.render!.meshInstances[0].setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
-    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),proxy,this.grove.shadow()])
+    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),proxy,this.grove.shadow(),patches.shadow])
     this.shadow=atlas
     for(const rock of this.list("rock"))rock.e.render!.meshInstances[0].setParameter("shadowTile",atlas)
     for(const shelf of this.shelves)shelf.setParameter("shadowTile",atlas)
@@ -813,7 +856,8 @@ export class World {
     this.root.once("destroy",()=>atlas.destroy())
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
-    this.fine=this.ground(288,152).mesh()
+    this.hyphae=patches.cells.map(bundle=>({bundle}))
+    this.fine=fine.mesh()
     this.medium=this.ground(144,76).mesh()
     this.root.once("destroy",()=>{
       for(const m of [this.fine,this.medium])if(m.vertexBuffer)m.destroy()

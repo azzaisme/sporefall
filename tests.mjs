@@ -603,26 +603,49 @@ test("veil roots, thinning margin and pendant tips across all five profiles",()=
   }
 })
 
-import { growColony } from "./mycelium.ts";
-test("hyphae fork into fine fibres, leave bare stone and wrap across map seams", () => {
-  const rgba=growColony()
-  let fine=0, thick=0, bare=0, seam=0
-  const h=(x,y)=>rgba[4*((x&1023)+1024*(y&1023))+2]
-  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
-    const value=h(x,y)
-    if(!value)bare++
-    else if(value<160)fine++
-    else thick++
-    if(x===0||y===0){
-      if(value>0)seam++
-      const i=4*(x+1024*y)
-      assert.ok(Math.abs(rgba[i]-128-126*(h(x-1,y)-h(x+1,y))/255)<2)
-      assert.ok(Math.abs(rgba[i+1]-128-126*(h(x,y-1)-h(x,y+1))/255)<2)
+import { Skin, Mantle } from "./mycelium.ts";
+test("radial fit picks the outermost transformed ledge on every cube face",()=>{
+  const center=new Vec3(33,-8,17), skin=new Skin(center)
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    const vector=(x,y,z)=>axis===0?[z,x,y]:axis===1?[x,z,y]:[x,y,z]
+    const probe=skin.probe(new Vec3(...vector(0,0,sign)))
+    const paint=(z,kind)=>{
+      const p=[...vector(-1,-1,z*sign),...vector(1,-1,z*sign),...vector(0,1,z*sign)]
+      const matrix=[1,0,0,0,0,1,0,0,0,0,1,0,center.x,center.y,center.z,1]
+      skin.paint({p,indices:[2,0,1],uv:[kind,0,kind,0,kind,0]},matrix)
     }
+    paint(23,1);paint(20,8);paint(28,2)
+    assert.ok(Math.abs(probe.h-23)<1e-5)
   }
-  assert.ok(fine>30000&&thick>30000&&bare>400000&&seam>80)
 })
-
+test("mycelium forms volumetric bundles with closed rings, raised cups and true orbital geometry",()=>{
+  const c=new Vec3(),r=18
+  const far={p:[],n:[],indices:[],uv:[],c:[]}
+  const colony=new Mantle({id:0,c,r,items:[],height:()=>r},"VANTA-07")
+  const {cells,shadow}=colony.bake(far)
+  assert.ok(far.indices.length>5000&&shadow.indices.length>far.indices.length)
+  const octants=new Set()
+  let cups=0,cords=0,high=0
+  for(const cell of cells){
+    const mesh=cell.mesh(c)
+    assert.equal(mesh.p.length,mesh.n.length)
+    assert.ok(mesh.indices.every(i=>i>=0&&i*3<mesh.p.length))
+    assert.ok(mesh.n.every(Number.isFinite))
+    for(let i=0;i<mesh.p.length;i+=3){
+      const x=mesh.p[i],y=mesh.p[i+1],z=mesh.p[i+2]
+      octants.add([x>0,y>0,z>0].join())
+      high=Math.max(high,Math.hypot(x,y,z)-r)
+      if(Math.round(mesh.uv[i/3*2])===-12)cups++
+      else cords++
+    }
+    // The last edge joins back to the first rail, with faces on both sides.
+    const stride=mesh.indices[2]
+    assert.equal(mesh.indices[(stride-1)*6+1],0)
+    assert.ok(stride>=4)
+  }
+  assert.equal(octants.size,8)
+  assert.ok(cups>500&&cords>20000&&high>.12)
+})
 import {Deposit} from "./shards.ts"
 test("individual crystals retain damage and conserve the graded payout in any order",()=>{
  for(const grade of [0,1,2]){

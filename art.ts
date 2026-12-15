@@ -1,5 +1,4 @@
 import {indexFaces} from "./shards.ts"
-import {colonyMap} from "./mycelium"
 import {fruitGeometry} from "./fruit"
 import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
 import { shoulder, heights, sizes, exposed } from "./armour.ts";
@@ -142,7 +141,6 @@ export function init(a: pc.Application) {
  #endif
  uniform float pressure;uniform float lodFade;uniform float tierDetail;
  uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
- uniform sampler2D colony;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[10];
  uniform vec3 glows[10];
@@ -436,36 +434,37 @@ ${Array.from(
    float filament=pow(max(0.,sin(cylinder*16.+3.*sin(local.y*6.+crawl*.05))),14.);
    result=c.rgb*(.08+filament*.33+tex.r*tex.r*.86+.46*rim)+vec3(.29,.49,.63)*gloss;
  }
- // Radial weights stay continuous across ledge normals. Each sample
- // belongs to a depth-tested surface, including the sides of broken slabs.
- if(rock&&bakedCenter.w>.5&&c.a<.1){
-   vec3 weights=normalize(coord);weights*=weights;weights*=weights;
-   weights/=dot(weights,vec3(1.));
-   // Steep walls would otherwise stretch a single texel up the cliff.
-   float wall=1.-smoothstep(.24,.72,abs(dot(n,normalize(coord))));
-   weights=mix(weights,w,wall);
-   vec3 q=coord*.079+sin(coord.yzx*1.3)*.009+bakedCenter.xyz*.023;
-   vec4 x=texture2D(colony,q.zy),y=texture2D(colony,q.xz),z=texture2D(colony,q.xy);
-   vec4 layer=x*weights.x+y*weights.y+z*weights.z;
-   // Offset the raised skin in the tangent plane at close range only.
-   if(tierDetail>1.5&&dist<8.&&layer.a>.02){
-     vec3 tangent=eye-n*dot(n,eye);
-     q+=tangent*.0018*layer.b*(1.-smoothstep(4.,8.,dist))/(.56+abs(dot(n,eye)));
-     x=textureLod(colony,q.zy,0.);y=textureLod(colony,q.xz,0.);z=textureLod(colony,q.xy,0.);
-     layer=x*weights.x+y*weights.y+z*weights.z;
-   }
-   float mass=layer.b;
-   float skin=smoothstep(.065,.39,mass);
-   vec3 slope=vec3(0.,x.g-.502,x.r-.502)*weights.x+vec3(y.r-.502,0.,y.g-.502)*weights.y+vec3(z.rg-.502,0.)*weights.z;
-   vec3 sheath=normalize(n+2.7*(slope-n*dot(n,slope)));
-   float wave=.5+.5*sin(dot(coord,vec3(1.7,1.1,-1.34))+tex.r*3.-crawl*.29);
-   float sap=pow(wave,8.)*(.7+pressure*.42);
-   float highlight=pow(max(0.,dot(sheath,normalize(eye+light))),31.);
-   vec3 flesh=vec3(.134,.006,.041)+tissue(sheath,eye,.12+.78*mass,occ)+lightPool*vec3(.31,.05,.14);
-   flesh+=vec3(.97,.045,.38)*mass*mass*(.34+sap)+vec3(.8,.45,.56)*highlight*occ;
-   float range=(1.-.78*smoothstep(12.,64.,dist))*(1.-wall*.43);
-   result=mix(result*(1.-.59*layer.a),flesh,skin*range);
-   result+=vec3(.18,.006,.065)*layer.a*(.21+sap)*range;
+ if(kind==-11.||kind==-12.){
+   float branch=surface.y;
+   float facing=clamp(dot(n,normalize(coord)),0.,1.);
+   float pulse=pow(.5+.5*sin(3.4*branch-crawl*.23),9.);
+   // Longitudinal striations, dark pits, thin luminous marrow.
+   vec2 tissueUV=vec2(branch*.45,c.a*.17+.021*sin(4.3*branch));
+   vec3 skin=texture2D(faults,tissueUV).rgb;
+   float fibre=sin(c.a*43.+branch*2.6+skin.r*1.8+tex.g*2.);
+   float grain=kind==-12.?(.43+.7*tex.r):(.32+.46*skin.b+.29*tex.g+.16*fibre);
+   vec3 fleshy=normalize(N+.16*(skin-.5)+.1*(dust-.5));
+   float wet=pow(max(0.,dot(fleshy,normalize(eye+light))),42.);
+   float shine=pow(max(0.,dot(fleshy,normalize(eye+vec3(-.48,.72,.13)))),32.);
+   float width=clamp(surface.x-kind,.003,.44);
+   float scatterDepth=width*(.5+.54*skin.b);
+   float path=scatterDepth*7.5;
+   // Light travels farther through the red tissue. At grazing angles the
+   // optical path grows, while the thin rim still catches the backlight.
+   float through=max(0.,dot(-fleshy,light));
+   float phaseLobe=pow(max(0.,dot(light,-eye)),5.);
+   vec3 diffusion=exp(-vec3(7.,23.,15.)*scatterDepth/(.48+.52*abs(dot(eye,fleshy))));
+   vec3 scatterLight=diffusion*vec3(1.,.265,.178)*(.12+.81*through+.49*phaseLobe)*occ;
+   float living=kind==-12.?smoothstep(.09,.25,c.g):1.-smoothstep(.014,.067,width);
+   float sap=.74+.26*sin(branch*3.25-crawl*.14+skin.r);
+   vec3 radiance=mix(vec3(1.,.022,.185),vec3(1.,.27,.071),smoothstep(.13,.45,c.g));
+   result=c.rgb*grain*(.31+vec3(1.12,.62,.51)*d*occ+.56*lightPool)*(.47+.53*facing);
+   result+=tissue(fleshy,eye,path,occ)*(.12+.25*facing)*(.33+c.r)*grain;
+   result+=scatterLight*(.24+.54*c.r)*(.35+.65*facing);
+   result+=radiance*(.024+.96*living*living)*(.54+.46*facing)*sap*(.45+.55*c.r);
+   result+=vec3(.18,.008,.05)*exp(-width*16.)*pulse;
+   result+=vec3(.92,.019,.26)*c.r*(.054+pulse*.37)*(.24+.76*facing)*grain;
+   result+=vec3(.74,.42,.36)*wet*occ+vec3(.26,.124,.17)*shine*grain+rim*vec3(.064,.016,.03);
  }
  if(kind==17.)result+=vec3(.018,.08,.34)*(.82+.18*sin(crawl*.42)+rim);
  if(kind==-9.||kind==-2.||kind==7.||(kind==0.&&surface.y>1.)){
@@ -582,13 +581,12 @@ ${Array.from(
   crystal.depthWrite=true
   distant=new pc.ShaderMaterial(mat.shaderDesc!);distant.setDefine("DISTANT",true)
   gear=new pc.ShaderMaterial(mat.shaderDesc!);gear.setDefine("EQUIPMENT",true)
-  const colony=colonyMap(a.graphicsDevice)
   const faults=strataMap(a.graphicsDevice),probe=skyProbe(a.graphicsDevice)
   crossing=new pc.ShaderMaterial(mat.shaderDesc!);crossing.setDefine("CROSSING",true)
   scatter=new pc.ShaderMaterial({...mat.shaderDesc!,attributes:{...mat.shaderDesc!.attributes,colA:pc.SEMANTIC_ATTR11,colB:pc.SEMANTIC_ATTR12,colC:pc.SEMANTIC_ATTR14,colD:pc.SEMANTIC_ATTR15}})
   scatter.setDefine("SCATTER",true)
   shared=[crossing,scatter,gear,creature,mat,crystal,distant]
-  a.once("destroy",()=>{colony.destroy();probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
+  a.once("destroy",()=>{probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
   for (const mat of shared) {
     mat.setParameter("solarDir", [
       sunDirection.x,
@@ -602,7 +600,6 @@ ${Array.from(
     mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
     mat.setParameter("grit", texture);mat.setParameter("reflections",probe)
-    mat.setParameter("colony",colony)
     mat.setParameter("faults",faults);mat.setParameter("lodFade",0)
     mat.setParameter("shadowTile",texture);mat.setParameter("bakedCenter",[0,0,0,0]);
     mat.setParameter("contacts", texture);
@@ -924,6 +921,7 @@ export class Shape {
 }
 const nonOccluding = new Set([
   "distant",
+  "hypha",
   "shot",
   "ring",
   "orb",

@@ -28,7 +28,7 @@ jobs:
           npm run dev -- --port 5182 --host 127.0.0.1 &
           curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
           node frontier.mjs
-          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3 scene-0 grove-0 grove-1 grove-2" node gallery.mjs after
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3 scene-0 grove-0 grove-1 grove-2 photo-roots-top photo-roots photo-roots-side photo-roots-plain" node gallery.mjs after
           SHOTS="specimen-side specimen-top specimen-gills specimen-player specimen-plain specimen-side-1 specimen-side-2 specimen-side-3 specimen-side-4" node gallery.mjs showcase
           mkdir -p evidence
           node gems.mjs
@@ -38,7 +38,7 @@ jobs:
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" a8a25d3
+          git worktree add --detach "$RUNNER_TEMP/base" e0d4ea3
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow
@@ -55,6 +55,11 @@ jobs:
               out.paste(a)
               out.paste(b,(a.width,0))
               out.save(dest/old.name)
+          from PIL import ImageChops
+          images=[Image.open(Path("release/after")/("photo-"+k+".png")).convert("RGB") for k in ["roots-top","roots","roots-side","roots-plain"]]
+          for i,current in enumerate(images):
+              for previous in images[:i]:
+                  assert ImageChops.difference(previous,current).getbbox(), "Duplicate mycelium capture"
           sheets=Path("release/showcase")
           out=Image.new("RGB",(1920,1620))
           for i,key in enumerate(["side","top","gills","player","plain","side-4"]):

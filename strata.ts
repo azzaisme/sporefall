@@ -31,15 +31,15 @@ export function strataMap(d:pc.GraphicsDevice){
  tex.unlock();return tex
 }
 // Fixed belt lighting allows one directional bake per generated planet.
-export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterable<{p:number[],uv:number[]}>){
+export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterable<{p:number[],uv:number[],indices?:number[]}>){
  const side=1024,data=new Uint16Array(side*side)
  const right=new pc.Vec3().cross(sun,pc.Vec3.UP).normalize()
  const top=new pc.Vec3().cross(right,sun),point=new pc.Vec3()
  const x=new Float64Array(3),y=x.slice(),z=x.slice()
- for(const {p,uv} of parts)for(let i=0;i<p.length;i+=9){
- if(uv[i/3*2]===6)continue
+ for(const {p,uv,indices} of parts)for(let i=0;i<(indices?.length??p.length/3);i+=3){
+ if(uv[(indices?indices[i]:i)*2]===6)continue
  for(let j=0;j<3;j++){
- const k=i+j*3
+ const k=3*(indices?indices[i+j]:i+j)
  point.set(p[k],p[k+1],p[k+2]).sub(center)
  x[j]=511.5+16*point.dot(right);y[j]=511.5+16*point.dot(top);z[j]=32768+1024*point.dot(sun)
  }

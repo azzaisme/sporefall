@@ -1,4 +1,4 @@
-# SPOREFALL · 0.34.0
+# SPOREFALL · 0.35.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
@@ -14,7 +14,9 @@ Blue pickups bounce on the local surface before flying to you within magnet rang
 
 The nine worlds share an indexed ground mesh design. The close mesh has 43,490 vertices and 86,976 triangles, with a lighter mesh during approach and the existing orbital proxy beyond it. Raised, chipped shelves use shared instanced meshes. Collision, loot and encounter placement still use the simulation surface.
 
-The mycelium grows across exposed stone using a wrapped branching relief map. It uses thickness-dependent coloured transmission and wrapped diffuse lighting to approximate subsurface scattering. Mycelite bends the scene through bevelled faces. High and Ultra High separate the colour channels. The screen-space effect uses the environment probe where the scene grab has no background.
+[Raised mycelium](evidence/release35/mycelium.jpg) follows the stone, boulders and shelf tops on all nine worlds. Branching cords keep their volume at a distance. Up close, braided fibres grow around hollow cups and layered brackets. Fine strands and rims glow even with bloom off. The shader approximates subsurface scattering with wrapped diffuse lighting and coloured transmission based on local tissue thickness.
+
+Mycelite bends the scene through bevelled faces. High and Ultra High separate the colour channels. The screen-space effect uses the environment probe where the scene grab has no background.
 
 ## Living canopies
 
