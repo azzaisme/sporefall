@@ -127,6 +127,21 @@ export function fruitGeometry(form: number, lod: number) {
         s * (0.011 * sin(a * flutes) + 0.006 * cos(13 * a + phase)));
     return add(center, axis(a), radius);
   };
+  // Trace a local vertical chord through the dome. Store the unpigmented
+  // transmittance in the existing profile channel so it survives instancing.
+  const marginLight = (a: number, t: number, pt: Vec) => {
+    if (t < 12) return 0.93;
+    const radius = coord(t, 1);
+    let low = 6,
+      high = 12;
+    for (let i = 0; i < 8; i++) {
+      const mid = (low + high) * 0.5;
+      if (coord(mid, 1) < radius) low = mid;
+      else high = mid;
+    }
+    const thickness = Math.max(0.008, pt.y - skin(a, (low + high) * 0.5).y);
+    return Math.exp(-thickness * (12.5 + 1.7 * sin(7 * a + phase)));
+  };
   const count = [80, 36, 16, 10][lod];
   const samples = [3, 2, 1, 1][lod];
   // Continuous tangents and wrapped indices, including the seam.
@@ -163,7 +178,7 @@ export function fruitGeometry(form: number, lod: number) {
           pt,
           normal,
           -7,
-          2 + Math.exp(-Math.pow((t - 12) / 1.14, 2)),
+          2 + marginLight(a, t, pt),
           t < 12.7 ? 0xe4326a : palette[form],
           k,
         );
@@ -271,5 +286,59 @@ export function fruitGeometry(form: number, lod: number) {
         }
     }
   }
-  return { p, n, c, uv, index, gills, count, rings: 17 * samples + 1 };
+  // Hanging veil fragments form loose groups with a longer central strand.
+  // Both levels start at the same rim coordinates. Local -Y follows gravity.
+  const clusters = lod < 2 ? 11 + form : 0;
+  let strands = 0;
+  for (let i = 0; i < clusters; i++) {
+    const center = (tau * (i + 0.26 * sin(i * 7.8 + phase))) / clusters + phase;
+    const length = 0.053 + 0.131 * pow(0.5 + 0.5 * sin(i * 4.2 + phase), 2);
+    const members = lod === 0 ? 2 + (i % 3) : 1;
+    for (let j = 0; j < members; j++) {
+      strands++;
+      const angle = center + (j % 2 ? 1 : -1) * j * 0.035;
+      const root = skin(angle, 11.61);
+      const h = length / (1 + j * 0.73);
+      const curl = 0.13 * sin(phase + i * 2.9 + j);
+      const tangent = axis(angle + PI / 2),
+        out = axis(angle);
+      const sides = lod === 0 ? 5 : 4,
+        segments = lod === 0 ? 8 : 4;
+      const first = p.length / 3;
+      const pendant = j === 0 && i % 3 !== 1;
+      const rows = segments + (pendant ? 3 : 0);
+      for (let k = 0; k <= rows; k++) {
+        const u = Math.min(1, k / segments),
+          tip = k - segments;
+        const pos = add(
+          add(root, out, h * u * (0.14 + 0.093 * sin(5 * u + angle))),
+          tangent,
+          h * u * (curl + 0.093 * sin(6 * u + i + j)),
+        );
+        pos.y += 0.0025 - h * u - Math.max(0, tip) * 0.005;
+        const radius =
+          tip > 0
+            ? [0, 0.0044, 0.005, 0.00038][tip]
+            : (0.00175 + 0.0036 * pow(1 - u, 5) - 0.00083 * u) / (1 + 0.25 * j);
+        for (let side = 0; side < sides; side++) {
+          const a = (tau * side) / sides;
+          const normal = unit(
+            v(cos(a), tip > 0 ? (tip - 1.5) * 0.8 : 0, sin(a)),
+          );
+          const point = add(pos, axis(a), radius);
+          vertex(
+            point,
+            normal,
+            -8,
+            u,
+            tip > 0 ? 0xffbf77 : j ? 0xea4872 : 0xff6d44,
+          );
+          const b = first + k * sides + side,
+            d = first + k * sides + ((side + 1) % sides);
+          if (k) join(d - sides, b - sides, d, b);
+        }
+      }
+    }
+  }
+  return { strands, p, n, c, uv, index, gills, count, rings: 17 * samples + 1 };
 }

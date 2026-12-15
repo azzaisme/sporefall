@@ -49,6 +49,11 @@ export function init(a: pc.Application) {
  // vertices together before rasterisation, keeping the solid scenery.
  if(surface.x==8.||surface.x==6.){gl_Position=vec4(2.,2.,2.,1.);return;}
  #endif
+ if(surface.x==-8.){
+   float freeEnd=aSurface.y*aSurface.y;
+   float phase=dot(local.xz,vec2(6.,9.));
+   local.xz+=freeEnd*vec2(.006*sin(crawl*.119+phase),.004*cos(crawl*.084+phase));
+ }
  if(surface.x==-2.)local.xz*=1.+.041*sin(crawl*.18+local.y*1.8);
  if(surface.x==35.)local.y+=min(0.,local.y)*(.21*sin(crawl*1.9+local.x));
  if(surface.x==7.){
@@ -321,11 +326,19 @@ ${Array.from(
    float mottling=texture2D(faults,local.xz*.76+local.y*.17).a;
    float spores=smoothstep(.68,.89,tex.r+.11*dust.r);
    if(fiber>1.2){
-     float lip=smoothstep(2.,3.,fiber);
-     float wrap=.5-.5*dot(N,light);
+     float thin=clamp(fiber-2.,0.,1.);
+     float backLight=max(0.,-dot(N,light));
+     float forwardScatter=pow(max(0.,dot(-eye,light)),6.);
+     float veinAngle=atan(local.z,local.x)+.035*sin(21.*local.y+tex.r);
+     float veins=pow(.5+.5*sin(76.*veinAngle+2.3*mottling),4.);
+     float passage=pow(thin,1.56+.61*(1.-backLight))*(.69+.43*mottling)*(1.-.38*veins);
+     float solar=(.42+1.46*forwardScatter)*(.24+.76*backLight);
+     vec3 filtered=vec3(1.55,.07+.36*thin*thin,.048+.051*thin);
+
      result=result*(.61+.51*mottling+.34*tex.r)+vec3(.14,.003,.029)*spores;
      result+=vec3(.24,.032,.084)*rim+vec3(.55,.17,.21)*gloss;
-     result+=lip*vec3(.72,.036,.056)*(.37+.59*wrap+.16*tex.r);
+     // Warm gill light also leaks through the lip when the sun is behind the viewer.
+     result+=filtered*passage*(.32+.68*solar)+vec3(.32,.022,.086)*thin*rim;
    }else if(fiber<0.){
      float a=atan(local.z,local.x);
      float striation=pow(max(0.,cos(40.*a+length(local.xz)*7.)),2.);
@@ -335,6 +348,12 @@ ${Array.from(
      result=result*(.68+.63*tex.r)+vec3(.235,.024,.062)*rim;
      result+=vec3(.51,.034,.008)*thread*(.5+.5*sin(local.y*10.+local.z*4.));
    }
+ }
+ if(kind==-8.){
+   float bead=smoothstep(.26,.44,c.g);
+   float sparkle=pow(max(0.,dot(N,normalize(eye+light))),12.);
+   result=c.rgb*(.49+.58*fiber+bead*.84)+vec3(.48,.086,.15)*rim;
+   result+=vec3(1.,.78,.52)*(sparkle+bead*.36*rim);
  }
  if(kind==-6.){
    float back=.5-.5*dot(N,light);
@@ -852,6 +871,7 @@ export function mushroom(g:Shape,o:Vec,u:Vec,h:number,col:number,actor=false){
  const previous=g.kind
  for(let j=0;j<mesh.index.length;j+=3){
    const a=mesh.index[j],b=mesh.index[j+1],d=mesh.index[j+2]
+   if(mesh.uv[a*2]===-8)continue
    const blade=mesh.uv[a*2]===-6,cap=mesh.uv[a*2+1]>1
    g.kind=cap||blade?9:2
    g.tri(pos[a],pos[b],pos[d],norm[a],blade?0xff8517:cap?col:0x63193e,blade?.8:cap?.11:.035,1,[norm[a],norm[b],norm[d]],true)

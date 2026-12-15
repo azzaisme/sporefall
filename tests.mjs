@@ -578,3 +578,27 @@ test("five continuous canopies retain real membrane geometry at arm’s length",
   }
   assert.equal(widths.size,5)
 })
+
+test("veil roots, thinning margin and pendant tips across all five profiles",()=>{
+  for(let form=0;form<forms.length;form++){
+    const near=fruitGeometry(form,0),mid=fruitGeometry(form,1)
+    const roots=(m)=>{
+      const starts=[]
+      for(let j=0;j<m.uv.length;j+=2){
+        if(m.uv[j]===-8&&m.uv[j+1]===0&&(m.uv[j-2]!==-8||m.uv[j-1]!==0))
+          starts.push(m.p.slice(3*j/2,3*j/2+3))
+      }
+      return starts
+    }
+    const close=roots(near),middle=roots(mid)
+    assert.equal(close.length,near.strands)
+    assert.ok(close.length>=30&&middle.length>=11)
+    assert.equal(fruitGeometry(form,2).strands,0)
+    for(const pt of middle)assert.ok(close.some(x=>pt.every((q,j)=>Math.abs(x[j]-q)<1e-6)))
+    for(let i=0;i<near.count;i++){
+      const light=t=>near.uv[(t*3*near.count+i)*2+1]-2
+      assert.ok(light(12)>.65)
+      assert.ok(light(12)>light(14)&&light(14)>light(16))
+    }
+  }
+})

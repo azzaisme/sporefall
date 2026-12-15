@@ -1,4 +1,12 @@
-# SPOREFALL 0.32 · Fruiting bodies
+# SPOREFALL 0.32.1 · Hanging veils and tissue lighting
+
+Each of the five cap profiles grows 32–45 mesh filaments in uneven groups, with tapered threads, curved ends and occasional droplets. The medium model retains one principal strand per group at the same anchor. Distant meshes omit them. Animation follows the existing reduced-motion clock. The strands share the mushroom instance buffers and do not participate in collision. The springcap and mobile enemy silhouettes keep their existing cues.
+
+fruit.ts measures local thickness between the cap profile and the underside before uploading the mesh. art.ts uses that measurement to attenuate transmitted light, with vein shadows, warm light from the gills and stronger transmission toward the sun. The material retains depth writes. It approximates scattering through tissue and does not refract background objects. No new external assets or dependencies.
+
+The visual review compares 0.32.0 on the left with 0.32.1 on the right. Start with pairs/specimen-side.png and pairs/specimen-plain.png, then inspect pairs/grove-0.png and pairs/photo-surface.png in play. The new geometry test checks all five variants, medium-detail anchors, distance culling and the thickness gradient.
+
+## SPOREFALL 0.32 · Fruiting bodies
 
 The 0.32 replacement supersedes the original phase 3 mushrooms described below. All profiles are original procedural artwork. No external models, textures or new dependencies are used. The primary reference is 02_target_surface.png.
 

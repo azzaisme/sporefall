@@ -1,4 +1,4 @@
-# SPOREFALL · 0.32.0
+# SPOREFALL · 0.32.1
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
@@ -6,7 +6,7 @@ A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Pla
 
 ## Living canopies
 
-All nine worlds use the new curved caps, pleated gills and fluted stalks. To inspect the five variants, follow the [PlayCanvas showcase instructions](VISUAL-OVERHAUL.md). The QA camera is only available in development builds.
+All nine worlds use the new curved caps, pleated gills, fluted stalks and hanging veil filaments. Thin margins let light through, with stronger colour where the tissue is thicker. Reduced motion stops the strands swaying. To inspect the five variants, follow the [PlayCanvas showcase instructions](VISUAL-OVERHAUL.md). The QA camera is only available in development builds.
 
 ## Last Light transmissions and patrols
 

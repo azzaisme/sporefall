@@ -33,9 +33,9 @@ jobs:
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" 7320274
+          git worktree add --detach "$RUNNER_TEMP/base" 85c95a0
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
-          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2" node gallery.mjs before "$RUNNER_TEMP/base"
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow
           python3 - <<'PY'
           from PIL import Image
@@ -44,7 +44,8 @@ jobs:
           dest.mkdir(exist_ok=True)
           for old in Path("release/before").glob("*.png"):
               a=Image.open(old).convert("RGB")
-              b=Image.open(Path("release/after")/old.name).convert("RGB")
+              folder="release/showcase" if old.name.startswith("specimen-") else "release/after"
+              b=Image.open(Path(folder)/old.name).convert("RGB")
               out=Image.new("RGB",(a.width+b.width,a.height))
               out.paste(a)
               out.paste(b,(a.width,0))
