@@ -703,3 +703,31 @@ test("standard controller has deadzone and safe embedded fallback",()=>{
   assert.doesNotThrow(()=>pad.read())
   assert(!pad.active())
 })
+
+import { offerTutorial, lessonStep, stationTip } from "./tutorial.ts";
+test("Start the guide on fresh and interrupted runs, respect existing players and opt-outs", () => {
+  assert.equal(offerTutorial("new", false), true);
+  assert.equal(offerTutorial("new", true), false);
+  assert.equal(offerTutorial("learning", true), true);
+  for (const status of ["skipped","complete"]) assert.equal(offerTutorial(status, true), false);
+});
+test("Guide tracks full deposits, opening kills and permanent purchases in any order", () => {
+  const ranks = Array(14).fill(0);
+  assert.equal(lessonStep(0,0,ranks), "crystal");
+  assert.equal(lessonStep(1,0,ranks), "fight");
+  assert.equal(lessonStep(2,1,ranks), "fight");
+  ranks[11] = 1;
+  assert.equal(lessonStep(2,2,ranks), "upgrade");
+  for (const slot of [0,4,9,12]) {
+    ranks[slot] = 1;
+    assert.equal(lessonStep(1,1,ranks), "fight");
+    assert.equal(lessonStep(1,2,ranks), "launch");
+    ranks[slot] = 0;
+  }
+});
+test("Station recommends an affordable upgrade or sends the player back to mine", () => {
+  assert.match(stationTip("upgrade", prices[9][0]-1), /Mine more/);
+  assert.match(stationTip("upgrade", prices[9][0]), /Magnet Array/);
+  assert.match(stationTip("upgrade", prices[3][0]), /Pick an upgrade/);
+  assert.match(stationTip("launch", 0), /launch pad/);
+});

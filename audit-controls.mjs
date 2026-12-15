@@ -62,6 +62,7 @@ await key("Escape")
 await wait("title")
 await tap(0);await wait("brief");await tap(9);await wait("off");console.log("Controller passed descent")
 await qa("photo-0")
+await qa("still"); await page.locator(".tutorial[data-step=crystal]").waitFor(); assert.match(await page.locator("#hud .hint").innerText(), /LT/)
 const rect=async()=>page.evaluate(async()=>{
   window.qa("still")
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))

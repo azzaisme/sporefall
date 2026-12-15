@@ -1,8 +1,16 @@
-# SPOREFALL · 0.36.2
+# SPOREFALL · 0.37.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Safehaven field guide
+
+On a fresh profile, **Start contract → Begin descent** includes a [four-step tutorial](evidence/release37/tutorial.jpg). Break a deposit, clear both Skitters, buy an upgrade and use the launch pad. The guide uses your normal inventory, rewards and difficulty. A repair does not count as an upgrade. Use Route or the belt map to override the automatic trail.
+
+**Skip tutorial** is available in the briefing and pause menu. Leaving on the springcap also ends the guide. Returning players can choose **Play tutorial** or **Replay tutorial** at the next briefing. The choice is saved in this browser. To see the guide, keep Hints on and Hide HUD off.
+
+Run `node tutorial-check.mjs` against a local dev server on port 5182 (or set BASE). The check uses real game logic and fixed simulation steps, with automated aiming and walking. It saves six screenshots to `release/tutorial`.
 
 ## Controls and OpenGame checks
 

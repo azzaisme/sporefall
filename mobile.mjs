@@ -62,6 +62,8 @@ try {
   };
   const action = (code) => p.locator('[data-code="' + code + '"]').tap();
   await step("reset");
+  await p.locator(".tutorial[data-step=crystal]").waitFor({state:"attached"});
+  assert.match(await p.locator("#hud .hint").innerText(), /Mine/);
   const horizontal = async () =>
     assert.equal(
       await p

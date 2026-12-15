@@ -20,6 +20,7 @@ import { touchControls } from "./touch.ts";
 import { Benchmark, deviceInfo } from "./benchmark.ts";
 import { version } from "./package.json";
 import { FrameRate } from "./fps.ts";
+import { lessonCard, lessonStep, offerTutorial, stationTip, type TutorialStatus } from "./tutorial.ts";
 import { DamageLog, threats, type Threat } from "./debrief.ts";
 import { Ripple } from "./ripple.ts";
 import { routeSurface, sampleTrail } from "./trail.ts";
@@ -223,6 +224,18 @@ let n = up.clone(),
   right = v(),
   destination = 3;
 let userWaypoint = false;
+let guideStatus: TutorialStatus = read("tutorial", "new");
+let teaching = false;
+function setTutorial(status: TutorialStatus) {
+  teaching = status === "learning";
+  if (guideStatus === status) return;
+  guideStatus = status;
+  save("tutorial", status);
+}
+function currentLesson() {
+  if (!teaching || w.id !== 0 || flight || !opt.Hints || opt["Hide HUD"]) return;
+  return lessonStep(mined, bounty, rank);
+}
 let battle = -1,
   wave = 0,
   delay = 0,
@@ -736,7 +749,7 @@ function damage(
 
     if (mined == 1 && w.id == 0) {
       spawn("00", false, true);
-      say(
+      if (!currentLesson()) say(
         touch
           ? "Fire or dash through enemies"
           : keyText("LMB fire   /   Q dash through enemies"),
@@ -753,7 +766,8 @@ function damage(
       link();
       if (o.opening && ++bounty === 2) {
         earn(30);
-        say("First clearance   +30 M   /   Visit the supply station", 3);
+        say(currentLesson() === "launch" ? "First clearance   +30 M" :
+          "First clearance   +30 M   /   Visit the supply station", 3);
       }
       drop(o, [5, 8, 10, 12, 25][o.i]);
       if (o.script) w.paid.add(o.slot);
@@ -1823,6 +1837,8 @@ function complete() {
 }
 function launch(i: number) {
   if (!w.links.includes(i) || battle >= 0) return;
+  if (teaching && w.id === 0)
+    setTutorial(lessonStep(mined, bounty, rank) === "launch" ? "complete" : "skipped");
   clearImpacts();
   warningArcs.length = 0;
   particles = [];
@@ -2013,7 +2029,7 @@ function touchdown() {
       );
     }
 }
-type TrailTarget = { item: Item; name: string };
+type TrailTarget = { item: Item; name: string; tutorial?: boolean };
 type TrailState = TrailTarget & {
   points: Vec[];
   arrows?: pc.Entity;
@@ -2096,6 +2112,7 @@ function chartRoute(target: TrailTarget, expires: number) {
   guidePath = {
     item: target.item,
     name: target.name,
+    tutorial: target.tutorial,
     points,
     arrows: routeMesh(points),
     goal,
@@ -2110,6 +2127,21 @@ function scanRoute() {
   const index = options.findIndex((t) => t.item === guidePath?.item);
   chartRoute(options[(index + 1) % options.length], elapsed + 9);
   playCue("ring", 0.45, 0, 1.1 + index * 0.09);
+}
+// A player-selected scan or map waypoint always takes priority.
+function guideLesson() {
+  if (guidePath && !guidePath.tutorial) return;
+  const step = currentLesson();
+  const goal = userWaypoint ? undefined :
+    step === "upgrade" && money >= 30 ? "terminal" :
+    step === "launch" ? "pad" : undefined;
+  if (!goal) {
+    if (guidePath?.tutorial) clearGuide();
+    return;
+  }
+  if (guidePath?.item.t === goal) return;
+  const item = w.list(goal)[0];
+  if (item) chartRoute({ item, name: goal === "pad" ? "Launch" : "Upgrade", tutorial: true }, Infinity);
 }
 function trackRoute() {
   const path = guidePath;
@@ -2181,6 +2213,7 @@ function drawRoute() {
 function tick(dt: number) {
   elapsed += dt;
   trackRoute();
+  guideLesson();
   const pressure =
     battle >= 0 ||
     (taken > 0 && since < 0.5) ||
@@ -2495,6 +2528,9 @@ function newSeed() {
   return Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 function brief() {
+  const available = opt.Hints && !opt["Hide HUD"];
+  let guided = available && offerTutorial(guideStatus, !!read("played", 0));
+  const toggleText = () => guided ? "Skip tutorial" : guideStatus === "complete" ? "Replay tutorial" : "Play tutorial";
   screen(
     "brief",
     "Contract 07",
@@ -2517,10 +2553,18 @@ function brief() {
         ? "Drag left to move and right to aim. Push farther to sprint. Hold Mine and tap Fire in gold to split a crystal. Hold your phone sideways to play."
         : "Click to capture your pointer. Press Escape to pause.") +
       "</p>" +
+      (available
+        ? '<div class="lesson-choice"><span>Safehaven tutorial<small>Mine · Fight · Upgrade · Launch</small></span>' +
+          btn(toggleText(), () => {
+            guided = !guided;
+            menu.querySelector(".lesson-choice button")!.textContent = toggleText();
+          }) + "</div>"
+        : "<p>Enable Hints and show the HUD in Settings for the Safehaven tutorial.</p>") +
       btn(
         "Begin descent <b>→</b>",
         () => {
           difficulty = ($("#diff") as HTMLSelectElement).selectedIndex;
+          teaching = guided;
           seed = read("played", 0) || runs ? newSeed() : "VANTA-07";
           startRun();
         },
@@ -2613,6 +2657,8 @@ function play() {
           starting = false;
           paused = true;
           document.body.classList.remove("orbit");
+          if (teaching) setTutorial("learning");
+          else if (guideStatus !== "complete") setTutorial("skipped");
           save("played", 1);
           const retry = runs++ > 0;
           pip(retry ? "retry" : "intro");
@@ -2799,6 +2845,11 @@ function pause(reason = "") {
       reason +
       "</p>" +
       btn("Resume", resume, true) +
+      (teaching ? btn("Skip tutorial", () => {
+        setTutorial("skipped");
+        if (guidePath?.tutorial) clearGuide();
+        resume();
+      }) : "") +
       (opt["FPS overlay"] ? btn("Benchmark report", showBenchmark) : "") +
       btn("Settings", settings) +
       btn("How to play", help) +
@@ -3025,6 +3076,8 @@ function credits() {
   );
 }
 function shop(tab: number) {
+  const lesson = currentLesson();
+  const tip = lesson && stationTip(lesson, money);
   screen(
     "shop",
     "Supply station",
@@ -3035,7 +3088,8 @@ function shop(tab: number) {
       Math.ceil(hp) +
       " HP &nbsp; / &nbsp; " +
       Math.ceil(shield) +
-      " shield</p><nav>" +
+      " shield</p>" +
+      (tip ? '<p class="lesson-tip">' + tip + '</p>' : "") + "<nav>" +
       ["Weapons", "Suit", "Extraction"]
         .map((s, i) => btn(s, () => shop(i), i == tab))
         .join("") +
@@ -3070,6 +3124,8 @@ function shop(tab: number) {
                 shield = maxShield();
               }
               if (i >= 12) equip(i - 11);
+              if (lesson === "upgrade" && currentLesson() === "launch")
+                say("Upgrade fitted   /   Head to the launch pad", 2);
               playCue("upgrade", 0.72);
               shop(tab);
             },
@@ -3720,7 +3776,8 @@ function prompt() {
     return battle >= 0
       ? "Flight locked during encounter"
       : "E   /   Launch springcap";
-  if (near("terminal", 2.5) && battle < 0) return "E   /   Upgrade station";
+  const lesson = currentLesson();
+  if (near("terminal", 2.5) && battle < 0 && lesson !== "launch") return "E   /   Upgrade station";
   if (near("heart"))
     return w.list("tendril").length
       ? w.list("tendril").length === 1
@@ -3752,6 +3809,17 @@ function prompt() {
     )
   )
     return "Q into a spore to return it";
+  if (lesson === "crystal" || (lesson === "upgrade" && money < 30)) {
+    if (mine) return "Stay on blue · Tap LMB in gold";
+    return touch && !gamepad.active() ? "Hold Mine on blue" : "WASD move · Hold RMB to mine";
+  }
+  if (lesson === "fight") {
+    if (reload) return "Reloading · Q to dash";
+    if (w.list("enemy").some(a => a.opening && a.broken)) return "Aim for teal · 2.25× damage";
+    return touch && !gamepad.active() ? "Fire or Dash" : "LMB fire · Q dash";
+  }
+  if (lesson && guidePath?.tutorial)
+    return lesson === "upgrade" ? "Follow the trail to the station" : "Follow the trail to the launch pad";
   if (guidePath && !mine && battle < 0) return "F   /   Cycle route";
   if (!mined && !w.id && !w.list("enemy").length)
     return touch
@@ -4421,9 +4489,11 @@ function draw() {
       ) +
       "</div>"
     : "";
+  const lesson = currentLesson();
   let html =
     caption() +
     bossBar +
+    (lesson ? lessonCard(lesson, bounty, money) :
     '<aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
     (tier == 3 ? "✓" : "□") +
     " &nbsp; Fungal hearts &nbsp; (" +
@@ -4447,7 +4517,7 @@ function draw() {
     (jobFor(w.id)
       ? '<div class="relay">◇ ' + relayLabel(w.id) + "</div>"
       : "") +
-    "</aside>" +
+    "</aside>") +
     '<div class="threat" data-tier="'+tier+'">' +
     spore +
     "<div>FUNGAL HOSTILITY" +
@@ -5256,6 +5326,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
           shots,
           mined,
           cleanCuts,
+          lesson: currentLesson(),
+          bounty,
           route: guidePath?.item.t,
           routeName: guidePath?.name,
           trail: guidePath?.points.length,
@@ -6001,6 +6073,12 @@ if (import.meta.env.DEV && location.search == "?qa") {
         fire = false;
         app.timeScale = 0;
       }
+      if (cmd === "practiceFight") {
+        for (let k = 0; k < 270 && bounty < 2; k++) fight();
+        step();
+      }
+      if (cmd === "walkToStation") walk("terminal");
+      if (cmd === "walkToPad") walk("pad");
       if (cmd == "station") {
         for (let k = 0; k < 270; k++) fight();
         walk("terminal");

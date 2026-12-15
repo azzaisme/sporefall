@@ -36,12 +36,13 @@ jobs:
           mkdir -p release/mining
           cp evidence/{chip,fracture}.jpg release/mining/
           node audit-controls.mjs
+          node tutorial-check.mjs
           node mapcheck.mjs
           node audit-context.mjs
           node audit-world.mjs --opengame
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" e186eaabdfbaeb6559604a2b3c86faf5a8cfa9b9
+          git worktree add --detach "$RUNNER_TEMP/base" 5dc6896b976c2a26d8d0f29a53e64e238a0c1cd1
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow
