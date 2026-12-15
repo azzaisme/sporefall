@@ -1,10 +1,26 @@
-# SPOREFALL · 0.38.0
+# SPOREFALL · 0.39.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 [Presentation checks and matched gameplay captures](PRESENTATION.md)
+
+## Gravity and the new defenders
+
+Press **G**, **D-pad up** or **Rift** to throw a gravity grenade. It draws nearby creatures together, catches hostile spores and collapses in a damaging pulse. A charge returns every 16 seconds, up to two. Bosses hold their ground.
+
+The station sells two new weapons. **Thorn Choir** costs 80 Mycelite. Land three hits on a creature with less than two seconds between hits to make it burst and hurt its neighbours. **Rift Loom** costs 105 Mycelite. Each hit creates a smaller gravity well. Select them with **4** and **5** or cycle through your purchases with Swap, Y or the wheel.
+
+Look for an orange crown when roots circle your feet. Move clear, jump or interrupt the **Rootcaller** before the ground erupts. A cyan tether means a **Veilkeeper** is protecting that creature. Break a plate on the keeper to sever the link.
+
+Safehaven’s first fight and Easy keep their existing groups. On Normal and Hard, first landings on the five main islands add one and two defenders respectively. The scripted heart and extraction waves field 50 enemies on Easy, 55 on Normal and 67 on Hard, excluding ambient encounters, summons and the optional bypass wave. The next wave at a heart takes 2.35, 1.72 or 1.32 seconds to arrive once the previous group falls.
+
+[Gravity sequence](evidence/release39/gravity.jpg) · [Station purchases in first person](evidence/release39/equipment.jpg). Run `node rift-check.mjs` with BASE set to the development server to exercise the attacks and counters in Chromium.
+
+### Balance checks
+
+Chromium runs with seed `VANTA-07`, heart order 3 → 4 → 5 and the Cut ending use fixed simulation steps and automated aiming. The Hard test with the starting carbine alone fell at the third heart. Adding gravity grenades took it to 34 of 47 at the lift. Spending 350 earned Mycelite at Last Light on damage, cycling, reload, armour, shields and repairs took it to 47 of 47. The current `node matrix.mjs` checks that upgraded route on Hard, the unupgraded grenade route on Normal and all six heart orders on Easy. The earlier failures are observations from development, not required outcomes. A successful automated run cannot establish human win rates.
 
 ## Safehaven field guide
 
@@ -163,7 +179,8 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | Hold right mouse and tap left in gold | Clean cut |
 | Hold right mouse | Mine crystals within 9 m, then move near loose shards |
 | Left mouse • R | Fire and reload. Click for each Scatter Drill or Arc Driver shot |
-| 1, 2, 3 or mouse wheel | Select an owned weapon |
+| G | Throw a gravity grenade |
+| 1–5 or mouse wheel | Select an owned weapon |
 | E | Use a cyan station, travel from a gold mushroom, or activate an objective |
 | Tab • Esc | Belt map and pause. Click Resume to recapture the pointer |
 

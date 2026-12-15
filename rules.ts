@@ -82,7 +82,7 @@ export const waves = [
   ["000112", "3322", "400"],
   ["000011", "22300", "411", "000"],
 ];
-export const guns = ["Rivet Carbine", "Scatter Drill", "Arc Driver"];
+export const guns = ["Rivet Carbine", "Scatter Drill", "Arc Driver", "Thorn Choir", "Rift Loom"];
 export const upgrades = [
   "Weapon Power",
   "Cycle Accelerator",
@@ -113,6 +113,8 @@ export const effects = [
   "+40 HP • full shield",
   "8 pellet burst",
   "Chain to 2 targets",
+  "Three hits bloom into a thorn burst",
+  "Pull a group into a collapsing rift",
 ];
 export const prices = [
   [45, 80, 125],
@@ -129,6 +131,8 @@ export const prices = [
   [35],
   [70],
   [70],
+  [80],
+  [105],
 ];
 export const score = (h: number, k: number, m: number, t: number, v: boolean) =>
   1000 * h +
@@ -138,7 +142,7 @@ export const score = (h: number, k: number, m: number, t: number, v: boolean) =>
 export const channel = (old: number, dt: number, valid: boolean) =>
   valid ? old + dt : 0;
 export const capacity = (g: number, rank: number) =>
-  Math.ceil([24, 6, 10][g] * (1 + rank * 0.25));
+  Math.ceil([24, 6, 10, 18, 5][g] * (1 + rank * 0.25));
 
 export class Drive {
   chain = 0;

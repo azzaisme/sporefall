@@ -1,3 +1,5 @@
+import {drawRift,type Rift} from "./rift";
+import {pressureWave,landingPack,rechargeTime,podCapacity,nextSlot} from "./encounters.ts";
 import { controller } from "./gamepad.ts";
 import { createLightPool } from "./.agents/skills/opengame-lighting/helpers/light-pool.js";
 import {
@@ -406,9 +408,10 @@ function reset() {
   }
   w = worlds[0];
   w.visited = true;
-  rank = Array(14).fill(0);
+  rank = Array(prices.length).fill(0);
+  pods=podCapacity;charge=throwDelay=0;rifts.length=0;
   kills = Array(5).fill(0);
-  ammo = [24, 6, 10];
+  ammo = guns.map((_,i)=>capacity(i,0));
   hp = maxHP();
   shield = maxShield();
   elapsed =
@@ -597,6 +600,7 @@ function damage(
   shard = -1,
 ) {
   if (!isFinite(o.hp) || o.hp <= 0) return;
+  if(o.t==="enemy"&&!counter&&keeperFor(o))d*=.53;
   const power = d,
     breach = exposed(o.broken, slot);
   if (o.t == "enemy") {
@@ -920,10 +924,112 @@ function ray(a: Vec, d: Vec, range: number, coverOnly = false) {
     }
   return { obj, p: add(a, d, dist), dist, slot: obj ? slot : -1,shard:obj?shard:-1 };
 }
+let pods = podCapacity, charge = 0, throwDelay = 0;
+const rifts:Rift[] = [];
+function newRift(center:Vec, thrown:boolean) {
+  const up=unit(sub(center,w.c));
+  rifts.push({
+    source:thrown?add(add(eye,aim,.83),right,-.26):center.clone(),center:center.clone(),
+    up,age:0,travel:thrown?.38:0,span:thrown?.88:.42,
+    radius:thrown?6.6:3.6,power:(thrown?92:39)*(1+rank[0]*.2),
+    thrown,resolved:false
+  });
+  playCue(thrown?"plunge":"chain",.52,0,thrown?.88:1.27);
+}
+function tossPod(){
+  if(flight || throwDelay>0 || !pods)return;
+  const hit=ray(eye,aim,13);
+  const at=hit.dist<13?add(hit.p,aim,-.32):add(eye,aim,10);
+  const q=unit(sub(at,w.c));
+  newRift(w.point(q,.92),true);
+  if(pods===podCapacity)charge=rechargeTime;
+  pods--;throwDelay=.68;
+}
+function clearLine(a:Vec,b:Vec) {
+  const delta=sub(b,a),len=delta.length();
+  return len<.01 || ray(a,unit(delta),len,true).dist>=len-.03;
+}
+function tickRifts(dt:number) {
+  throwDelay=Math.max(0,throwDelay-dt);
+  if(pods<podCapacity&&(charge-=dt)<=0){
+    pods++;
+    charge=pods===podCapacity?0:rechargeTime;
+  }
+  for(let i=rifts.length-1;i>=0;i--){
+    const field=rifts[i];
+    field.age+=dt;
+    const t=(field.age-field.travel)/field.span;
+    if(field.resolved){
+      if(field.age>field.travel+field.span+.42)rifts.splice(i,1);
+      continue;
+    }
+    if(t<0)continue;
+    const {center,radius,power,thrown}=field;
+    if(t-dt/field.span<0)playCue("drive",.47,0,.72);
+    for(const target of w.items){
+      if(target.hp<=0||!(target.t==="enemy"||target.t==="shot"||target.t==="loot"))continue;
+      const delta=sub(center,target.pos),d=delta.length();
+      if(d>radius||!clearLine(center,target.pos))continue;
+      if(target.t==="shot"){
+        if(!target.returned) {spark(target.pos,center,"#87faff");target.kill()}
+        continue;
+      }
+      if(target.t==="loot"){target.magnet=true;continue}
+      if(target.age<1)continue;
+      if(!target.stage && target.i!==4 && d>target.rad){
+        const speed=(thrown?9.5:6)*(target.i===3?.42:1);
+        target.n=move(target.n,unit(flat(delta,target.n)),Math.min(d-target.rad,dt*speed*(.36+t)),target.rad);
+      }
+      if(t>=1){
+        if(thrown && target.i!==4 && !target.stage){
+          target.wind=target.volley=0;
+          target.stun=.53;
+        }
+        damage(target,Math.round(power*(1-.48*d/radius)),false,target.pos,true);
+      }
+    }
+    if(t>=1){
+      field.resolved=true;
+      puff(center,"#b68aff");
+      playCue("heavy",thrown?.91:.54,0,thrown?.74:1.14);
+      playCue("shatter",.42,0,1.31);
+    }
+  }
+}
+function keeperFor(ally:Item){
+  if(ally.strain===4||ally.i===4)return;
+  return w.items.find(a=>a.t==="enemy"&&a.strain===4&&a.hp>0&&a.age>=1&&!a.broken&&
+    !a.stun&&!a.wind&&a.pos.distance(ally.pos)<6&&clearLine(a.pos,ally.pos));
+}
+function drawPowers(){
+  for(const field of rifts) {
+    if(clearLine(eye,field.center))drawRift(ctx,field,eye,aim,right,project,opt["Reduced motion"],opt.Flashes);
+  }
+  for(const a of w.items){
+    if(a.hp<=0||a.t!=="enemy"||a.age<1)continue;
+    if(a.strain===3&&a.wind>0){
+      dangerZone(a);
+      if(n.distance(a.goal)*w.r<2.45&&alt<1.2)
+        label("ROOTS  ·  MOVE",fx.width/2,fx.height*.36,"#ffbe68");
+    }
+    const guard=keeperFor(a);
+    if(!guard && a.bloomTime<=0)continue;
+    if(sub(a.pos,eye).dot(aim)<.6||!clearLine(eye,a.pos))continue;
+    if(guard&&sub(guard.pos,eye).dot(aim)>.6&&clearLine(eye,guard.pos)){
+      const from=project(guard.pos),to=project(a.pos);
+      ctx.save();ctx.strokeStyle="#74f7ff";ctx.lineWidth=2;ctx.globalAlpha=.78;
+      ctx.setLineDash([7,6]);ctx.lineDashOffset=opt["Reduced motion"]?0:-elapsed*24;
+      ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.quadraticCurveTo((from.x+to.x)*.5,Math.min(from.y,to.y)-30,to.x,to.y);ctx.stroke();ctx.restore();
+      halo(a.pos,.69,"#35b0f961");
+    }
+    if(a.bloomTime>0)halo(a.pos,.65,"#ff669566");
+  }
+}
+
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
     snapTried = false;
-    reloadLength = reload = [1.15, 1.35, 1.5][gun] * (1 - rank[3] * 0.18);
+    reloadLength = reload = [1.15, 1.35, 1.5, 1.28, 1.68][gun] * (1 - rank[3] * 0.18);
     playCue("load", 0.33);
   }
 }
@@ -1068,15 +1174,15 @@ function shoot() {
     return;
   }
   if (!drive.active && !ammo[gun]) loadGun();
-  if (reload || cool > 0 || !(trigger || (fire && gun == 0))) return;
+  if (reload || cool > 0 || !(trigger || (fire && (gun === 0 || gun === 3)))) return;
   trigger = false;
   if (!drive.active) ammo[gun]--;
   shots++;
-  cool = (drive.active ? 0.66 : 1) / [8, 1.45, 2.5][gun] / (1 + rank[1] * 0.15);
-  kick = [0.08, 0.23, 0.14][gun];
+  cool = (drive.active ? 0.66 : 1) / [8, 1.45, 2.5, 7.4, 1.25][gun] / (1 + rank[1] * 0.15);
+  kick = [0.08, 0.23, 0.14, 0.09, 0.18][gun];
   burst = 0.07;
   playCue(
-    gun === 0 ? "rivet" : gun === 1 ? "scatter" : "arc",
+    (["rivet","scatter","arc","spit","pulse"] as const)[gun],
     gun === 1 ? 1.08 : 0.86,
     0.055,
     drive.active ? 1.1 : 1,
@@ -1088,23 +1194,24 @@ function shoot() {
     let d = unit(
       add(add(aim, right, s * Math.sin(a)), cross(right, aim), s * Math.cos(a)),
     );
-    let { obj, p, dist, slot, shard } = ray(eye, d, [45, 20, 28][gun]);
+    let { obj, p, dist, slot, shard } = ray(eye, d, [45, 20, 28, 32, 23][gun]);
     spark(
       muzzle,
       p,
-      gun == 2 ? "#86eaff" : "#ffc663",
+      gun === 4 ? "#c894ff" : gun === 3 ? "#ff739e" : gun == 2 ? "#86eaff" : "#ffc663",
       "",
       gun == 2 ? 0.16 : 0.066,
     );
     if (
       i === 0 &&
-      dist < [45, 20, 28][gun] &&
+      dist < [45, 20, 28, 32, 23][gun] &&
       obj?.t !== "enemy" &&
       obj?.t !== "ore"
     )
       impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed);
+    if(gun===4) newRift(obj?.t==="enemy" ? obj.pos : add(p,d,-.18),false);
     if (!obj) continue;
-    let base = [14, 9, 35][gun] * (1 + 0.2 * rank[0]);
+    let base = [14, 9, 35, 11, 21][gun] * (1 + 0.2 * rank[0]);
     if (obj.t == "enemy") good = true;
     damage(
       obj,
@@ -1122,6 +1229,20 @@ function shoot() {
       false,
       slot,shard,
     );
+    if (gun===3 && obj.t==="enemy" && obj.hp>0) {
+      obj.bloomCount=obj.bloomTime>0?obj.bloomCount+1:1;
+      obj.bloomTime=2;
+      if(obj.bloomCount>=3){
+        obj.bloomTime=obj.bloomCount=0;
+        const at=obj.pos.clone();
+        puff(at,"#ff749c");playCue("fracture",.62,0,1.18);
+        for(const other of w.list("enemy")){
+          if(other.pos.distance(at)>4.2||!clearLine(at,other.pos))continue;
+          spark(at,other.pos,"#ff77bb","",.24);
+          damage(other,Math.round((other===obj?36:23)*(1+.2*rank[0])),false,other.pos,true);
+        }
+      }
+    }
     if (gun == 2 && obj.t == "enemy") {
       let left = 2;
       for (let e of w.list("enemy"))
@@ -1145,7 +1266,7 @@ function spawn(group: string, script = false, opening = false) {
   let slot = 0;
   for (let char of group) {
     if (w.list("enemy").length >= 24) break;
-    let i = +char,
+    let i = char==="5"?1:char==="6"?0:+char,
       q = n;
     for (let j = 0; j < 16; j++) {
       let a = opening
@@ -1189,12 +1310,14 @@ function spawn(group: string, script = false, opening = false) {
     if(!opening && slot===group.indexOf(char)){
       if(i===1&&(w.id===7||script&&tier>=1&&difficulty>0))o.strain=1
       if(i===0&&(w.id===8||script&&tier>=2&&difficulty>0))o.strain=2
+      if(char==="5")o.strain=3;
+      if(char==="6")o.strain=4;
       if(o.strain)o.e.render!.meshInstances[0].mesh=cachedMesh("enemy",o.i+20*o.strain)
     }
     o.opening = opening;
     o.flank = slot % 2 ? -1 : 1;
     o.hp = o.max = Math.round(
-      [42, 65, 78, 180, 450][i] * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
+      (o.strain===4?76:[42, 65, 78, 180, 450][i]) * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
     );
     o.mult = [0.65, 1, 1.25][difficulty] * [1, 1.08, 1.16, 1.25][tier];
     o.timer = 1.2 + w.rng();
@@ -1269,11 +1392,21 @@ function pulse(o: Item) {
   a.place(0.21);
   playCue("pulse", 0.72);
 }
-const windTime=(o:Item)=>o.strain===2?.89:o.strain===1?1.05:windup[o.i]
-const foeName=(o:Item)=>o.strain===1?"Choirmouth":o.strain===2?"Bellback":species[o.i]
+const windTime=(o:Item)=>o.strain===3?1.25:o.strain===2?.89:o.strain===1?1.05:windup[o.i]
+const foeName=(o:Item)=>o.strain===3?"Rootcaller":o.strain===4?"Veilkeeper":o.strain===1?"Choirmouth":o.strain===2?"Bellback":species[o.i]
 function attack(o: Item) {
   const i = o.i;
-  if(o.strain===1){
+  if(o.strain===3){
+    const ground=w.point(o.goal,.08);
+    if(n.distance(o.goal)*w.r<2.45&&alt<1.2)hurt(18*o.mult,o.pos,"roots");
+    for(let j=0;j<14;j++){
+      const a=j*tau/14;
+      const foot=add(ground,flat(v(Math.sin(a),0,Math.cos(a)),o.goal),1.62);
+      spark(foot,add(foot,o.goal,1.35),"#ff9535","",.34);
+    }
+    puff(ground,"#ff9543");playCue("vine",.78);
+    o.exposed=.48;
+  }else if(o.strain===1){
     const ally=w.list("enemy").find(a=>a!==o&&a.hp<a.max&&a.pos.distance(o.pos)<9)
     if(ally){
       ally.hp=Math.min(ally.max,ally.hp+16)
@@ -1335,6 +1468,7 @@ function enemy(o: Item, dt: number) {
     d = o.n.distance(n) * w.r,
     dir = unit(flat(n, o.n)),
     r = o.rad;
+  o.bloomTime=Math.max(0,o.bloomTime-dt);
   o.timer -= dt;
   o.exposed = Math.max(0, o.exposed - dt);
   if (o.follow > 0 && (o.follow -= dt) <= 0) {
@@ -1403,7 +1537,7 @@ function enemy(o: Item, dt: number) {
         eye.distance(o.pos))
   ) {
     o.heading = dir.clone();
-    o.goal =
+    o.goal = o.strain===3 ? n.clone() :
       i === 3
         ? unit(add(o.n, dir, 9 / w.r))
         : i === 1 || i === 4
@@ -1424,7 +1558,13 @@ function enemy(o: Item, dt: number) {
     let speed = o.stun ? 0 : [5.8, 3.7, 6.5, 2.9, 3.4][i],
       walk = mul(dir, i == 1 && d < 6 ? -1 : d < (i == 1 ? 11 : 1.16) ? 0 : 1);
     const side = cross(o.n, dir);
-    if (i === 0) {
+    if(o.strain===4&&!o.broken){
+      const ally=w.items.find(a=>a!==o&&a.t==="enemy"&&a.hp>0&&a.i!==4&&a.strain!==4);
+      if(ally){
+        const anchor=unit(add(ally.n,dir,-2.1/w.r));
+        walk=anchor.distance(o.n)*w.r>.7?unit(flat(anchor,o.n)):mul(side,o.flank*.45);
+      }
+    }else if (i === 0) {
       if (o.turn && o.timer > 0.65)
         walk = add(mul(dir, -0.8), side, o.flank * 0.85);
       else if (d > 2.4 && d < 9) walk.addScaled(side, o.flank * 0.62);
@@ -1640,8 +1780,10 @@ function director(dt: number) {
   if (battle == 3) {
     escape += dt;
     const base = liftSeconds(difficulty, "cut", 0);
-    if (wave < 4 && escape >= 2 + ([0, 12, 25, 38][wave] * base) / 45)
-      spawn(waves[3][wave++], true);
+    if (wave < 4 && escape >= 2 + ([0, 12, 25, 38][wave] * base) / 45) {
+      spawn(pressureWave(waves[3][wave],3,wave,difficulty), true);
+      wave++;
+    }
     if (
       lift === "bypass" &&
       calibrated < 2 &&
@@ -1659,8 +1801,9 @@ function director(dt: number) {
       if (delay <= 0) {
         if (battle == 2 && wave == 2 && hp < maxHP())
           drop(w.list("heart")[0], 0, true);
-        spawn(waves[battle][wave++], true);
-        delay = tier?[2.35,1.92,1.58][difficulty]:2.35;
+        spawn(pressureWave(waves[battle][wave],battle,wave,difficulty), true);
+        wave++;
+        delay = [2.35,1.72,1.32][difficulty];
       }
     }
     return;
@@ -1852,6 +1995,7 @@ function launch(i: number) {
     }
   resetMoves();
   clearGuide();
+  rifts.length=0;
   flight = 0.001;
   target = i;
   start = eye.clone();
@@ -1913,7 +2057,7 @@ function transit(dt: number, x: number, z: number) {
     if (w.id === destination) userWaypoint = false;
     if (userWaypoint) guideToPad();
     if(!w.visited){
-      spawn(w.id===7?"1010":w.id===8?"0200":w.heart?"001":"00")
+      spawn(landingPack(w.id,!!w.heart,difficulty))
       if(w.id>=7)for(const a of w.list("enemy"))a.expedition=true
     }
     w.visited = true;
@@ -2405,6 +2549,7 @@ function tick(dt: number) {
     }
   }
   shoot();
+  tickRifts(dt);
   updateItems(dt);
   director(dt);
   if (hp <= 0) {
@@ -2874,6 +3019,7 @@ const touchLabels: Record<string, string> = {
   Q: "Dash",
   E: "Use",
   F: "Route",
+  G: "Rift",
   C: "Slide",
   R: "Reload",
   Tab: "Map",
@@ -2881,15 +3027,15 @@ const touchLabels: Record<string, string> = {
   A: "Left",
   D: "Right",
 };
-const controllerLabels:Record<string,string>={WASD:"Left stick",Shift:"LS",Space:"A",LMB:"RT",RMB:"LT",Q:"LB",E:"RB",F:"RS",C:"B",R:"X",Tab:"View",Esc:"Start",A:"Left",D:"Right"}
+const controllerLabels:Record<string,string>={WASD:"Left stick",Shift:"LS",Space:"A",LMB:"RT",RMB:"LT",Q:"LB",E:"RB",G:"D↑",F:"RS",C:"B",R:"X",Tab:"View",Esc:"Start",A:"Left",D:"Right"}
 function keyText(text: string) {
-  if(gamepad.active())return text.replace(/\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADF])\b/g,k=>controllerLabels[k])
+  if(gamepad.active())return text.replace(/\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADFG])\b/g,k=>controllerLabels[k])
   if (touch)
     return text.replace(
-      /\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADF])\b/g,
+      /\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADFG])\b/g,
       (k) => touchLabels[k],
     );
-  return text.replace(/\b(WASD|Shift|Space|[CQERADF])\b/g, (k) => {
+  return text.replace(/\b(WASD|Shift|Space|[CQERADFG])\b/g, (k) => {
     if (k === "WASD")
       return ["KeyW", "KeyA", "KeyS", "KeyD"]
         .map((code) => keyName(bindings[code]))
@@ -3052,6 +3198,7 @@ function bestiary() {
         )
         .join("") +
       "<p><strong>Choirmouth</strong> · Watch the mint pipes. Interrupt the call to stop a heal and a spread of spores.</p><p><strong>Bellback</strong> · The amber bells send a ring along the ground. Jump it or dash in during the windup.</p>"+
+      "<p><strong>Rootcaller</strong> · Leave the orange circle or interrupt its call. <strong>Veilkeeper</strong> · Break either shoulder to cut the cyan ward protecting its pack.</p>" +
       btn("Field guide", help, true),
     true,
   );
@@ -3064,8 +3211,9 @@ function help() {
       (touch
         ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
         : "<p>Controller · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the sticks to sprint or scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>" + keyText(
-            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
+            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–5 or wheel switch · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
           )) +
+      "<p><strong>Gravity grenades</strong> · "+keyText("G")+" casts a rift. It pulls enemies in, eats incoming spores and collapses. Carry two. One returns every 16 seconds. Thorn Choir blooms on three quick hits. Rift Loom opens smaller wells.</p>" +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
     true,
@@ -3100,7 +3248,7 @@ function shop(tab: number) {
         .join("") +
       '</nav><div class="grid">' +
       [
-        [0, 1, 2, 3, 12, 13],
+        [0, 1, 2, 3, 12, 13, 14, 15],
         [4, 5, 6, 7, 11],
         [8, 9, 10],
       ][tab]
@@ -3529,7 +3677,8 @@ function pressKey(k: string) {
     app.renderNextFrame=true
   }
   if (k == "KeyR" && !flight) reloadPressed();
-  if (/^Digit[123]$/.test(k)) equip(Number(k.slice(-1)) - 1);
+  if (k==="KeyG") tossPod();
+  if (/^Digit[12345]$/.test(k)) equip(Number(k.slice(-1)) - 1);
   if (k == "KeyE" && !dive) interact();
   if (k.startsWith("Shift")) sprint = !sprint;
   if (k == "Space" && !flight) jump = dive ? 0.23 : 0.16;
@@ -3596,15 +3745,11 @@ function mouseUp(button: number) {
 canvas.onwheel = (e) => {
   if (state == "play") {
     e.preventDefault();
-    cycle(e.deltaY > 0 ? 1 : 2);
+    cycle(e.deltaY > 0 ? 1 : -1);
   }
 };
 function cycle(direction: number) {
-  let i = gun;
-  do {
-    i = (i + direction) % 3;
-  } while (i && !rank[i + 11]);
-  equip(i);
+  equip(nextSlot(gun,direction,guns.map((_,i)=>i===0?1:rank[i+11])));
 }
 window.onmousemove = (e) => {
   if (!touch) look(e.movementX, e.movementY);
@@ -3879,10 +4024,10 @@ function halo(p: Vec, r: number, c: string) {
 function dangerZone(o: Item) {
   // Project each point on the curved terrain so the warning stays on the surface.
   const axis = unit(cross(o.n, o.heading)),
-    leap = o.i === 2;
+    leap = o.i === 2 || o.strain===3;
   ctx.save();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = leap ? "#ff61c6" : "#ffb03b";
+  ctx.strokeStyle = o.strain===3 ? "#ff963d" : leap ? "#ff61c6" : "#ffb03b";
   ctx.shadowColor = ctx.strokeStyle;
   ctx.shadowBlur = 6;
   ctx.beginPath();
@@ -4062,6 +4207,7 @@ function draw() {
   }
   if (!flight) {
     drawRoute();
+    drawPowers();
   }
   if(!flight)drawDust(ctx,eye,aim,project)
   if (!flight) drawImpacts(ctx, eye, aim, project);
@@ -4180,7 +4326,7 @@ function draw() {
         const color = ready ? "#67ffef" : "#ffb341";
         ctx.fillStyle = color;
         ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windTime(a)), 3);
-        label(ready ? keyText("Q  COUNTER") : a.strain===2?"JUMP · RING":a.strain===1?"HEAL + FAN":warning(a), q.x, q.y - 7, color);
+        label(ready ? keyText("Q  COUNTER") : a.strain===3?"ROOTCALLER":a.strain===2?"JUMP · RING":a.strain===1?"HEAL + FAN":warning(a), q.x, q.y - 7, color);
       } else if (
         a.stun > 0 ||
         (a.exposed && a.i !== 4) ||
@@ -4246,7 +4392,7 @@ function draw() {
                           (opening(obj, frontal(obj)) ||
                             (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
                               ? "Break gold crown"
-                              : obj.strain === 2 ? "Jump the ring"
+                              : obj.strain===3 ? "Leave orange roots" : obj.strain===4 ? (obj.broken?"Ward broken":"Break plate to cut ward") : keeperFor(obj)?"Warded": obj.strain === 2 ? "Jump the ring"
                               : obj.strain === 1 ? "Hit cap to stop heal"
                               : tips[obj.i]))
                         : "")
@@ -4258,7 +4404,7 @@ function draw() {
             : ore
               ? "#51faff"
               : "#ff6487";
-      let value = Math.ceil(obj.hp) + " / " + obj.max;
+      let value = (obj.bloomTime>0?("✦".repeat(obj.bloomCount)+"  "):"") + Math.ceil(obj.hp) + " / " + obj.max;
       if(shard>=0&&obj.deposit){
         const remaining=Math.ceil(obj.deposit.health[shard])
         value=(shard?"Shard ":"Core ")+remaining+"  ·  "+value
@@ -4394,11 +4540,11 @@ function draw() {
         b = tip.y;
       ctx.save();
       ctx.translate(u, b);
-      const flare = (0.6 + (0.4 * burst) / 0.07) * [1, 1.34, 0.85][gun];
+      const flare = (0.6 + (0.4 * burst) / 0.07) * [1, 1.34, 0.85, .71, .84][gun];
       ctx.scale(flare, flare);
       let g = ctx.createRadialGradient(0, 0, 1, 0, 0, 87);
       g.addColorStop(0, "#fffde1");
-      g.addColorStop(0.32, gun === 2 ? "#36faff" : "#ffa62b");
+      g.addColorStop(0.32, gun===3?"#ff5189":gun===4?"#bb71ff":gun === 2 ? "#36faff" : "#ffa62b");
       g.addColorStop(1, "transparent");
       ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = g;
@@ -4478,8 +4624,10 @@ function draw() {
       "M3 20L14 16H20L22 11H34V8H45V11H56V15H76V19H55L50 23H43L46 33H38L34 23H28L22 35H15L18 23L3 29Z",
       "M2 18H22L27 10H64L76 9V15H41V17H72V23H42L33 26H27L24 35H16L19 25L3 31Z",
       "M6 14H16L21 8H44L54 12H68L77 6L74 17H55L44 19L55 21H75L78 30L68 26H53L44 29H32L29 23L22 36H13L16 23H6Z",
+      "M5 18L28 10L43 15L63 4L57 16L76 20L57 24L63 36L43 25L28 30Z",
+      "M4 16H28L41 7H57L74 17H57L50 13L42 20L50 27L57 23H74L57 33H41L27 24H4Z",
     ][i] +
-    '"/></svg>' +
+    '"/></svg>'  +
     (i && !rank[11 + i] ? "<small>LOCKED</small>" : "") +
     "</div>";
   const boss = flight ? undefined : w.list("enemy").find((o) => o.i === 4);
@@ -4589,8 +4737,8 @@ function draw() {
     '<div class="slots">' +
     slot(0) +
     slot(1) +
-    slot(2) +
-    '</div><aside class="br">' +
+    slot(2) + slot(3) + slot(4) +
+    '</div><aside class="br"><div>' +
     guns[gun] +
     " &nbsp; <span>" +
     (drive.active
@@ -4598,8 +4746,8 @@ function draw() {
       : reload
         ? "Reloading"
         : ammo[gun] + " / " + cap()) +
-    "</span></aside>" +
-    '<div class="hint">' +
+    '</span></div><small class="pods">' + (touch&&!gamepad.active()?"":keyText("G")+" · ") + "Rift " + pods + "/2" + (pods<2?" · "+Math.ceil(charge)+"s":"") + "</small></aside>" +
+    '<div class="hint">'  +
     keyText(prompt()) +
     "</div>" +
     (collected ? '<div class="payout">+' + collected + " M</div>" : "") +
@@ -5051,7 +5199,7 @@ function render(dt: number) {
   const center = cam.getPosition();
   for (const world of worlds) world.show(center,opt.Quality,cam);
   illuminate(
-    [...localLights(center, dt), ...impactLights()],
+    [...rifts.slice(-2).map(f=>({p:f.center,r:0,c:[.3,.14,.94].map(x=>x*clamp((f.age-f.travel)*5)*clamp(1-(f.age-f.travel-f.span)*2.5))})), ...localLights(center, dt), ...impactLights()],
     add(add(eye, aim, 1.12), right, 0.16),
     active && burst > 0 && opt.Flashes && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
@@ -5137,9 +5285,52 @@ if (import.meta.env.DEV && location.search == "?qa") {
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
+      if (cmd === "riftPack") {
+        app.timeScale=0;
+        reset();
+        for(const a of w.list("ore"))a.kill();
+        spawn("056");
+        const pack=w.list("enemy");
+        pack.forEach((a,i)=>{
+          a.age=2;a.timer=8;
+          a.n=unit(add(add(n,forward,(6+i*.62)/w.r),right,(i===1?-2.1:i===2?2.1:0)/w.r));
+          a.place();
+        });
+        point(pack[0].pos);
+        check(keeperFor(pack[0])===pack[2],"missing ward");
+        pack[1].heading=unit(flat(n,pack[1].n));pack[1].goal=n.clone();pack[1].wind=1.25;
+        app.renderNextFrame=true;
+        return info();
+      }
+      if(cmd==="bloomTargets"){
+        const group=w.list("enemy");
+        for(const enemy of group) {enemy.wind=0;enemy.stun=2;}
+        group[0].hp=group[0].max=190;
+        point(group[0].pos);
+        return info();
+      }
+      if(cmd==="wardBreak"){
+        const [target,caller,guard]=w.list("enemy");
+        const before=target.hp;
+        damage(target,10);
+        check(target.hp>before-7,"missing reduction");
+        damage(guard,30,false,guard.pos,false,0);
+        check(guard.broken>0&&!keeperFor(target),"ward did not break");
+        const after=target.hp;
+        damage(target,10);
+        check(target.hp<=after-10,"lingering protection");
+        since=3;
+        const shields=shield;
+        attack(caller);
+        check(shield<shields,"roots missed stationary player");
+        const hitShield=shield;
+        caller.goal=unit(add(n,right,5/w.r));since=3;
+        attack(caller);check(shield===hitShield,"roots followed player");
+        return info();
+      }
       if (cmd === "fundShop") {
         app.timeScale = 0;
-        earn(140);
+        earn(325);
         shop(0);
         return info();
       }
@@ -5361,6 +5552,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
           shots,
           mined,
           cleanCuts,
+          pods,charge,rifts:rifts.map(f=>[f.age,f.resolved]),gun,
+          strains:w.list("enemy").map(a=>a.strain),
+          foes:w.list("enemy").map(a=>[a.hp,a.bloomCount]),
+          distances:w.list("enemy").map(a=>a.pos.distance(rifts[0]?.center??eye)),
           lesson: currentLesson(),
           bounty,
           route: guidePath?.item.t,
@@ -5386,7 +5581,13 @@ if (import.meta.env.DEV && location.search == "?qa") {
             .filter((a) => a.age > 1)
             .sort((a, b) => a.pos.distance(eye) - b.pos.distance(eye))[0] ??
           w.list("tendril")[0];
-        if (a) point(a.pos);
+        if (a) {
+          point(a.pos);
+          // Use the same recharging throw as the player when defenders group up.
+          if (difficulty && w.id && pods && !throwDelay && a.pos.distance(eye)<12 &&
+              w.list("enemy").filter(e=>e.age>=1&&e.pos.distance(a.pos)<5).length>=3)
+            tossPod();
+        }
         fire = !!a;
         step();
         fire = false;
@@ -6192,6 +6393,20 @@ if (import.meta.env.DEV && location.search == "?qa") {
           for (let k = 0; k < 400 && !w.done; k++) step();
           keys.clear();
           check(w.done, "harvest");
+        }
+        if (scenario && difficulty === 2) {
+          // Spend the run's earnings at Last Light, using normal station prices.
+          walk("terminal");
+          interact();
+          check(state==="shop","Last Light station");
+          function purchase(name:string) {
+            const button=Array.from(menu.querySelectorAll("button")).find(b=>b.textContent?.startsWith(name));
+            if(button&&!button.disabled)button.click();
+          }
+          for (const entry of ["Weapon Power","Weapon Power","Cycle Accelerator","Quick Loader","Suit","Armour Plating","Shield Capacitor","Emergency Repair"])
+            purchase(entry);
+          check(rank[0]>0,"Last Light upgrades");
+          play(); // Fixed-step QA has no interactive pointer capture.
         }
         walk("beacon");
         interact();

@@ -12,6 +12,7 @@ export const actionsByKey: Record<string, string> = {
   KeyF: "Route guide",
   KeyP: "Pause",
   KeyH: "Toggle HUD",
+  KeyG: "Gravity grenade",
 };
 export const allowed = (code: string) =>
   /^(Key[A-Z]|Arrow(Up|Left|Down|Right)|ShiftLeft|Space)$/.test(code);
@@ -25,7 +26,7 @@ export function parseKeys(data: unknown) {
   if (!data || typeof data !== "object") return keys;
   for (const k of Object.keys(keys)) {
     const code = (data as Record<string, string>)[k];
-    if ((k === "KeyC" || k === "KeyF" || k === "KeyP" || k === "KeyH") && code === undefined) {
+    if ((k === "KeyC" || k === "KeyF" || k === "KeyP" || k === "KeyH" || k === "KeyG") && code === undefined) {
       const reserved = new Set([
         ...Object.values(data),
         ...Object.values(keys).filter((code) => code !== k),

@@ -14,7 +14,7 @@ export function axis(value:number){
   const a=Math.abs(value)
   return a<=.16?0:Math.sign(value)*Math.pow((a-.16)/.84,1.7)
 }
-const commands=["Space","KeyC","KeyR","Cycle","KeyQ","KeyE","Mine","Fire","Tab","Escape","ShiftLeft","KeyF","KeyF","KeyH","Cycle","Cycle","", "KeyW","KeyS","KeyA","KeyD"]
+const commands=["Space","KeyC","KeyR","Cycle","KeyQ","KeyE","Mine","Fire","Tab","Escape","ShiftLeft","KeyF","KeyG","KeyH","Cycle","Cycle","", "KeyW","KeyS","KeyA","KeyD"]
 export function controller(input:Driver){
   let previous=0, index=-1, last=0, active=false
   function button(i:number,down:boolean){

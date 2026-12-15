@@ -112,12 +112,14 @@ try {
   assert(movement.ok);
   await qa("cut:reset");
   const funded = await qa("fundShop");
-  assert.equal(funded.money, 140);
+  assert.equal(funded.money, 325);
   await click("Scatter Drill");
   await click("Arc Driver");
+  await click("Thorn Choir");
+  await click("Rift Loom");
   await click("Resume");
   await resume();
-  for (const i of [2, 1, 0]) {
+  for (const i of [4, 3, 2, 1, 0]) {
     await key(String(i + 1));
     const idle = await frame(i, "idle", 40);
     assert.deepEqual(
@@ -153,7 +155,7 @@ try {
   console.log(
     "PASS",
     report.length,
-    "views, 3 loadouts, 5 negative controls, flight hidden",
+    "views, 5 loadouts, 5 negative controls, flight hidden",
   );
 } finally {
   writeFileSync(

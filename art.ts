@@ -1340,6 +1340,28 @@ export function model(t: string, i = 0) {
       shell = i === 3 ? 0xeab885 : body;
     const at = (x: number, y: number, z: number) => v(x * r, h + y * r, z * r);
     const widths = (...a: number[]) => a.map((x) => x * r);
+    if(strain===3){
+      // Rootcaller — splayed orange pitcher flowers.
+      c=0xff7135;
+      for(let j=-2;j<=2;j++){
+        const base=at(j*.2,.32,-.38),tip=at(j*.54,1.96-.23*Math.abs(j),-.51)
+        g.tube(base,tip,r*.14,r*.045,0x8c3727,.13,7)
+        for(let k=0;k<5;k++){
+          const a=k*tau/5
+          g.tube(tip,add(tip,v(.23*Math.cos(a),.42,.23*Math.sin(a)),r),.124*r,.018*r,0xff7917,.82,6)
+        }
+        g.orb(add(tip,up,.18*r),.12*r,.17*r,0xffdb62,1)
+      }
+    }else if(strain===4){
+      // Veilkeeper — an electric blue fan, dimmed after a plate breaks.
+      c=mask?0x4865ac:0x60fcff
+      for(let j=-4;j<=4;j++){
+        const a=j*.36,b=at(1.63*Math.sin(a),.22+1.63*Math.cos(a),-.47)
+        g.tube(at(0,.11,-.31),b,.105*r,.18*r,0x314783,.17,7)
+        g.orb(b,.204*r,.18*r,c,mask?.12:1,7)
+        if(j>-4)g.tube(at(1.63*Math.sin(a-.36),.22+1.63*Math.cos(a-.36),-.47),b,.038*r,.038*r,c,mask?.08:1,6)
+      }
+    }
     if(strain===1){
       for(let j=-2;j<=2;j++){
         const a=at(j*.21,.41,-.27),b=at(j*.44,1.67-.19*Math.abs(j),-.64)
@@ -1593,7 +1615,7 @@ export function model(t: string, i = 0) {
         );
       }
   } else if (t == "gun") {
-    let c = [0xb64d17, 0xae2644, 0x168ca5][i],
+    let c = [0xb64d17, 0xae2644, 0x168ca5, 0x963957, 0x4a357c][i],
       steel = 0x827986,
       black = 0x11121f;
     function block(
@@ -1819,7 +1841,35 @@ export function model(t: string, i = 0) {
       block(0, 0.105, 0.103 - 0.036 * j, 0.028, 0.004, 0.017, cyan, 0.96);
     // The three Vanta tools share a readout but carry different salvage modules.
     // Leave a clear window around the crosshair even on the narrow FOV preset.
-    if (i === 2) {
+    if(i===3){
+      for(const side of [-1,1]){
+        g.kind=-22;
+        for(let j=0;j<5;j++){
+          const z=-.24-j*.075;
+          const point=v(.127*side,.096,z);
+          g.orb(point,.053,.055,0x77213e,0,10);
+          g.tube(point,v((.149+.008*j)*side,.22-.01*j,z-.085),.047,.004,0xe94893,.29,9);
+          g.orb(add(point,up,.034),.022,.023,0xffb651,.92);
+        }
+        g.kind=3;
+        block(.105*side,.063,-.1,.016,.009,.255,0xff4795,.86)
+      }
+    }else if(i===4){
+      g.kind=-21;
+      for(const side of [-1,1]){
+        for(let j=0;j<3;j++){
+          const z=-.25-.128*j;
+          const at=(a:number)=>v(side*(.076+.105*Math.sin(a)),.101+.113*Math.cos(a),z-.03*Math.sin(a));
+          for(let k=0;k<10;k++){
+            const a=k*Math.PI/10,b=(k+1)*Math.PI/10
+            g.tube(at(a),at(b),.018,.018,0x633697,0,7);
+            g.tube(add(at(a),Z,.015),add(at(b),Z,.015),.006,.006,0xb676ff,.95,6)
+          }
+          g.orb(at(0),.023,.024,0xd7acff,1)
+        }
+      }
+      g.kind=3;
+    }else if (i === 2) {
       // Arc Driver — an open horseshoe of ceramic, with nested electric arcs.
       for(const side of [-1,1]){
         block(side*.102,.071,-.365,.027,.062,.21,0x1d485b);
@@ -1861,7 +1911,7 @@ export function model(t: string, i = 0) {
       }
       g.kind=3;
     }
-    for (let j = -i; j <= i; j++) {
+    for (let j = -(i%3); j <= i%3; j++) {
       let x = j * 0.064;
       g.tube(
         v(x, 0.016, -0.61),

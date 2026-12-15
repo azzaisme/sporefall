@@ -1,4 +1,5 @@
 export const threats = {
+  roots: ["Rootcaller bloom", "Keep moving. Leave the orange patch or jump when the roots break through."],
   bell: [
     "Bellback wave",
     "Jump as the ring reaches your feet. You can also dash into the Bellback while its warning is cyan.",

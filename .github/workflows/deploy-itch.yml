@@ -140,6 +140,7 @@ jobs:
           trap 'kill "$!"' EXIT
           curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
           node audit-front.mjs
+          node rift-check.mjs
           node audit-first-person.mjs
           REDUCED=1 node audit-first-person.mjs
       - uses: actions/upload-artifact@v7

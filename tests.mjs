@@ -46,7 +46,7 @@ test("channel interruption and restart", () => {
 test("magazine rounds upward, all upgrades priced", () => {
   assert.equal(capacity(1, 1), 8);
   assert.equal(capacity(0, 2), 36);
-  assert.equal(prices.length, 14);
+  assert.equal(prices.length, 16);
   assert.ok(prices.flat().every((p) => p > 0));
 });
 test("encounters and elite", () => {
@@ -730,4 +730,48 @@ test("Station recommends an affordable upgrade or sends the player back to mine"
   assert.match(stationTip("upgrade", prices[9][0]), /Magnet Array/);
   assert.match(stationTip("upgrade", prices[3][0]), /Pick an upgrade/);
   assert.match(stationTip("launch", 0), /launch pad/);
+});
+
+import {pressureWave, landingPack, podCapacity, rechargeTime, nextSlot} from "./encounters.ts";
+test("specialists escalate heart fights and extraction while preserving Easy and the opening", () => {
+  const totals = [0, 1, 2].map(difficulty => {
+    let count = 0;
+    for (const [battle, groups] of waves.entries()) {
+      for (const [wave, base] of groups.entries()) {
+        const team = pressureWave(base, battle, wave, difficulty);
+        if (!difficulty || (!battle && !wave)) assert.equal(team, base);
+        assert.match(team.slice(base.length), /^[0256]*$/);
+        assert(team.startsWith(base));
+        count += team.length;
+      }
+    }
+    return count;
+  });
+  assert.deepEqual(totals, [50, 55, 67]);
+  for (const id of [0, 6, 7, 8]) {
+    assert.equal(landingPack(id, false, 2), landingPack(id, false, 0));
+  }
+  for (let id=1; id<=5; id++) {
+    const packs = [0,1,2].map(d => landingPack(id, id>=3, d));
+    assert.deepEqual(packs.map(p => p.length-packs[0].length), [0,1,2]);
+    assert.match(packs[1], /[56]$/);
+  }
+});
+test("five slots cycle through ownership in either direction", () => {
+  const slots=[1,0,1,0,1];
+  assert.equal(nextSlot(0,-1,slots),4);
+  assert.equal(nextSlot(4,1,slots),0);
+  assert.equal(nextSlot(4,-1,slots),2);
+  assert.equal(nextSlot(0,1,[1,0,0,0,0]),0);
+  assert.deepEqual([capacity(3,0),capacity(4,0)], [18,5]);
+  assert.deepEqual(prices.slice(-2),[[80],[105]]);
+});
+test("rift input respects a previous keyboard assignment to G", () => {
+  const old=defaultKeys();
+  delete old.KeyG;
+  old.KeyQ="KeyG";
+  const migrated=parseKeys(old);
+  assert.equal(logical(migrated,"KeyG"),"KeyQ");
+  assert.equal(logical(migrated,migrated.KeyG),"KeyG");
+  assert.deepEqual([podCapacity,rechargeTime],[2,16]);
 });

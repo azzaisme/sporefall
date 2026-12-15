@@ -41,6 +41,7 @@ export function cachedMesh(t: string, i: number) {
   return cache.get(key)!;
 }
 export class Item {
+  bloomTime=0; bloomCount=0;
   strain=0; expedition=false;
   owner?: Item;
   returned = false;

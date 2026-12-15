@@ -74,6 +74,8 @@ try {
   await horizontal();
   assert.equal(await p.evaluate(() => window.requestedMode), "landscape");
   await shot("fallback");
+  await action("KeyG");
+  assert.equal((await step(1)).pods,1);
   const initial = await step("reset");
   await send("touchStart", { x: 240, y: 520, id: 1 });
   await send("touchMove", { x: 210, y: 520, id: 1 });

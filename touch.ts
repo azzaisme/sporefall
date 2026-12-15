@@ -12,6 +12,7 @@ export function touchControls(input: Actions) {
     Escape: "Pause",
     Tab: "Map",
     KeyF: "Route",
+    KeyG: "Rift",
     KeyR: "Reload",
     Cycle: "Swap",
     KeyC: "Slide",
