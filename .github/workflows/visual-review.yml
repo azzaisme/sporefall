@@ -27,27 +27,28 @@ jobs:
           export BASE=http://127.0.0.1:5182
           npm run dev -- --port 5182 --host 127.0.0.1 &
           curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
-          node gallery.mjs after
-          node -e 'const fs=require("fs"); console.log(fs.readdirSync("release/after"))'
-          python3 -m pip install Pillow
-          python3 - <<'PY'
-          from PIL import Image
-          import io, base64
-          for name in ['photo-surface','contact','flight','photo-terrain']:
-              image=Image.open('release/after/'+name+'.png').convert('RGB')
-              image.thumbnail((660,372))
-              buf=io.BytesIO()
-              image.save(buf,'JPEG',quality=78)
-              data=base64.b64encode(buf.getvalue()).decode()
-              for i in range(0,len(data),7200):
-                  print('FRAME_'+name+' '+data[i:i+7200])
-          PY
+          node frontier.mjs
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3" node gallery.mjs after
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
           git worktree add --detach "$RUNNER_TEMP/base" 17c0024
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
-          node gallery.mjs before "$RUNNER_TEMP/base"
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm" node gallery.mjs before "$RUNNER_TEMP/base"
+          python3 -m pip install Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          dest=Path("release/pairs")
+          dest.mkdir(exist_ok=True)
+          for old in Path("release/before").glob("*.png"):
+              a=Image.open(old).convert("RGB")
+              b=Image.open(Path("release/after")/old.name).convert("RGB")
+              out=Image.new("RGB",(a.width+b.width,a.height))
+              out.paste(a)
+              out.paste(b,(a.width,0))
+              out.save(dest/old.name)
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:

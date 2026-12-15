@@ -15,7 +15,7 @@ try {
     timeout: 90000,
   });
   const worlds = await p.evaluate(() => window.qa("sceneAudit"));
-  assert.equal(worlds.length, 7);
+  assert.equal(worlds.length, 9);
   console.log(
     "Retry times (ms)",
     await p.evaluate(() => window.qa("retryAudit")),

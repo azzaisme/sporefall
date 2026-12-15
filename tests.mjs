@@ -23,7 +23,7 @@ test("seed determinism and variation", () => {
 test("1000 belts • connected, reciprocal, clear and bounded", () => {
   for (let k = 0; k < 1000; k++) {
     let g = belt(String(k));
-    assert.equal(g.length, 7);
+    assert.equal(g.length, 9);
     for (let [i, a] of g.entries()) {
       assert.ok(path(g, 0, i).length);
       if (i >= 3 && i < 6) assert.ok(path(g, i, 6).length <= 3);

@@ -1,3 +1,54 @@
-# SPOREFALL · Surface and orbit
+# SPOREFALL 0.31 · Surface and orbit
 
-The original reference pack guided this work. All new meshes, maps and shaders are original procedural assets, generated locally under the repository license. No external runtime assets or changes to game dependencies. Baseline commit 17c0024 uses PlayCanvas 2.24.4, WebGL 2, Vite, DOM HUD and an inverse-distance alpha channel for contact shading and solar occlusion.
+## Release notes
+
+The belt now has fractured mineral shelves, spore gardens, folded caps, cut crystal faces and a moving pulse along the strands between worlds. Watch the light move down a strand after taking a heart. Settings adds Bloom and Flashes. Reduced motion still suppresses camera and particle effects. Retry keeps the belt and its vegetation.
+
+## Implementation record and asset manifest
+
+All new art is original procedural code covered by the repository license. The reference images served as visual direction only. Nothing new is downloaded at runtime. Existing self-hosted Space Grotesk and Barlow Condensed, the ElevenLabs recordings and music are unchanged. No new package dependencies. The lockfile changes the game version only.
+
+| Phase | Implementation | How to inspect |
+| --- | --- | --- |
+| 0 · Audit | Baseline 17c0024, PlayCanvas 2.24.4, WebGL 2. The scene used vertex colour, one grit texture, RGBA8 post targets, a direction-mapped sky, static surface batches, blended ore and a second camera for shafts. | gallery.mjs records the canvas and DOM together, including real prompts and ammo. |
+| 1 · Light | art.ts, strata.ts and sky.ts. Decode authored RGB at the vertex, compute direct GGX and Schlick response in linear space, add a 64² per-face linear sky cube with roughness mips and a separate giant reflection. One fixed sun vector drives light, the eclipse and permanent shadows. | photo-grid, photo-neutral, photo-surface. Neutral brought up the blacks on steel. The default fitted ACES curve retains stronger separation. |
+| 2 · Surface | strata.ts packs the signed slope pair, fault cavity and lamination into a periodic 512² map. Reorient the three projections before normalizing. Basalt, dusty stone, mineral, crust and spore colours share masks. world.ts derives terrain normals from the unchanged height function. Nine compound shelf meshes use hardware instancing by spatial cell. | photo-plain, photo-terrain, photo-near, photo-high, photo-south and photo-side. Inspect the margins around ore and the station. |
+| 3 · Organisms | art.ts varies five cap profiles and three smaller profiles, branches 36 raised gills per hero, and adds lip drops. Eleven crystal growth axes retain the original segment boundaries and mining stages. The body writes opaque depth. Refracted interior coordinates, inclusions and bright cuts suggest glass without sorting shells. | photo-cap, photo-canopy, photo-gem, chip and fracture. |
+| 4 · Flight | sky.ts, planet.ts, sunlight.ts and world.ts. A textured disc, masked corona, darker clouds, 13 chipped debris profiles, far landmark proxies and tapered branching tubes. The second UV channel component carries cumulative normalized strand length plus link phase. | flight, arena and sun.mjs. The giant remains at its seed-dependent bearing. |
+| 5 · Equipment and combat | art.ts gives the station a ribbed chamber and cable feet, the pad a segmented landing ring, all three tools worn paint and cuff panels, all five enemy rigs overlapping leg plates, and the heart breathing chambers inside the existing cage. Retains the existing shot ray, recoil, hand motion, plate destruction, weak spots and counters. | photo-station, photo-pad, contact, plate:0 through plate:4 and arena. |
+| 6 · Presentation | A separate viewmodel material compresses clip depth without clearing world depth. The DOM remains outside post. style.css adds steel edges, stable numbers and state-based hostility accents. impacts.ts reuses spray vectors and adds impact dust. Existing radial chips, collapse animation, slam and launch cues remain event driven. | Compare photo-surface and photo-plain. Play with reduced motion, then change the new settings during a run. |
+| 7 · Delivery | Shared materials, per-cell bounds, horizon tests, cached meshes, prebuilt world LODs and transition-only coverage shading. The world owns its maps and instance buffers. Retry reuses scenery. | stability.mjs, gallery.mjs, npm test, npm run typecheck and npm run pack. |
+
+## Renderer and limits
+
+The existing PostEffect queue supports a half-float input on devices with filtered HDR targets. The fallback uses RGBA8 with less highlight range. The custom path preserves the inverse distance in alpha used for short contact occlusion and the shaft mask. The scene uses one display transform. Shafts remain a final additive display-space effect beneath the HUD. Bloom extracts channels above 0.74–1.62 scene units into quarter- and sixteenth-resolution targets. Turning Bloom off also bypasses the contact and edge filter passes. The normal shafts switch is independent. The edge filter uses a four-tap tent on contrast edges. The queue and shader helpers are supported by this pinned engine but issue deprecation warnings in development.
+
+The directional map is rasterized once per generated body from static triangles into packed RG8 depth. The light remains fixed relative to each planet. The 64 m span gives 6.25 cm texels, with a 6.1 cm normal offset, 8.7 cm depth bias and four comparisons. Moving objects use live contact proxies. This saves rendering the scene to a shadow map each frame. It cannot reproduce exact moving limb shadows. All nine maps occupy 18 MiB. Microgeometry uses contact shading. The 58–76 m transition staggers the detailed static surface and orbital mesh with complementary screen coverage. Small actors switch separately. Some silhouette changes remain visible.
+
+| Preset | Desktop scale before adaptive reduction | Cap in pixels | Shelf reach plus bounds | Light slots including contact proxies | Post |
+| --- | --- | --- | --- | --- | --- |
+| Low | 0.6 | 921600 | 4 m | 4 | direct, contact masks |
+| Medium | 0.8 | 1620000 | 8 m | 7 | 3 contact pairs, filtered shadows |
+| High | 1.25 | 5760000 | 13 m | 10 | 5 contact pairs, micro normals and layered clouds |
+| Ultra High | 1.5 | 8294400 | 18 m | 10 | High plus half-size solar targets |
+
+High on touch retains 1.0 scale and a 3686400 pixel ceiling. Shafts default off on coarse pointers. Adaptive resolution retains the existing 0.7–1.0 multiplier and recovery cooldown. Target limits are internal pixels, independent of DOM size. Material data is generated locally, with the same deterministic seed and an independent stream for the added shelves.
+
+## Reproduction
+
+Use Node 24.22 or later and Chromium. Run npm ci and launch Vite on port 5182. Set CHROME to the Chromium executable if needed. Development-only camera commands are omitted from the production bundle.
+
+```sh
+export BASE=http://127.0.0.1:5182
+node gallery.mjs inspection
+SHOTS="photo-surface photo-plain photo-vista" node gallery.mjs surface
+SHOTS="photo-0 photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-7 photo-8 photo-swarm" node gallery.mjs belt
+FRAMES=4 SHOTS="still contact flight arena photo-swarm" node gallery.mjs bench
+node stability.mjs
+npm run typecheck
+npm test
+npm run pack
+unzip -t release/sporefall-itch.zip
+```
+
+The default seed is VANTA-07 at 65 degrees vertical FOV on High, automatic scaling disabled. photo-0 uses the live starting transform. photo-surface places the player on the normal through (0, radius, 3.4) with pitch −0.345 radians, advances seven seconds and keeps actual messages. photo-plain repeats the pose without the screen effects. The contact fixture mines the first ore, aims at the first approaching enemy and fires. Flight flies the first link for 94 simulation steps. Arena lands on the first heart world. The swarm fixture is a deliberate stress setup using existing enemies. It is excluded from normal gameplay.

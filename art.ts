@@ -23,9 +23,9 @@ export const cyan = 0x45fff1,
   ink = 0x192339,
   bone = 0xffe4c4;
 export const colors = [
-    0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,
+    0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,0x417c8f,0x9a4827,
   ],
-  caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c];
+  caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c,0x53ebbb,0xff6933];
 import {strataMap,skyProbe} from "./strata"
 let gear:pc.ShaderMaterial,scatter:pc.ShaderMaterial,crossing:pc.ShaderMaterial
 export function lodMaterial(blend:boolean){return blend?crossing:mat}
@@ -1308,7 +1308,7 @@ export function model(t: string, i = 0) {
   } else if (t === "carapace") {
     carapace(g, i % 5, Math.floor(i / 5), v());
   } else if (t == "enemy") {
-    const mask = Math.floor(i / 5);
+    const strain=Math.floor(i/20),mask=Math.floor((i%20)/5);
     i %= 5;
     let c = [0xff660e, 0x9fe920, 0xfd2a88, 0xff9834, 0xff293b][i],
       h = heights[i],
@@ -1317,6 +1317,20 @@ export function model(t: string, i = 0) {
       shell = i === 3 ? 0xeab885 : body;
     const at = (x: number, y: number, z: number) => v(x * r, h + y * r, z * r);
     const widths = (...a: number[]) => a.map((x) => x * r);
+    if(strain===1){
+      for(let j=-2;j<=2;j++){
+        const a=at(j*.21,.41,-.27),b=at(j*.44,1.67-.19*Math.abs(j),-.64)
+        g.tube(a,b,.09*r,.22*r,0x269581,.16,8)
+        g.orb(b,.24*r,.13*r,0x72ffe4,1.15,9)
+      }
+    }
+    if(strain===2){
+      for(let j=0;j<3;j++){
+        const y=.49+j*.35,k=r*(1.27-j*.28)
+        g.tube(at(0,y,-.23),at(0,y+.36,-.23),k,k-.33*r,0xa94623,.04,12)
+        g.tube(at(0,y,-.23),at(0,y+.07,-.23),k,k,0xffb62a,1.25,12)
+      }
+    }
     g.orb(at(0, -0.13, -0.18), r * 0.91, r * 0.78, 0x210f24, 0, 14);
     for (let side of [-1, 1]) {
       for (let j = 0; j < 3; j++) {

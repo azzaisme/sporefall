@@ -5,7 +5,7 @@ export const names = [
     "The Graft",
     "Violet Lung",
     "Marrow Knot",
-    "Last Light",
+    "Last Light", "Brine Shelf", "Scoria",
   ],
   species = ["Skitter", "Sporeling", "Leaper", "Bulwark", "Nodekeeper"],
   modes = ["Surveyor", "Contractor", "Extinction"],
@@ -41,7 +41,7 @@ export function belt(seed: string) {
       "36",
       "45",
       "46",
-      "56",
+      "56","17","37","28","58",
       r() < 0.5 ? "04" : "12",
     ].filter((e) => e != "12");
   return [
@@ -51,7 +51,7 @@ export function belt(seed: string) {
     [-0.866, -0.5],
     [0, 0],
     [0.866, -0.5],
-    [0, -1],
+    [0, -1],[-1.732,0],[1.732,0],
   ].map(([x, z], i) => ({
     x: x * 119 + r() * 10 - 5,
     y: r() * 24 - 12,

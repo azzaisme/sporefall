@@ -1,6 +1,14 @@
-# SPOREFALL · 0.30.0
+# SPOREFALL · 0.31.0
+
+[Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Last Light transmissions and patrols
+
+Each heart opens a 6.6 second view into Last Light, in harvest order. Press Space, Enter or click to skip. On touch, tap Skip. Disable Story scenes to keep playing through Pip’s report. Reduced motion holds the camera still.
+
+Take the outside links from Glass Reef or The Graft to Brine Shelf. Interrupt the mint pipes before a Choirmouth heals a neighbour. From Cinder Bloom or Marrow Knot, visit Scoria and jump the Bellback’s ground wave. Each first patrol pays 60 Mycelite. Both routes are optional. After the first heart, Contractor and Extinction shorten the gaps between waves and introduce these strains on the main route. Surveyor keeps the original story encounters.
 
 ## Launch
 
@@ -10,7 +18,7 @@ Use Node 24.22 or later. Run `npm ci` and `npm run dev`, then open the printed l
 
 Look to the [far left over Safehaven](evidence/release29/eclipse.jpg), then turn left to see the [full planet](evidence/release29/planet.jpg). High and Ultra High trace a second layer of moving clouds above the lower deck. Upper banks cast shadows, with sunlight catching their raised edges. The seed sets its size, position, tilt, cloud patterns and colour. Retry keeps the same sky. The planet casts a soft green light on surfaces facing it.
 
-Look through the [crystal faces](evidence/release29/mining.jpg) as you mine. [Glowing cracks](evidence/release27/chip.jpg) spread with damage. The [final break](evidence/release27/burst.jpg) sends out a ring of light and a spray of glinting fragments. Reduced motion turns off the moving clouds, pulse, ring and flying shards.
+Watch the light inside the [crystal faces](evidence/release29/mining.jpg) as you mine. [Glowing cracks](evidence/release27/chip.jpg) spread with damage. The [final break](evidence/release27/burst.jpg) sends out a ring of light and a spray of glinting fragments. Reduced motion turns off the moving clouds, pulse, ring and flying shards.
 
 ## Clean cuts and route guidance
 

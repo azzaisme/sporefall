@@ -13,6 +13,7 @@ export const defaults = {
   "Sun shafts":
     typeof matchMedia === "undefined" ||
     !matchMedia("(pointer: coarse)").matches,
+  "Story scenes":true,
   Bloom:true,
   Flashes:true,
   "FPS overlay": false,

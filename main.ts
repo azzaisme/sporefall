@@ -335,7 +335,11 @@ function link() {
   if (drive.link()) activate();
   else playCue("chain", 0.55, 0, 1 + (drive.chain - 1) * 0.12);
 }
+import {Transmission} from "./transmission"
+let transmission:Transmission|undefined
+let shotTime:number|undefined
 function reset() {
+  transmission?.destroy();transmission=undefined;shotTime=undefined
   benchmark.clear();
   resetRadio();
   slamRing.clear();
@@ -611,7 +615,7 @@ function damage(
       pip("armour");
       o.e.render!.meshInstances[0].mesh = cachedMesh(
         "enemy",
-        o.i + 5 * o.broken,
+        o.i + 5 * o.broken+20*o.strain,
       );
       for (const side of [0, 1])
         if (exposed(before ^ o.broken, side)) shedPlate(o, side, eye, right);
@@ -670,6 +674,9 @@ function damage(
   } else if (o.t == "enemy") {
     finish = 0.22;
     kills[o.i]++;
+    if(o.expedition&&!w.cleared&&!w.list("enemy").some(a=>a!==o&&a.expedition)){
+      w.cleared=true;earn(60);say("Patrol cleared   /   +60 M")
+    }
     if (!o.script || !w.paid.has(o.slot)) {
       link();
       if (o.opening && ++bounty === 2) {
@@ -1058,6 +1065,11 @@ function spawn(group: string, script = false, opening = false) {
       );
     }
     let o = new Item(w, "enemy", q, i);
+    if(!opening && slot===group.indexOf(char)){
+      if(i===1&&(w.id===7||script&&tier>=1&&difficulty>0))o.strain=1
+      if(i===0&&(w.id===8||script&&tier>=2&&difficulty>0))o.strain=2
+      if(o.strain)o.e.render!.meshInstances[0].mesh=cachedMesh("enemy",o.i+20*o.strain)
+    }
     o.opening = opening;
     o.flank = slot % 2 ? -1 : 1;
     o.hp = o.max = Math.round(
@@ -1135,9 +1147,21 @@ function pulse(o: Item) {
   a.place(0.21);
   playCue("pulse", 0.72);
 }
+const windTime=(o:Item)=>o.strain===2?.89:o.strain===1?1.05:windup[o.i]
+const foeName=(o:Item)=>o.strain===1?"Choirmouth":o.strain===2?"Bellback":species[o.i]
 function attack(o: Item) {
   const i = o.i;
-  if (i === 1) {
+  if(o.strain===1){
+    const ally=w.list("enemy").find(a=>a!==o&&a.hp<a.max&&a.pos.distance(o.pos)<9)
+    if(ally){
+      ally.hp=Math.min(ally.max,ally.hp+16)
+      spark(o.pos,ally.pos,"#64ffda","+16",.46)
+    }
+    for(const spread of [-.26,0,.26])spit(o,o.goal,spread)
+    playCue("volley",.65)
+  }else if(o.strain===2){
+    pulse(o);o.flank*=-1
+  }else if (i === 1) {
     spit(o, o.goal);
     o.volley = 2;
     o.follow = 0.26;
@@ -1166,7 +1190,7 @@ function attack(o: Item) {
   o.recovery = 0.34;
   o.turn++;
   o.timer =
-    [1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
+    o.strain?3.25:[1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
 }
 function attackWindow(o: Item) {
   let active = 0,
@@ -1249,7 +1273,7 @@ function enemy(o: Item, dt: number) {
     !o.stun &&
     !o.exposed &&
     !o.volley &&
-    d < [1.63, 15, 8, 7, 10][i] &&
+    d < (o.strain===2?5.6:[1.63, 15, 8, 7, 10][i]) &&
     o.timer <= 0 &&
     attackWindow(o) &&
     (!(i == 1 || i == 4) ||
@@ -1265,7 +1289,7 @@ function enemy(o: Item, dt: number) {
           : n.clone();
     if (i === 4)
       o.pattern = bossPattern(o.turn, d, o.pattern, w.list("enemy").length - 1);
-    o.wind = windup[i];
+    o.wind = windTime(o);
     playCue(
       "warning",
       0.72 / (1 + 0.038 * d),
@@ -1333,7 +1357,7 @@ function enemy(o: Item, dt: number) {
   gait[0] += travel * 3.4 * (i === 1 && d < 6 ? -1 : 1);
   gait[1] += (clamp(travel / (dt * 4)) * motion - gait[1]) * 0.28;
   const brace =
-    o.wind > 0 ? Math.sin(((1 - o.wind / windup[i]) * Math.PI) / 2) : 0;
+    o.wind > 0 ? Math.sin(((1 - o.wind / windTime(o)) * Math.PI) / 2) : 0;
   const strike = animateThreat(o, brace, motion);
   gait[2] = (brace + 0.3 * o.recoil) * motion;
   gait[3] = o.recoil * motion * 0.39;
@@ -1533,7 +1557,7 @@ function director(dt: number) {
         if (battle == 2 && wave == 2 && hp < maxHP())
           drop(w.list("heart")[0], 0, true);
         spawn(waves[battle][wave++], true);
-        delay = 2.35;
+        delay = tier?[2.35,1.92,1.58][difficulty]:2.35;
       }
     }
     return;
@@ -1551,7 +1575,7 @@ function director(dt: number) {
       dt *
         (1 - Math.min(2, w.severed.filter((t) => t > elapsed).length) * 0.25) *
         (0.12 + w.alarm * 0.0042 + tier * 0.13) *
-        [0.75, 1, 1.25][difficulty],
+        (tier?[.75,1.16,1.48][difficulty]:[0.75, 1, 1.25][difficulty]),
   );
   if (
     w.wait <= 0 &&
@@ -1707,6 +1731,7 @@ function complete() {
   say(readings[tier - 1], 5);
   playCue("heart", 0.72);
   puff(a.pos, "#ff4e94");
+  if(opt["Story scenes"]&&!captureMode)beginTransmission(tier);
 }
 function launch(i: number) {
   if (!w.links.includes(i) || battle >= 0) return;
@@ -1782,7 +1807,10 @@ function transit(dt: number, x: number, z: number) {
     land();
     if (w.id === destination) userWaypoint = false;
     if (userWaypoint) guideToPad();
-    if (!w.visited) spawn(w.heart ? "001" : "00");
+    if(!w.visited){
+      spawn(w.id===7?"1010":w.id===8?"0200":w.heart?"001":"00")
+      if(w.id>=7)for(const a of w.list("enemy"))a.expedition=true
+    }
     w.visited = true;
     w.wait = 3;
     if (rings === 3) activate(true);
@@ -2851,6 +2879,7 @@ function bestiary() {
             "<p><strong>" + name + "</strong> &nbsp; " + guide[i] + "</p>",
         )
         .join("") +
+      "<p><strong>Choirmouth</strong> · Watch the mint pipes. Interrupt the call to stop a heal and a spread of spores.</p><p><strong>Bellback</strong> · The amber bells send a ring along the ground. Jump it or dash in during the windup.</p>"+
       btn("Field guide", help, true),
     true,
   );
@@ -2976,6 +3005,7 @@ function routes() {
   );
 }
 function role(i: number) {
+  if(i>=7)return worlds[i].cleared?"Cleared · Station":(i===7?"Choirmouth":"Bellback")+" · 60 M"
   return worlds[i].heart
     ? worlds[i].done
       ? "Harvested"
@@ -2988,7 +3018,7 @@ function role(i: number) {
 }
 function map() {
   let route = path(worlds, w.id, destination);
-  let coords = worlds.map((a) => [350 + a.c.x * 2.32, 175 + a.c.z * 1.2]);
+  let coords = worlds.map((a,i) => [i===7?70:i===8?630:350+a.c.x*1.42, 175 + a.c.z * 1.2]);
   screen(
     "map",
     "Belt map",
@@ -3878,8 +3908,8 @@ function draw() {
         const ready = canCounter(a.wind) && dash <= 0 && d.length() < 5;
         const color = ready ? "#67ffef" : "#ffb341";
         ctx.fillStyle = color;
-        ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windup[a.i]), 3);
-        label(ready ? keyText("Q  COUNTER") : warning(a), q.x, q.y - 7, color);
+        ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windTime(a)), 3);
+        label(ready ? keyText("Q  COUNTER") : a.strain===2?"JUMP · RING":a.strain===1?"HEAL + FAN":warning(a), q.x, q.y - 7, color);
       } else if (
         a.stun > 0 ||
         (a.exposed && a.i !== 4) ||
@@ -3903,7 +3933,7 @@ function draw() {
         (o) => o.hp > 0 && o.t === "enemy" && o.script,
       );
       if (left.length === 1 && left[0].pos.distance(eye) > 7)
-        marker(left[0], "Last " + species[left[0].i], "#ffb578");
+        marker(left[0], "Last " + foeName(left[0]), "#ffb578");
     }
     if (a && (battle < 0 || ready() || battle === 3))
       marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
@@ -3927,9 +3957,9 @@ function draw() {
           elapsed - obj.lastDamage < 0.86 &&
           slot < 0 &&
           opt.Hints
-            ? species[obj.i] + "  ·  Aim for exposed core"
+            ? foeName(obj) + "  ·  Aim for exposed core"
             : slot >= 0
-              ? species[obj.i] +
+              ? foeName(obj) +
                 (exposed(obj.broken, slot)
                   ? "  ·  WEAK SPOT  ×2.25"
                   : "  ·  Plate " +
@@ -3939,7 +3969,7 @@ function draw() {
                 : obj.t === "crown"
                   ? "Crown   ·   Break to interrupt"
                   : enemy
-                    ? species[obj.i] +
+                    ? foeName(obj) +
                       (opt.Hints && !(obj.i === 4 && obj.exposed)
                         ? "   ·   " +
                           (opening(obj, frontal(obj)) ||
@@ -4325,6 +4355,16 @@ let filmTime = 0,
   filmStart = 0,
   cradle: pc.Entity | undefined,
   dropStarted = false;
+function beginTransmission(chapter:number){
+  transmission=new Transmission(chapter,root,opt["Reduced motion"]||matchMedia("(prefers-reduced-motion: reduce)").matches)
+  filmTime=0;filmStart=performance.now()
+  clear();state="opening";hud.innerHTML=""
+  document.body.classList.remove("touch-play")
+  menu.className="opening";menu.setAttribute("aria-label","Last Light intercom")
+  menu.innerHTML='<button type="button">'+(touch?"Skip":"Space  /  Skip")+"</button>"
+  menu.querySelector("button")!.onclick=()=>endOpening()
+  app.renderNextFrame=true
+}
 function beginOpening() {
   state = "opening";
   filmTime = 0;
@@ -4347,7 +4387,10 @@ function endOpening(interrupted = false) {
   if (state !== "opening") return;
   cradle?.destroy();
   cradle = undefined;
-  finishIntro();
+  if(transmission){
+    transmission.destroy();transmission=undefined;shotTime=undefined;hud.innerHTML=""
+    menu.removeAttribute("aria-label")
+  }else finishIntro();
   ctx.clearRect(0, 0, fx.width, fx.height);
   acc = 0;
   enterPlay();
@@ -4355,6 +4398,14 @@ function endOpening(interrupted = false) {
   else playCue("land", 0.5);
 }
 function filmOpening() {
+  if(transmission){
+    filmTime=shotTime??(performance.now()-filmStart)/1000
+    transmission.draw(filmTime,cam,ctx,opt.Subtitles)
+    const captionHTML=caption()
+    if(hud.innerHTML!==captionHTML)hud.innerHTML=captionHTML
+    if(filmTime>=6.6)endOpening()
+    return
+  }
   const reduced =
     opt["Reduced motion"] ||
     matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -4482,6 +4533,7 @@ function render(dt: number) {
       acc -= 1 / 60;
     }
   }
+  if(transmission){active=false;intro=true}
   radioTick(
     dt,
     !document.hidden && (intro || active || cinema || state === "results"),
@@ -5016,6 +5068,42 @@ if (import.meta.env.DEV && location.search == "?qa") {
         launch(id);
         for (let k = 0; k < 240 && flight; k++) step();
         check(w.id == id, "travel");
+      }
+      if(cmd==="frontier"){
+        for(const id of [7,8]){
+          reset();travel(id===7?1:2);travel(id)
+          const patrol=w.list("enemy").filter(a=>a.expedition)
+          check(patrol.length===4,"missing patrol")
+          const leader=patrol.find(a=>a.strain===id-6)!
+          leader.goal=eye.clone()
+          const mate=patrol[1]
+          mate.hp-=20;mate.n=leader.n.clone();mate.place()
+          attack(leader)
+          check(id===7?mate.hp===mate.max-4&&w.list("shot").length===3:w.list("ring").length===1,"special attack")
+          for(const a of patrol)damage(a,9000,true)
+          check(w.cleared&&money>=60,"patrol bounty")
+          travel(id===7?3:5);travel(id)
+          check(w.cleared&&!w.list("enemy").some(a=>a.expedition),"repeat bounty")
+        }
+        reset()
+        return info()
+      }
+      if(cmd.startsWith("patrol-")){
+        reset();const id=Number(cmd.slice(7));travel(id===7?1:2);travel(id)
+        const a=w.list("enemy").find(a=>a.strain)!
+        a.n=unit(add(n,forward,4.5/w.r));a.place();point(a.pos)
+        app.timeScale=0;return
+      }
+      if(cmd.startsWith("scene-")){
+        app.timeScale=0
+        if(transmission)endOpening()
+        const chapter=Number(cmd.slice(6))
+        if(chapter){
+          resetRadio()
+          pip(chapter===1?"first":chapter===2?"second":"third");radioTick(.1,true)
+          beginTransmission(chapter);shotTime=3.4
+        }
+        return
       }
       if(cmd==="resources")return {entities:root.find(()=>true).length,memory:{...(app.stats as unknown as {vram:Record<string,number>}).vram}}
       if(cmd.startsWith("preset:")){opt.Quality=Number(cmd.slice(7));apply();return}

@@ -38,6 +38,7 @@ export function cachedMesh(t: string, i: number) {
   return cache.get(key)!;
 }
 export class Item {
+  strain=0; expedition=false;
   owner?: Item;
   returned = false;
   attempted = false;
@@ -199,7 +200,7 @@ export class World {
     this.items = [];
     this.paid.clear();
     this.severed = [];
-    this.done = this.visited = false;
+    this.cleared=this.done = this.visited = false;
     this.alarm = this.initialAlarm;
     this.budget = this.quiet = 0;
     this.wait = 2;
@@ -216,6 +217,7 @@ export class World {
   far: pc.Entity;
   root = new pc.Entity();
   items: Item[] = [];
+  cleared=false;
   visited = false;
   done = false;
   alarm: number;
@@ -381,6 +383,18 @@ export class World {
       ["pod", id == 0 ? 2 : id == 6 ? 3 : 5],
     ] as const)
       for (let j = 0; j < count; j++) new Item(this, t, spot(2.4));
+    if(id>=7){
+      const salt=id===7
+      for(const rock of this.list("rock")){
+        const at=(h:number)=>this.point(rock.n,h)
+        const count=salt?9:5
+        for(let j=0;j<count;j++){
+          const y=.66+j*(salt?.14:.25),r=(salt?.88:.72)-.034*j
+          g.tube(at(y),at(y+.13),r,r*.77,salt?0xc6dfdb:0x3e2731,.02,6)
+          g.tube(at(y+.13),at(y+.25),r*.69,r*.63,salt?0x409786:0xff521a,salt?.14:1.12,6)
+        }
+      }
+    }
     let garden = random(seed + "garden" + id);
     for (let [x, z, h] of [
       [-3.57, -5.38, id === 0 ? 4.52 : 4.11],
