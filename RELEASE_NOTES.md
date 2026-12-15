@@ -1,3 +1,9 @@
+# SPOREFALL 0.30.0 · Leave the kettle on
+
+- Pip has a reason to keep listening after Vanta calls off the search. Follow Mara’s signal from the galley to the rescue cradle with eight new ElevenLabs recordings.
+- The crew of Last Light need you to make a decision at the winch. Recovering letters on Glass Reef and Cinder Bloom changes the cost of that decision.
+- Check the radio log for what each heart uncovered. Rescues leave different messages in the archive. Losing your suit after the crew boards now has its own ending.
+
 # SPOREFALL 0.29.0 · Cloud banks
 
 - A sliver of the green planet rises at the far left of the starting sky. Turn left to see the storms.

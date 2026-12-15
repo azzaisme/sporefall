@@ -1,4 +1,4 @@
-# SPOREFALL · 0.29.0
+# SPOREFALL · 0.30.0
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
@@ -22,13 +22,17 @@ Press F for a [nine-second trail](evidence/release22/route.jpg). Tap again to cy
 
 ## Last Light is calling
 
-Vanta wrote off the survey ship Last Light and its 47 crew. Then your dispatcher Pip heard a familiar knock from deep in the belt. Collect the three hearts in any order to trace the transmission, lift the rescue cradle at Last Light and get aboard. The crew count in Objectives tracks the transfer.
+Last Light is eleven days overdue. Vanta has taken 47 people off payroll and sent you to collect fungal hearts. Pip still has an alarm set for Mara’s morning shift. [Read the orders](evidence/release30/brief.jpg).
 
-Pip has 23 recorded lines covering the mission, movement, combat, retries and outcomes. Use Settings → Voice or Subtitles independently. Escape → Radio log shows the current run's transmissions. Mission updates take priority over banter.
+Take the hearts in any order. The first brings the galley intercom back, the second powers the medical monitors and the last locates the cradle. The belt map tracks the search. Open the radio log for a record of what each heart powered.
+
+At the [winch](evidence/release30/winch.jpg), the roots that kept everyone breathing have grown through the cable. The crew have switched to suit air. Cutting the main stem kills the colony. A bypass keeps it alive and takes up to twelve seconds longer. You can step away and return after fixing the relays. Either way, defend the cradle until all 47 people are aboard, then hold Interact at the beacon to board yourself.
+
+Pip has 26 recorded lines covering the mission, movement, combat, retries and outcomes. Use Settings → Voice or Subtitles independently. Escape → Radio log shows the current run's transmissions. Mission updates take priority over banter.
 
 ## Crew archive
 
-Glass Reef and Cinder Bloom each have a side job. Check the belt map or springcap to see what to recover. Each job pays 35 Mycelite once per run and saves one crew letter in this browser. Find the pair on a belt, then start a new contract for another pair. The six letters are available from the pause menu’s radio log and the title screen after the first recovery.
+Glass Reef and Cinder Bloom each have a side job. Check the belt map or springcap to see what to recover. Each job pays 35 Mycelite and saves a crew letter in this browser. It also restores one winch relay for the current run, cutting four seconds from a bypass. [Restore both](evidence/release30/linked.jpg) to skip the extra wave. Previously collected letters stay in the archive. Restoring the hardware takes a fresh visit each run. Find the pair on a belt, then start a new contract for another pair. The six letters are available from the pause menu’s radio log and the title screen after the first recovery. The archive also keeps a message from the crew for each rescue ending you reach.
 
 ![Glass Reef archive](evidence/release21/letters.jpg)
 
@@ -119,7 +123,7 @@ Run `node fun.mjs` with the dev server on port 5173 to check the opening purchas
 | E | Use a cyan station, travel from a gold mushroom, or activate an objective |
 | Tab • Esc | Belt map and pause. Click Resume to recapture the pointer |
 
-Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Marrow Knot in any order. Destroy both glowing tendrils and approach the core. Press E once, clear the defenders, then hold E for 2.2 seconds. Damage interrupts harvesting. At Last Light raise the rescue cradle, defend it through the transfer and hold E at the beacon for one second. There is no deadline after touchdown.
+Buy upgrades with Mycelite. Follow a map route to The Graft, Violet Lung and Marrow Knot in any order. Destroy both glowing tendrils and approach the core. Press E once, clear the defenders, then hold E for 2.2 seconds. Damage interrupts harvesting. At Last Light choose how to free the winch, defend it through the transfer and hold E at the beacon for one second. There is no deadline after touchdown.
 
 Enable **Settings → FPS overlay** to show the frame rate below the mission timer during play. It defaults to off and saves on this device.
 
@@ -174,7 +178,7 @@ Average FPS is the number of intervals divided by their total duration. The 1% l
 
 ## Sound production
 
-The game ships with all audio. Playing, testing and deploying it require no ElevenLabs account. The 23 radio messages use Lily, with a single door knock repeated in the opening and ending. The other 49 effects and four music loops are in `public/sound`.
+The game ships with all audio. Playing, testing and deploying it require no ElevenLabs account. The 26 radio messages use Lily, with a single door knock repeated in the opening and ending. The other 49 effects and four music loops are in `public/sound`.
 
 For new takes, install FFmpeg and set `ELEVENLABS_API_KEY` in the shell or ignored local `.env`. Use Node 24.22 or later. Run `npm run audio` for a local plan. The commands `npm run audio -- preview` (Pip’s dash line) and `npm run audio -- all` (all missing takes) spend credits. Raw takes are cached by input hash in `release/takes` on the production machine. A fresh checkout has no raw cache and will regenerate everything if you run the full command. Keep that cache when remixing. The generator validates the encoded clips before replacing the public files.
 

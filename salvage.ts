@@ -4,11 +4,11 @@ import { random } from "./rules.ts";
 export const letters = [
   [
     "Mara · Maintenance",
-    "Pip, I’ve wired the galley bell into your spare channel. If you’re going to wake me up every time a filter sticks, you can at least put the kettle on.",
+    "Pip, the galley bell’s on your spare channel now. Three knocks and two means I’m coming in. Give me time to get my boots off before you start on the filters.",
   ],
   [
     "Sol · Night watch",
-    "Found Mara asleep under the console. Pip had turned the fans down and was doing the temperature checks herself. I stepped over them.",
+    "The bridge called to ask why we’re using the lift circuit to boil water. I told them to come down and tell Mara she can’t have tea. Nobody came.",
   ],
   [
     "Dev · Stores",
@@ -16,7 +16,7 @@ export const letters = [
   ],
   [
     "Mara · Private draft",
-    "I’ve got Dev’s mug. The little crystal in it lights up when I tap the hull. Just tried three knocks and two. Something on the other side did it back.",
+    "Dev, I borrowed your mug. There’s a blue crystal in it. Tap the handle and watch the roots under the sink. They answer a beat late, like they’re learning.",
   ],
   [
     "Inez · Medical",
@@ -24,7 +24,7 @@ export const letters = [
   ],
   [
     "Sol · Last watch",
-    "We voted to switch off the heaters and give the beacon the last of the power. Mara made us do it twice. She wanted Pip’s vote counted.",
+    "We’ve given the heaters’ last battery to the beacon. Inez asked me to leave a gap in the hatch for the roots. Yesterday she had me welding it shut.",
   ],
 ] as const;
 const work = [

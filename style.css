@@ -1445,3 +1445,32 @@ main.opening button {
   font-size: clamp(14px, 2.6vmin, 22px);
   touch-action: manipulation;
 }
+
+/* Last Light winch and crew reports */
+.lift .liftStatus {
+  font: 800 1.08em "Barlow Condensed";
+  color: #94ffea;
+  margin: 1em 0 .5em;
+  letter-spacing: .06em;
+}
+.lift .grid button {
+  display: block;
+  text-align: left;
+  padding: .9em;
+  height: auto;
+  white-space: normal;
+  border-top: 3px solid #ff896d;
+}
+.lift .grid button + button {border-color:#79efda}
+.lift .grid b {color:#ffcd84}
+.lift .grid button + button b {color:#8ffff2}
+.lift .grid small {font:500 .75em/1.45 "Space Grotesk"; margin-top:.65em; color:inherit; text-transform:none;letter-spacing:0}
+.dispatch {border-left:2px solid #73e6d9; padding-left:.85em;color:#d6fff9}
+@media(max-width:540px){.lift .grid{grid-template-columns:1fr}}
+@media(max-height:460px) {
+  main.lift section {padding:12px 18px}
+  main.lift section header {display:none}
+  main.lift h2 {font-size:1.55rem; margin:0}
+  main.lift p,main.lift .liftStatus {margin:.5em 0}
+  main.lift .grid button {padding:.6em}
+}

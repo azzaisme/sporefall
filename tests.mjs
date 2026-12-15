@@ -214,7 +214,7 @@ import lines from "./dialogue.json" with { type: "json" };
 import { readFileSync } from "node:fs";
 test("every Pip subtitle has its own bundled recording", () => {
   const ids = Object.keys(lines);
-  assert.equal(ids.length, 23);
+  assert.equal(ids.length, 26);
   const clips = new Set();
   for (const id of ids) {
     const file = readFileSync(
@@ -530,4 +530,30 @@ test("the green planet enters at the far left of the default 16:9 eclipse view",
     const rightEdge = 0.5 + (0.5 * Math.tan(angle)) / halfWidth;
     assert.ok(rightEdge > 0.065 && rightEdge < 0.13, seed);
   }
+});
+
+import { liftSeconds, aboard, outcome, transfer } from "./story.ts";
+test("each live relay saves four seconds on the bypass and the lift accounts for every crew member", () => {
+  for (const difficulty of [0, 1, 2]) {
+    const cut = 35 + 10 * difficulty;
+    for (const links of [0, 1, 2]) {
+      assert.equal(liftSeconds(difficulty, "cut", links), cut);
+      const long = liftSeconds(difficulty, "bypass", links);
+      assert.equal(long, cut + 12 - links * 4);
+      for (const seconds of [cut, long]) {
+        assert.equal(aboard(2, seconds), 0);
+        assert.equal(aboard(seconds + 1.99, seconds), 46);
+        assert.equal(aboard(seconds + 2, seconds), 47);
+        assert.equal(aboard(9999, seconds), 47);
+      }
+    }
+  }
+  assert.match(transfer(45), /Mara/);
+  assert.notEqual(outcome(true, 3, "cut", 47), outcome(true, 3, "bypass", 47));
+  assert.match(outcome(false, 3, "cut", 47), /47 of us made it/);
+  assert.match(outcome(false, 3, "bypass", 21), /other 26/);
+  assert.equal(
+    new Set([0, 1, 2, 3].map((i) => outcome(false, i, null, 0))).size,
+    4,
+  );
 });

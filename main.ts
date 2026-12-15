@@ -1,3 +1,15 @@
+import {
+  type Lift,
+  liftSeconds,
+  aboard,
+  outcome,
+  transfer,
+  signals,
+  readings,
+  circuits,
+  dispatches,
+  aftercare,
+} from "./story.ts";
 import { planetFor } from "./planet.ts";
 import { sunDirection } from "./sunlight";
 import { touchControls } from "./touch.ts";
@@ -243,7 +255,17 @@ const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
 const maxHP = () => 100 + rank[4] * 25 + (difficulty == 0 ? 20 : 0),
   maxShield = () => 40 + rank[5] * 20,
   cap = () => capacity(gun, rank[2]),
-  duration = () => 35 + difficulty * 10;
+  duration = () => liftSeconds(difficulty, lift ?? "cut", calibrated);
+let lift: Lift | null = null,
+  calibrated = 0;
+const reports = new Set<Lift>(
+  ["cut", "bypass"].filter(
+    (r) => read("report-" + r, false) === true,
+  ) as Lift[],
+);
+const picked: number[] = [];
+const relays = () => jobs.filter((j) => j.count === j.goal).length;
+const crewCount = () => aboard(escape, duration());
 function say(text: string, t = 3) {
   message = text;
   messageTime = t;
@@ -288,8 +310,8 @@ function relayLabel(id: number) {
   return !j
     ? ""
     : j.count === j.goal
-      ? "✓ Crew log recovered"
-      : j.label + " " + j.count + "/" + j.goal + " · +35 M";
+      ? "✓ Relay online · " + letters[j.id][0].split(" ·")[0]
+      : j.label + " " + j.count + "/" + j.goal + " · +35 M · −4s lift";
 }
 let builtSeed = "";
 let drive = new Drive(),
@@ -323,6 +345,9 @@ function reset() {
   hitLog = new DamageLog();
   clearGuide();
   jobs = salvage(seed);
+  lift = null;
+  calibrated = 0;
+  picked.length = 0;
   direction = new Direction();
   acc = 0;
   airDash = nova = false;
@@ -604,7 +629,11 @@ function damage(
     if (!(import.meta.env.DEV && location.search === "?qa"))
       save("crew", [...archive]);
     playCue("unlock", 0.62);
-    say("Crew log recovered   /   +35 M   /   Pause for radio log", 4);
+    pip("relay");
+    say(
+      letters[job.id][0].split(" ·")[0] + "’s log   /   +35 M   /   Bypass −4s",
+      4,
+    );
   }
   if (o.t === "enemy") {
     for (const bud of o.buds) if (bud.hp > 0) bud.kill();
@@ -670,7 +699,10 @@ function damage(
     if (o.t == "node") w.severed.push(elapsed + 45);
     else {
       const connected = w.list("tendril").length;
-      say(connected ? "One tendril left" : "Heart unlocked", 1.65);
+      say(
+        connected ? "One tendril left" : circuits[tier] + " · Heart ready",
+        2.5,
+      );
       playCue(connected ? "vine" : "unlock", 0.72);
     }
     drop(o, o.t == "node" ? 12 : 10);
@@ -1480,8 +1512,18 @@ function director(dt: number) {
   let enemies = w.list("enemy");
   if (battle == 3) {
     escape += dt;
-    if (wave < 4 && escape >= 2 + ([0, 12, 25, 38][wave] * duration()) / 45)
+    const base = liftSeconds(difficulty, "cut", 0);
+    if (wave < 4 && escape >= 2 + ([0, 12, 25, 38][wave] * base) / 45)
       spawn(waves[3][wave++], true);
+    if (
+      lift === "bypass" &&
+      calibrated < 2 &&
+      wave === 4 &&
+      escape >= base + 2
+    ) {
+      wave++;
+      spawn("001", true);
+    }
     if (escape < duration() + 2) return;
   } else if (battle >= 0) {
     if (enemies.some((o) => o.script)) return;
@@ -1561,7 +1603,7 @@ function interact() {
       wave = 0;
       delay = 2;
       w.alarm += 8;
-      say("Hold the area   /   Wave incoming");
+      say("Protect the heart   /   Wave incoming");
       playCue("harvest", 0.72);
     } else if (!ready())
       confirmAction("Abort harvest?", () => {
@@ -1570,20 +1612,69 @@ function interact() {
         resume();
       });
   }
-  if (near("beacon") && tier == 3 && battle < 0) {
-    battle = 3;
-    wave = escape = 0;
-    pip("beacon");
-    say("Defend the rescue cradle");
-    playCue("beacon", 0.72);
-    let a = new Item(w, "ship", w.list("beacon")[0].n);
-    a.place(14);
+  if (near("beacon", 2.5) && tier == 3 && battle < 0) chooseLift();
+}
+function chooseLift() {
+  const live = relays();
+  const seconds = (route: Lift) => liftSeconds(difficulty, route, live) + 2;
+  function start(choice: Lift) {
+    beginLift(choice);
+    resume();
   }
+  screen(
+    "lift",
+    "The cable’s caught",
+    () =>
+      "<p><strong>INEZ &nbsp; / &nbsp; MEDICAL</strong><br>“All 47 of us are on suit air now. The roots grew through the winch while we slept. They kept us breathing for eleven days.”</p>" +
+      '<div class="liftStatus">HEARTS &nbsp; 3/3 &nbsp; · &nbsp; RELAYS &nbsp; ' +
+      live +
+      "/2</div>" +
+      '<div class="grid">' +
+      btn(
+        "Cut the roots <b>" +
+          seconds("cut") +
+          "s</b><small>Lift everyone now. The colony dies when you cut its main stem.</small>",
+        () => start("cut"),
+      ) +
+      btn(
+        "Bypass the roots <b>" +
+          seconds("bypass") +
+          "s</b><small>Keep the colony alive. " +
+          (live === 2
+            ? "Both relays online. No extra wave."
+            : "Hold off one extra wave.") +
+          "</small>",
+        () => start("bypass"),
+      ) +
+      "</div><p>" +
+      (live === 2
+        ? "Mara’s relays shave eight seconds off the bypass."
+        : "Each crew log you recover brings a relay online and saves four seconds on the bypass. You can still fly back.") +
+      "</p>" +
+      btn("Step away", resume),
+    true,
+  );
+}
+function beginLift(choice: Lift) {
+  lift = choice;
+  calibrated = relays();
+  battle = 3;
+  wave = escape = hold = 0;
+  pip(choice);
+  say(
+    choice === "cut"
+      ? "Roots severed · Defend the lift"
+      : "Bypass running · Defend the lift",
+  );
+  playCue("beacon", 0.72);
+  const ship = new Item(w, "ship", w.list("beacon")[0].n);
+  ship.place(14);
 }
 function complete() {
   let a = w.list("heart")[0];
   a.kill();
   new Item(w, "husk", a.n);
+  picked.push(w.id);
   tier++;
   flourish();
   w.done = true;
@@ -1613,15 +1704,7 @@ function complete() {
   userWaypoint = false;
   destination = worlds.find((q) => q.heart && !q.done)?.id ?? 6;
   pip(tier === 1 ? "first" : tier === 2 ? "second" : "third");
-  say(
-    [
-      "",
-      "Voice match   /   Mara alive",
-      "47 life signs confirmed",
-      "Rescue cradle located   /   Last Light",
-    ][tier],
-    5,
-  );
+  say(readings[tier - 1], 5);
   playCue("heart", 0.72);
   puff(a.pos, "#ff4e94");
 }
@@ -1703,6 +1786,7 @@ function transit(dt: number, x: number, z: number) {
     w.visited = true;
     w.wait = 3;
     if (rings === 3) activate(true);
+    if (w.id === 6 && tier === 3) pip("beacon");
     say(
       names[w.id] +
         (rings === 3
@@ -2262,7 +2346,7 @@ function title() {
       btn("Start contract <b>›</b>", brief, true) +
       btn("Settings", settings) +
       btn("How to play", help) +
-      (archive.size ? btn("Crew archive", comms) : "") +
+      (archive.size || reports.size ? btn("Crew archive", comms) : "") +
       btn("Credits", credits) +
       "<footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
@@ -2279,7 +2363,7 @@ function brief() {
     "brief",
     "Contract 07",
     () =>
-      '<p>Vanta declared the survey ship <strong>Last Light</strong> lost with all 47 crew. Your orders are to salvage three fungal hearts and leave.</p><p><strong>PIP &nbsp; / &nbsp; SHIP COMMS</strong><br>“I knew their engineer. Mara. If there’s even a chance she’s down there, I want to know.”</p><p>Recover the hearts, then take them to the beacon at Last Light to trace the distress call.</p><label>Difficulty<select id="diff">' +
+      '<p><strong>VANTA &nbsp; / &nbsp; SALVAGE ORDER</strong><br>Last Light. Survey vessel. Eleven days overdue. Assume all 47 hands lost. Bring back three fungal hearts.</p><p><strong>PIP &nbsp; / &nbsp; PRIVATE CHANNEL</strong><br>“They’ve stopped paying Mara’s wages. I was about to delete her alarm for the morning shift when this came through. Listen.”</p><p>Bring each heart online to trace the signal. Start with any one.</p><label>Difficulty<select id="diff">' +
       modes
         .map(
           (m, i) =>
@@ -2439,11 +2523,51 @@ function confirmAction(text: string, fn: () => void) {
     () => btn("Confirm", fn, true) + btn("Cancel", pause),
   );
 }
+function flightLog() {
+  return (
+    "<h3>This flight · " +
+    tier +
+    "/3 hearts</h3><p>" +
+    (lift
+      ? (lift === "cut" ? "Stem severed" : "Bypass active") +
+        " · " +
+        crewCount() +
+        "/47 aboard"
+      : signals[tier]) +
+    "</p>" +
+    picked
+      .map(
+        (id, i) =>
+          "<article><strong>" +
+          names[id] +
+          " · " +
+          circuits[i] +
+          "</strong><p>" +
+          dispatches[i] +
+          "</p></article>",
+      )
+      .join("") +
+    "<p>Winch relays online · " +
+    relays() +
+    "/2. Each saves four seconds if you bypass the roots.</p>"
+  );
+}
 function comms() {
   screen(
     "comms",
     "Radio log",
     () =>
+      (paused ? flightLog() : "") +
+      [...reports]
+        .map(
+          (r) =>
+            "<article><strong>After the rescue · " +
+            (r === "cut" ? "Cut" : "Bypass") +
+            "</strong><p>" +
+            aftercare[r] +
+            "</p></article>",
+        )
+        .join("") +
       "<h3>Last Light · Crew archive " +
       archive.size +
       "/" +
@@ -2462,7 +2586,7 @@ function comms() {
             )
             .join("")
         : "<p>Complete optional jobs on Glass Reef and Cinder Bloom to retrieve crew messages. Take a new contract to find another pair.</p>") +
-      (paused ? "<h3>This flight</h3>" + logbook() : "") +
+      (paused ? "<h3>Pip · Comms</h3>" + logbook() : "") +
       btn("Back", back, true),
     true,
   );
@@ -2739,7 +2863,7 @@ function help() {
       (touch
         ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
         : keyText(
-            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Recover all three and activate the Last Light beacon. Survive, then hold E to board.</p>",
+            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
           )) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -2919,7 +3043,9 @@ function map() {
             "</div>",
         )
         .join("") +
-      "</div><p>Choose waypoint &nbsp; / &nbsp; " +
+      "</div><p>" +
+      signals[tier] +
+      "</p><p>Choose waypoint &nbsp; / &nbsp; " +
       route.map((i) => names[i]).join(" → ") +
       "</p>" +
       powerGuide() +
@@ -2977,12 +3103,20 @@ function lastHits() {
   );
 }
 function results(win: boolean) {
+  if (win && lift) {
+    reports.add(lift);
+    if (!(import.meta.env.DEV && location.search === "?qa"))
+      save("report-" + lift, true);
+  }
   let total = kills.reduce((s, k) => s + k),
     points = score(tier, total, earned, elapsed, win);
   if (!(import.meta.env.DEV && location.search == "?qa")) {
     best[difficulty] = Math.max(best[difficulty], points);
     save("best", best);
-    record = [{ seed, difficulty, win, points }, ...record].slice(0, 5);
+    record = [
+      { seed, difficulty, win, points, lift, aboard: crewCount() },
+      ...record,
+    ].slice(0, 5);
     save("history", record);
   }
   conclusion(win);
@@ -2994,15 +3128,19 @@ function results(win: boolean) {
       "<p>" +
       (win
         ? "47 crew rescued · Mara is on the bridge"
-        : tier === 3
-          ? "Rescue cradle stranded"
-          : "Search interrupted") +
+        : lift
+          ? crewCount() + "/47 aboard · Suit signal lost"
+          : tier === 3
+            ? "Cradle waiting at Last Light"
+            : "Search interrupted") +
       " &nbsp; / &nbsp; " +
       modes[difficulty] +
       " &nbsp; / &nbsp; " +
       clock(elapsed) +
       "</p><p><strong>PIP</strong> &nbsp; " +
       closing(win) +
+      "</p><p class='dispatch'>" +
+      outcome(win, tier, lift, crewCount()) +
       "</p>" +
       (win ? "" : lastHits()) +
       "<h3>" +
@@ -3136,7 +3274,8 @@ window.onkeydown = (e) => {
       return;
     }
     if (k == "Escape") {
-      if (state === "blocked") title();
+      if (state === "lift") resume();
+      else if (state === "blocked") title();
       else if (
         ["brief", "credits", "help", "settings", "comms"].includes(state)
       )
@@ -3373,15 +3512,15 @@ function prompt() {
         ? "Destroy the last tendril"
         : "Destroy both glowing tendrils"
       : battle < 0
-        ? "E   /   Begin extraction"
+        ? "E   /   Connect " + circuits[tier]
         : ready()
           ? "Hold E   /   Harvest " + Math.floor((hold / 2.2) * 100) + "%"
           : "E   /   Abort harvest";
   if (near("beacon", 2.5))
     return tier < 3
-      ? "Beacon locked   /   Recover three cores"
+      ? "Lift offline   /   Find three hearts"
       : battle < 0
-        ? "E   /   Raise rescue cradle"
+        ? "E   /   Inspect the winch"
         : escape >= duration() + 2
           ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
           : "";
@@ -3983,7 +4122,10 @@ function draw() {
         ? "Raising rescue cradle"
         : escape >= duration() + 2
           ? "Board at beacon"
-          : "Crew transfer • " + Math.ceil(duration() + 2 - escape) + "s"
+          : transfer(crewCount()) +
+            " · " +
+            Math.ceil(duration() + 2 - escape) +
+            "s"
       : battle >= 0
         ? ready()
           ? keyText("Hold E at heart")
@@ -4058,19 +4200,22 @@ function draw() {
     spore +
     '</div><aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
     (tier == 3 ? "✓" : "□") +
-    " &nbsp; Harvest 3 fungal hearts &nbsp; (" +
+    " &nbsp; Fungal hearts &nbsp; (" +
     tier +
-    "/3)</div><div>□ &nbsp; " +
+    "/3)</div><div>" +
+    (battle === 3 && crewCount() === 47 ? "✓" : "□") +
+    " &nbsp; " +
     (battle === 3
-      ? "Crew aboard &nbsp; " +
-        Math.min(47, Math.floor((47 * escape) / (duration() + 2))) +
+      ? (lift === "bypass" ? "Bypass" : "Cut") +
+        " · Crew aboard &nbsp; " +
+        crewCount() +
         "/47"
       : tier === 3
-        ? "Rescue the crew at Last Light"
+        ? "Reach Last Light · Inspect winch"
         : tier === 2
-          ? "47 survivors located"
+          ? "47 alive · Find the cradle"
           : tier === 1
-            ? "Trace Mara’s signal"
+            ? "Mara alive · Check life signs"
             : "Trace the knocking") +
     "</div>" +
     (jobFor(w.id)
@@ -4281,7 +4426,7 @@ function filmOpening() {
     t < 4
       ? "LAST LIGHT    /    DISTRESS SIGNAL"
       : t < 7.45
-        ? "VANTA    /    EXTRACTION 07"
+        ? "VANTA    /    SEARCH CALLED OFF"
         : "SAFEHAVEN    /    DESCENT",
     W * 0.04,
     bar * 0.5,
@@ -4426,10 +4571,34 @@ function render(dt: number) {
     ctx.shadowBlur = 10;
     ctx.fillStyle = "#83ffed";
     ctx.font = "700 " + Math.max(12, H * 0.023) + "px Space Grotesk";
-    ctx.fillText("L A S T   L I G H T", W * 0.5, H * 0.79);
+    ctx.fillText(
+      lift === null
+        ? "L A S T   L I G H T"
+        : lift === "cut"
+          ? "LAST LIGHT   /   ROOT PULSE LOST"
+          : "LAST LIGHT   /   ROOT PULSE STEADY",
+      W * 0.5,
+      H * 0.79,
+      W * 0.86,
+    );
     ctx.fillStyle = "white";
     ctx.font = "800 " + Math.max(22, H * 0.052) + "px Barlow Condensed";
     ctx.fillText("47 SURVIVORS ABOARD", W * 0.5, H * 0.855);
+    // The receiver from the opening is still listening to the empty hull.
+    if (lift) {
+      const cell = Math.min(22, W * 0.023);
+      const reply =
+        lift === "bypass" ? knocks.filter((t) => ending >= t).length : 0;
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i < reply ? "#ffd07c" : "#425161";
+        ctx.fillRect(
+          W * 0.5 + (i - 2.65 + (i > 2 ? 0.65 : 0)) * cell,
+          H * 0.89,
+          cell * 0.65,
+          Math.max(3, H * 0.008),
+        );
+      }
+    }
     ctx.restore();
     if (ending > 1) label("Press any key to skip", W * 0.5, H * 0.97);
     if (ending > 5) results(true);
@@ -4749,6 +4918,11 @@ if (import.meta.env.DEV && location.search == "?qa") {
         }));
       function info() {
         return {
+          lift,
+          calibrated,
+          aboard: crewCount(),
+          liftTime: duration() + 2,
+          picked: [...picked],
           cameraPitch: pitch,
           state,
           hp,
@@ -5096,11 +5270,32 @@ if (import.meta.env.DEV && location.search == "?qa") {
         );
         return info();
       }
+      if (cmd === "winch" || cmd === "winch:linked") {
+        reset();
+        app.timeScale = 0;
+        w = worlds[6];
+        land();
+        tier = 3;
+        picked.push(3, 4, 5);
+        if (cmd === "winch:linked") for (const j of jobs) j.count = j.goal;
+        n = w.list("beacon")[0].n.clone();
+        view();
+        interact();
+        return info();
+      }
+      if (cmd === "liftEnd" || cmd === "liftLoss") {
+        check(battle === 3 && !!lift, "lift not started");
+        escape = duration() + 2;
+        results(cmd === "liftEnd");
+        return info();
+      }
       if (cmd.startsWith("rescue:")) {
         app.timeScale = 0;
         w = worlds[6];
         if (!w.list("ship").length) new Item(w, "ship", w.list("beacon")[0].n);
-        ending = Number(cmd.slice(7));
+        const [, time, route] = cmd.split(":");
+        if (route === "bypass" || route === "cut") lift = route;
+        ending = Number(time);
         state = "ending";
         hud.innerHTML = "";
         app.renderNextFrame = true;
@@ -5478,7 +5673,12 @@ if (import.meta.env.DEV && location.search == "?qa") {
         }
         walk("beacon");
         interact();
-        for (let k = 0; k < 4000 && escape < duration() + 2; k++) fight();
+        check(state === "lift", "winch decision");
+        return info();
+      }
+      if (cmd === "defend") {
+        check(battle === 3 && lift && state === "play", "lift not running");
+        for (let k = 0; k < 4800 && escape < duration() + 2; k++) fight();
         keys.add("KeyE");
         for (let k = 0; k < 600 && state == "play"; k++) step();
         keys.clear();

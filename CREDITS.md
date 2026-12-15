@@ -9,4 +9,4 @@ All three third-party notices are also at the root of the runtime archive. Revie
 
 ## Sound
 
-[ElevenLabs](https://elevenlabs.io/) generated the 23 radio messages using Lily and Eleven v3, the 50 sound effects using Sound Effects v3 and the four instrumental score cues using Music v2.5. The intro and ending share a knock sample arranged in groups of three and two. FFmpeg mixed the recordings for local MP3 playback.
+[ElevenLabs](https://elevenlabs.io/) generated the 26 radio messages using Lily and Eleven v3, the 50 sound effects using Sound Effects v3 and the four instrumental score cues using Music v2.5. The intro and ending share a knock sample arranged in groups of three and two. FFmpeg mixed the recordings for local MP3 playback.

@@ -18,6 +18,9 @@ try {
   const run = async (cmd) =>
     console.log(await page.evaluate((x) => window.qa(x), cmd));
   await run("run");
+  await page.getByRole("button", { name: /Bypass the roots/ }).click();
+  await page.locator("main.off").waitFor({ state: "attached" });
+  await run("defend");
   await page
     .getByText("Contract complete", { exact: true })
     .waitFor({ timeout: 120000 });

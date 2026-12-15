@@ -8,6 +8,8 @@ const story = new Set<Cue>([
   "second",
   "third",
   "beacon",
+  "cut",
+  "bypass",
   "board",
   "win",
   "loss",
@@ -30,6 +32,16 @@ export function resetRadio() {
 }
 export function pip(id: Cue) {
   if (heard.has(id) || queue.some((x) => x.id === id)) return;
+  if (id === "cut" || id === "bypass") {
+    // The player can commit while the approach line is still paused.
+    const i = queue.findIndex((c) => c.id === "beacon");
+    if (i >= 0) queue.splice(i, 1);
+    if (active === "beacon") {
+      channel.pause();
+      playing = false;
+      active = undefined;
+    }
+  }
   if (story.has(id)) {
     for (let i = queue.length - 1; i >= 0; i--)
       if (!story.has(queue[i].id)) queue.splice(i, 1);

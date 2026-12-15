@@ -1,6 +1,6 @@
 {
   "intro": "Wait. Listen. [Three knocks, then two.] That's Mara. I'd know that daft little knock anywhere.",
-  "retry": "Oh, thank God. You're back. I was halfway through telling a very convincing lie to your next of kin.",
+  "retry": "There you are. I kept your channel open. Couldn't quite bring myself to switch it off.",
   "slide": "Oh, sure. Use the suit as a sled. I only just got the grit out of your trousers.",
   "mine": "Keep the little blue one, will you? Mara used to hang them in the galley window. Made the whole place look like home.",
   "dash": "You know, I spent six hours calibrating that mining laser. And you've gone with your forehead.",
@@ -11,15 +11,18 @@
   "restored": "There you go. Shields are back.",
   "perfect": "All three? Right. You can park the ship when we get back.",
   "boss": "Oh, look. Royalty. Take the gold bits off its head. That usually helps.",
-  "first": "That's her voice. She said, 'Leave the kettle on.' We used to say that instead of goodbye.",
-  "second": "I've counted twice. Forty-seven people, all breathing. The fungus is feeding them. We nearly cut their life support.",
-  "third": "I've got them. They're under the beacon at Last Light. Those hearts can power the rescue cradle. We can actually bring them home.",
-  "beacon": "I'm lifting them now. Keep that beacon clear. Come on, Mara. Knock again.",
+  "first": "I can hear a spoon on a mug. Hang on. She says, ‘Leave the kettle on.’ That's how Mara says goodbye.",
+  "second": "Forty-seven breaths. Look at that. Every time they breathe out, the fungus gives them fresh air.",
+  "third": "Under the beacon at Last Light. We can lift them with the hearts. Trouble is, the roots are in the winch.",
+  "beacon": "That's the winch. I can cut the stem, or take it round the long way. Have a look.",
   "board": "Forty-seven aboard. That's everyone. Except you. Get in here!",
   "win": "Someone just knocked on the bridge door. [Three knocks, then two.] Hang on. I've got a kettle to put on.",
   "loss": "Hey. Can you hear me? One knock. That's all I need.",
   "quiet": "When they scrapped my old hull, Mara carried my core out in her coat. She said it was raining.",
   "counter": "You saw it charging and ran straight at it. You and Mara would've got on beautifully.",
   "overdrive": "You've got six seconds of free ammo. Make the accountant cry.",
-  "dispatch": "Vanta just asked if we've found anything valuable. I said yes. They asked how much it weighed."
+  "dispatch": "Vanta just asked if we've found anything valuable. I said yes. They asked how much it weighed.",
+  "cut": "Cable's free. I've lost the pulse in the roots. Keep that beacon clear.",
+  "bypass": "I'm winding it by hand. Well, by twelve very small motors. Keep them off me, would you?",
+  "relay": "That's Mara's wiring diagram. She's drawn a little arrow marked ‘Pip, you idiot.’"
 }
