@@ -1,3 +1,5 @@
+import { controller } from "./gamepad.ts";
+import { createLightPool } from "./.agents/skills/opengame-lighting/helpers/light-pool.js";
 import {
   type Lift,
   liftSeconds,
@@ -344,6 +346,7 @@ import {Transmission} from "./transmission"
 let transmission:Transmission|undefined
 let shotTime:number|undefined
 function reset() {
+  lighting=undefined;litWorld=undefined;
   transmission?.destroy();transmission=undefined;shotTime=undefined
   benchmark.clear();
   resetRadio();
@@ -2416,6 +2419,12 @@ function clear() {
   cut = undefined;
   spaceTime = 0;
 }
+let keyboardMenu=false
+window.addEventListener("pointerdown",()=>{
+  keyboardMenu=false
+  if(state!=="play"&&state!=="opening")gamepad.reset()
+},true)
+const menuControls="button:enabled,input:enabled,select:enabled"
 function screen(id: string, title: string, body: () => string, wide = false) {
   clear();
   if (id !== "results") radioTick(0, false);
@@ -2433,6 +2442,7 @@ function screen(id: string, title: string, body: () => string, wide = false) {
     body() +
     "</section>";
   menu.setAttribute("aria-label", title || "SPOREFALL");
+  if(keyboardMenu && id!=="map") menu.querySelector<HTMLElement>(menuControls)?.focus()
   menu.querySelectorAll("button").forEach(
     (b, i) =>
       (b.onclick = () => {
@@ -2503,7 +2513,7 @@ function brief() {
         )
         .join("") +
       "</select></label><p>" +
-      (touch
+      (gamepad.active()?"Use the D-pad to change difficulty. Press Start to descend.":touch
         ? "Drag left to move and right to aim. Push farther to sprint. Hold Mine and tap Fire in gold to split a crystal. Hold your phone sideways to play."
         : "Click to capture your pointer. Press Escape to pause.") +
       "</p>" +
@@ -2537,8 +2547,10 @@ function startRun() {
   starting = true;
   resume();
 }
+let graphicsLost=false
 function resume() {
-  if (touch || document.pointerLockElement === canvas) {
+  if(graphicsLost)return
+  if (touch || gamepad.active() || document.pointerLockElement === canvas) {
     play();
     return;
   }
@@ -2589,7 +2601,7 @@ function play() {
       requestAnimationFrame(() => {
         if (state !== "descent") return;
         if (
-          (!touch && document.pointerLockElement !== canvas) ||
+          (!touch && !gamepad.active() && document.pointerLockElement !== canvas) ||
           document.hidden
         ) {
           state = "lock";
@@ -2813,7 +2825,9 @@ const touchLabels: Record<string, string> = {
   A: "Left",
   D: "Right",
 };
+const controllerLabels:Record<string,string>={WASD:"Left stick",Shift:"LS",Space:"A",LMB:"RT",RMB:"LT",Q:"LB",E:"RB",F:"RS",C:"B",R:"X",Tab:"View",Esc:"Start",A:"Left",D:"Right"}
 function keyText(text: string) {
+  if(gamepad.active())return text.replace(/\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADF])\b/g,k=>controllerLabels[k])
   if (touch)
     return text.replace(
       /\b(WASD|Shift|Space|LMB|RMB|Tab|Esc|[CQERADF])\b/g,
@@ -2829,7 +2843,7 @@ function keyText(text: string) {
     );
   });
 }
-function controls() {
+function controls(selected = "") {
   screen(
     "controls",
     "Keyboard",
@@ -2848,7 +2862,7 @@ function controls() {
               "</b>",
             () => {
               capture = code;
-              controls();
+              controls(code);
             },
             capture === code,
           ),
@@ -2871,6 +2885,10 @@ function controls() {
       }),
     true,
   );
+  if(selected){
+    const index=Object.keys(actionsByKey).indexOf(selected)
+    menu.querySelectorAll<HTMLButtonElement>(".grid button")[index]?.focus()
+  }
 }
 function settings() {
   screen(
@@ -2919,14 +2937,14 @@ function settings() {
           );
         })
         .join("") +
-      "</div>" +
-      btn("Keyboard controls", controls) +
+      '</div><nav class="settings-actions">' +
+      btn("Keyboard controls", () => controls()) +
       btn("Done", back, true) +
       btn("Reset defaults", () => {
         Object.assign(opt, defaults);
         apply();
         settings();
-      }),
+      }) + "</nav>",
     true,
   );
   menu
@@ -2989,8 +3007,8 @@ function help() {
     () =>
       (touch
         ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
-        : keyText(
-            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc pause</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
+        : "<p>Controller · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the sticks to sprint or scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>" + keyText(
+            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–3 or wheel switch · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
           )) +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -3330,7 +3348,11 @@ window.onkeydown = (e) => {
   if (document.querySelector("dialog.benchmark[open]")) return;
   let k = e.code;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.repeat) return;
+  keyboardMenu=true
+  if (e.repeat) {
+    if(state==="play" && (k==="Tab"||k==="Space"||k.startsWith("Arrow")))e.preventDefault()
+    return
+  }
   if (state === "opening") {
     if (k === "Escape") {
       endOpening(true);
@@ -3349,12 +3371,17 @@ window.onkeydown = (e) => {
         k === "Escape" ||
         bind(bindings, capture, k === "ShiftRight" ? "ShiftLeft" : k)
       ) {
+        const selected=capture
         capture = "";
         save("keys", bindings);
-        controls();
+        controls(selected);
       }
-    } else if (k === "Escape") settings();
-    return;
+      return
+    } else if (k === "Escape") {
+      settings();
+      menu.querySelector<HTMLButtonElement>(".settings-actions button")?.focus()
+      return
+    }
   }
   if (
     state !== "play" &&
@@ -3366,7 +3393,7 @@ window.onkeydown = (e) => {
     )
   ) {
     const controls = Array.from(
-      menu.querySelectorAll<HTMLElement>("button:enabled,input,select"),
+      menu.querySelectorAll<HTMLElement>(menuControls),
     );
     const index = controls.indexOf(document.activeElement as HTMLElement);
     const next =
@@ -3393,7 +3420,7 @@ window.onkeydown = (e) => {
       e.preventDefault();
       resume();
     }
-    if (k === "Escape" && state === "pause") {
+    if ((k === "Escape" || k===bindings.KeyP) && state === "pause") {
       resume();
       return;
     }
@@ -3425,9 +3452,14 @@ function pressKey(k: string) {
     map();
     return;
   }
-  if (k == "Escape") {
+  if (k == "Escape" || k==="KeyP") {
     pause();
     return;
+  }
+  if (k==="KeyH") {
+    opt["Hide HUD"]=!opt["Hide HUD"]
+    save("prefs",opt)
+    app.renderNextFrame=true
   }
   if (k == "KeyR" && !flight) reloadPressed();
   if (/^Digit[123]$/.test(k)) equip(Number(k.slice(-1)) - 1);
@@ -3527,6 +3559,61 @@ const pad = touchControls({
   mouse: (button, down) => (down ? mouseDown(button) : mouseUp(button)),
   cycle: () => cycle(1),
 });
+const gamepad=controller({
+  state:()=>state,press:pressKey,release:code=>keys.delete(code),
+  mouse:(button,down)=>down?mouseDown(button):mouseUp(button),
+  swap:()=>cycle(1),turn:look,
+  activate:()=>{keyboardMenu=true},
+  lost:()=>{
+    clear()
+    if(state==="opening")endOpening(true)
+    if(state==="play")pause("Controller disconnected. Reconnect or resume with the mouse.")
+  },
+  navigate(action){
+    if(state==="opening"){
+      if(["accept","back","start"].includes(action))endOpening()
+      return
+    }
+    if(state==="ending"){if(ending>1)results(true);return}
+    const dialog=document.querySelector<HTMLDialogElement>("dialog[open]")
+    if(action==="back"){
+      if(dialog)dialog.close()
+      else if(state==="map")resume()
+      else if(state!=="title")window.dispatchEvent(new KeyboardEvent("keydown",{code:"Escape"}))
+      return
+    }
+    if(action==="start"&&state==="pause")return resume()
+    if(action==="start"&&state==="brief")return menu.querySelector<HTMLButtonElement>("button.prime")?.click()
+    const list=Array.from((dialog||menu).querySelectorAll<HTMLElement>(menuControls)).filter(n=>!n.hidden)
+    if(!list.length)return
+    const i=list.indexOf(document.activeElement as HTMLElement)
+    const current=list[i]||list[0]
+    if(action==="accept"||action==="start"){
+      if(current instanceof HTMLSelectElement)current.selectedIndex=(current.selectedIndex+1)%current.length
+      else return current.click()
+      current.dispatchEvent(new Event("change"))
+      current.dispatchEvent(new Event("input"))
+      return
+    }
+    const sign=action==="up"||action==="left"?-1:1
+    if(i>=0&&(action==="left"||action==="right")){
+      if(current instanceof HTMLInputElement){
+        if(current.type==="checkbox")current.checked=sign===1
+        else if(sign===1)current.stepUp()
+        else current.stepDown()
+        current.dispatchEvent(new Event("input"))
+        return
+      }
+      if(current instanceof HTMLSelectElement){
+        current.selectedIndex=Math.max(0,Math.min(current.length-1,current.selectedIndex+sign))
+        current.dispatchEvent(new Event("change"))
+        current.dispatchEvent(new Event("input"))
+        return
+      }
+    }
+    list[i<0?(sign>0?0:list.length-1):(i+sign+list.length)%list.length].focus()
+  }
+})
 let budget = new ResolutionBudget();
 function adjustResolution(dt: number) {
   if (opt["Adaptive resolution"] && !captureMode && budget.update(dt)) resize();
@@ -4105,7 +4192,7 @@ function draw() {
           ? dist <= 9
             ? touch
               ? "Mine "
-              : "RMB   Mine "
+              : keyText("RMB   Mine ")
             : "Move closer  •  "
           : "") + t;
       if (
@@ -4150,10 +4237,10 @@ function draw() {
         ctx.textAlign = "left";
       }
       const width = ctx.measureText(caption + "     " + value).width + 26;
-      const labelScale = touch && W < 660 ? 0.78 : 1;
+      const labelScale = Math.min(touch && W < 660 ? .78 : 1, W*.4/width);
       ctx.translate(
         x - (width * labelScale) / 2,
-        y + Math.max(62, H * (enemy ? 0.19 : 0.103)),
+        y + Math.max(58, H * (enemy ? 0.17 : 0.103)),
       );
       ctx.scale(labelScale, labelScale);
       ctx.fillStyle = "#070713db";
@@ -4472,7 +4559,7 @@ function beginTransmission(chapter:number){
   clear();state="opening";hud.innerHTML=""
   document.body.classList.remove("touch-play")
   menu.className="opening";menu.setAttribute("aria-label","Last Light intercom")
-  menu.innerHTML='<button type="button">'+(touch?"Skip":"Space  /  Skip")+"</button>"
+  menu.innerHTML='<button type="button">'+(gamepad.active()?"A  /  Skip":touch?"Skip":"Space  /  Skip")+"</button>"
   menu.querySelector("button")!.onclick=()=>endOpening()
   app.renderNextFrame=true
 }
@@ -4488,7 +4575,7 @@ function beginOpening() {
   menu.setAttribute("aria-label", "Last Light distress signal");
   menu.innerHTML =
     '<button type="button">' +
-    (touch ? "Skip" : "Space  /  Skip") +
+    (gamepad.active()?"A  /  Skip":touch ? "Skip" : "Space  /  Skip") +
     "</button>";
   menu.querySelector("button")!.onclick = () => endOpening();
   radioTick(0, true);
@@ -4628,7 +4715,41 @@ function filmOpening() {
 
 let optics: Optics;
 let acc = 0;
+// Keep transient impact lights separate so a burst cannot evict a nearby
+// source or its contact shadow. Fade between candidates only during play.
+const localColors: Record<string, number[]> = {
+  rock:[0,0,0], trunk:[2.22,.29,.065], ore:[.01,.93,1.61],
+  terminal:[.01,.93,1.61], loot:[.01,.16,.72], heal:[.01,.16,.72],
+  heart:[5,.1,.53], enemy:[1.3,.07,.12], tendril:[1.3,.07,.12], pad:[1.3,.07,.12],
+}
+let lighting:ReturnType<typeof createLightPool>|undefined
+let litWorld:World|undefined
+const previousView=v()
+function localLights(center:Vec,dt:number){
+  const size=[4,7,10,10][opt.Quality]
+  const sources=[]
+  for(const a of w.items){
+    const color=localColors[a.t]
+    if(!color||a.hp<=0||a.pos.distance(center)>=24)continue
+    const p=a.t==="trunk"?w.point(a.n,a.rad*7):a.pos
+    sources.push({id:a,x:p.x,y:p.y,z:p.z,range:24,color,intensity:1})
+  }
+  if(!lighting||litWorld!==w||lighting.size!==size||previousView.distance(center)>6||captureMode){
+    lighting=createLightPool({size,hysteresis:1.32,fadeSeconds:.16})
+    litWorld=w
+    lighting.update(0,sources,center)
+    dt=.16
+  }
+  previousView.copy(center)
+  return lighting.update(Math.min(.16,dt),sources,center).map(slot=>{
+    const a=slot.sourceId
+    const radius=!a||a.t==="loot"||a.t==="heal"?0:a.rad*(a.t==="trunk"?2.7:.84)
+    return {p:v(slot.x,slot.y,slot.z),r:radius*slot.intensity,c:(slot.color||localColors.rock).map(x=>x*slot.intensity)}
+  })
+}
 function render(dt: number) {
+  if(graphicsLost)return
+  gamepad.read()
   optics.sunlight.enabled = paused && opt["Sun shafts"] && state !== "descent";
   optics.bloom=opt.Bloom;
   optics.time = opt["Reduced motion"] ? 0 : elapsed;
@@ -4847,44 +4968,8 @@ function render(dt: number) {
   );
   const center = cam.getPosition();
   for (const world of worlds) world.show(center,opt.Quality,cam);
-  const lights = w.items
-    .filter(
-      (a) =>
-        a.hp > 0 &&
-        [
-          "rock",
-          "trunk",
-          "ore",
-          "loot",
-          "heal",
-          "heart",
-          "enemy",
-          "tendril",
-          "pad",
-          "terminal",
-        ].includes(a.t) &&
-        a.pos.distance(center) < 24,
-    )
-    .sort((a, b) => a.pos.distance(center) - b.pos.distance(center))
-    .slice(0, 10);
   illuminate(
-    [
-      ...impactLights(),
-      ...lights.map((a) => ({
-        p: a.t == "trunk" ? w.point(a.n, a.rad * 7) : a.pos,
-        r: a.t==="loot"||a.t==="heal"?0:a.t == "trunk" ? a.rad * 2.7 : a.rad * 0.84,
-        c:
-          a.t==="loot"||a.t==="heal"?[.01,.16,.72]:a.t == "rock"
-            ? [0, 0, 0]
-            : a.t == "trunk"
-              ? [2.22, 0.29, 0.065]
-              : a.t == "ore" || a.t == "terminal"
-                ? [0.01, 0.93, 1.61]
-                : a.t == "heart"
-                  ? [5, 0.1, 0.53]
-                  : [1.3, 0.07, 0.12],
-      })),
-    ],
+    [...localLights(center, dt), ...impactLights()],
     add(add(eye, aim, 1.12), right, 0.16),
     active && burst > 0 && opt.Flashes && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
@@ -4892,7 +4977,10 @@ function render(dt: number) {
     intro && filmTime < 4 ? worlds[6].c : w.c,
     opt.Quality,tier,
   );
-  if (state == "play" && !specimen && !rootView) draw();
+  if (state == "play" && !specimen && !rootView) {
+    if(opt["Hide HUD"]){if(hud.firstChild)hud.replaceChildren()}
+    else draw()
+  }
 }
 const captureMode =
   import.meta.env.DEV &&
@@ -4903,7 +4991,7 @@ function error() {
   menu.className = "";
   menu.innerHTML =
     "<section>Rendering failed. Enable WebGL 2 and hardware acceleration, then reload.<button>Retry</button></section>";
-  $("button").onclick = () => location.reload();
+  menu.querySelector("button")!.onclick = () => location.reload();
 }
 try {
   app = new pc.Application(canvas, {
@@ -4935,13 +5023,17 @@ try {
   app.on("update", render);
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
+    graphicsLost=true
+    if(state==="opening")endOpening(true)
+    clear()
     if (state === "play")
-      pause(
-        "Graphics interrupted. Wait for the display to return, then resume.",
-      );
+      pause("Graphics interrupted. Waiting for the display to return.");
+    if(state==="pause")menu.querySelector<HTMLButtonElement>(".prime")!.disabled=true
     app.renderNextFrame = false;
   });
   canvas.addEventListener("webglcontextrestored", () => {
+    graphicsLost=false
+    if(state==="pause")pause("Display restored. Resume when ready.")
     app.renderNextFrame = true;
   });
   app.start();
@@ -5082,6 +5174,11 @@ if (import.meta.env.DEV && location.search == "?qa") {
           return count;
         });
       }
+      if (cmd.startsWith("auditSeed:")) {
+        seed=cmd.slice(10)
+        reset()
+        return
+      }
       if (cmd === "sceneAudit")
         return worlds.map((world) => ({
           id: world.id,
@@ -5098,7 +5195,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
             })),
           anchors: world.items
             .filter((o) =>
-              ["ore", "pad", "terminal", "tendril", "heart", "beacon"].includes(
+              ["ore", "pad", "terminal", "tendril", "heart", "beacon", "node"].includes(
                 o.t,
               ),
             )
@@ -5112,6 +5209,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
           liftTime: duration() + 2,
           picked: [...picked],
           cameraPitch: pitch,
+          position: w.point(n,alt).toArray(),
           state,
           hp,
           shield,

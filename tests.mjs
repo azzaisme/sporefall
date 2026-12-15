@@ -678,3 +678,28 @@ test("area damage breaks only remaining crystals after a targeted hit",()=>{
  assert.equal(hit.broken.length,10)
  assert.ok(!hit.broken.includes(4))
 })
+
+import { axis, controller } from "./gamepad.ts"
+test("new pause and clean-view bindings migrate occupied keys and swap",()=>{
+  const old=defaultKeys()
+  delete old.KeyP
+  delete old.KeyH
+  old.KeyW="KeyP"
+  old.KeyQ="KeyH"
+  const keys=parseKeys(old)
+  assert.equal(logical(keys,"KeyP"),"KeyW")
+  assert.equal(logical(keys,"KeyH"),"KeyQ")
+  assert.equal(logical(keys,keys.KeyP),"KeyP")
+  assert.equal(logical(keys,keys.KeyH),"KeyH")
+  assert(bind(keys,"KeyP","KeyH"))
+  assert.equal(logical(keys,"KeyH"),"KeyP")
+  assert.deepEqual(parseKeys(keys),keys)
+})
+test("standard controller has deadzone and safe embedded fallback",()=>{
+  assert.equal(axis(.15),0)
+  assert.equal(axis(-1),-1)
+  assert(axis(.45)>0 && axis(.45)<.45)
+  const pad=controller({})
+  assert.doesNotThrow(()=>pad.read())
+  assert(!pad.active())
+})

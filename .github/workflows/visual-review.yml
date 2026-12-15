@@ -18,7 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck && npm test && npm run pack && unzip -t release/sporefall-itch.zip | tail -1
+      - run: npm run audit:tools && npm run typecheck && npm test && npm run pack && unzip -t release/sporefall-itch.zip | tail -1
       - run: npx playwright install --with-deps chromium
       - name: Capture both builds and measure WebGL
         run: |
@@ -35,10 +35,11 @@ jobs:
           node shard-check.mjs
           mkdir -p release/mining
           cp evidence/{chip,fracture}.jpg release/mining/
-          node audit-world.mjs
+          node audit-controls.mjs
+          node audit-world.mjs --opengame
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" e0d4ea3
+          git worktree add --detach "$RUNNER_TEMP/base" e186eaabdfbaeb6559604a2b3c86faf5a8cfa9b9
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
           SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2 specimen-side specimen-top specimen-gills specimen-player specimen-plain" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow

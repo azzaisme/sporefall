@@ -22,7 +22,7 @@ try {
         JSON.stringify({ Quality: 0, "Reduced motion": true }),
       ),
     );
-  await p.goto(process.env.URL || "http://localhost:5182/");
+  await p.goto(process.env.URL || process.env.BASE || "http://localhost:5182/");
   await p.getByText("Start contract").waitFor();
   console.log(
     "title ms",

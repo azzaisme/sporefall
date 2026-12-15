@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify pinned OpenGame skills and instruments
+        run: npm run audit:tools
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -56,7 +59,8 @@ jobs:
           export BASE=http://127.0.0.1:5182
           curl -fsS --retry 5 --retry-connrefused "$BASE/" -o /dev/null
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
-          node audit-world.mjs
+          node audit-world.mjs --opengame
+          node audit-controls.mjs
           node frontier.mjs
           node score.mjs
           FAST=1 node wildlife.mjs
@@ -91,6 +95,7 @@ jobs:
           trap 'kill "$!"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8181/iframe.html -o /dev/null
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          LOW=1 PRODUCTION=1 URL=http://127.0.0.1:8181/dist/ node audit-play.mjs
           FRAME=1 URL=http://127.0.0.1:8181/iframe.html node smoke.mjs
 
       - name: Upload the release ZIP

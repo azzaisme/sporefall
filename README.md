@@ -1,8 +1,16 @@
-# SPOREFALL · 0.35.0
+# SPOREFALL · 0.36.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Controls and OpenGame checks
+
+**P** pauses and **H** hides the HUD. Both can be reassigned under Settings → Keyboard controls. Escape remains available. Hidden HUD mode removes the crosshair, subtitles and prompts during play. Press H again to bring them back.
+
+On a standard browser gamepad, use the D-pad to navigate, A to select and B to go back. Start begins the descent or pauses a run. Move with the left stick and aim with the right. Click them to sprint or scan. A jumps, B slides or slams, X reloads and Y swaps. Use LT to mine and RT to fire, LB to dash and RB to interact. View opens the map and D-pad down toggles the HUD. Disconnecting the active controller pauses play. Some browsers need a click or key press before sound can play.
+
+[OpenGame setup, audit scope and evidence](OPENGAME.md)
 
 ## Crystal mining
 
@@ -210,7 +218,7 @@ For new takes, install FFmpeg and set `ELEVENLABS_API_KEY` in the shell or ignor
 
 ## Play and scene audits
 
-With Vite running, set BASE to the server origin (default http://localhost:5182). Run `node audit-world.mjs` for landing, cover and objective checks on all seven worlds. Pass `--opengame` to run the additional geometry checks with a local installation of opengame-scene-audit. Those checks use approximate bounds, documented in AUDIT.md. Run `URL=http://localhost:5182/ node audit-play.mjs` for a new Chromium profile, keyboard navigation, settings, frame sampling, mining and screenshots. Set PRODUCTION=1 when pointing at a release server to check that debug commands are absent.
+With Vite running, set BASE to the server origin (default http://localhost:5182). Run `npm run audit:opengame` to verify the pinned tools, exercise landing, cover and objective checks on all nine worlds across three seeds, and run the controls and player audits. The scene checks use approximate bounds, documented in OPENGAME.md. Run `URL=http://localhost:5182/ node audit-play.mjs` for a new Chromium profile, keyboard navigation, settings, frame sampling, mining and screenshots. Set PRODUCTION=1 when pointing at a release server to check that debug commands are absent.
 
 Adaptive resolution lowers the 3D render scale during sustained slow frames and restores it during sustained fast frames. Disable it in Settings for fixed resolution. Menus and subtitles stay at display resolution.
 

@@ -1,6 +1,7 @@
 import { menuClick, sample, preload, mix, type Effect } from "./bank";
 export const qualityNames = ["Low", "Medium", "High", "Ultra High"];
 export const defaults = {
+  "Hide HUD": false,
   Master: 75,
   Music: 45,
   Effects: 75,
@@ -28,17 +29,29 @@ export const defaults = {
   Contrast: false,
   "Toggle sprint": false,
 };
+let failedStorage = false
+function storageFailure(){
+  if(failedStorage)return
+  failedStorage = true
+  if(typeof document==="undefined")return
+  const alert=document.createElement("div")
+  alert.id="save-alert"
+  alert.setAttribute("role","status")
+  alert.textContent="Browser storage unavailable. Changes may be lost when you close the game."
+  document.body.append(alert)
+}
 export function read(k: string, d: any) {
   try {
     return JSON.parse(localStorage.getItem("sporefall-" + k)!) ?? d;
   } catch {
+    storageFailure()
     return d;
   }
 }
 export function save(k: string, x: any) {
   try {
     localStorage.setItem("sporefall-" + k, JSON.stringify(x));
-  } catch {}
+  } catch {storageFailure()}
 }
 export const prefs: typeof defaults = { ...defaults };
 const saved = read("prefs", null);

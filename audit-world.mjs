@@ -14,6 +14,8 @@ try {
   await p.goto((process.env.BASE || "http://localhost:5182") + "/?qa#capture", {
     timeout: 90000,
   });
+  for (const seed of ["VANTA-07", "MICA", "FOXGLOVE"]) {
+  if(seed!=="VANTA-07")await p.evaluate(k=>window.qa("auditSeed:"+k),seed)
   const worlds = await p.evaluate(() => window.qa("sceneAudit"));
   assert.equal(worlds.length, 9);
   console.log(
@@ -21,6 +23,9 @@ try {
     await p.evaluate(() => window.qa("retryAudit")),
   );
   assert.deepEqual(await p.evaluate(() => window.qa("sceneAudit")), worlds);
+  const routes=await p.evaluate(()=>window.qa("routeAudit"))
+  assert.deepEqual(routes,worlds.map(w=>w.anchors.length))
+  console.log("Seed",seed,"solids",worlds.reduce((sum,w)=>sum+w.solids.length,0),"routes",routes.reduce((a,b)=>a+b,0))
   let ok = true;
   for (const { id, r, solids, anchors } of worlds) {
     const distance = (a, b) => r * Math.hypot(...a.map((x, i) => x - b[i]));
@@ -70,6 +75,7 @@ try {
   }
   assert.deepEqual(errors, []);
   assert.ok(ok);
+  }
 } finally {
   await b.close();
 }

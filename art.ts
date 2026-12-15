@@ -142,8 +142,8 @@ export function init(a: pc.Application) {
  uniform float pressure;uniform float lodFade;uniform float tierDetail;
  uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
  uniform sampler2D grit;uniform sampler2D contacts;
- uniform vec4 lamps[10];
- uniform vec3 glows[10];
+ uniform vec4 lamps[13];
+ uniform vec3 glows[13];
  uniform vec4 flare;uniform vec3 planet;
  // Wrap diffuse light around the sheath and attenuate transmitted light
  // per channel with increasing optical path.
@@ -292,7 +292,7 @@ export function init(a: pc.Application) {
  }
  if(dist<23.){
 ${Array.from(
-  { length: 10 },
+  { length: 13 },
   (_, j) => `if(lightCount>float(${j})){
  vec3 delta=lamps[${j}].xyz-p;
  float radius=lamps[${j}].w;
@@ -625,8 +625,8 @@ export function contactMap(data: Uint8Array) {
 export function beat(n: number) {
   for (const material of shared) material.setParameter("beat", n);
 }
-const lamps = new Float32Array(40),
-  glows = new Float32Array(30);
+const lamps = new Float32Array(52),
+  glows = new Float32Array(39);
 export function planetLight(direction: number[], tint: number[]) {
   for (const m of shared) {
     m.setParameter("giantDir", direction);
@@ -644,14 +644,14 @@ export function illuminate(
 ) {
   lamps.fill(0);
   glows.fill(0);
-  points.slice(0, 10).forEach(({ p, r, c }, i) => {
+  points.slice(0, 13).forEach(({ p, r, c }, i) => {
     lamps.set([p.x, p.y, p.z, r], i * 4);
     glows.set(c, i * 3);
   });
   for (const mat of shared) {
     mat.setParameter(
       "lightCount",
-      Math.min(points.length, [4, 7, 10, 10][quality]),
+      Math.min(points.length, [7, 10, 13, 13][quality]),
     );
     mat.setParameter("tierDetail",quality);mat.setParameter("pressure",pressure)
     mat.setParameter("planet", [center.x, center.y, center.z]);

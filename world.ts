@@ -170,7 +170,7 @@ function stone(mesh:pc.Mesh){
   return shape
 }
 export class World {
-  private hyphae:{bundle:Bundle,mi?:pc.MeshInstance}[]=[]
+  private hyphae:{bundle:Bundle,mi?:pc.MeshInstance,lastVisible:number}[]=[]
   // All streamed cords share the planet transform. A change in camera
   // distance only changes mesh residency, never the scene hierarchy.
   private readonly surfaceLayer=pc.Application.getApplication()!.scene.layers.getLayerById(pc.LAYERID_WORLD)!
@@ -208,9 +208,19 @@ export class World {
     const near=distance-this.r<[4,9,15,24][quality]+(this.terrain.mesh===this.fine?2:0)
     this.terrain.mesh=near?this.fine:this.medium
     this.grove.show(camera,quality,this.c,this.r,view.forward,view.right,view.up,view.camera!.fov,view.camera!.aspectRatio)
+    const now=performance.now()
     for(const cell of this.hyphae){
       const {center,extent}=cell.bundle
       const visible=center.distance(camera)<[5,9,14,19][quality]+extent.length()&&!behindPlanet(camera,this.c,this.r-.72,center,extent)
+      if(visible)cell.lastVisible=now
+      // Keep recently seen mesh buffers for turns, then release them even
+      // when the player stays on one planet for the entire run.
+      if(!visible&&cell.mi&&now-cell.lastVisible>5000){
+        this.surfaceLayer.removeMeshInstances([cell.mi],true)
+        this.resident.splice(this.resident.indexOf(cell.mi),1)
+        cell.mi.destroy()
+        cell.mi=undefined
+      }
       if(visible&&!cell.mi){
         const patch=cell.bundle.mesh(this.c)
         if(!patch.indices.length)continue
@@ -864,7 +874,7 @@ export class World {
     this.root.once("destroy",()=>atlas.destroy())
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
-    this.hyphae=patches.cells.map(bundle=>({bundle}))
+    this.hyphae=patches.cells.map(bundle=>({bundle,lastVisible:0}))
     this.root.once("destroy",()=>this.unloadHyphae())
     this.fine=fine.mesh()
     this.medium=this.ground(144,76).mesh()

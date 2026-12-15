@@ -1,0 +1,306 @@
+{
+  "skills": {
+    "opengame-accessibility": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "5ab0662968387ac8655a0c834d3d3c42d807f53a4f788da0f137357054938823",
+      "skillPath": "skills/opengame-accessibility/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-all-in-one": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "bd9f9e122b7f35cfd9fc91a40b927285e651abaf1303bd3bb3d6227a21ac59df",
+      "skillPath": "skills/opengame-all-in-one/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-api": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "32523a134012b785876783f690aeb3aaf65f55e171b9566bb155bab0fe84b0a7",
+      "skillPath": "skills/opengame-api/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-assets": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "68b6358908038ca799bb0513f64935c1f3439f33621b6b484480045e51c781dc",
+      "skillPath": "skills/opengame-assets/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-audio": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "cc52d8998f29323305abb85a4d8aec1f59d89d78be5913d008b8eb9eac01ef44",
+      "skillPath": "skills/opengame-audio/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-brush-stroke-shader-style": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "ecdd665dae975299de9636d630a5cd9d9257c2566ee2513840b50434d233ea04",
+      "skillPath": "skills/opengame-brush-stroke-shader-style/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-capture": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "6bfc010ac30a96cb248e0d8efd88e2bb5897ecc453ba665b85e9ed8358766879",
+      "skillPath": "skills/opengame-capture/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-characters": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "00c6a0070675b66047854359472a8232dfee4610bc9f5f294d6d323965fe3caa",
+      "skillPath": "skills/opengame-characters/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-cli": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "5886f65e5ee86d99cab953330bf6efbae76c954dc96a702b15ea2996f1eb2b03",
+      "skillPath": "skills/opengame-cli/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-deploy": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "fa822a3e7393cb687042fc592ea3a695e2fa2e82ea367c2e0b600d16fb0272f7",
+      "skillPath": "skills/opengame-deploy/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-depth": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "47f78f010cbba299676de3608e5a249d1223df9995bcc2e81a2470754790cc0a",
+      "skillPath": "skills/opengame-depth/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-enemies": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "f96a397590b28a57e08a2497603a07a3e2cdd3b09c5aac6d0e19a73b5ebb674f",
+      "skillPath": "skills/opengame-enemies/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-front-end": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "cd5ef02da1cea6efbc702b40fb5652c0fc7792f4a1d0bf459e0c1754e17eea52",
+      "skillPath": "skills/opengame-front-end/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-game-feel": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "c8cb02d991e6510a575e4ed1aae648a7f7e1744d205b6f75dd289941b2312391",
+      "skillPath": "skills/opengame-game-feel/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-jam": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "ecf729958be1d50799d122fb921c045daf89f8c3131b952739acdbd393d664ea",
+      "skillPath": "skills/opengame-jam/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-lighting": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "279c3413aeb5272fcfdb947b9c842d28e00e425f25d5285319ba6b678490cfb6",
+      "skillPath": "skills/opengame-lighting/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-lo-fi-3d-realism": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "5e3299f901146f41c7879d5118c57c92602d81da9df131361509f27ee955b5ba",
+      "skillPath": "skills/opengame-lo-fi-3d-realism/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-loading": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "b3cf1ad670d84b97e695bf89f7e0515606a717aee9d7ecaeb1da6a01ba45fb4a",
+      "skillPath": "skills/opengame-loading/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-look": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "d19656f8167345ca03a9f7a75f9d99d4f9db24fdd7b311952909ca4507f768d8",
+      "skillPath": "skills/opengame-look/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-low-poly-realism-style": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "2fe1c0bb3c3beadf9ef88e74ae09b70e4c4ebdc41c7784e598472718d066db43",
+      "skillPath": "skills/opengame-low-poly-realism-style/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-maps": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "cb5039b0512d0d7e0b8ee94d8657b4853a75639a5d7c01a3a6e1b1fc2d23adbe",
+      "skillPath": "skills/opengame-maps/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-mobile": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "860608684cdafb6d7f44a6475c27ba2db96e699b256a9dd0f4053b2570542b89",
+      "skillPath": "skills/opengame-mobile/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-montage-make": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "06b169849896a64ac601d528c63365cded974bcaff4acf2e43380e59cd189529",
+      "skillPath": "skills/opengame-montage-make/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-montage-plan": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "12741934a7a07aee67f2c9e6c4d54f9b5404cd6546ccc6e006ff11cedce5fa2b",
+      "skillPath": "skills/opengame-montage-plan/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-montage-review-and-improve": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "f0c67a934adf90c083d5823807f54641ce68986d5ae0e0652f9bfe07a8267dbd",
+      "skillPath": "skills/opengame-montage-review-and-improve/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-multiplayer": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "07df1e28c6d8a95b2dc838173a48128c1af81628538a904f7733171bcbf106b7",
+      "skillPath": "skills/opengame-multiplayer/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-performance": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "a613cf79ca90bba52cb56108b2f1cdcafa04327904fe620b70bb7d95173eee87",
+      "skillPath": "skills/opengame-performance/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-production": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "e94853917233641cfb73fd85992b154722b7622fb3eff6be6e2d433d16308a55",
+      "skillPath": "skills/opengame-production/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-quality-bar": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "36c88f0b5c6d9044a70e3f19de3f6bcbd0e022ad02eaa45e03f48ee9f948dfe7",
+      "skillPath": "skills/opengame-quality-bar/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-retro-3d-stylized": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "fab5e6edf3c67226653988e715844632786550d5eacf67c55ed14d399beb41da",
+      "skillPath": "skills/opengame-retro-3d-stylized/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-retro-cel-shaded": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "ef567694cd8ae27e23b02db449e5836c0fe18094bd1729d93f6f299a9cc15186",
+      "skillPath": "skills/opengame-retro-cel-shaded/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-retro-pc-realism": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "a67929c783b87a9d2753b160276d4366816139c7a23b2740750ac7c639781782",
+      "skillPath": "skills/opengame-retro-pc-realism/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-rhythm": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "d08c985078df90a4e44c88c3fbe3f48fd8e49488a75e79327c1937f6b5e3b563",
+      "skillPath": "skills/opengame-rhythm/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-router": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "2498ba475f1a178ffd863f0f07c3ba3f9e6a0289e4854cfe757fc294f1da8b4e",
+      "skillPath": "skills/opengame-router/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-scene-audit": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "d43912d6c7f8a5af3cc98d0631426a2123794dc25b115ec3cc581086ffc072af",
+      "skillPath": "skills/opengame-scene-audit/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-sdk": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "3c9230bce566fd726b2ddca10361ef555dc00641274ef6817dd373c48079b9a9",
+      "skillPath": "skills/opengame-sdk/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-stability": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "ee09b42e5c171bfdfdb98da35eec7571c644b0a15b8261f2c709a072b7f26bcd",
+      "skillPath": "skills/opengame-stability/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-trailer-make": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "b02c6c6e1582101e2fc527c3f9458144bb1b41b722eed65fa0d5d474111a7843",
+      "skillPath": "skills/opengame-trailer-make/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-trailer-plan": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "1cb5f9512d07741d11b0af122197afd058f183300ecad8b83521a9c4db7f5ff7",
+      "skillPath": "skills/opengame-trailer-plan/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-trailer-review-and-improve": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "3420657f40d4890661d44827216d7bcb12eec78e8ac5aa8315b22dada9b7cb50",
+      "skillPath": "skills/opengame-trailer-review-and-improve/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-verification": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "cea4c93b71278de9dddd4b4ed0b456639c11b0701e4a2ae1efa727f7ae5f7c56",
+      "skillPath": "skills/opengame-verification/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-weapons": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "a355f1c3e93f04df4eaf40b187900c4989fd0b34b8fce781f63770e258180f88",
+      "skillPath": "skills/opengame-weapons/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    },
+    "opengame-world-physics": {
+      "commit": "069c09c57d6dbf159be2bdcc43ccc2dcbe1dd16f",
+      "computedHash": "49f675a147ad92a5dcfed30740277f8921506020993deb46f09f283f3a234cd9",
+      "skillPath": "skills/opengame-world-physics/SKILL.md",
+      "source": "opengamehq/opengame",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
