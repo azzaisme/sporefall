@@ -348,8 +348,8 @@ export class World {
         );
       }
     }
-    new Item(this, "ore", local(this.heart ? -3.55 : -0.29, -3.74));
-    new Item(this, "ore", local(3.36, -4.62));
+    new Item(this, "ore", local(this.heart ? -3.55 : id===7? -1.63:id===8? 2.6:-0.29, id>=7?-5.32:-3.74));
+    new Item(this, "ore", local(id===8?-4.9:3.36, id>=7?-9.8:-4.62));
     const sphere = () => {
       let z = rand() * 2 - 1,
         a = tau * rand(),
@@ -395,6 +395,24 @@ export class World {
         }
       }
     }
+    if(id>=7){
+      // A pair of salt spires or a broken line of vents frames the distant horizon.
+      for(let j=-2;j<=2;j++){
+        const salt=id===7
+        const q=local(j*3.37+(salt?1:-1),-16.3+Math.abs(j)*.71)
+        if(this.items.some(a=>a.n.distance(q)*this.r<a.rad+1.55))continue
+        const h=salt?6.4+2.5*Math.sin(3.5*j):4.4-1.26*Math.cos(j*4)
+        const trunk=new Item(this,"trunk",q)
+        trunk.stemHeight=h;trunk.rad=.69;trunk.e.enabled=false
+        const at=(u:number)=>this.point(q,u*h)
+        for(let k=0;k<10;k++){
+          const width=salt?.79-.053*k:1.07-.062*k
+          g.tube(at(k/10-.02),at(k/10+.08),width,width*.86,salt?0xa1c7ba:0x38202c,.025,6)
+          g.tube(at(k/10+.08),at(k/10+.1),width*.84,width*.85,salt?0x35dcaa:0xff6021,.52+k*.049,6)
+        }
+        if(!salt)for(let k=0;k<4;k++)g.orb(add(at(1.05+k*.045),v(Math.sin(k+j)*.2,0)),.063,.112,0xff912b,1.28,6)
+      }
+    }
     let garden = random(seed + "garden" + id);
     for (let [x, z, h] of [
       [-3.57, -5.38, id === 0 ? 4.52 : 4.11],
@@ -405,6 +423,8 @@ export class World {
       [3.6, 13, 5],
       [-3, 14, 3.8],
     ]) {
+      if(id===7){h*=.61;z-=1.5}
+      if(id===8){x=-x;h*=1.21;z-=2.3}
       let n = local(x, z);
       footprint(n, 0.18 * h);
       const base = this.point(n);

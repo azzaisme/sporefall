@@ -36,7 +36,7 @@ try {
     const count=(await qa("resources")).entities
     await qa("scene-"+chapter)
     await p.locator("main.opening").waitFor({state:"attached"})
-    if(chapter===2)await p.getByRole("button",{name:/Skip/}).click()
+    if(chapter===2)await p.mouse.click(500,300)
     else await p.keyboard.press("Space")
     await ready()
     assert.equal((await qa("resources")).entities,count)
