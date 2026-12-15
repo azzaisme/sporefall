@@ -75,6 +75,13 @@ export function init(a: pc.Application) {
  if(surface.x==6.){
  float a=crawl*.066+dot(local,vec3(.71,.155,.33));
  local+=vec3(.125*sin(a),.18*cos(a*.91),.19*sin(a*.41));}
+ #ifdef EQUIPMENT
+ // Tags are local to the equipment material. Animate the external energy cells
+ // in the original draw call, leaving the display and silhouette anchors fixed.
+ if(surface.x==-21.) local.x+=sign(local.x)*.035*pose.x;
+ if(surface.x==-22.) local.y+=.031*pose.x;
+ if(surface.x==-23.) local.z+=.034*pose.x;
+ #endif
  #ifdef CREATURE
  // Pose channels follow simulation events. Keep the contact roots fixed.
  if(surface.x==34.){
@@ -168,6 +175,9 @@ export function init(a: pc.Application) {
  vec3 w=n*n;w=w*w*abs(n);w/=max(.001,w.x+w.y+w.z);
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
+ #ifdef EQUIPMENT
+ alloy=alloy || (kind<=-21. && kind>=-23.);
+ #endif
  bool ground=kind==8.;bool rock=kind==1.||ground;
  bool organic=kind==-7.||kind==-6.||kind==2.||kind==9.||kind==18.||kind==19.;
  float scale=alloy?1.25:.14;
@@ -233,7 +243,12 @@ export function init(a: pc.Application) {
  // Intersect two families of internal planes with the refracted ray.
  vec2 prism=vec2(dot(inside,vec3(1.1,.57,-.76)),dot(inside,vec3(-.76,.91,.56)));
  vec2 cut=abs(fract(prism)-.5);
- float caustic=exp(-min(cut.x,cut.y)*94.);
+ // Integrate the thin internal lines over the pixel footprint. Far crystals
+ // retain their facets without flashing single-pixel white lines during movement.
+ vec2 footprint=max(fwidth(prism),vec2(.0001));
+ vec2 beamWidth=vec2(.0106)+footprint*.55;
+ vec2 lines=exp(-cut/beamWidth)*(.0106/beamWidth);
+ float caustic=max(lines.x,lines.y);
  vec2 split=fract(prism);
  float internal=smoothstep(.12,.84,split.x*split.y);
  vec3 secondary=reflect(ray,normalize(vec3(.56,-.36,.75)));
@@ -245,7 +260,11 @@ export function init(a: pc.Application) {
  float flash=pow(max(0.,dot(light,reflection)),44.);
  float sweep=.5+.5*sin(inside.y*5.+inside.z*4.-crawl*.19);
  float spark=pow(max(0.,1.-length(fract(inside*8.)-.5)*7.),3.);
- result+=vec3(.25,.95,1.)*(caustic*(.025+.52*sweep*sweep)+spark*13.);
+ float resolve=1.-smoothstep(.035,.14,max(footprint.x,footprint.y));
+ result+=vec3(.25,.95,1.)*(caustic*(.045+.75*sweep*sweep)+spark*9.*resolve);
+ // Iridescent bevels reflect the surrounding sky at grazing angles.
+ float edgeGlint=pow(max(0.,dot(reflection,normalize(vec3(-.4,.76,.52)))),18.);
+ result+=vec3(.73,1.,1.21)*edgeGlint*(.17+1.07*grazing);
  result+=vec3(.42,.07,.9)*pow(1.-facet,4.)*.84;
  result=mix(result,textureLod(reflections,reflection,0.).rgb*1.27+vec3(.04,.52,.8),fresnel);
  result+=vec3(.74,1.,1.)*(flash*4.+pow(grazing,7.)*.86+pow(facet,24.)*.08);
@@ -369,7 +388,15 @@ ${Array.from(
  tone+=env*(f0+(.38-f0)*rim)*(1.-rough*.55);
  tone+=vec3(.18,.009,.062)*pow(max(0.,dot(N,normalize(vec3(-.9,.18,-.5)))),5.)*(organic?.8:.12);
  tone+=rim*vec3(.059,.021,.105)*(.42+d);
- if(rock)tone=(tone+lightPool*.018)*(.33+.67*cavity);
+ if(rock){
+   // Damp high spots reflect the warm canopy. Pockets of iron fleck sit
+   // along the edges of the old basalt layers, away from deep cavities.
+   float fleck=smoothstep(.59,.78,.41*fine+.36*tex.r+.23*dust.r)*smoothstep(.42,.88,bed);
+   float canopy=pow(max(0.,dot(R,normalize(vec3(-.56,.61,.5)))),9.);
+   tone+=vec3(.32,.083,.019)*fleck*(.24+.76*occ);
+   tone+=vec3(.22,.072,.038)*canopy*(.21+.79*vein)*(.22+.78*fine)*occ;
+   tone=(tone+lightPool*.018)*(.28+.72*cavity);
+ }
  if(organic)tone+=vec3(.41,.032,.134)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.55;
  if(alloy)tone+=vec3(.22,.29,.46)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.44;
  vec3 lit=c.rgb*(1.53+.19*beat)*(.71+tex.r*.51)+rim*.038;
@@ -382,7 +409,8 @@ ${Array.from(
      float backLight=max(0.,-dot(N,light));
      float forwardScatter=pow(max(0.,dot(-eye,light)),6.);
      float veinAngle=atan(local.z,local.x)+.035*sin(21.*local.y+tex.r);
-     float veins=pow(.5+.5*sin(76.*veinAngle+2.3*mottling),4.);
+     float veinPhase=76.*veinAngle+2.3*mottling;
+     float veins=mix(.2734,pow(.5+.5*sin(veinPhase),4.),1.-smoothstep(.6,3.,fwidth(veinPhase)));
      float passage=pow(thin,1.56+.61*(1.-backLight))*(.69+.43*mottling)*(1.-.38*veins);
      float solar=(.42+1.46*forwardScatter)*(.24+.76*backLight);
      vec3 filtered=vec3(1.55,.07+.36*thin*thin,.048+.051*thin);
@@ -393,7 +421,8 @@ ${Array.from(
      result+=filtered*passage*(.32+.68*solar)+vec3(.32,.022,.086)*thin*rim;
    }else if(fiber<0.){
      float a=atan(local.z,local.x);
-     float striation=pow(max(0.,cos(40.*a+length(local.xz)*7.)),2.);
+     float ridge=40.*a+length(local.xz)*7.;
+     float striation=mix(.25,pow(max(0.,cos(ridge)),2.),1.-smoothstep(.7,3.,fwidth(ridge)));
      result=vec3(.12,.008,.012)*(.46+.59*tex.r)+vec3(.6,.112,.008)*striation*smoothstep(1.,2.,-fiber);
    }else{
      float thread=pow(max(fiber,0.),3.)*smoothstep(.31,.69,tex.r);
@@ -410,8 +439,11 @@ ${Array.from(
  if(kind==-6.){
    float back=.5-.5*dot(N,light);
    float edge=pow(clamp(fiber,0.,1.),2.);
+   float thinTip=edge*edge*edge*edge;
    vec3 amber=c.rgb*vec3(1.58,.76,.5)*(.66+.58*tex.r);
-   result=amber*(.086+edge*(1.03+.34*back+.07*beat))+vec3(.22,.037,.003)*edge*rim+vec3(.38,.26,.053)*smoothstep(.78,.99,edge)*pow(c.g,2.);
+   // A translucent crest catches the light. The thick root stays in shadow.
+   result=amber*(.066+edge*(1.03+.34*back+.07*beat))+vec3(.22,.037,.003)*edge*rim+vec3(.38,.26,.053)*smoothstep(.78,.99,edge)*pow(c.g,2.);
+   result+=vec3(1.34,.58,.12)*thinTip*(.21+.61*back)*(.4+.6*tex.r);
  }
  if(kind==9.){
   float folds=smoothstep(.29,.81,tex.r+.07*tex.g);
@@ -1785,6 +1817,50 @@ export function model(t: string, i = 0) {
     block(0, 0.098, 0.189, 0.081, 0.014, 0.029, c);
     for (let j = 0; j < 3; j++)
       block(0, 0.105, 0.103 - 0.036 * j, 0.028, 0.004, 0.017, cyan, 0.96);
+    // The three Vanta tools share a readout but carry different salvage modules.
+    // Leave a clear window around the crosshair even on the narrow FOV preset.
+    if (i === 2) {
+      // Arc Driver — an open horseshoe of ceramic, with nested electric arcs.
+      for(const side of [-1,1]){
+        block(side*.102,.071,-.365,.027,.062,.21,0x1d485b);
+        for(let k=0;k<3;k++){
+          const z=-.395-k*.088;
+          g.kind=-21;
+          const at=(f:number)=>v(side*(.113+.055*Math.sin(f*Math.PI)-.03*f),.065+.146*f,z-.025*f);
+          for(let j=0;j<6;j++){
+            const a=at(j/6),b=at((j+1)/6);
+            g.tube(a,b,.023,.023,j===4?0x42eaff:0x18899a,j===4?.9:0,8);
+            g.tube(add(a,X,side*.021),add(b,X,side*.021),.006,.006,0x77ffff,.95,5);
+          }
+          g.orb(at(1),.023,.022,0x98ffff,.85);
+          g.kind=3;
+        }
+        block(.118*side,.044,-.275,.012,.026,.154,0x0b3448);
+        block(.131*side,.047,-.28,.004,.012,.14,0x56efff,.95);
+      }
+    } else if(i === 1) {
+      // Scatter Drill — staggered chitin fins over a hot amber collection drum.
+      for(const side of [-1,1]){
+        const x=side*.11;
+        g.tube(v(x,.062,-.245),v(x,.062,-.604),.067,.089,0x5c1232,0,14);
+        for(let j=0;j<5;j++){
+          const z=-.26-j*.067,r=.073+.004*j;
+          g.tube(v(x,.062,z),v(x,.062,z-.017),r,r,0xff8725,.84,14);
+          g.kind=-22;
+          g.tube(v(x,.062,z-.019),v(x,.062,z-.063),r+.014,r,j%2?0x992543:0xc33752,0,14);
+          g.tube(v(x,.126,z-.029),v(x+side*.045,.155+.007*j,z-.084),.03,.005,0xe55c64,0,8);
+          g.kind=3;
+        }
+        block(.078*side,.096,-.06,.012,.009,.157,0xff8038,.7);
+      }
+    } else {
+      g.kind=-23;
+      for(const side of [-1,1]){
+        block(.097*side,.067,-.275,.023,.03,.135,0xb94b1d);
+        for(let j=0;j<3;j++)block(.121*side,.071,-.286-j*.039,.003,.015,.018,0xfebF52,.63);
+      }
+      g.kind=3;
+    }
     for (let j = -i; j <= i; j++) {
       let x = j * 0.064;
       g.tube(

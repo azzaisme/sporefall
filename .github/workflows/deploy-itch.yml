@@ -98,8 +98,18 @@ jobs:
           trap 'kill "$!"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8181/iframe.html -o /dev/null
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          URL=http://127.0.0.1:8181/dist/ node audit-production.mjs
           LOW=1 PRODUCTION=1 URL=http://127.0.0.1:8181/dist/ node audit-play.mjs
           FRAME=1 URL=http://127.0.0.1:8181/iframe.html node smoke.mjs
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sporefall-verification
+          path: |
+            release/verification/
+            release/tutorial/
+          retention-days: 14
 
       - name: Upload the release ZIP
         uses: actions/upload-artifact@v7
@@ -109,10 +119,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  presentation:
+    name: Check menus and first-person presentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: |
+          set -euo pipefail
+          export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          export BASE=http://127.0.0.1:5182
+          node_modules/.bin/vite --host 127.0.0.1 --port 5182 --strictPort &
+          trap 'kill "$!"' EXIT
+          curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
+          node audit-front.mjs
+          node audit-first-person.mjs
+          REDUCED=1 node audit-first-person.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sporefall-presentation
+          path: release/
+          retention-days: 14
+
   deploy:
     name: Push to itch.io
     if: github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, presentation]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

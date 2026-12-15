@@ -224,6 +224,7 @@ let n = up.clone(),
   right = v(),
   destination = 3;
 let userWaypoint = false;
+const equipmentPose = new Float32Array(4);
 let guideStatus: TutorialStatus = read("tutorial", "new");
 let teaching = false;
 function setTutorial(status: TutorialStatus) {
@@ -2249,7 +2250,8 @@ function tick(dt: number) {
   burst -= dt;
   flash -= dt;
   messageTime -= dt;
-  kick *= 0.84;
+  // End the animation deterministically instead of accumulating subpixel drift.
+  kick = kick < 0.0002 ? 0 : kick * 0.84;
   laser = Math.max(-0.001, laser - dt);
   cool = Math.max(-0.001, cool - dt);
   if (reload > 0) {
@@ -2475,7 +2477,9 @@ function screen(id: string, title: string, body: () => string, wide = false) {
     body() +
     "</section>";
   menu.setAttribute("aria-label", title || "SPOREFALL");
-  if(keyboardMenu && id!=="map") menu.querySelector<HTMLElement>(menuControls)?.focus()
+  if (keyboardMenu && id !== "map") {
+    menu.querySelector<HTMLElement>(id === "brief" ? "button.prime" : menuControls)?.focus();
+  }
   menu.querySelectorAll("button").forEach(
     (b, i) =>
       (b.onclick = () => {
@@ -2535,7 +2539,7 @@ function brief() {
     "brief",
     "Contract 07",
     () =>
-      '<p><strong>VANTA &nbsp; / &nbsp; SALVAGE ORDER</strong><br>Last Light. Survey vessel. Eleven days overdue. Assume all 47 hands lost. Bring back three fungal hearts.</p><p><strong>PIP &nbsp; / &nbsp; PRIVATE CHANNEL</strong><br>“They’ve stopped paying Mara’s wages. I was about to delete her alarm for the morning shift when this came through. Listen.”</p><p>Bring each heart online to trace the signal. Start with any one.</p><label>Difficulty<select id="diff">' +
+      '<div class="brief-copy"><p><strong>VANTA &nbsp; / &nbsp; SALVAGE ORDER</strong><br>Last Light. Survey vessel. Eleven days overdue. Assume all 47 hands lost. Bring back three fungal hearts.</p><p><strong>PIP &nbsp; / &nbsp; PRIVATE CHANNEL</strong><br>“They’ve stopped paying Mara’s wages. I was about to delete her alarm for the morning shift when this came through. Listen.”</p><p>Bring each heart online to trace the signal. Start with any one.</p></div><div class="brief-actions"><label>Difficulty<select id="diff">' +
       modes
         .map(
           (m, i) =>
@@ -2550,13 +2554,14 @@ function brief() {
         .join("") +
       "</select></label><p>" +
       (gamepad.active()?"Use the D-pad to change difficulty. Press Start to descend.":touch
-        ? "Drag left to move and right to aim. Push farther to sprint. Hold Mine and tap Fire in gold to split a crystal. Hold your phone sideways to play."
-        : "Click to capture your pointer. Press Escape to pause.") +
+        ? "Hold sideways. Drag on the left to move and on the right to aim. Push farther to sprint."
+        : "Enter to descend · Esc to pause. Your mouse controls the view.") +
       "</p>" +
       (available
-        ? '<div class="lesson-choice"><span>Safehaven tutorial<small>Mine · Fight · Upgrade · Launch</small></span>' +
+        ? '<div class="lesson-choice"><span>Safehaven tutorial <em>' + (guided ? "On" : "Off") + '</em><small>Mine · Fight · Upgrade · Launch</small></span>' +
           btn(toggleText(), () => {
             guided = !guided;
+            menu.querySelector(".lesson-choice em")!.textContent = guided ? "On" : "Off";
             menu.querySelector(".lesson-choice button")!.textContent = toggleText();
           }) + "</div>"
         : "<p>Enable Hints and show the HUD in Settings for the Safehaven tutorial.</p>") +
@@ -2570,7 +2575,7 @@ function brief() {
         },
         true,
       ) +
-      btn("Back", title),
+      btn("Back", title) + "</div>",
   );
 }
 let starting = false,
@@ -3462,6 +3467,12 @@ window.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
+  if (k === "Enter" && (state === "title" || state === "brief") &&
+      document.activeElement === document.body) {
+    e.preventDefault();
+    menu.querySelector<HTMLButtonElement>("button.prime")?.click();
+    return;
+  }
   if (state == "ending" && ending > 1) {
     results(true);
     return;
@@ -3796,7 +3807,7 @@ function prompt() {
         : escape >= duration() + 2
           ? "Hold E   /   Board " + Math.floor(hold * 100) + "%"
           : "";
-  if (!opt.Hints) return "";
+  if (!opt.Hints || reload) return "";
   if (
     dash <= 0 &&
     w.items.some(
@@ -4208,7 +4219,7 @@ function draw() {
         marker(w.list("terminal")[0], "Station", "#62fff9");
     }
     let { obj, dist, slot, shard } = beamRay(45);
-    if (obj && isFinite(obj.hp)) {
+    if (obj && isFinite(obj.hp) && (!reload || obj.t !== "ore" || mine)) {
       let enemy = obj.t === "enemy",
         ore = obj.t === "ore",
         t =
@@ -5003,17 +5014,20 @@ function render(dt: number) {
     cam.lookAt(add(eye, aim), n);
     cam.rotateLocal(0, 0, motion * low * 2.3);
     let m = models[gun];
+    const progress = reload ? 1 - reload / reloadLength : 0;
+    equipmentPose[0] = motion * Math.sin(Math.PI * progress) ** 2;
+    m.render!.meshInstances[0].setParameter("pose", equipmentPose);
     m.setLocalPosition(
       0.294 + Math.cos(stride) * step * 0.019 - 0.075 * tilt,
       -0.259 + sway - 0.062 * tilt - 0.047 * dip - 0.085 * rush,
-      -0.439 + kick * 0.37 * motion + 0.066 * tilt,
+      -0.439 + kick * 0.37 * motion - 0.085 * tilt,
     );
     m.setLocalEulerAngles(
       (opt.Shake && !opt["Reduced motion"] ? kick * 36 : 0) -
-        (dip * 6 + rush * 11 + tilt * 12),
-      10 + tilt * 19,
+        (dip * 6 + rush * 11 + tilt * 8),
+      10 + tilt * 11,
       -motion * (low * 24 + (dive ? 18 : 0)) -
-        tilt * 42 -
+        tilt * 32 -
         rush * 15 -
         vel.dot(right) * 0.38 * step,
     );
@@ -5123,6 +5137,27 @@ if (import.meta.env.DEV && location.search == "?qa") {
       const check = (x: unknown, msg: string) => {
         if (!x) throw Error(msg + " " + JSON.stringify(info()));
       };
+      if (cmd === "fundShop") {
+        app.timeScale = 0;
+        earn(140);
+        shop(0);
+        return info();
+      }
+      if (cmd === "viewStats") {
+        const m=models[gun], positions:number[]=[];
+        m.render!.meshInstances[0].mesh!.getPositions(positions);
+        const local=m.getLocalTransform(), pos=v();
+        let near=Infinity, clipped=0;
+        for(let i=0;i<positions.length;i+=3) {
+          pos.set(positions[i],positions[i+1],positions[i+2]);
+          local.transformPoint(pos,pos);
+          near=Math.min(near,-pos.z);
+          if(-pos.z<=cam.camera!.nearClip)clipped++;
+        }
+        return {state, gun, name:guns[gun], active:models.flatMap((x,i)=>x.enabled?[i]:[]),
+          near,clipped,vertices:positions.length/3,transform:Array.from(local.data),ambient:opt.Quality,
+          hp,ammo:ammo[gun],reload,flight,id:w.id,elapsed};
+      }
       if (cmd === "sunStats") return optics.sunlight.stats();
       if (cmd.startsWith("sun:")) {
         app.timeScale = 0;

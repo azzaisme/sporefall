@@ -1,8 +1,10 @@
-# SPOREFALL · 0.37.0
+# SPOREFALL · 0.38.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+[Presentation checks and matched gameplay captures](PRESENTATION.md)
 
 ## Safehaven field guide
 
