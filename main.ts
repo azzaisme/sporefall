@@ -4424,9 +4424,7 @@ function draw() {
   let html =
     caption() +
     bossBar +
-    '<div class="brand">SPOREFALL' +
-    spore +
-    '</div><aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
+    '<aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
     (tier == 3 ? "✓" : "□") +
     " &nbsp; Fungal hearts &nbsp; (" +
     tier +

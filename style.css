@@ -343,7 +343,7 @@ aside small {
 }
 #hud aside {
   left: 1.6%;
-  top: 10.5%;
+  top: 1.7%;
   line-height: 1.55;
   min-width: 20%;
 }
@@ -353,28 +353,6 @@ aside small {
   border-bottom: 1px solid #ffffff54;
   margin-bottom: 0.27em;
   letter-spacing: 0.08em;
-}
-.brand {
-  position: absolute;
-  left: 2%;
-  top: 1.4%;
-  font: 800 italic 2.45em "Barlow Condensed";
-  transform: skew(-7deg) scaleX(1.29);
-  transform-origin: left;
-  color: #eceeff;
-  letter-spacing: -0.018em;
-  text-shadow:
-    -2px -2px 0 #110f26,
-    3px 3px 0 #110f26,
-    0 4px 7px black;
-}
-.brand svg {
-  position: absolute;
-  z-index: -1;
-  width: 1.07em;
-  right: 5%;
-  top: 30%;
-  color: #fb347b;
 }
 .threat {
   display: flex;
@@ -525,9 +503,6 @@ aside small {
   .threat {
     width: 33%;
     left: 33.5%;
-  }
-  .brand {
-    font-size: 2em;
   }
   .slots {
     font-size: 0.85em;
@@ -1221,7 +1196,6 @@ dialog.benchmark::backdrop {
   background: #a7fff888;
   border: 2px solid #c5fff7;
 }
-.touch #hud .brand,
 .touch #hud .slots {
   display: none;
 }

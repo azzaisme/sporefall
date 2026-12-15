@@ -72,6 +72,9 @@ for(const [width,height] of [[800,450],[960,540],[640,360]]){
  await page.setViewportSize({width,height})
  const {radio,health}=await rect()
  console.log(width,radio,health);assert(radio<health && radio<height/2+58,"Radio overlaps controls at "+width)
+ assert.doesNotMatch(await page.locator("#hud").innerText(),/sporefall/i)
+ const top=await page.locator("#hud").evaluate(h=>[".obj",".tr"].map(s=>h.querySelector(s).getBoundingClientRect().top))
+ assert(Math.abs(top[0]-top[1])<1)
  await shot("hud-"+width)
 }
 await key("h");await qa("still")

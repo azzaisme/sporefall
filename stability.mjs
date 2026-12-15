@@ -16,7 +16,7 @@ try{
    window.qa('still')
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
    const canvas=document.querySelector("#game"),gl=canvas.getContext("webgl2")
-   const bounds=[...document.querySelectorAll("#hud aside,.brand,.threat")].map(a=>a.getBoundingClientRect()).filter(b=>b.width>0&&(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1))
+   const bounds=[...document.querySelectorAll("#hud aside,.threat")].map(a=>a.getBoundingClientRect()).filter(b=>b.width>0&&(b.left<-1||b.top<-1||b.right>innerWidth+1||b.bottom>innerHeight+1))
    return {...window.qa('resources'),bounds,gl:gl.getError(),size:[canvas.width,canvas.height]}
  },cmds)
  for(const [width,height,q] of [[1280,720,1],[1920,1080,2],[2560,1440,0],[2560,1080,0],[896,504,3],[768,432,0]]){

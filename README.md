@@ -1,4 +1,4 @@
-# SPOREFALL · 0.36.1
+# SPOREFALL · 0.36.2
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 

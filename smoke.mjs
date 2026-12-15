@@ -38,6 +38,8 @@ try {
   await game.getByText("Start contract").click();
   await game.getByText("Begin descent").click();
   await game.locator("main.off").waitFor({ state: "attached" });
+  await game.locator("#hud .obj").waitFor({ state: "attached" });
+  assert.doesNotMatch(await game.locator("#hud").innerText(),/sporefall/i);
   await snap("start");
   await page.mouse.down({ button: "right" });
   await game

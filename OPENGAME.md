@@ -17,7 +17,7 @@ Run `npm run skills:check` with Node 24 to check all 558 files, including the bu
 
 ## Findings and regression tests
 
-[Compare the compact HUD before and after](evidence/release36/hud.jpg). The lower image uses standard controller prompts. The screenshot uses reduced motion and Low quality to reproduce the crowded 640 × 360 case.
+[View the current gameplay HUD](evidence/release36/gameplay.jpg) with the objectives aligned to the resource panel. [Compare the earlier subtitle layout before and after](evidence/release36/hud.jpg). The lower image uses standard controller prompts. The screenshot uses reduced motion and Low quality to reproduce the crowded 640 × 360 case.
 
 | Area | Observed issue and change | How to check |
 |---|---|---|

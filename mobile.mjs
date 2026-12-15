@@ -93,6 +93,7 @@ try {
   await p.setViewportSize({ width: 844, height: 390 });
   await step("reset");
   await horizontal();
+  assert.doesNotMatch(await p.locator("#hud").innerText(),/sporefall/i);
   await shot("landscape");
   const mine = await center("Mine", 1),
     fire = await center("Fire", 2);
