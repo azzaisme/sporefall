@@ -171,6 +171,17 @@ function stone(mesh:pc.Mesh){
 }
 export class World {
   private hyphae:{bundle:Bundle,mi?:pc.MeshInstance}[]=[]
+  // All streamed cords share the planet transform. A change in camera
+  // distance only changes mesh residency, never the scene hierarchy.
+  private readonly surfaceLayer=pc.Application.getApplication()!.scene.layers.getLayerById(pc.LAYERID_WORLD)!
+  private readonly resident:pc.MeshInstance[]=[]
+  private unloadHyphae(){
+    if(!this.resident.length)return
+    this.surfaceLayer.removeMeshInstances(this.resident,true)
+    for(const mi of this.resident)mi.destroy()
+    this.resident.length=0
+    for(const cell of this.hyphae)cell.mi=undefined
+  }
   private batches: pc.MeshInstance[] = [];
   private shelves:pc.MeshInstance[]=[]
   private grove=new Grove()
@@ -191,15 +202,9 @@ export class World {
       }
     }
     this.transitioning=overlap
-    if(coverage===1&&this.root.enabled){
-      for(const cell of this.hyphae){
-        if(cell.mi)(cell.mi.node as pc.Entity).destroy()
-        cell.mi=undefined
-      }
-    }
     this.root.enabled=coverage<1
     this.far.enabled=coverage>0
-    if(!this.root.enabled)return
+    if(!this.root.enabled)return this.unloadHyphae()
     const near=distance-this.r<[4,9,15,24][quality]+(this.terrain.mesh===this.fine?2:0)
     this.terrain.mesh=near?this.fine:this.medium
     this.grove.show(camera,quality,this.c,this.r,view.forward,view.right,view.up,view.camera!.fov,view.camera!.aspectRatio)
@@ -210,9 +215,12 @@ export class World {
         const patch=cell.bundle.mesh(this.c)
         if(!patch.indices.length)continue
         const mesh=Object.assign(new Shape(),patch).mesh()
-        const mi=entity(mesh,this.root,"hypha").render!.meshInstances[0]
+        const mi=new pc.MeshInstance(mesh,lodMaterial(false),this.root)
+        mi.castShadow=false
         mi.setParameter("shadowTile",this.shadow)
         mi.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
+        this.surfaceLayer.addMeshInstances([mi],true)
+        this.resident.push(mi)
         cell.mi=mi
       }
       if(cell.mi)cell.mi.visible=visible
@@ -857,6 +865,7 @@ export class World {
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
     this.hyphae=patches.cells.map(bundle=>({bundle}))
+    this.root.once("destroy",()=>this.unloadHyphae())
     this.fine=fine.mesh()
     this.medium=this.ground(144,76).mesh()
     this.root.once("destroy",()=>{

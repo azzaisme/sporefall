@@ -921,7 +921,6 @@ export class Shape {
 }
 const nonOccluding = new Set([
   "distant",
-  "hypha",
   "shot",
   "ring",
   "orb",

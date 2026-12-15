@@ -5295,7 +5295,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         if(viewName==="swarm"){w=worlds[6];land();tier=3;for(let j=0;j<14;j++)new Item(w,"enemy",unit(v(5*Math.sin(j*2.4),w.r,-4-j*.55)),j===13?4:j%4)}
         opt["Sun shafts"]=viewName!=="plain"
         opt.Bloom=viewName!=="roots-plain"&&viewName!=="plain"&&viewName!=="nobloom"
-        Object.assign(optics,{film:viewName==="neutral"?0:1,ao:viewName!=="noao",bloom:viewName!=="plain"&&viewName!=="nobloom"})
+        Object.assign(optics,{film:viewName==="neutral"?0:1,ao:viewName!=="noao",bloom:opt.Bloom})
         view();if(viewName==="surface"&&elapsed<1)for(let i=0;i<420;i++){step();radioTick(1/60,true)}
         app.renderNextFrame=true;return
       }
