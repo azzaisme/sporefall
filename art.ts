@@ -1,3 +1,4 @@
+import {realms} from "./outer.ts";
 import {indexFaces} from "./shards.ts"
 import {fruitGeometry} from "./fruit"
 import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
@@ -14,9 +15,9 @@ export const cyan = 0x45fff1,
   ink = 0x192339,
   bone = 0xffe4c4;
 export const colors = [
-    0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,0x417c8f,0x9a4827,
+    0x403747, 0x337d93, 0x93453e, 0x683d72, 0x903577, 0x575482, 0x9898aa,0x417c8f,0x9a4827,...realms.map(r=>r.ground),
   ],
-  caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c,0x53ebbb,0xff6933];
+  caps = [0xc52386, 0x16e7d2, 0xff8435, 0xff285a, 0xfb39c5, 0xffe6bf, 0xffb25c,0x53ebbb,0xff6933,...realms.map(r=>r.hue)];
 import {strataMap,skyProbe} from "./strata"
 let gear:pc.ShaderMaterial,scatter:pc.ShaderMaterial,crossing:pc.ShaderMaterial
 export function lodMaterial(blend:boolean){return blend?crossing:mat}
@@ -178,7 +179,7 @@ export function init(a: pc.Application) {
  #ifdef EQUIPMENT
  alloy=alloy || (kind<=-21. && kind>=-23.);
  #endif
- bool ground=kind==8.;bool rock=kind==1.||ground;
+ bool ground=kind==8.||(kind>=41.&&kind<=43.);bool rock=kind==1.||ground;
  bool organic=kind==-7.||kind==-6.||kind==2.||kind==9.||kind==18.||kind==19.;
  float scale=alloy?1.25:.14;
  vec3 coord=p-(bakedCenter.w>.5?bakedCenter.xyz:planet);
@@ -401,6 +402,25 @@ ${Array.from(
  if(alloy)tone+=vec3(.22,.29,.46)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.44;
  vec3 lit=c.rgb*(1.53+.19*beat)*(.71+tex.r*.51)+rim*.038;
  vec3 result=mix(tone*contact,lit,c.a);
+ if(kind>=41.&&kind<=43.){
+    float speck=smoothstep(.57,.87,dust.g);
+    float glaze=pow(max(0.,dot(N,H)),22.);
+    if(kind==41.){
+      float frost=smoothstep(.24,.77,tex.b*.55+fine*.22+bed*.32);
+      result=mix(result*vec3(.5,1.,1.6),vec3(.48,.76,.94)*(.35+.55*occ),.69*frost*cavity);
+      result+=vec3(.28,.82,1.)*(vein*.14+glaze*.42+speck*.13);
+    }else if(kind==42.){
+      result=result*vec3(1.46,.95,.47)+vec3(.76,.29,.019)*cavity*(pow(vein,2.)*.51+glaze*.62+.085*bed);
+    }else{
+      result=result*vec3(.67,1.41,.75)+vec3(.28,.46,.09)*(vein*.35+speck*.2);
+    }
+ }
+ if(kind==44.){
+    vec3 gleam=textureLod(reflections,R,1.6).rgb;
+    result+=vec3(.04,.32,.56)*(.28+.48*tex.b)+vec3(.61,.97,1.)*(.52*rim+.7*gloss)+gleam*.49;
+ }
+ if(kind==45.)result+=vec3(.9,.37,.04)*(.21*rim+.18*tex.r*tex.r+.73*gloss);
+ if(kind==46.)result+=vec3(.26,.48,.10)*(.28*rim+.16*dust.r);
  if(kind==-7.){
    float mottling=texture2D(faults,local.xz*.76+local.y*.17).a;
    float spores=smoothstep(.68,.89,tex.r+.11*dust.r);
@@ -1061,7 +1081,13 @@ export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
   g.kind = t == "rock" ? 1 : t == "gun" ? 3 : t == "ore" ? 4 : 2;
-  if(t==="shelf"){
+  if(t==="spike"){
+    for(let j=-1;j<=1;j++) {
+      const a=v(j*.26,-.17,0),b=v(j*.54,2.4-Math.abs(j),.14*j);
+      g.tube(a,b,.28,.008,i,.57,6);
+      g.tube(a,add(a,up,.53),.33,.25,0xf2fbff,.51,6);
+    }
+  }else if(t==="shelf"){
  const rand=random("shale"+i)
  g.kind=1
  for(let j=0;j<4;j++){
@@ -1336,10 +1362,50 @@ export function model(t: string, i = 0) {
     let c = [0xff660e, 0x9fe920, 0xfd2a88, 0xff9834, 0xff293b][i],
       h = heights[i],
       r = sizes[i];
-    const body = [0x762054, 0x344636, 0x772263, 0x5f363a, 0x681035][i],
+    const family=strain>=5?(strain-5)%3:-1;
+    const body = family>=0?[0x314d93,0x963419,0x486342][family]:[0x762054, 0x344636, 0x772263, 0x5f363a, 0x681035][i],
       shell = i === 3 ? 0xeab885 : body;
     const at = (x: number, y: number, z: number) => v(x * r, h + y * r, z * r);
     const widths = (...a: number[]) => a.map((x) => x * r);
+    if(family>=0){
+      const boss=strain>=8;
+      if(boss)g.kind=7;
+      c=realms[family].hue;
+      for(const side of [-1,1]){
+        if(family===0){
+          // Split crystal wings around the vulnerable crown.
+          const count=boss?10:5;
+          for(let j=0;j<count;j++){
+            const t=j/count;
+            const p=at(side*(.31+.44*t),.15,-.6);
+            const b=at(side*(.46+1.78*t),(.53+1.85*Math.cos(1.45*t))*(boss?1:.75),-.86);
+            g.tube(p,b,r*(boss?.19:.12),.005,j%2?0x8cbfff:0x88efff,.28,6);
+            g.tube(p,add(b,up,.07*r),.037*r,.001,0xf7ffff,.86,4);
+          }
+        }else if(family===1){
+          // Wax sails with honey cells and long feelers.
+          for(let k=0;k<(boss?3:1);k++){
+            const center=at(side*(1.13+.42*k),1.03-k*.48,-.69);
+            const rad=r*(.48-.08*k);
+            g.tube(add(center,Z,-.17*r),center,rad,rad,0xd66618,.12,6);
+            g.tube(center,add(center,Z,.03*r),rad*.8,rad*.76,c,.92,6);
+            g.orb(add(center,Z,.1*r),rad*.45,rad*.55,0x651738,.04,7);
+          }
+          g.sweep([at(.34*side,.48,.1),at(.53*side,1.45,.24),at(1.06*side,1.81,.56)],widths(.12,.065,.024),[body,0xf9a440],.16,7);
+          g.orb(at(1.06*side,1.81,.56),.14*r,.14*r,c,.97);
+        }else{
+          // Forked antlers and curved cheek tusks.
+          const horn=0xffdeb0;
+          for(const k of (boss?[0,1,2]:[0])){
+            const s=side*(1-.18*k);
+            g.sweep([at(.49*s,.27,-.54),at(1.21*s,.89,-.51),at(1.66*s,1.5+.28*k,-.4),at(1.39*s,1.91+.28*k,-.19)],widths(.24,.19,.114,.004),[body,horn,horn],.07,8);
+            g.tube(at(1.41*s,1.2+.17*k,-.46),at(2*s,1.7+.33*k,-.33),.14*r,.001,c,.42,7);
+          }
+          g.sweep([at(.59*side,-.1,.49),at(.97*side,-.33,1),at(.86*side,.59,1.26)],widths(.21,.14,.001),[body,horn],.12,8);
+        }
+      }
+    }
+    g.kind=2;
     if(strain===3){
       // Rootcaller — splayed orange pitcher flowers.
       c=0xff7135;
@@ -1574,7 +1640,7 @@ export function model(t: string, i = 0) {
       g.kind = 2;
     }
     if (i == 1) mushroom(g, p(h), up, 1.48, c, true);
-    if (i === 4) {
+    if (i === 4&&family<0) {
       g.kind = 7;
       for (let j = 0; j < 17; j++) {
         const angle = (j * tau) / 17;
@@ -1597,7 +1663,7 @@ export function model(t: string, i = 0) {
       }
       g.kind = 2;
     }
-    if (i == 2 || i == 3 || i == 4)
+    if (family<0&&(i == 2 || i == 3 || i == 4))
       for (let j = 0; j < (i == 4 ? 13 : 5); j++) {
         let a = i == 4 ? (j * tau) / 13 : (j - 2) * 0.45;
         const base = v(Math.sin(a), 0, -Math.cos(a));

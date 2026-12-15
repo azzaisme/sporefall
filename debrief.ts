@@ -1,4 +1,11 @@
 export const threats = {
+  guardian:["Guardian wave", "Jump as the ring arrives. Watch for a second pulse at low health."],
+  fan:["Guardian volley", "Move between the spores or dash through one to send it back."],
+  frost: ["Icefall", "Run out of the marked circles before the ice breaks through."],
+  fault: ["Fissure", "Dash across the line of teeth or break a gold crown to cancel the eruption."],
+  wing: ["Rimewing", "Reverse direction when the split volley leaves its wings."],
+  venom: ["Stingbud", "Keep moving when the sting lands. Step off the pool."],
+  rattle: ["Rattleback", "Disrupt the leap in midair to prevent the landing wave."],
   roots: ["Rootcaller bloom", "Keep moving. Leave the orange patch or jump when the roots break through."],
   bell: [
     "Bellback wave",

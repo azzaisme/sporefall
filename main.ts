@@ -1,3 +1,4 @@
+import {chart,realm,realms,cast,tell} from "./outer.ts";
 import {drawRift,type Rift} from "./rift";
 import {pressureWave,landingPack,rechargeTime,podCapacity,nextSlot} from "./encounters.ts";
 import { controller } from "./gamepad.ts";
@@ -273,7 +274,7 @@ const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
   clock = (t: number) =>
     Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 const maxHP = () => 100 + rank[4] * 25 + (difficulty == 0 ? 20 : 0),
-  maxShield = () => 40 + rank[5] * 20,
+  maxShield = () => 40 + rank[5] * 20 + (worlds?.[9]?.cleared ? 20 : 0),
   cap = () => capacity(gun, rank[2]),
   duration = () => liftSeconds(difficulty, lift ?? "cut", calibrated);
 let lift: Lift | null = null,
@@ -590,6 +591,12 @@ function trail(o: Item) {
     (o.trailHP - o.hp) * clamp(1 - (elapsed - o.lastDamage - 0.14) / 0.32)
   );
 }
+// Two intact crowns protect the first enraged cast. A single break or
+// waiting out the warning removes protection, even after a cancelled cast.
+function crownGuard(o:Item){
+  return o.strain>=8&&o.hp<=o.max*.5&&(!o.furious||(o.turn===0&&o.wind>0))&&
+    o.buds.filter(a=>a.hp>0).length===2;
+}
 function damage(
   o: Item,
   d: number,
@@ -605,6 +612,7 @@ function damage(
     breach = exposed(o.broken, slot);
   if (o.t == "enemy") {
     const reaction = response(o, frontal(o), crit);
+    if(crownGuard(o))d*=.25;
     if (!counter) {
       if (breach) {
         d *= 2.25;
@@ -656,6 +664,10 @@ function damage(
   o.trailHP = trail(o);
   o.lastDamage = elapsed;
   o.hp -= d;
+  if(o.t==="enemy"&&o.strain>=8&&o.hp>0&&previous>o.max*.5&&o.hp<=o.max*.5){
+    playCue("warning",.75,0,.8);
+    if(crownGuard(o))say("Crown guard   /   Break either gold crown",1.55);
+  }
   const prior = impactsThisTick.get(o);
   if(strike&&o.deposit){
     if(o.hp<1e-6)o.hp=0
@@ -764,7 +776,17 @@ function damage(
   } else if (o.t == "enemy") {
     finish = 0.22;
     kills[o.i]++;
-    if(o.expedition&&!w.cleared&&!w.list("enemy").some(a=>a!==o&&a.expedition)){
+    if(o.strain>=8&&!w.cleared){
+      w.cleared=true;
+      const zone=realm(w.id)!;
+      if(w.id===9)shield=maxShield();
+      if(w.id===10)charge=Math.min(12,charge);
+      if(w.id===11)dash=Math.min(1.5,dash);
+      earn(90);playCue("heart",.9);
+      say(zone.boss+" fell   /   +90 M   /   "+zone.perk,5);
+      for(const a of w.items)if(a.hp>0&&["ring","spike","shot","pool"].includes(a.t))a.kill();
+    }
+    if(w.id<9&&o.expedition&&!w.cleared&&!w.list("enemy").some(a=>a!==o&&a.expedition)){
       w.cleared=true;earn(60);say("Patrol cleared   /   +60 M")
     }
     if (!o.script || !w.paid.has(o.slot)) {
@@ -942,7 +964,7 @@ function tossPod(){
   const at=hit.dist<13?add(hit.p,aim,-.32):add(eye,aim,10);
   const q=unit(sub(at,w.c));
   newRift(w.point(q,.92),true);
-  if(pods===podCapacity)charge=rechargeTime;
+  if(pods===podCapacity)charge=worlds[10].cleared?12:rechargeTime;
   pods--;throwDelay=.68;
 }
 function clearLine(a:Vec,b:Vec) {
@@ -953,7 +975,7 @@ function tickRifts(dt:number) {
   throwDelay=Math.max(0,throwDelay-dt);
   if(pods<podCapacity&&(charge-=dt)<=0){
     pods++;
-    charge=pods===podCapacity?0:rechargeTime;
+    charge=pods===podCapacity?0:worlds[10].cleared?12:rechargeTime;
   }
   for(let i=rifts.length-1;i>=0;i--){
     const field=rifts[i];
@@ -1001,12 +1023,36 @@ function keeperFor(ally:Item){
   return w.items.find(a=>a.t==="enemy"&&a.strain===4&&a.hp>0&&a.age>=1&&!a.broken&&
     !a.stun&&!a.wind&&a.pos.distance(ally.pos)<6&&clearLine(a.pos,ally.pos));
 }
+function drawCast(o:Item){
+  ctx.save();
+  ctx.strokeStyle=o.pattern===4?"#d3ff77":"#86faff";
+  ctx.lineWidth=2.6;
+  const radius=castRadius(o);
+  for(const center of o.marks){
+    const u=unit(cross(center,Math.abs(center.z)>.95?X:Z)),vAxis=cross(center,u);
+    ctx.beginPath();
+    let pen=false;
+    for(let j=0;j<=32;j++){
+      const t=tau*j/32;
+      const pos=w.point(unit(add(add(center,u,Math.cos(t)*radius/w.r),vAxis,Math.sin(t)*radius/w.r)),.11);
+      if(sub(pos,eye).dot(aim)<.4){pen=false;continue}
+      const q=project(pos);
+      if(pen)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
+      pen=true;
+    }
+    ctx.stroke();
+  }
+  if(o.marks.some(p=>p.distance(n)*w.r<radius)&&alt<1.1)
+    label(o.pattern===4?"SIDESTEP":"MOVE",fx.width/2,fx.height*.58,ctx.strokeStyle);
+  ctx.restore();
+}
 function drawPowers(){
   for(const field of rifts) {
     if(clearLine(eye,field.center))drawRift(ctx,field,eye,aim,right,project,opt["Reduced motion"],opt.Flashes);
   }
   for(const a of w.items){
     if(a.hp<=0||a.t!=="enemy"||a.age<1)continue;
+    if(a.strain>=8&&a.wind>0&&a.marks.length)drawCast(a);
     if(a.strain===3&&a.wind>0){
       dangerZone(a);
       if(n.distance(a.goal)*w.r<2.45&&alt<1.2)
@@ -1266,7 +1312,8 @@ function spawn(group: string, script = false, opening = false) {
   let slot = 0;
   for (let char of group) {
     if (w.list("enemy").length >= 24) break;
-    let i = char==="5"?1:char==="6"?0:+char,
+    const zone=realm(w.id);
+    let i = char==="N"?zone!.kind:char==="B"?4:char==="5"?1:char==="6"?0:+char,
       q = n;
     for (let j = 0; j < 16; j++) {
       let a = opening
@@ -1306,8 +1353,23 @@ function spawn(group: string, script = false, opening = false) {
         ),
       );
     }
+    // Arrivals get a clear lane onto the landing apron. Search around the
+    // actual player so the guardian can emerge anywhere around the sphere.
+    if(zone){
+      for(let j=0;j<24;j++){
+        const theta=(slot-(group.length-1)*.5)*.44+Math.ceil(j/2)*(j%2?1:-1)*.31;
+        const trial=unit(add(n,add(mul(forward,Math.cos(theta)),right,Math.sin(theta)),(9.4+j%3)/w.r));
+        if(w.items.some(a=>a.hp>0&&a.n.distance(trial)*w.r<a.rad+clearance+.28))continue;
+        if(!clearLine(eye,w.point(trial,1)))continue;
+        q=trial;break;
+      }
+    }
     let o = new Item(w, "enemy", q, i);
-    if(!opening && slot===group.indexOf(char)){
+    if(zone&&(char==="N"||char==="B")){
+      o.strain=w.id-9+(char==="B"?8:5);
+      o.expedition=true;
+      o.e.render!.meshInstances[0].mesh=cachedMesh("enemy",i+20*o.strain);
+    }else if(!opening && slot===group.indexOf(char)){
       if(i===1&&(w.id===7||script&&tier>=1&&difficulty>0))o.strain=1
       if(i===0&&(w.id===8||script&&tier>=2&&difficulty>0))o.strain=2
       if(char==="5")o.strain=3;
@@ -1317,7 +1379,7 @@ function spawn(group: string, script = false, opening = false) {
     o.opening = opening;
     o.flank = slot % 2 ? -1 : 1;
     o.hp = o.max = Math.round(
-      (o.strain===4?76:[42, 65, 78, 180, 450][i]) * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
+      (o.strain>=8?zone!.hp:o.strain===4?76:[42, 65, 78, 180, 450][i]) * (0.8 + 0.2 * difficulty) * (1 + 0.1 * tier),
     );
     o.mult = [0.65, 1, 1.25][difficulty] * [1, 1.08, 1.16, 1.25][tier];
     o.timer = 1.2 + w.rng();
@@ -1326,7 +1388,7 @@ function spawn(group: string, script = false, opening = false) {
     o.last = q.clone();
     o.place(-1);
     if (i === 4) {
-      pip("boss");
+      if(!zone)pip("boss");
       for (const sign of [-1, 1]) {
         const bud = new Item(w, "crown", q, sign);
         bud.owner = o;
@@ -1377,7 +1439,7 @@ function move(
 function spit(o: Item, target: Vec, spread = 0) {
   const d = unit(sub(target, o.pos));
   const lateral = unit(cross(d, o.n));
-  const shot = new Item(w, "shot", o.n, o.i === 1 ? 0xb9ff38 : 0xff6950);
+  const shot = new Item(w, "shot", o.n, o.strain>=5?realm(w.id)!.hue:o.i === 1 ? 0xb9ff38 : 0xff6950);
   shot.owner = o;
   shot.pos = o.pos.clone();
   shot.vel = mul(unit(add(d, lateral, spread)), o.i === 1 ? 12 : 11);
@@ -1386,17 +1448,69 @@ function spit(o: Item, target: Vec, spread = 0) {
   shot.e.setLocalScale(0.21, 0.21, 0.21);
 }
 function pulse(o: Item) {
-  const a = new Item(w, "ring", o.n, pink);
+  const a = new Item(w, "ring", o.n, realm(w.id)?.hue??pink);
   a.strain = o.strain;
   a.mult = o.mult;
   a.place(0.21);
   playCue("pulse", 0.72);
 }
-const windTime=(o:Item)=>o.strain===3?1.25:o.strain===2?.89:o.strain===1?1.05:windup[o.i]
-const foeName=(o:Item)=>o.strain===3?"Rootcaller":o.strain===4?"Veilkeeper":o.strain===1?"Choirmouth":o.strain===2?"Bellback":species[o.i]
+const windTime=(o:Item)=>o.strain>=8?(o.pattern===4||o.pattern===0?1.42:1.08):o.strain===6?.7:o.strain===3?1.25:o.strain===2?.89:o.strain===1?1.05:windup[o.i]
+const foeName=(o:Item)=>o.strain>=8?realm(o.w.id)!.boss:o.strain>=5?realm(o.w.id)!.native:o.strain===3?"Rootcaller":o.strain===4?"Veilkeeper":o.strain===1?"Choirmouth":o.strain===2?"Bellback":species[o.i]
+// Lock both the tell and its exact ground footprint at cast start.
+function prepareCast(o:Item){
+  // The first enraged move is always the world's signature attack.
+  if(!o.furious&&o.hp<=o.max*.5){o.turn=0;o.furious=true;}
+  o.pattern=cast(w.id,o.turn,o.furious,w.list("enemy").length-1);
+  o.marks=[];
+  if(o.pattern===0){
+    o.marks.push(n.clone());
+    if(o.furious)for(const s of [-1,1])o.marks.push(unit(add(n,right,s*4/w.r)));
+  }else if(o.pattern===4){
+    const axis=unit(flat(o.n,n));
+    for(let j=-3;j<=3;j++)o.marks.push(unit(add(n,axis,j*2.05/w.r)));
+  }
+}
+function castRadius(o:Item){ return o.pattern===4?1.43:2.36 }
+function guardianAttack(o:Item){
+  switch(o.pattern){
+    case 0: case 4:{
+      const fault=o.pattern===4;
+      if(alt<1.1 && o.marks.some(p=>p.distance(n)*w.r<castRadius(o)))
+        hurt((fault?25:19)*o.mult,o.pos,fault?"fault":"frost");
+      for(const p of o.marks){
+        const spike=new Item(w,"spike",p,realm(w.id)!.hue);
+        spike.place(-.1);puff(spike.pos,fault?"#d1ff7d":"#91eaff");
+      }
+      playCue("shatter",.86);break;
+    }
+    case 1: case 5:
+      pulse(o);
+      if(o.pattern===5)o.follow=.95;
+      break;
+    case 2:{
+      const count=o.furious?4:2;
+      for(let j=-count;j<=count;j++)spit(o,o.goal,j*.165);
+      playCue("volley",.8);break;
+    }
+    case 3:
+      spawn(o.furious?"NNN":"NN");playCue("vine",.7);break;
+  }
+  o.exposed=o.furious?.79:1.22;
+}
 function attack(o: Item) {
   const i = o.i;
-  if(o.strain===3){
+  if(o.strain>=8)guardianAttack(o);
+  else if(o.strain===5){
+    for(const s of [-1,1])spit(o,o.goal,s*.068);
+    o.flank*=-1;playCue("spit",.7);
+  }else if(o.strain===6){
+    if(o.n.distance(n)*w.r<2&&alt<1)hurt(11*o.mult,o.pos,"venom");
+    if(w.list("pool").length<5){
+      const pool=new Item(w,"pool",o.n);
+      pool.strain=6;pool.place(.11);pool.e.setLocalScale(2,1,2);
+    }
+    o.flank*=-1;
+  }else if(o.strain===3){
     const ground=w.point(o.goal,.08);
     if(n.distance(o.goal)*w.r<2.45&&alt<1.2)hurt(18*o.mult,o.pos,"roots");
     for(let j=0;j<14;j++){
@@ -1445,7 +1559,7 @@ function attack(o: Item) {
   o.recovery = 0.34;
   o.turn++;
   o.timer =
-    o.strain?3.25:[1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
+    o.strain>=8?(o.furious?1.63:2.28):o.strain===5?1.95:o.strain?3.25:[1.2, 2.4, 3.5, 4, 3.8][i] * (i == 4 && o.hp < o.max / 2 ? 0.85 : 1);
 }
 function attackWindow(o: Item) {
   let active = 0,
@@ -1470,6 +1584,10 @@ function enemy(o: Item, dt: number) {
     r = o.rad;
   o.bloomTime=Math.max(0,o.bloomTime-dt);
   o.timer -= dt;
+  if(crownGuard(o)&&!o.furious&&!o.wind){
+    o.timer=Math.min(o.timer,.12);
+    o.exposed=Math.min(o.exposed,.28);
+  }
   o.exposed = Math.max(0, o.exposed - dt);
   if (o.follow > 0 && (o.follow -= dt) <= 0) {
     if (i === 1 && o.volley > 0) {
@@ -1517,6 +1635,7 @@ function enemy(o: Item, dt: number) {
       if (i === 2) {
         if (!o.interrupted && o.n.distance(n) * w.r < 2.45 && alt < 1.4)
           hurt(18 * o.mult, o.pos, "leap");
+        if(o.strain===7&&!o.interrupted)pulse(o);
         if (o.interrupted) o.exposed = 0.92;
       } else if (crash || !o.connected) o.exposed = crash ? 1.85 : 1.3;
       puff(o.pos, o.exposed ? "#ffdc51" : "#ff8960");
@@ -1529,7 +1648,7 @@ function enemy(o: Item, dt: number) {
     !o.stun &&
     !o.exposed &&
     !o.volley &&
-    d < (o.strain===2?5.6:[1.63, 15, 8, 7, 10][i]) &&
+    d < (o.strain>=8?12:o.strain===2?5.6:[1.63, 15, 8, 7, 10][i]) &&
     o.timer <= 0 &&
     attackWindow(o) &&
     (!(i == 1 || i == 4) ||
@@ -1543,7 +1662,8 @@ function enemy(o: Item, dt: number) {
         : i === 1 || i === 4
           ? add(eye, n, -0.48)
           : n.clone();
-    if (i === 4)
+    if(o.strain>=8)prepareCast(o);
+    else if (i === 4)
       o.pattern = bossPattern(o.turn, d, o.pattern, w.list("enemy").length - 1);
     o.wind = windTime(o);
     playCue(
@@ -1558,7 +1678,11 @@ function enemy(o: Item, dt: number) {
     let speed = o.stun ? 0 : [5.8, 3.7, 6.5, 2.9, 3.4][i],
       walk = mul(dir, i == 1 && d < 6 ? -1 : d < (i == 1 ? 11 : 1.16) ? 0 : 1);
     const side = cross(o.n, dir);
-    if(o.strain===4&&!o.broken){
+    if(o.strain===5&&d<13){
+      walk=add(mul(side,o.flank),dir,d<6?-.82:.12);
+    }else if(o.strain===6&&o.timer>1.3&&o.turn){
+      walk=add(mul(dir,-.8),side,o.flank*.78);
+    }else if(o.strain===4&&!o.broken){
       const ally=w.items.find(a=>a!==o&&a.t==="enemy"&&a.hp>0&&a.i!==4&&a.strain!==4);
       if(ally){
         const anchor=unit(add(ally.n,dir,-2.1/w.r));
@@ -1720,7 +1844,7 @@ function advanceSpore(o: Item, dt: number) {
       hurt(
         12 * o.mult,
         sub(o.pos, o.vel),
-        caster?.strain === 1 ? "choir" : caster?.i === 4 ? "spores" : "volley",
+        caster&&caster.strain>=8?"fan":caster?.strain===5?"wing":caster?.strain === 1 ? "choir" : caster?.i === 4 ? "spores" : "volley",
       );
     o.kill();
   } else if (cover < step) o.kill();
@@ -1739,10 +1863,15 @@ function updateItems(dt: number) {
       o.timer -= dt;
       if (o.timer <= 0) damage(o, 22);
     }
+    if(o.t==="spike"){
+      const height=Math.min(1,o.age*10,(.68-o.age)*4);
+      if(height<=0)o.kill();
+      else o.e.setLocalScale(1,height,1);
+    }
     if (o.t == "pool") {
       if (o.age > 5) o.kill();
       else if (o.n.distance(n) * w.r < 2 && alt < 0.45 && since > 0.49)
-        hurt(4, o.pos, "pool");
+        hurt(4, o.pos, o.strain===6?"venom":"pool");
     }
     if (o.t == "enemy") enemy(o, dt);
     if (o.t === "crown") orbitBud(o);
@@ -1755,7 +1884,7 @@ function updateItems(dt: number) {
         Math.abs(n.distance(o.n) * w.r - r) < 0.54 &&
         alt < 0.55
       ) {
-        hurt(19 * o.mult, o.pos, o.strain === 2 ? "bell" : "pulse");
+        hurt(19 * o.mult, o.pos, o.strain>=8?"guardian":o.strain===7?"rattle":o.strain === 2 ? "bell" : "pulse");
         o.stage = 1;
       }
       if (r > 11) o.kill();
@@ -1777,6 +1906,20 @@ function director(dt: number) {
     a.alarm = clamp(a.alarm, a == w && battle >= 0 ? 35 : 0, 100);
   }
   let enemies = w.list("enemy");
+  const zone=realm(w.id);
+  if(zone){
+    if(!w.cleared&&w.visited&&!enemies.length){
+      if(!w.guardianDelay){
+        w.guardianDelay=2.4;
+        say(zone.boss+" is stirring   /   Break the gold crowns",2.35);
+        playCue("warning",.78);
+      }else if((w.guardianDelay-=dt)<=0){
+        w.guardianDelay=0;
+        spawn("B");
+      }
+    }
+    return;
+  }
   if (battle == 3) {
     escape += dt;
     const base = liftSeconds(difficulty, "cut", 0);
@@ -2057,7 +2200,7 @@ function transit(dt: number, x: number, z: number) {
     if (w.id === destination) userWaypoint = false;
     if (userWaypoint) guideToPad();
     if(!w.visited){
-      spawn(landingPack(w.id,!!w.heart,difficulty))
+      spawn(realm(w.id)?["NN","NNN","NNNN"][difficulty]:landingPack(w.id,!!w.heart,difficulty))
       if(w.id>=7)for(const a of w.list("enemy"))a.expedition=true
     }
     w.visited = true;
@@ -2065,7 +2208,7 @@ function transit(dt: number, x: number, z: number) {
     if (rings === 3) activate(true);
     if (w.id === 6 && tier === 3) pip("beacon");
     say(
-      names[w.id] +
+      names[w.id] + (realm(w.id)&&!w.cleared?"   /   Hunt the "+realm(w.id)!.native+" pack":"") +
         (rings === 3
           ? "   /   Perfect flight   •   Overdrive"
           : "   /   Touchdown"),
@@ -3213,6 +3356,7 @@ function help() {
         : "<p>Controller · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the sticks to sprint or scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>" + keyText(
             "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade.</p><p><strong>LMB</strong> fire · R reload · 1–5 or wheel switch · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
           )) +
+      "<p><strong>Outer belt</strong> · Defeat the local pack to draw out its guardian. Break either gold crown during a warning to cancel it. If both survive to half health, they guard the next cast. Each victory earns 90 M and a bonus for this run.</p>"+realms.map(a=>"<p><b>"+a.name+" · "+a.boss+"</b> · "+a.description+" Reward · "+a.perk+"</p>").join("")+
       "<p><strong>Gravity grenades</strong> · "+keyText("G")+" casts a rift. It pulls enemies in, eats incoming spores and collapses. Carry two. One returns every 16 seconds. Thorn Choir blooms on three quick hits. Rift Loom opens smaller wells.</p>" +
       btn("Wildlife and weaknesses", bestiary) +
       btn("Back", back, true),
@@ -3315,7 +3459,7 @@ function routes() {
               " <b>" +
               Math.round(w.c.distance(worlds[i].c)) +
               " m</b><small>" +
-              role(i) +
+              role(i) + (realm(i)&&!worlds[i].cleared?" · "+realm(i)!.perk+" · 90 M":"") +
               (worlds[i].heart && !worlds[i].done
                 ? "  ·  " + powers[i - 3].detail
                 : "") +
@@ -3330,6 +3474,8 @@ function routes() {
   );
 }
 function role(i: number) {
+  const zone=realm(i);
+  if(zone)return worlds[i].cleared?"✓ "+zone.perk:zone.boss;
   if(i>=7)return worlds[i].cleared?"Cleared · Station":(i===7?"Choirmouth":"Bellback")+" · 60 M"
   return worlds[i].heart
     ? worlds[i].done
@@ -3343,7 +3489,7 @@ function role(i: number) {
 }
 function map() {
   let route = path(worlds, w.id, destination);
-  let coords = worlds.map((a,i) => [i===7?70:i===8?630:350+a.c.x*1.42, 175 + a.c.z * 1.2]);
+  const coords=chart;
   screen(
     "map",
     "Belt map",
@@ -3399,7 +3545,9 @@ function map() {
         )
         .join("") +
       "</div><p>" +
-      signals[tier] +
+      (realm(destination)&&!worlds[destination].cleared
+        ? "Optional boss · "+realm(destination)!.boss+" · 90 M + "+realm(destination)!.perk
+        : signals[tier]) +
       "</p><p>Choose waypoint &nbsp; / &nbsp; " +
       route.map((i) => names[i]).join(" → ") +
       "</p>" +
@@ -3692,7 +3840,7 @@ function pressKey(k: string) {
       vy = Math.max(vy, 2.8);
       reward("SLIPSTREAM");
     }
-    dash = 2 * (1 - 0.2 * rank[7]);
+    dash = 2 * (1 - 0.2 * rank[7]) * (worlds[11].cleared?.75:1);
     dive = carry = false;
     slide = rebound = 0;
     if (vy < -11) vy = 0;
@@ -4326,7 +4474,7 @@ function draw() {
         const color = ready ? "#67ffef" : "#ffb341";
         ctx.fillStyle = color;
         ctx.fillRect(q.x - 21, q.y + 6, 42 * (1 - a.wind / windTime(a)), 3);
-        label(ready ? keyText("Q  COUNTER") : a.strain===3?"ROOTCALLER":a.strain===2?"JUMP · RING":a.strain===1?"HEAL + FAN":warning(a), q.x, q.y - 7, color);
+        if(a.strain<8||ready)label(ready ? keyText("Q  COUNTER") : a.strain===5?"SPLIT SPIT":a.strain===6?"STING · MOVE":a.strain===7?"LEAP + WAVE":a.strain===3?"ROOTCALLER":a.strain===2?"JUMP · RING":a.strain===1?"HEAL + FAN":warning(a), q.x, q.y - 7, color);
       } else if (
         a.stun > 0 ||
         (a.exposed && a.i !== 4) ||
@@ -4345,6 +4493,10 @@ function draw() {
       else if (a.volley) label("SPIT ×" + a.volley, q.x, q.y - 7, "#c6ff62");
     }
     let a = w.list("heart")[0] ?? w.list("beacon")[0];
+    if(realm(w.id)&&!w.cleared){
+      const pack=w.list("enemy");
+      if(pack.length===1&&pack[0].pos.distance(eye)>13)marker(pack[0],foeName(pack[0]),"#ffdf75");
+    }
     if (battle >= 0 && battle < 3) {
       const left = w.items.filter(
         (o) => o.hp > 0 && o.t === "enemy" && o.script,
@@ -4392,7 +4544,7 @@ function draw() {
                           (opening(obj, frontal(obj)) ||
                             (obj.i === 4 && obj.buds.some((b) => b.hp > 0)
                               ? "Break gold crown"
-                              : obj.strain===3 ? "Leave orange roots" : obj.strain===4 ? (obj.broken?"Ward broken":"Break plate to cut ward") : keeperFor(obj)?"Warded": obj.strain === 2 ? "Jump the ring"
+                              : obj.strain===5?"Hit the cap":obj.strain===6?"Avoid the pool":obj.strain===7?"Interrupt the leap":obj.strain===3 ? "Leave orange roots" : obj.strain===4 ? (obj.broken?"Ward broken":"Break plate to cut ward") : keeperFor(obj)?"Warded": obj.strain === 2 ? "Jump the ring"
                               : obj.strain === 1 ? "Hit cap to stop heal"
                               : tips[obj.i]))
                         : "")
@@ -4632,15 +4784,15 @@ function draw() {
     "</div>";
   const boss = flight ? undefined : w.list("enemy").find((o) => o.i === 4);
   const bossBar = boss
-    ? '<div class="boss"><strong>NODEKEEPER</strong> <span>' +
-      (boss.exposed
+    ? '<div class="boss"><strong>'+foeName(boss).toUpperCase()+'</strong> <span>' +
+      (boss.strain>=8 && boss.wind>0?tell[boss.pattern]:crownGuard(boss)?"GUARDED":boss.exposed
         ? "CORE OPEN"
         : boss.hp < boss.max / 2
           ? "ENRAGED"
           : "CROWN") +
       " &nbsp; " +
-      boss.buds.filter((b) => b.hp > 0).length +
-      "/2</span>" +
+      (boss.strain>=8&&boss.wind>0?"":boss.buds.filter((b) => b.hp > 0).length+"/2") +
+      "</span>" +
       bar(
         boss.hp,
         boss.max,
@@ -4658,9 +4810,9 @@ function draw() {
     " &nbsp; Fungal hearts &nbsp; (" +
     tier +
     "/3)</div><div>" +
-    (battle === 3 && crewCount() === 47 ? "✓" : "□") +
+    ((realm(w.id)&&w.cleared) || battle === 3 && crewCount() === 47 ? "✓" : "□") +
     " &nbsp; " +
-    (battle === 3
+    (realm(w.id)?(w.cleared?realm(w.id)!.perk:boss?"Defeat "+foeName(boss):w.guardianDelay?"Guardian incoming":realm(w.id)!.native+" pack · "+w.list("enemy").length):battle === 3
       ? (lift === "bypass" ? "Bypass" : "Cut") +
         " · Crew aboard &nbsp; " +
         crewCount() +
@@ -4956,7 +5108,7 @@ function localLights(center:Vec,dt:number){
   const size=[4,7,10,10][opt.Quality]
   const sources=[]
   for(const a of w.items){
-    const color=localColors[a.t]
+    const color=w.id>=9&&(a.t==="trunk"||a.t==="enemy"||a.t==="spike")?[[.13,1.24,2.76],[2.56,.94,.08],[.8,1.64,.15]][w.id-9]:localColors[a.t]
     if(!color||a.hp<=0||a.pos.distance(center)>=24)continue
     const p=a.t==="trunk"?w.point(a.n,a.rad*7):a.pos
     sources.push({id:a,x:p.x,y:p.y,z:p.z,range:24,color,intensity:1})
@@ -5390,6 +5542,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
           JSON.stringify(
             worlds.map((x) => [
               x.visited,
+              x.cleared,
+              x.guardianDelay,
               x.done,
               x.alarm,
               x.wait,
@@ -5418,7 +5572,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
             new Item(x, "enemy", up.clone(), i);
             x.paid.add("test");
             x.severed.push(1);
-            x.done = x.visited = true;
+            x.cleared = x.done = x.visited = true;
+            x.guardianDelay=1.5;
             x.alarm = x.budget = x.wait = x.quiet = 99;
             x.rng();
           }
@@ -5610,6 +5765,122 @@ if (import.meta.env.DEV && location.search == "?qa") {
         launch(id);
         for (let k = 0; k < 240 && flight; k++) step();
         check(w.id == id, "travel");
+      }
+      if(cmd.startsWith("outer:")){
+        app.timeScale=0;
+        const [,action,number]=cmd.split(":");
+        const id=Number(number);
+        const zone=realm(id)!;
+        if(action==="patterns"){
+          // Isolate each mechanic from traversal. Full unmodified runs follow.
+          reset();w=worlds[id];land();w.visited=true;
+          spawn("N");
+          const native=w.list("enemy")[0];
+          native.age=2;native.goal=zone.kind===1?eye.clone():n.clone();native.place();
+          attack(native);
+          if(id===9)check(w.list("shot").length===2,"split volley");
+          if(id===10)check(w.list("pool").length===1,"sting pool");
+          if(id===11){
+            native.stage=1.998;
+            enemy(native,1/60);
+            check(w.list("ring").length===1,"leap wave");
+          }
+          for(const a of w.items)if(["enemy","ring","pool","shot"].includes(a.t))a.kill();
+          spawn("B");
+          const boss=w.list("enemy")[0];
+          boss.age=2;boss.place();boss.goal=eye.clone();
+          prepareCast(boss);
+          const locked=boss.marks.map(p=>p.clone());
+          boss.hp=boss.max*.48;
+          check(!boss.furious&&crownGuard(boss),"cast changed mid-tell");
+          const pre=boss.hp;
+          damage(boss,20,false,undefined,true);
+          check(boss.hp===pre-5,"guard did not reduce damage");
+          boss.wind=.45;
+          damage(boss.buds[0],60);
+          check(boss.wind===0&&boss.exposed>0&&!crownGuard(boss),"crown did not cancel");
+          boss.turn=0;
+          prepareCast(boss);
+          check(boss.furious,"phase two");
+          if(id===9)check(locked.length===1&&boss.marks.length===3,"frost spread");
+          if(id===11){
+            check(locked.length===7&&boss.pattern===5,"twin waves");
+            attack(boss);check(boss.follow>0&&w.list("ring").length===1,"second wave not scheduled");
+            prepareCast(boss);
+            check(boss.marks.length===7,"fault length");
+          }
+          if(id!==10){
+            const start=n.clone(),previous=shield;
+            n=unit(add(n,unit(cross(n,boss.n)),7/w.r));
+            since=2;
+            attack(boss);
+            check(shield===previous,"ground attack tracked dodge");
+            n=start;
+            attack(boss);
+            check(shield<previous,"ground attack missed centre");
+          }else{
+            attack(boss);
+            check(w.list("enemy").length===4,"queen brood");
+            boss.turn=0;prepareCast(boss);
+            check(boss.pattern===2,"unbounded summons");
+            attack(boss);check(w.list("shot").length===9,"enraged fan");
+          }
+          return {id,phase:boss.furious};
+        }
+        if(action==="arrive"){
+          reset();
+          check(worlds.slice(9).every(x=>!x.cleared&&!x.guardianDelay),"outer restart leak");
+          for(const hop of path(worlds,0,zone.via[0]).slice(1))travel(hop);
+          travel(id);
+          const group=w.list("enemy");
+          check(group.length===difficulty+2&&group.every(a=>a.strain===id-4),"wrong native pack");
+          for(let j=0;j<69;j++)step();
+          pitch=-.1;view();
+        }else if(action==="boss"){
+          for(let j=0;j<1700&&!w.list("enemy").some(a=>a.i===4);j++)fight();
+          const boss=w.list("enemy").find(a=>a.i===4);
+          check(boss&&boss.strain===id-1&&boss.buds.length===2,"missing guardian");
+          for(let j=0;j<700&&!boss!.wind;j++){point(boss!.pos);step()}
+          check(boss!.wind>0,"no warning");
+          point(boss!.pos);
+          for(let j=0;j<18;j++)step();
+        }else if(action==="finish"){
+          const boss=w.list("enemy").find(a=>a.i===4)!;
+          const before=money;
+          const phase=boss.pattern;
+          while(boss.wind>0)step();
+          check(w.list(["spike","ring","shot","enemy","spike","ring"][phase]).length>0,"empty cast");
+          let facedEnrage=false;
+          for(let j=0;j<2300&&!w.cleared;j++){
+            if(boss.hp>0&&(boss.furious||boss.buds.some(a=>a.hp<=0)))facedEnrage=true;
+            const foe=w.list("enemy").filter(a=>a.age>1).sort((a,b)=>a.pos.distance(eye)-b.pos.distance(eye))[0];
+            if(foe){
+              point(foe.pos);
+              if(!clearLine(eye,foe.pos))keys.add("KeyA");else keys.delete("KeyA");
+              fire=true;
+            }
+            step();fire=false;
+          }
+          keys.clear();
+          check(w.cleared&&money>=before+90&&boss.hp<=0,"guardian reward");
+          check(facedEnrage,"phase transition missing");
+          check(shots>0&&gun===0&&tier===0,"unexpected loadout");
+          if(id===9)check(maxShield()===60,"shield bonus");
+          if(id===10){
+            pods=2;throwDelay=0;tossPod();
+            check(charge===12,"recharge bonus");
+          }
+          if(id===11){
+            dash=0;pressKey("KeyQ");keys.delete("KeyQ");
+            check(dash>0&&dash<=1.5,"dash bonus");
+            for(let j=0;j<20;j++)step();
+          }
+          const payout=money;
+          travel(zone.via[1]);travel(id);
+          check(w.cleared&&!w.list("enemy").some(a=>a.i===4)&&money<payout+90,"repeat payout");
+        }
+        app.renderNextFrame=true;
+        return {...info(),cleared:w.cleared,boss:w.list("enemy").find(a=>a.i===4)?.pattern};
       }
       if(cmd==="frontier"){
         for(const id of [7,8]){

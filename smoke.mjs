@@ -57,6 +57,15 @@ try {
   await page.keyboard.press("Tab");
   await game.getByText("Belt map", { exact: true }).waitFor();
   await snap("map");
+  const worlds=game.locator("div.map button");
+  assert.equal(await worlds.count(),12);
+  for (const [destination,guardian] of [["Rimefall","Whiteout"],["Honeydeep","Queen Vesper"],["Ossuary","The Sexton"]]){
+    const choice=worlds.filter({hasText:destination});
+    assert.match(await choice.textContent(),new RegExp(guardian,"i"));
+    await choice.click();
+    await game.locator("main.map p").filter({hasText:"Choose waypoint"}).filter({hasText:destination}).waitFor();
+  }
+  console.log("All 3 outer waypoints selected in the served game");
   await game.getByText("Resume").click();
   await game.locator("main.off").waitFor({ state: "attached" });
   await page.keyboard.press("Escape");

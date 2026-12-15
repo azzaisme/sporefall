@@ -1,3 +1,5 @@
+import { realm } from "./outer.ts";
+import { formation } from "./biomes";
 import {Mantle,type Bundle} from "./mycelium.ts"
 import {Deposit} from "./shards.ts"
 import {Grove} from "./grove"
@@ -41,6 +43,8 @@ export function cachedMesh(t: string, i: number) {
   return cache.get(key)!;
 }
 export class Item {
+  furious=false;
+  marks:Vec[]=[];
   bloomTime=0; bloomCount=0;
   strain=0; expedition=false;
   owner?: Item;
@@ -118,7 +122,7 @@ export class Item {
       t == "pool" ? "ring" : t,
       t == "pool"
         ? 0xb0ff37
-        : ["enemy", "ore", "orb", "shot", "ring"].includes(t)
+        : ["enemy", "ore", "orb", "shot", "ring", "spike"].includes(t)
           ? i
           : 0,
       w.actors,
@@ -270,6 +274,7 @@ export class World {
     this.items = [];
     this.paid.clear();
     this.severed = [];
+    this.guardianDelay=0;
     this.cleared=this.done = this.visited = false;
     this.alarm = this.initialAlarm;
     this.budget = this.quiet = 0;
@@ -288,6 +293,7 @@ export class World {
   far: pc.Entity;
   root = new pc.Entity();
   items: Item[] = [];
+  guardianDelay=0;
   cleared=false;
   visited = false;
   done = false;
@@ -421,7 +427,7 @@ export class World {
         );
       }
     }
-    new Item(this, "ore", local(this.heart ? -3.55 : id===7? -1.63:id===8? 2.6:-0.29, id>=7?-5.32:-3.74));
+    new Item(this, "ore", local(id>=9?-3.2:this.heart ? -3.55 : id===7? -1.63:id===8? 2.6:-0.29, id>=9?-3.1:id>=7?-5.32:-3.74));
     new Item(this, "ore", local(id===8?-4.9:3.36, id>=7?-9.8:-4.62));
     const sphere = () => {
       let z = rand() * 2 - 1,
@@ -456,7 +462,8 @@ export class World {
       ["pod", id == 0 ? 2 : id == 6 ? 3 : 5],
     ] as const)
       for (let j = 0; j < count; j++) new Item(this, t, spot(2.4));
-    if(id>=7){
+    const zone=realm(id);
+    if(id===7||id===8){
       const salt=id===7
       for(const rock of this.list("rock")){
         const at=(h:number)=>this.point(rock.n,h)
@@ -468,7 +475,7 @@ export class World {
         }
       }
     }
-    if(id>=7){
+    if(id===7||id===8){
       // A pair of salt spires or a broken line of vents frames the distant horizon.
       for(let j=-2;j<=2;j++){
         const salt=id===7
@@ -487,7 +494,7 @@ export class World {
       }
     }
     let garden = random(seed + "garden" + id);
-    for (let [x, z, h] of [
+    for (let [x, z, h] of (zone?.grove as readonly (readonly number[])[]|undefined) ?? [
       [-3.57, -5.38, id === 0 ? 4.52 : 4.11],
       [-5.8, -8, 3.2],
       [-2.8, -7.2, id === 0 ? 2.65 : 3.07],
@@ -502,10 +509,13 @@ export class World {
       footprint(n, 0.18 * h);
       const base = this.point(n);
       canopy(shade, base.x - this.c.x, base.z - this.c.z, h);
-      this.grove.plant(base,n,h,id);
+      if(zone){
+        formation(g,base,n,h,id);
+        formation(low,base,n,h,id,true);
+      }else this.grove.plant(base,n,h,id);
       let trunk = new Item(this, "trunk", n);
       trunk.stemHeight = h;
-      trunk.rad = 0.09 * h;
+      trunk.rad = (zone?.13:.09) * h;
       trunk.e.enabled = false;
     }
     // Light-catching scree, fissures and layered shelves framing the approach.
@@ -555,7 +565,7 @@ export class World {
         base.addScaled(tangent, garden() * 0.22);
         let tip = add(add(base, q, len), tangent, len * garden() * 0.97),
           mid = add(v().lerp(base, tip, 0.46), q, 0.058);
-        let color = side > 0 ? 0x2effea : 0xfa37b6;
+        let color = zone ? zone.hue : side > 0 ? 0x2effea : 0xfa37b6;
         if (k % 4 == 1) {
           g.tube(base, tip, 0.009, 0.007, color, 0.68, 3);
           g.orb(
@@ -693,7 +703,7 @@ export class World {
         add(loc, X, r),
         add(loc, up, 2 * r),
         Z,
-        j % 3 ? 0xff84b1 : 0xffc051,
+        zone?zone.hue:j % 3 ? 0xff84b1 : 0xffc051,
         0.98,
       );
     }
@@ -740,18 +750,22 @@ export class World {
       }
     }
     for (let j = 0; j < 48; j++) {
-      let n = j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
+      let n = zone ? spot(1.65) : j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
         h = 1 + rand() * 3.9;
-      if (j%3===0) mushroom(low,this.point(n),n,Math.max(1.01,h),0xaa155e)
+      if (j%3===0&&!zone) mushroom(low,this.point(n),n,Math.max(1.01,h),0xaa155e)
       if (h > 2.7) {
         let trunk = new Item(this, "trunk", n);
         trunk.stemHeight = h;
         trunk.rad = h * 0.1;
         trunk.e.enabled = false;
       }
+      if(zone&&h>2.7) {
+        formation(g,this.point(n),n,h,id);
+        formation(low,this.point(n),n,h,id,true);
+      }
       for (let k = 0; k < 3; k++) {
         let q = unit(add(n, sphere(), k * 0.067));
-        this.grove.plant(this.point(q),q,h/(1+k*.64),id);
+        if(!zone || h<=2.7)this.grove.plant(this.point(q),q,h/(1+k*.64),id);
       }
     }
     for (let j = 0; j < 110; j++) {
@@ -822,7 +836,7 @@ export class World {
     // An asymmetric garden on each distant silhouette.
     for (let k = 0; k < 3; k++) {
       const n = unit(v(0.42 + 0.085 * k, 1, 0.12 * Math.cos(k + id)));
-      mushroom(low, this.point(n), n, [3, 5.2, 2.7][k], caps[id]);
+      if(!zone)mushroom(low, this.point(n), n, [3, 5.2, 2.7][k], caps[id]);
     }
     // Independent stream. Keep authored placements and the simulation RNG intact.
     const stones=random(seed+"shelves"+id),groups=new Map<number,{data:number[],box:pc.BoundingBox,variant:number}>()
@@ -905,8 +919,9 @@ export class World {
         const h=.027*Math.sin(4*u+2*b+this.phase)*Math.sin(5*z-3*b)+.014*Math.sin(7*b-5*z+4*u)
         const p=this.point(n,h)
         mesh.p.push(p.x,p.y,p.z)
-        mesh.c.push(col>>16,(col>>8)&255,col&255,0)
-        mesh.uv.push(8,0)
+        const stratum=this.id===9?.72+.28*Math.sin(3*u+z):this.id===10?.8+.2*Math.cos(z*2+Math.sin(u*3)):this.id===11?.72+.28*Math.cos(4*b+2*u+Math.sin(z)):1;
+        mesh.c.push((col>>16)*stratum,((col>>8)&255)*stratum,(col&255)*stratum,0)
+        mesh.uv.push(this.id>=9?this.id+32:8,0)
         if(y<rows){
           const i=at(x,y),j=at(x+1,y),k=at(x,y+1),l=at(x+1,y+1)
           if(y)mesh.indices.push(i,j,k)

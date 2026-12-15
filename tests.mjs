@@ -23,7 +23,7 @@ test("seed determinism and variation", () => {
 test("1000 belts • connected, reciprocal, clear and bounded", () => {
   for (let k = 0; k < 1000; k++) {
     let g = belt(String(k));
-    assert.equal(g.length, 9);
+    assert.equal(g.length, 12);
     for (let [i, a] of g.entries()) {
       assert.ok(path(g, 0, i).length);
       if (i >= 3 && i < 6) assert.ok(path(g, i, 6).length <= 3);
@@ -774,4 +774,21 @@ test("rift input respects a previous keyboard assignment to G", () => {
   assert.equal(logical(migrated,"KeyG"),"KeyQ");
   assert.equal(logical(migrated,migrated.KeyG),"KeyG");
   assert.deepEqual([podCapacity,rechargeTime],[2,16]);
+});
+import { realms,cast,tell,chart } from "./outer.ts";
+test("outer links stay reciprocal, distinct and clear of the landing and pad",()=>{
+  const g=belt("RIME");
+  assert.equal(chart.length,g.length);
+  realms.forEach((r,i)=>{
+    assert.deepEqual(g[9+i].links,[...r.via]);
+    for(const [x,z,h] of r.grove){
+      for(const [a,b] of [[0,0],[5,-6],[-5,-1],[0,-3]])assert(Math.hypot(x-a,z-b)>h*.13+1.55);
+    }
+    for(const rage of [false,true]){
+      const cycle=[0,1,2,3].map(k=>cast(i+9,k,rage,0));
+      assert(cycle.every(m=>tell[m]));
+      assert(new Set(cycle).size>=3);
+      assert(!cycle.some((_,k)=>cast(i+9,k,rage,3)===3));
+    }
+  });
 });

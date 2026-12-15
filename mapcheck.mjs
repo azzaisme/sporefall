@@ -30,7 +30,7 @@ try {
     const bounds = await p
       .locator("div.map button")
       .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().toJSON()));
-    assert.equal(bounds.length, 9);
+    assert.equal(bounds.length, 12);
     for (const [i, a] of bounds.entries()) {
       assert(a.x >= 0 && a.y >= 0 && a.right <= width && a.bottom <= height);
       for (const b of bounds.slice(i + 1))

@@ -29,7 +29,7 @@ try {
   await step("reset");
   const qa = (cmd) => p.evaluate((c) => window.qa(c), cmd);
   const counts = await qa("routeAudit");
-  assert.equal(counts.length, 9);
+  assert.equal(counts.length, 12);
   console.log("Guided destinations", counts);
   await p.keyboard.press("f");
   assert.equal((await step(1)).route, "ore");

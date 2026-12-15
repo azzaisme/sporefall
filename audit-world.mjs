@@ -17,7 +17,7 @@ try {
   for (const seed of ["VANTA-07", "MICA", "FOXGLOVE"]) {
   if(seed!=="VANTA-07")await p.evaluate(k=>window.qa("auditSeed:"+k),seed)
   const worlds = await p.evaluate(() => window.qa("sceneAudit"));
-  assert.equal(worlds.length, 9);
+  assert.equal(worlds.length, 12);
   console.log(
     "Retry times (ms)",
     await p.evaluate(() => window.qa("retryAudit")),

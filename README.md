@@ -1,10 +1,24 @@
-# SPOREFALL · 0.39.0
+# SPOREFALL · 0.40.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
 [Presentation checks and matched gameplay captures](PRESENTATION.md)
+
+## Three new worlds
+
+Open the belt map with Tab and select a destination. The springcap shows the next flight. You can take these detours in any order, leave mid-fight or go straight for the three hearts.
+
+| World | Flights from | Native enemy | Guardian | Reward until the next run |
+| --- | --- | --- | --- | --- |
+| Rimefall | Glass Reef or Brine Shelf | Rimewings circle and fire paired spores | Whiteout freezes marked ground. Watch for three patches at once after half health. | +20 maximum shield and a full recharge |
+| Honeydeep | Cinder Bloom or Scoria | Stingbuds bite and leave toxic pools | Queen Vesper calls a brood and spreads a wider fan of spores as her health falls. | A gravity grenade every 12 seconds |
+| Ossuary | The Graft or Brine Shelf | Rattlebacks send a shockwave out on landing | The Sexton tears a line through the floor. Sidestep the teeth and jump the twin waves. | 25% shorter dash cooldown |
+
+Defeat the native pack to draw out the guardian. Strike a gold crown during a warning to interrupt the cast, then hit the exposed core. If both crowns survive to half health, they absorb 75% of body damage until one breaks or the first enraged cast ends. Each guardian pays 90 Mycelite once per contract. Cleared worlds show their bonuses on the map.
+
+[See all three encounters](evidence/release40/outer.jpg) · [Level layout and checks](OUTER-BELT.md)
 
 ## Gravity and the new defenders
 
@@ -46,15 +60,15 @@ Blue pickups bounce on the local surface before flying to you within magnet rang
 
 ## Living crust
 
-The nine worlds share an indexed ground mesh design. The close mesh has 43,490 vertices and 86,976 triangles, with a lighter mesh during approach and the existing orbital proxy beyond it. Raised, chipped shelves use shared instanced meshes. Collision, loot and encounter placement still use the simulation surface.
+The twelve worlds share an indexed ground mesh design. The close mesh has 43,490 vertices and 86,976 triangles, with a lighter mesh during approach and the existing orbital proxy beyond it. Raised, chipped shelves use shared instanced meshes. Collision, loot and encounter placement still use the simulation surface.
 
-[Raised mycelium](evidence/release35/mycelium.jpg) follows the stone, boulders and shelf tops on all nine worlds. Branching cords keep their volume at a distance. Up close, braided fibres grow around hollow cups and layered brackets. Fine strands and rims glow even with bloom off. The shader approximates subsurface scattering with wrapped diffuse lighting and coloured transmission based on local tissue thickness.
+[Raised mycelium](evidence/release35/mycelium.jpg) follows the stone, boulders and shelf tops on all twelve worlds. Branching cords keep their volume at a distance. Up close, braided fibres grow around hollow cups and layered brackets. Fine strands and rims glow even with bloom off. The shader approximates subsurface scattering with wrapped diffuse lighting and coloured transmission based on local tissue thickness.
 
 Mycelite bends the scene through bevelled faces. High and Ultra High separate the colour channels. The screen-space effect uses the environment probe where the scene grab has no background.
 
 ## Living canopies
 
-All nine worlds use the new curved caps, pleated gills, fluted stalks and hanging veil filaments. Thin margins let light through, with stronger colour where the tissue is thicker. Reduced motion stops the strands swaying. To inspect the five variants, follow the [PlayCanvas showcase instructions](VISUAL-OVERHAUL.md). The QA camera is only available in development builds.
+All twelve worlds use the new curved caps, pleated gills, fluted stalks and hanging veil filaments. Thin margins let light through, with stronger colour where the tissue is thicker. Reduced motion stops the strands swaying. To inspect the five variants, follow the [PlayCanvas showcase instructions](VISUAL-OVERHAUL.md). The QA camera is only available in development builds.
 
 ## Last Light transmissions and patrols
 
@@ -245,7 +259,7 @@ For new takes, install FFmpeg and set `ELEVENLABS_API_KEY` in the shell or ignor
 
 ## Play and scene audits
 
-With Vite running, set BASE to the server origin (default http://localhost:5182). Run `npm run audit:opengame` to verify the pinned tools, exercise landing, cover and objective checks on all nine worlds across three seeds, and run the controls and player audits. The scene checks use approximate bounds, documented in OPENGAME.md. Run `URL=http://localhost:5182/ node audit-play.mjs` for a new Chromium profile, keyboard navigation, settings, frame sampling, mining and screenshots. Set PRODUCTION=1 when pointing at a release server to check that debug commands are absent.
+With Vite running, set BASE to the server origin (default http://localhost:5182). Run `npm run audit:opengame` to verify the pinned tools, exercise landing, cover and objective checks on all twelve worlds across three seeds, and run the controls and player audits. The scene checks use approximate bounds, documented in OPENGAME.md. Run `URL=http://localhost:5182/ node audit-play.mjs` for a new Chromium profile, keyboard navigation, settings, frame sampling, mining and screenshots. Set PRODUCTION=1 when pointing at a release server to check that debug commands are absent.
 
 Adaptive resolution lowers the 3D render scale during sustained slow frames and restores it during sustained fast frames. Disable it in Settings for fixed resolution. Menus and subtitles stay at display resolution.
 

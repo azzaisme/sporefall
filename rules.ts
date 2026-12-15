@@ -1,3 +1,4 @@
+import { realms } from "./outer.ts";
 export const names = [
     "Safehaven",
     "Glass Reef",
@@ -5,7 +6,7 @@ export const names = [
     "The Graft",
     "Violet Lung",
     "Marrow Knot",
-    "Last Light", "Brine Shelf", "Scoria",
+    "Last Light", "Brine Shelf", "Scoria", ...realms.map(r=>r.name),
   ],
   species = ["Skitter", "Sporeling", "Leaper", "Bulwark", "Nodekeeper"],
   modes = ["Surveyor", "Contractor", "Extinction"],
@@ -44,6 +45,8 @@ export function belt(seed: string) {
       "56","17","37","28","58",
       r() < 0.5 ? "04" : "12",
     ].filter((e) => e != "12");
+  const pairs=edges.map(e=>[+e[0],+e[1]]);
+  realms.forEach((a,i)=>a.via.forEach(v=>pairs.push([v,9+i])));
   return [
     [0, 1],
     [-0.866, 0.5],
@@ -51,16 +54,14 @@ export function belt(seed: string) {
     [-0.866, -0.5],
     [0, 0],
     [0.866, -0.5],
-    [0, -1],[-1.732,0],[1.732,0],
+    [0, -1],[-1.732,0],[1.732,0], ...realms.map(a=>[a.x,a.z]),
   ].map(([x, z], i) => ({
     x: x * 119 + r() * 10 - 5,
     y: r() * 24 - 12,
     z: z * 119 + r() * 10 - 5,
     r:
       i == 0 ? 18 : i < 3 ? 19 + r() * 4 : i == 6 ? 18 + r() * 3 : 22 + r() * 3,
-    links: edges
-      .filter((e) => e.includes(String(i)))
-      .map((e) => Number(e.replace(String(i), ""))),
+    links: pairs.filter(e=>e.includes(i)).map(([a,b])=>a===i?b:a),
   }));
 }
 export function path(g: { links: number[] }[], a: number, b: number) {
