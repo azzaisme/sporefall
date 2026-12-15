@@ -28,13 +28,14 @@ jobs:
           npm run dev -- --port 5182 --host 127.0.0.1 &
           curl -fsS --retry 6 --retry-connrefused "$BASE/" -o /dev/null
           node frontier.mjs
-          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3" node gallery.mjs after
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-near photo-high photo-side photo-south photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-swarm photo-7 photo-8 patrol-7 patrol-8 scene-1 scene-2 scene-3 scene-0 grove-0 grove-1 grove-2" node gallery.mjs after
+          SHOTS="specimen-side specimen-top specimen-gills specimen-player specimen-plain specimen-side-1 specimen-side-2 specimen-side-3 specimen-side-4" node gallery.mjs showcase
           node audit-world.mjs
           node sun.mjs
           node endurance.mjs
-          git worktree add --detach "$RUNNER_TEMP/base" 17c0024
+          git worktree add --detach "$RUNNER_TEMP/base" 7320274
           ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
-          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm" node gallery.mjs before "$RUNNER_TEMP/base"
+          SHOTS="still photo-terrain photo-cap photo-gem photo-station photo-0 contact flight arena retryAudit photo-surface photo-plain photo-vista photo-pad photo-canopy photo-swarm grove-0 grove-1 grove-2" node gallery.mjs before "$RUNNER_TEMP/base"
           python3 -m pip install Pillow
           python3 - <<'PY'
           from PIL import Image
@@ -48,6 +49,12 @@ jobs:
               out.paste(a)
               out.paste(b,(a.width,0))
               out.save(dest/old.name)
+          sheets=Path("release/showcase")
+          out=Image.new("RGB",(1920,1620))
+          for i,key in enumerate(["side","top","gills","player","plain","side-4"]):
+              frame=Image.open(sheets/("specimen-"+key+".png")).convert("RGB")
+              out.paste(frame.resize((960,540),Image.Resampling.LANCZOS),(960*(i%2),540*(i//2)))
+          out.save(sheets/"plates.jpg",quality=95)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

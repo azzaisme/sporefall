@@ -557,3 +557,24 @@ test("each live relay saves four seconds on the bypass and the lift accounts for
     4,
   );
 });
+
+import { fruitGeometry, forms } from "./fruit.ts";
+test("five continuous canopies retain real membrane geometry at arm’s length", () => {
+  const widths=new Set()
+  for(let i=0;i<forms.length;i++){
+    const mesh=fruitGeometry(i,0)
+    assert.ok(mesh.count>=64&&mesh.rings>=16)
+    assert.ok(mesh.gills>=100&&mesh.gills<=160)
+    assert.ok(mesh.p.every(Number.isFinite))
+    assert.ok(mesh.index.every(k=>k>=0&&k<mesh.p.length/3))
+    assert.ok(mesh.uv.filter((v,j)=>j%2===0&&v===-6).length>mesh.gills*40)
+    widths.add(Math.round(Math.max(...mesh.p.filter((v,j)=>j%3===0))*10000))
+    for(let j=0;j<mesh.n.length;j+=3){
+      const length=Math.hypot(mesh.n[j],mesh.n[j+1],mesh.n[j+2])
+      assert.ok(Math.abs(length-1)<.002,"degenerate normal at "+j)
+    }
+    const mid=fruitGeometry(i,1),far=fruitGeometry(i,2)
+    assert.ok(mesh.index.length>mid.index.length&&mid.index.length>far.index.length)
+  }
+  assert.equal(widths.size,5)
+})

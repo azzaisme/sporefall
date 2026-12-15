@@ -1,8 +1,12 @@
-# SPOREFALL · 0.31.1
+# SPOREFALL · 0.32.0
 
 [Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
+
+## Living canopies
+
+All nine worlds use the new curved caps, pleated gills and fluted stalks. To inspect the five variants, follow the [PlayCanvas showcase instructions](VISUAL-OVERHAUL.md). The QA camera is only available in development builds.
 
 ## Last Light transmissions and patrols
 

@@ -1,3 +1,22 @@
+# SPOREFALL 0.32 · Fruiting bodies
+
+The 0.32 replacement supersedes the original phase 3 mushrooms described below. All profiles are original procedural artwork. No external models, textures or new dependencies are used. The primary reference is 02_target_surface.png.
+
+## Showcase and production geometry
+
+With the development server running, set BASE to its URL. Run the following command from a second terminal.
+
+```sh
+SHOTS="specimen-side specimen-top specimen-gills specimen-player specimen-plain specimen-side-1 specimen-side-2 specimen-side-3 specimen-side-4" node gallery.mjs showcase
+```
+
+The showcase uses the live PlayCanvas camera, material, post stack and first-person model. The first inspection exposed a cropped crown, uniform spacing and stray HUD labels. The second added raised veil remnants, deepened the folds, staggered intercalary gills, changed the profile framing and excluded world markers. Compare specimen-plain with specimen-gills to see the same mesh with bloom disabled. The gills are visible without it. The concept still has more dangling filaments, translucent tissue and irregular clustered growth. The shader approximates transmission and preserves opaque depth.
+
+- fruit.ts builds five continuous root-to-crown profiles. Each close mesh has 80 angular samples, 52 rows including the stem, 128 curved lamellae with 14 longitudinal intervals and five points across each blade, and 84 small veil remnants. Wrapped indices, differentiated normals and a closed rolled margin keep the silhouette smooth. vectors.ts shares the simulation's existing vector helpers.
+- grove.ts keeps authored transforms, preserves the generation stream, bakes simplified silhouettes into the existing shadow map, culls occluded and off-camera colonies and draws up to 15 instanced groups per detailed world. It refills buffers only on membership changes. Medium-distance meshes have 56 blades. Distant clusters retain rib shading. The finest mesh is used on large plants inside 1.18, 1.75, 2.45 and 3.2 times the plant height from the centre on Low through Ultra, with hysteresis.
+- art.ts shades the rolled lip, skin, recessed underside, amber gills and fibrous stalk independently. Springcaps and spore carriers retain their gameplay colours. sunlight.ts filters shaft edges across the cone, masks the composite by scene depth and preserves the local eclipse rim. Live fungi no longer inherit the rock blackout.
+- The 0.32 review compares against 0.31.1. Open pairs/grove-0.png and pairs/grove-1.png for aligned backlit views, then pairs/photo-surface.png and pairs/photo-plain.png for the approach. The older 0.31 comparison below uses the original 0.30 baseline. See before/frames.json and after/frames.json for hardware-independent command counts and software rendering times.
+
 # SPOREFALL 0.31 · Surface and orbit
 
 ## Release notes

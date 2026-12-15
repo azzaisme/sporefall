@@ -31,16 +31,20 @@ try {
   const ready = () => p.locator("main.off").waitFor({ state: "attached" });
   await click("Begin descent");
   await ready();
-  assert.equal((await qa("frontier")).tier,0)
-  for(const chapter of [1,2,3]){
-    const count=(await qa("resources")).entities
-    await qa("scene-"+chapter)
-    await p.locator("main.opening").waitFor({state:"attached"})
-    if(chapter===2)await p.mouse.click(500,300)
-    else await p.keyboard.press("Space")
-    await ready()
-    assert.equal((await qa("resources")).entities,count)
+  assert.equal((await qa("frontier")).tier, 0);
+  for (const chapter of [1, 2, 3]) {
+    const count = (await qa("resources")).entities;
+    await qa("scene-" + chapter);
+    await p.locator("main.opening").waitFor({ state: "attached" });
+    if (chapter === 2) await p.mouse.click(500, 300);
+    else await p.keyboard.press("Space");
+    await ready();
+    assert.equal((await qa("resources")).entities, count);
   }
-  console.log("Two patrols, healing fan, wave, return links, bounty, scene skip and entity cleanup passed")
-  assert.deepEqual(errors,[])
-}finally{await b.close()}
+  console.log(
+    "Two patrols, healing fan, wave, return links, bounty, scene skip and entity cleanup passed",
+  );
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

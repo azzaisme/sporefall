@@ -1,21 +1,11 @@
+import {fruitGeometry} from "./fruit"
 import { sunDirection, sunLayer, installSunLayer } from "./sunlight";
 import { shoulder, heights, sizes, exposed } from "./armour.ts";
 import { segments, mineralColors } from "./fracture.ts";
 import * as pc from "playcanvas";
 import { random } from "./rules.ts";
-export const V = pc.Vec3,
-  v = (x = 0, y = 0, z = 0) => new V(x, y, z),
-  up = v(0, 1),
-  X = v(1),
-  Z = v(0, 0, 1),
-  tau = Math.PI * 2;
-export type Vec = pc.Vec3;
-export const add = (a: Vec, b: Vec, k = 1) => a.clone().addScaled(b, k),
-  sub = (a: Vec, b: Vec) => a.clone().sub(b),
-  mul = (a: Vec, k: number) => a.clone().mulScalar(k),
-  unit = (a: Vec) => a.clone().normalize(),
-  cross = (a: Vec, b: Vec) => v().cross(a, b),
-  rotation = (a: Vec) => new pc.Quat().setFromDirections(up, a);
+import {V,v,up,X,Z,tau,add,sub,mul,unit,cross,rotation,type Vec} from "./vectors.ts"
+export * from "./vectors.ts"
 export const cyan = 0x45fff1,
   pink = 0xff357d,
   gold = 0xffb449,
@@ -149,7 +139,7 @@ export function init(a: pc.Application) {
  float kind=floor(surface.x+.5);
  bool alloy=kind==3.;
  bool ground=kind==8.;bool rock=kind==1.||ground;
- bool organic=kind==2.||kind==9.||kind==18.||kind==19.;
+ bool organic=kind==-7.||kind==-6.||kind==2.||kind==9.||kind==18.||kind==19.;
  float scale=alloy?1.25:.14;
  vec3 coord=p-(bakedCenter.w>.5?bakedCenter.xyz:planet);
  #ifdef DISTANT
@@ -269,6 +259,13 @@ ${Array.from(
  lightPool+=vec3(1.16,.214,.061)*bounce;
  #endif
  float rough=rock?.68:organic?.34+.32*tex.r:.55;
+ float fiber=surface.y;
+ if(kind==-7.){
+   float fibril=sin(atan(local.z,local.x)*43.+4.*sin(local.y*8.)+tex.r*6.);
+   float stalk=step(0.,fiber)*(1.-step(1.1,fiber));
+   N=normalize(N+(dust-vec3(.5))*.095+stalk*.09*fibril*vec3(n.z,.02,-n.x));
+   rough=clamp(.31+.24*tex.r+.08*dust.r+stalk*(.1+.075*fibril),.28,.73);
+ }
  float metal=0.,wear=0.;
  if(alloy){
  vec3 bevel=abs(normalize(n));
@@ -320,6 +317,31 @@ ${Array.from(
  if(alloy)tone+=vec3(.22,.29,.46)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.44;
  vec3 lit=c.rgb*(1.53+.19*beat)*(.71+tex.r*.51)+rim*.038;
  vec3 result=mix(tone*contact,lit,c.a);
+ if(kind==-7.){
+   float mottling=texture2D(faults,local.xz*.76+local.y*.17).a;
+   float spores=smoothstep(.68,.89,tex.r+.11*dust.r);
+   if(fiber>1.2){
+     float lip=smoothstep(2.,3.,fiber);
+     float wrap=.5-.5*dot(N,light);
+     result=result*(.61+.51*mottling+.34*tex.r)+vec3(.14,.003,.029)*spores;
+     result+=vec3(.24,.032,.084)*rim+vec3(.55,.17,.21)*gloss;
+     result+=lip*vec3(.72,.036,.056)*(.37+.59*wrap+.16*tex.r);
+   }else if(fiber<0.){
+     float a=atan(local.z,local.x);
+     float striation=pow(max(0.,cos(40.*a+length(local.xz)*7.)),2.);
+     result=vec3(.12,.008,.012)*(.46+.59*tex.r)+vec3(.6,.112,.008)*striation*smoothstep(1.,2.,-fiber);
+   }else{
+     float thread=pow(max(fiber,0.),3.)*smoothstep(.31,.69,tex.r);
+     result=result*(.68+.63*tex.r)+vec3(.235,.024,.062)*rim;
+     result+=vec3(.51,.034,.008)*thread*(.5+.5*sin(local.y*10.+local.z*4.));
+   }
+ }
+ if(kind==-6.){
+   float back=.5-.5*dot(N,light);
+   float edge=pow(clamp(fiber,0.,1.),2.);
+   vec3 amber=c.rgb*vec3(1.58,.76,.5)*(.66+.58*tex.r);
+   result=amber*(.086+edge*(1.03+.34*back+.07*beat))+vec3(.22,.037,.003)*edge*rim+vec3(.38,.26,.053)*smoothstep(.78,.99,edge)*pow(c.g,2.);
+ }
  if(kind==9.){
   float folds=smoothstep(.29,.81,tex.r+.07*tex.g);
   float skin=texture2D(faults,local.xz*.83+local.y*.29).a;
@@ -392,10 +414,10 @@ ${Array.from(
  // Compress reflected light and purple haze on backlit silhouettes.
  // Keep close equipment, terrain and emissive gameplay cues readable.
  #ifndef CREATURE
- if(kind==1. || kind==2.){
+ if(kind==1.&&dist<55.){
    float alignment=dot(-eye,solarDir);
-   float eclipse=smoothstep(.976,.995,alignment)*smoothstep(1.5,4.,dist);
-   result=mix(result,vec3(.0018,.0012,.0027)+min(result,vec3(1.))*.003,eclipse);
+   float eclipse=smoothstep(.981,.995,alignment)*smoothstep(5.,14.,dist);
+   result=mix(result,vec3(.0018,.0012,.0027)+min(result,vec3(1.))*.003,eclipse*(1.-smoothstep(29.,55.,dist)));
  }
  #endif
  gl_FragColor=vec4(result,1./(1.+dist*.15));
@@ -813,194 +835,28 @@ export function cluster(mesh:pc.Mesh,parent:pc.Entity,matrices:number[],bounds:p
  e.once("destroy",()=>vb.destroy())
  return mi
 }
-export function mushroom(
-  g: Shape,
-  o: Vec,
-  u: Vec,
-  h: number,
-  col: number,
-  detail = false,
-) {
-  const x = unit(cross(u, Math.abs(u.x) > 0.9 ? Z : X)),
-    z = cross(u, x);
-  const form=Math.abs(Math.floor(h*79+o.x*7+o.z*9))%5
-  const twist=form*1.257
-  if (detail) {
-    const old = g.kind;
-    g.kind = 2;
-    const at = (a: number, y: number, r: number) =>
-      add(
-        add(
-          add(o, u, y * h),
-          x,
-          h * (r * Math.cos(a) + (0.055+.012*form) * Math.sin(y * 6 + 0.1)),
-        ),
-        z,
-        h * (r * Math.sin(a) + y * 0.085),
-      );
-    g.sweep(
-      [-0.08, 0.05, 0.22, 0.43, 0.62, 0.76, 0.91].map((y) => at(0, y, 0)),
-      [0.121, 0.096, 0.061, 0.048, 0.052, 0.069, 0.13].map((r) => r * h),
-      [0x351130, 0x591844, 0x722456, 0x92235c, 0xa3325c, 0xda3a53],
-      0.06,
-      16,
-      0.11,
-    );
-    g.kind = 9;
-    let m = 36;
-    for (let j = 0; j < m; j++) {
-      let a = (tau * j) / m,
-        b = (tau * (j + 1)) / m;
-      function point(t: number, k: number) {
-        let radius =
-          [0.058, 0.22, 0.36, 0.415, 0.43, 0.395, 0.32, 0.18, 0.002][k] *
-          (1+.052*Math.sin(5*t+twist)+.041*Math.cos(8*t)+.016*Math.sin(13*t))*(.96+.026*form);
-        let y =
-          [0.73, 0.845, 0.887, 0.865, 0.89, 0.953, 1.02, 1.057+.017*form, 1.069+.019*form][k] +
-          radius *
-            (0.047 * Math.sin(t * 7) +
-              0.177 * Math.sin(t + twist) +
-              0.083 * Math.cos(t * 3+twist)+.018*Math.sin(t*16));
-        return add(
-          add(add(at(0, 1, 0), u, (y - 1) * h), x, Math.cos(t) * radius * h),
-          z,
-          Math.sin(t) * radius * h,
-        );
-      }
-      function normal(t: number, k: number) {
-        const f = [2.26, 1.92, 1.5, 0.89, 0.23, -0.61, -1, -1.28, -1.55][k];
-        return add(
-          mul(u, -Math.sin(f)),
-          add(mul(x, Math.cos(t)), z, Math.sin(t)),
-          Math.cos(f),
-        );
-      }
-      for (let k = 0; k < 8; k++) {
-        let A = point(a, k),
-          B = point(b, k),
-          C = point(b, k + 1),
-          D = point(a, k + 1),
-          na = normal(a, k),
-          nb = normal(b, k),
-          nc = normal(b, k + 1),
-          nd = normal(a, k + 1);
-        let color = [
-            0xcf270c,
-            0x922012,
-            0x891029,
-            0xff4681,
-            col,
-            col,
-            col,
-            0x89276b,
-          ][k],
-          emissive = [.84,.64,.48,.31,.035,.018,.012,.008][k];
-        g.tri(A, B, C, na, color, emissive, 1, [na, nb, nc]);
-        g.tri(A, D, C, na, color, emissive, 1, [na, nd, nc]);
-      }
-      let positions = [
-        at(a - 0.33, 0.68, 0.056),
-        add(point(a,1),u,-.022*h),
-        add(point(a,2),u,-.015*h),
-        point(a, 3),
-      ];
-      g.sweep(
-        positions,
-        [.003, 0.009, 0.006, 0.001].map((r) => r * h),
-        j % 2 ? [0xda2b21, 0xfe5811, 0xfa711b] : [0xff4512, 0xffb123, 0xff7322],
-        0.95,
-        4,
-      );
-      const crest=add(positions[1],u,-.019*h)
-      g.tri(positions[0],crest,positions[1],x,0xcf4419,.77)
-      g.tri(positions[1],positions[2],crest,x,0xee6912,.84)
-      if(j%2===0)g.sweep([positions[1],add(point((a+b)*.5,2),u,-.013*h),point((a+b)*.5,3)],[.009*h,.006*h,.001*h],[0xff7122,0xff9438],.91,4)
-      if((j+form)%7===0){
-        const end=add(point(a,3),u,-h*(.036+.02*(j%4)))
-        g.tube(point(a,3),end,h*.003,h*.001,0xf66396,.31,4)
-        g.orb(end,h*.006,h*.01,0xff9b84,.68,5)
-      }
-      if (j % 5 === 0) {
-        let t = a + 0.42;
-        g.sweep(
-          [
-            at(a, 0.035, 0.33),
-            at(a, 0.09, 0.122),
-            at(t, 0.23, 0.051),
-            at(t + 0.23, 0.46, 0.046),
-            at(a, 0.63, 0.052),
-            point(a, 1),
-          ],
-          [0.001, 0.032, 0.017, 0.012, 0.009, 0.002].map((r) => r * h),
-          [0x8a215b, 0xcb246c, 0x9f2d58, 0xe33c4b, 0xff623a],
-          0.21,
-          5,
-        );
-        g.orb(point(a, 6), h * 0.022, h * 0.015, 0xff99a4, 0.63, 6);
-      }
-      if (j % 9 == 1)
-        g.sweep(
-          [
-            point(a, 2),
-            at(a, 0.73, 0.26),
-            at(a + 0.3, 0.54, 0.195),
-            at(a + 0.62, 0.45, 0.24),
-          ],
-          [0.009 * h, 0.008 * h, 0.004 * h, 0.001 * h],
-          [0xff6c27, 0xf53b5b, 0xfb56b4],
-          0.66,
-          5,
-        );
-    }
-    g.kind = old;
-    return;
-  }
-  let p = add(add(o, u, h), x, h * 0.077),
-    q = add(p, u, -h * 0.16),
-    mid = add(add(o, u, h * 0.45), x, -h * 0.05);
-  g.tube(add(o, u, -0.19), mid, h * 0.107, h * 0.054, 0x60204e, 0, 7)
-    .tube(mid, q, h * 0.054, h * 0.088, 0xbb3766, 0.16)
-    .tube(q, p, h * 0.079, h * 0.35, 0x992231, 0.45, 12);
-  let m = h>2.2?14:10;
-  function rim(i: number, r: number, y: number) {
-    let a = (tau * i) / m,
-      R = r * h * (1 + 0.085 * Math.cos(5 * a+twist) + 0.04 * Math.sin(3 * a));
-    return add(
-      add(add(p, x, Math.sin(a) * R), z, Math.cos(a) * R),
-      u,
-      h * (y + 0.026 * Math.sin(4 * a) + 0.063 * Math.cos(a+twist)),
-    );
-  }
-  for (let i = 0; i < m; i++) {
-    let a = rim(i, 0.42, -0.047),
-      b = rim(i + 1, 0.42, -0.047),
-      c = rim(i, 0.34, 0.065),
-      d = rim(i + 1, 0.34, 0.065),
-      e = add(p, u, (.1+.02*(form%3)) * h);
-    g.tri(a, b, c, u, col, 0.31, 0.86 + 0.13 * Math.sin(i));
-    g.tri(b, d, c, u, col, 0.22);
-    g.tri(c, d, e, u, col, 0.21);
-    g.tri(a, b, q, mul(u, -1), i % 2 ? 0xe75516 : 0xb1431c, 0.71);
-    if (h>2.2 && i%2===0) {
-      let k = rim(i, 0.24, -0.104);
-      g.tube(a, k, 0.009 * h, 0.014 * h, 0xff8d16, 0.97, 4).tube(
-        k,
-        q,
-        0.014 * h,
-        0.011 * h,
-        0xffd34a,
-        1,
-        4,
-      );
-      g.tube(a, b, 0.011 * h, 0.011 * h, 0xff4f98, 0.7, 4);
-      if (i % 3 == 0) {
-        let t = rim(i, 0.053, -0.38);
-        g.tube(k, t, h * 0.023, 0.008 * h, 0xf74959, 0.55, 4);
-      }
-      if (i % 4 == 0)
-        g.orb(rim(i, 0.28, 0.099), 0.026 * h, 0.019 * h, 0xff9c81, 0.88, 5);
-    }
-  }
+export function fruitMaterial(){return scatter}
+// Small integrated parts on springcaps and living actors use the same profile
+// as the free-standing colonies. Preserve existing gameplay cue colours.
+const attached=new Map<number,ReturnType<typeof fruitGeometry>>()
+export function mushroom(g:Shape,o:Vec,u:Vec,h:number,col:number,actor=false){
+ const remote=!actor&&h>1,form=actor?2:remote?Math.floor(h*13)%5:0
+ const key=form*2+Number(remote)
+ if(!attached.has(key))attached.set(key,fruitGeometry(form,remote?3:1))
+ const mesh=attached.get(key)!,rot=rotation(u)
+ const pos:Vec[]=[],norm:Vec[]=[]
+ for(let j=0;j<mesh.p.length;j+=3){
+   const read=(a:number[])=>rot.transformVector(v(a[j],a[j+1],a[j+2]))
+   pos.push(add(o,read(mesh.p),h));norm.push(read(mesh.n))
+ }
+ const previous=g.kind
+ for(let j=0;j<mesh.index.length;j+=3){
+   const a=mesh.index[j],b=mesh.index[j+1],d=mesh.index[j+2]
+   const blade=mesh.uv[a*2]===-6,cap=mesh.uv[a*2+1]>1
+   g.kind=cap||blade?9:2
+   g.tri(pos[a],pos[b],pos[d],norm[a],blade?0xff8517:cap?col:0x63193e,blade?.8:cap?.11:.035,1,[norm[a],norm[b],norm[d]],true)
+ }
+ g.kind=previous
 }
 // Build the same ridged shell at its shoulder and around the debris pivot.
 function carapace(g: Shape, i: number, slot: number, o: Vec) {

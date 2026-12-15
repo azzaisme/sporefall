@@ -335,6 +335,8 @@ function link() {
   if (drive.link()) activate();
   else playCue("chain", 0.55, 0, 1 + (drive.chain - 1) * 0.12);
 }
+import {fruitMesh} from "./fruit"
+let specimen:pc.Entity|undefined, specimenView="",sampleForm=0
 import {Transmission} from "./transmission"
 let transmission:Transmission|undefined
 let shotTime:number|undefined
@@ -4582,7 +4584,18 @@ function render(dt: number) {
       ? 0.1
       : Math.sin(elapsed * (1.5 + tier * 0.7)) * 0.56 + tier * 0.18,
   );
-  if (intro) {
+  if(import.meta.env.DEV&&specimen){
+    const fp=specimenView==="player"
+    const front=specimenView==="side"
+    const top=specimenView==="top"
+    const pos=specimen.getPosition()
+    cam.setPosition(add(pos,top?v(.6,10.55,2.3):fp?v(.62,1.63,.84):front?v(.24,2.16,8.43):v(1.04,.62,3.96)))
+    cam.lookAt(add(pos,top?v(0,4.71,0):fp?v(.12,3.6,-.28):front?v(0,2.45,0):v(0,3.34,0)),up)
+    cam.camera!.fov=top?48:fp?82:front?43:52
+    hud.innerHTML=""
+    models.forEach((m,i)=>m.enabled=fp&&i===gun)
+    if(fp){models[gun].setLocalPosition(.294,-.259,-.439);models[gun].setLocalEulerAngles(0,10,0)}
+  }else if (intro) {
     filmOpening();
   } else if (cinema) {
     ending += dt;
@@ -4718,7 +4731,7 @@ function render(dt: number) {
     opt["Reduced motion"],
   );
   const center = cam.getPosition();
-  for (const world of worlds) world.show(center,opt.Quality);
+  for (const world of worlds) world.show(center,opt.Quality,cam);
   const lights = w.items
     .filter(
       (a) =>
@@ -4762,7 +4775,7 @@ function render(dt: number) {
     intro && filmTime < 4 ? worlds[6].c : w.c,
     opt.Quality,tier,
   );
-  if (state == "play") draw();
+  if (state == "play" && !specimen) draw();
 }
 const captureMode =
   import.meta.env.DEV &&
@@ -5111,6 +5124,33 @@ if (import.meta.env.DEV && location.search == "?qa") {
       if(cmd==="resources")return {entities:root.find(()=>true).length,memory:{...(app.stats as unknown as {vram:Record<string,number>}).vram}}
       if(cmd.startsWith("preset:")){opt.Quality=Number(cmd.slice(7));apply();return}
       if(cmd==="advance"){for(let j=0;j<30;j++)step();return}
+      if(cmd.startsWith("specimen-")){
+        app.timeScale=0
+        const [,name,form]=cmd.split("-")
+        specimenView=name;sampleForm=Number(form||0)
+        root.enabled=false
+        specimen?.destroy()
+        specimen=entity(fruitMesh(app.graphicsDevice,sampleForm),app.root)
+        specimen.setPosition(0,132,0);specimen.setLocalScale(4.5,4.5,4.5)
+        const rock=new Shape()
+        rock.kind=1;rock.boulder(v(0,-.082,0),.34,.106,0x40304b,1.52)
+        entity(rock.mesh(),specimen)
+        opt.Bloom=name!=="plain"
+        opt["Sun shafts"]=false
+        app.renderNextFrame=true;return
+      }
+      if(cmd.startsWith("grove-")){
+        app.timeScale=0;reset()
+        w=worlds[0];land()
+        const trunks=w.list("trunk").slice(7).filter(o=>o.stemHeight>3)
+        trunks.sort((a,b)=>Math.abs(a.n.dot(sunDirection)-.48)-Math.abs(b.n.dot(sunDirection)-.48))
+        const tree=trunks[Number(cmd.slice(6))]
+        const side=unit(cross(tree.n,sunDirection))
+        n=unit(add(add(tree.n,unit(flat(sunDirection,tree.n)),-6.8/w.r),side,1.5/w.r))
+        forward=unit(flat(sunDirection,n));pitch=Math.asin(n.dot(sunDirection))+.06
+        view()
+        app.renderNextFrame=true;return
+      }
       if(cmd.startsWith("photo-")){
         app.timeScale=0
         const viewName=cmd.slice(6)

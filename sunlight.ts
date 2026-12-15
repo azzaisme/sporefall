@@ -18,7 +18,9 @@ const scatter = (steps: number) => `
 varying vec2 vUv0;
 uniform sampler2D sunMask;
 uniform vec2 sunUV;
-uniform float sunR, sunAspect, sunStrength;
+uniform float sunR;
+uniform float sunAspect;
+uniform float sunStrength;
 uniform vec3 sunTint;
 // Diffraction at the boundary of a still-visible piece of the photosphere.
 // Only the small neighbourhood of the sun needs these silhouette samples.
@@ -52,11 +54,16 @@ void main(){
  vec2 offset=vUv0-sunUV;
  float radius=length(offset*vec2(sunAspect,1.))/sunR;
  vec2 spoke=offset/max(radius,.001);
+ vec2 tangent=vec2(-spoke.y/sunAspect,spoke.x*sunAspect);
  float opening=0., shadow=0.;
  for(int i=0;i<12;i++){
    float f=(float(i)+.5)/12.;
-   opening+=1.-texture2D(sunMask,sunUV+spoke*min(radius,.12+.48*f)).r;
-   shadow+=texture2D(sunMask,sunUV+spoke*min(radius,.86+1.63*f)).r;
+   // Integrate across a widening penumbra instead of extruding a pixel
+   // of the silhouette all the way to the opposite screen edge.
+   float angle=(fract(float(i)*.618034+.17)-.5)*mix(.06,.31,smoothstep(.45,3.8,radius));
+   vec2 dir=spoke+tangent*angle;
+   opening+=1.-texture2D(sunMask,sunUV+dir*min(radius,.12+.48*f)).r;
+   shadow+=texture2D(sunMask,sunUV+dir*min(radius,.86+1.63*f)).r;
  }
  // The remaining crescent stands out as the solar centre is covered.
  // Average across the disc to avoid a brightness pop at first contact.
@@ -67,23 +74,34 @@ void main(){
    eclipse+=texture2D(sunMask,sunUV+tap*sunR*.41).r;
  }
  eclipse=smoothstep(.23,.78,eclipse/12.);
- float path=pow(opening/12.,1.45)*exp(-shadow*.67);
- float shaft=path*smoothstep(.26,.79,radius)*exp(-.39*radius)*(.57+2.45*eclipse);
+ float path=pow(opening/12.,1.45)*exp(-shadow*.53);
+ float shaft=path*smoothstep(.26,.79,radius)*exp(-.44*radius)*(.45+1.73*eclipse)*(1.-smoothstep(2.3,5.1,radius));
  float visible=1.-texture2D(sunMask,vUv0).r;
  float glow=pow(light*(64./float(STEPS))/12.,1.4);
- vec3 rays=sunTint*visible*(glow*(.19+.19*path)*smoothstep(.32,.77,radius)+1.62*shaft*smoothstep(.32,.6,radius));
+ vec3 rays=sunTint*visible*(glow*(.14+.13*path)*smoothstep(.32,.77,radius)+1.62*shaft*smoothstep(.32,.6,radius));
  gl_FragColor=vec4((rays+leak*sqrt(sunTint)*1.8)*sunStrength,1.);
 }`;
 const composite = `
 varying vec2 vUv0;
-uniform sampler2D sunRays, solarScene;
+uniform sampler2D sunRays;
+uniform sampler2D solarScene;
+uniform vec2 sunUV;
+uniform float sunR;
 uniform float sunAspect;
 void main(){
  float radial=length((vUv0-.5)*vec2(sunAspect,1.))*2.;
  float held=mix(.45,1.,smoothstep(.25,1.1,radial));
- // Scene alpha stores inverse depth. Keep shafts behind nearby gear.
- float nearField=smoothstep(.45,.83,texture2D(solarScene,vUv0).a);
- gl_FragColor=vec4(texture2D(sunRays,vUv0).rgb*held*(1.-nearField),1.);
+ // Sky has zero inverse depth. Reject all geometry, including planets
+ // omitted from the mask, and soften shaft edges across the light cone.
+ float sky=1.-smoothstep(.001,.012,texture2D(solarScene,vUv0).a);
+ vec2 rel=(vUv0-sunUV)*vec2(sunAspect,1.);
+ vec2 crossRay=vec2(-rel.y/sunAspect,rel.x)*.022*smoothstep(.5,2.,length(rel)/sunR);
+ vec3 light=texture2D(sunRays,vUv0).rgb*.4;
+ light+=.24*(texture2D(sunRays,vUv0-crossRay).rgb+texture2D(sunRays,vUv0+crossRay).rgb);
+ light+=.06*(texture2D(sunRays,vUv0-2.*crossRay).rgb+texture2D(sunRays,vUv0+2.*crossRay).rgb);
+ // Permit edge diffraction only within the photosphere.
+ float rim=1.-smoothstep(.39,.58,length(rel)/sunR);
+ gl_FragColor=vec4(light*held*max(sky,rim),1.);
 }`;
 
 export function projectSun(view: pc.Entity, aspect: number) {

@@ -9,8 +9,12 @@ if(base){
  const path=base+"/main.ts"
  const src=readFileSync(path,"utf8")
  const current=readFileSync("main.ts","utf8")
- const photo=current.slice(current.indexOf('      if(cmd.startsWith("photo-")'),current.indexOf('      if (cmd == "still")'))
- if(!src.includes('if(cmd.startsWith("photo-")'))writeFileSync(path,src.replace('      if (cmd == "still")',()=>photo+'      if (cmd == "still")'))
+ const marker='      if(cmd.startsWith("photo-")'
+ const still='      if (cmd == "still")'
+ const start='      if(cmd.startsWith("grove-")'
+ const insert=src.includes(marker)?marker:still
+ const photo=current.slice(current.indexOf(start),current.indexOf(insert))
+ if(!src.includes(start))writeFileSync(path,src.replace(insert,()=>photo+insert))
  server=await createServer({root:base,cacheDir:base+"/.cache",server:{host:'127.0.0.1',port:5193,strictPort:true}})
  await server.listen()
  process.env.BASE="http://127.0.0.1:5193"

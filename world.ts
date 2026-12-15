@@ -1,3 +1,4 @@
+import {Grove} from "./grove"
 import {shadowAtlas} from "./strata"
 import { canopy } from "./canopy.ts";
 import { behindPlanet } from "./visibility.ts";
@@ -150,8 +151,9 @@ export class Item {
 export class World {
   private batches: pc.MeshInstance[] = [];
   private shelves:pc.MeshInstance[]=[]
+  private grove=new Grove()
   private transitioning=false
-  show(camera: Vec,quality=2) {
+  show(camera: Vec,quality:number,view:pc.Entity) {
     const distance=camera.distance(this.c)
     const coverage=Math.min(1,Math.max(0,(distance-58)/18))
     const overlap=coverage>0&&coverage<1
@@ -166,6 +168,7 @@ export class World {
     this.root.enabled=coverage<1
     this.far.enabled=coverage>0
     if(!this.root.enabled)return
+    this.grove.show(camera,quality,this.c,this.r,view.forward,view.right,view.up,view.camera!.fov,view.camera!.aspectRatio)
     for(const shelf of this.shelves){
       const b=shelf.aabb
       shelf.visible=b.center.distance(camera)<[4,8,13,18][quality]+b.halfExtents.length()+(shelf.visible?.8:0)&&!behindPlanet(camera,this.c,this.r-.72,b.center,b.halfExtents)
@@ -429,7 +432,7 @@ export class World {
       footprint(n, 0.18 * h);
       const base = this.point(n);
       canopy(shade, base.x - this.c.x, base.z - this.c.z, h);
-      mushroom(g, base, n, h, caps[id], true);
+      this.grove.plant(base,n,h,id);
       let trunk = new Item(this, "trunk", n);
       trunk.stemHeight = h;
       trunk.rad = 0.09 * h;
@@ -709,27 +712,7 @@ export class World {
     for (let j = 0; j < 48; j++) {
       let n = j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
         h = 1 + rand() * 3.9;
-      if (j % 3 == 0) {
-        low
-          .tube(
-            this.point(n, -0.5),
-            this.point(n, h),
-            0.32,
-            0.19,
-            0xbc4855,
-            0.4,
-            4,
-          )
-          .tube(
-            this.point(n, h),
-            this.point(n, h + 0.62),
-            h * 0.44,
-            0.22,
-            caps[id],
-            0.72,
-            6,
-          );
-      }
+      if (j%3===0) mushroom(low,this.point(n),n,Math.max(1.01,h),0xaa155e)
       if (h > 2.7) {
         let trunk = new Item(this, "trunk", n);
         trunk.stemHeight = h;
@@ -738,7 +721,7 @@ export class World {
       }
       for (let k = 0; k < 3; k++) {
         let q = unit(add(n, sphere(), k * 0.067));
-        mushroom(g, this.point(q), q, h / (1 + k * 0.64), caps[id]);
+        this.grove.plant(this.point(q),q,h/(1+k*.64),id);
       }
     }
     for (let j = 0; j < 110; j++) {
@@ -874,7 +857,8 @@ export class World {
     this.restartRandom = rand.checkpoint();
     this.rng = rand;
     this.far = entity(low.mesh(), parent, "distant");
-    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,g.chunks.values())
+    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),this.grove.shadow()])
+    this.grove.bind(this.root,atlas,this.c)
     this.root.once("destroy",()=>atlas.destroy())
     const shadow = contactMap(shade);
     this.root.once("destroy", () => shadow.destroy());
