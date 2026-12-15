@@ -52,3 +52,29 @@ unzip -t release/sporefall-itch.zip
 ```
 
 The default seed is VANTA-07 at 65 degrees vertical FOV on High, automatic scaling disabled. photo-0 uses the live starting transform. photo-surface places the player on the normal through (0, radius, 3.4) with pitch −0.345 radians, advances seven seconds and keeps actual messages. photo-plain repeats the pose without the screen effects. The contact fixture mines the first ore, aims at the first approaching enemy and fires. Flight flies the first link for 94 simulation steps. Arena lands on the first heart world. The swarm fixture is a deliberate stress setup using existing enemies. It is excluded from normal gameplay.
+
+## Last Light and the outer routes
+
+The follow-up gameplay pass adds three short, skippable in-engine scenes in transmission.ts. They share the existing first, second and third Pip recordings. The text in the bottom bar is a transcript from the crew. There is no new crew voice track. The scene pauses the encounter clock. Space, Enter, click or Skip returns to play. The Story scenes preference skips the visual cutaway while preserving Pip's report.
+
+The original seven positions and heart order choices are intact. rules.ts adds two optional routes. world.ts builds salt spires and vents, with their own cover and canopy. art.ts and main.ts extend two existing armour rigs with new silhouettes, timing, abilities and patrol bounties. No extra heart is required. Contractor and Extinction gain more pressure after the first harvest. Surveyor keeps its original mandatory waves. Run `node frontier.mjs` against the dev server to test return flights, both patrols, healing, spread, shockwave, payout, skip and cleanup. The capture harness suppresses automatic cutaways for unattended route tests. Use scene-1 through scene-3 for posed frames.
+
+## Measurements and evidence
+
+[Visual comparison and soak](https://github.com/azzaisme/sporefall/actions/runs/49434988328) uses the exact game source in 5545a06. Download sporefall-review and open pairs. Left is the original and right is the revision. The individual frames and samples live in before and after. The optional worlds, patrols and three scenes have no corresponding old frames. Their captures live in after. These are Chromium WebGL 2 renders with SwiftShader. For a hardware measurement use the in-game benchmark on a physical GPU.
+
+The following interim measurements compare [original](https://github.com/azzaisme/sporefall/actions/runs/49431078462) with the [seven-world rendering pass](https://github.com/azzaisme/sporefall/actions/runs/49432841896) before adding the two destinations. The latter job captured all the revised frames and then failed while printing preview images to the log. The replacement workflow writes comparisons to disk. The independent 601 s soak passed 292 samples and the viewport checks through 2560 × 1440. Local testing of the expanded game passed typecheck, 33 unit tests, nine-world collision and retry audit, frontier test, production packaging and ZIP integrity.
+
+| High, 1440 × 810 internal | Median ms before → revised | Draw calls | Approx. submitted triangles |
+| --- | --- | --- | --- |
+| Start | 1391 → 4936 | 87 → 110 | 288k → 630k |
+| Combat | 997 → 4364 | 91 → 115 | 301k → 641k |
+| Flight | 572 → 1199 | 18 → 18 | 50k → 103k |
+| Heart | 1241 → 5093 | 91 → 109 | 264k → 506k |
+| Peak | 1626 → 5864 | 110 → 132 | 377k → 637k |
+
+Four timed frames per state after warmup, including a GPU fence. The CPU renderer is much slower with the layered materials and dense meshes. These samples measure cost and command volume, with too few frames for stable percentiles. They cannot predict hardware FPS. The browser tests cover Chromium. Physical Arc, mobile GPU, Firefox and Safari performance remain unverified.
+
+## Art review
+
+Subjective scores out of four, using photo-surface, photo-plain, photo-terrain, photo-gem, contact and flight. Geology 3, ground contact 3, mushroom anatomy 3, crystal optics 2, lighting and shadows 3, orbital depth 3, network 3, industrial detail 3, combat readability 3, composition and HUD 3. The clearest differences from the target are the uniform density of the crystal interiors and the cleaner, more angular tool panels. Crystal interiors sample a warped material field and reflection, so terrain cannot literally be seen through them. The depth-writing approach keeps fracture boundaries readable. Exact ray refraction, moving per-limb shadows and the illustrated target's microdetail remain outside this build.

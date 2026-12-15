@@ -57,6 +57,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$BASE/" -o /dev/null
           export CHROME="$(node -p "require('@playwright/test').chromium.executablePath()")"
           node audit-world.mjs
+          node frontier.mjs
           node score.mjs
           FAST=1 node wildlife.mjs
           node crown.mjs
