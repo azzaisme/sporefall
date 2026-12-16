@@ -53,8 +53,18 @@ try {
   await p.goto(url);
   await click("Start contract");
   console.log("Menu", Date.now() - start);
+  await p.evaluate(()=>{
+    window.loadSteps=[];
+    new MutationObserver(()=>{
+      const bar=document.querySelector("main.descent progress");
+      if(bar && window.loadSteps.at(-1)!==bar.value)window.loadSteps.push(bar.value);
+    }).observe(document.querySelector("main"),{childList:true,subtree:true,attributes:true,attributeFilter:["value"]});
+  });
   await click("Begin descent");
   await p.locator("main.opening").waitFor({ state: "attached" });
+  const steps=await p.evaluate(()=>window.loadSteps);
+  console.log("Descent progress",steps);
+  assert.deepEqual(steps,Array.from({length:13},(_,i)=>i));
   await p.keyboard.press("Space");
   await p.locator("main.off").waitFor({ state: "attached" });
   await p.waitForTimeout(1000);
@@ -116,6 +126,9 @@ try {
   await p.locator("main.confirm button").first().click();
   await p.locator("#hud .obj:not(.tutorial)").waitFor();
   await shot("retry");
+  const all=await Promise.all(bodies);
+  verify(all);
+  console.log("Verified",all.length,"responses through retry");
   assert.deepEqual(errors, []);
   console.log("Production first play, shot, reload, skip and retry passed");
 } finally {

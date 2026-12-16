@@ -110,6 +110,47 @@ try {
     await p.reload();
     await p.getByRole("button", { name: "Settings" }).click();
     assert(!(await p.getByLabel("Bloom").isChecked()));
+    await p.setViewportSize({width:640,height:360});
+    const snap = name=>p.screenshot({path:dir+"/"+(touch?"touch-":"desktop-")+name+".jpg",quality:90});
+    await p.locator(".settings-scroll").waitFor();
+    await snap("options");
+    const motion=p.getByLabel("Reduced motion",{exact:true});
+    await motion.check();
+    for (const name of ["Bob","Shake"]) {
+      const input = p.getByLabel(new RegExp("^"+name,"i"));
+      assert(await input.isDisabled());
+      assert(!await input.isChecked());
+    }
+    await p.getByLabel("Bob",{exact:true}).scrollIntoViewIfNeeded();
+    await snap("motion");
+    await motion.uncheck();
+    await p.locator("main.settings .grid").evaluate(e=>e.scrollTo(0,0));
+    await p.locator(".settings-scroll").click();
+    await p.waitForFunction(()=>document.querySelector(".settings .grid").scrollTop>0);
+    if(!touch){
+      await p.getByText("Keyboard controls",{exact:true}).click();
+      const button=p.getByText("Back to settings",{exact:true});
+      assert(await button.evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));
+      await snap("bindings");
+      await button.click();
+    }
+    await p.getByText("Done",{exact:true}).click();
+    await p.getByText("How to play",{exact:true}).click();
+    const content = p.locator("main.help section");
+    assert.match(await content.locator("p").nth(1).innerText(),touch?/Hold Mine/:/Hold RMB/);
+    const back=p.getByRole("button",{name:"Back",exact:true});
+    const visible=()=>back.evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0 && r.bottom<=innerHeight && document.elementFromPoint(r.x+10,r.y+10)===b;
+    });
+    assert(await visible());
+    await snap("guide");
+    await content.evaluate(s=>s.scrollTo(0,s.scrollHeight));
+    assert(await visible());
+    assert(await content.locator(".region strong").evaluateAll(rows=>rows.length===3 && rows.every(r=>getComputedStyle(r).display==="block")));
+    await snap("regions");
+    await back.click();
+    await p.locator("main.title").waitFor();
     await p.close();
   }
   assert.deepEqual(errors, []);

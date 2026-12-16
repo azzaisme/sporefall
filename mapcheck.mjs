@@ -11,6 +11,7 @@ try {
   p.setDefaultTimeout(90000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e)));
+  await p.addInitScript(()=>localStorage.setItem("sporefall-prefs",JSON.stringify({Quality:0})));
   await p.goto((process.env.BASE || "http://localhost:5182") + "/?qa#capture");
   await p.getByText("Start contract").click();
   await p.getByText("Begin descent").click();
@@ -27,6 +28,8 @@ try {
     await p.setViewportSize({ width, height });
     await p.getByText("Belt map").waitFor();
     await p.screenshot({ path: "release/access/map" + height + ".jpg" });
+    assert.equal(await p.locator(".here .pin").textContent(),"You are here");
+    assert.equal(await p.locator(".orbital .prime .pin").textContent(),"Target");
     const bounds = await p
       .locator("div.map button")
       .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().toJSON()));

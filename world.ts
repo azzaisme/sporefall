@@ -759,7 +759,13 @@ export class World {
     for (let j = 0; j < 48; j++) {
       let n = zone ? spot(1.65) : j == 0 ? local(-7, -6) : j == 1 ? local(8, -4) : spot(1.3),
         h = 1 + rand() * 3.9;
-      if (j%3===0&&!zone) mushroom(low,this.point(n),n,Math.max(1.01,h),0xaa155e)
+      // Only the tall primaries have movement blockers. Keep walk-through
+      // growth below the standing eye, including the tallest cap profile.
+      const canopyHeight = (k:number) => {
+        const size = h / (1 + k * .64);
+        return k === 0 && h > 2.7 ? h : 1.22 * Math.tanh(size / 1.22);
+      };
+      if (j%3===0&&!zone) mushroom(low,this.point(n),n,canopyHeight(0),0xaa155e)
       if (h > 2.7) {
         let trunk = new Item(this, "trunk", n);
         trunk.stemHeight = h;
@@ -772,7 +778,7 @@ export class World {
       }
       for (let k = 0; k < 3; k++) {
         let q = unit(add(n, sphere(), k * 0.067));
-        if(!zone || h<=2.7)this.grove.plant(this.point(q),q,h/(1+k*.64),id);
+        if(!zone || h<=2.7)this.grove.plant(this.point(q),q,canopyHeight(k),id);
       }
     }
     for (let j = 0; j < 110; j++) {
@@ -958,8 +964,21 @@ export class World {
   }
 }
 export function universe(seed: string, root: pc.Entity,quality=1) {
-  let worlds = belt(seed).map((d, i) => new World(i, d, seed, root,quality>=2?2048:1024)),
-    g = new Shape(v(), 140);
+  const steps = buildBelt(seed, root, quality);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// Gameplay yields between worlds to let the browser paint and process input.
+// Fixed-step replays drain the same generator synchronously.
+export function* buildBelt(seed: string, root: pc.Entity, quality: number) {
+  const worlds: World[] = [];
+  for (const [id, data] of belt(seed).entries()) {
+    worlds.push(new World(id, data, seed, root, quality >= 2 ? 2048 : 1024));
+    yield worlds.length;
+  }
+  const g = new Shape(v(), 140);
   for (let w of worlds)
     for (let i of w.links)
       if (i > w.id) {

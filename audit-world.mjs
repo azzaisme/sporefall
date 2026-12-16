@@ -1,3 +1,4 @@
+import {inspectGeometry} from "./audit-geometry.mjs";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 const helper = process.argv.includes("--opengame")
@@ -10,6 +11,8 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage({ viewport: { width: 840, height: 540 } });
   const errors = [];
+  // Keep the geometry walk independent of the machine's default preset.
+  await p.addInitScript(()=>localStorage.setItem("sporefall-prefs",JSON.stringify({Quality:0})));
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto((process.env.BASE || "http://localhost:5182") + "/?qa#capture", {
     timeout: 90000,
@@ -18,6 +21,11 @@ try {
   if(seed!=="VANTA-07")await p.evaluate(k=>window.qa("auditSeed:"+k),seed)
   const worlds = await p.evaluate(() => window.qa("sceneAudit"));
   assert.equal(worlds.length, 12);
+  const geometry=await p.evaluate(inspectGeometry);
+  console.log("Mesh inspection",geometry);
+  assert.deepEqual(geometry.issues,[]);
+  assert.equal(geometry.counts.missing,0);
+  assert.equal(geometry.counts.unblockedTall,0);
   console.log(
     "Retry times (ms)",
     await p.evaluate(() => window.qa("retryAudit")),

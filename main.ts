@@ -122,7 +122,7 @@ import {
   tau,
   type Vec,
 } from "./art";
-import { cachedMesh, make, universe, Item, World } from "./world";
+import { cachedMesh, make, universe, buildBelt, Item, World } from "./world";
 import { Optics } from "./sky";
 import {
   impact,
@@ -378,7 +378,7 @@ let specimen:pc.Entity|undefined, specimenView="",sampleForm=0
 import {Transmission} from "./transmission"
 let transmission:Transmission|undefined
 let shotTime:number|undefined
-function reset() {
+function reset(prepared?: { root: pc.Entity, worlds: World[] }) {
   tricks.clear(); evolved.clear(); encore=0;
   lighting=undefined;litWorld=undefined;
   transmission?.destroy();transmission=undefined;shotTime=undefined
@@ -392,6 +392,8 @@ function reset() {
   cleanCuts = 0;
   hitLog = new DamageLog();
   clearGuide();
+  lessonDestination = undefined;
+  pendingMineLine = false;
   jobs = salvage(seed);
   lift = null;
   calibrated = 0;
@@ -413,12 +415,12 @@ function reset() {
   gates = [];
   rings = 0;
   if (!root || builtSeed !== seed) {
-    root?.destroy();
-    root = new pc.Entity();
-    app.root.addChild(root);
+    if (!prepared) root?.destroy();
+    root = prepared?.root ?? new pc.Entity();
+    if (!prepared) app.root.addChild(root);
     optics.planet = planetFor(seed);
     planetLight(optics.planet.direction, optics.planet.tint);
-    worlds = universe(seed, root,opt.Quality);
+    worlds = prepared?.worlds ?? universe(seed, root,opt.Quality);
     optics.sunlight.worlds = worlds;
     builtSeed = seed;
   } else {
@@ -521,6 +523,9 @@ function drop(o: Item, m: number, heal = false, origin=o.pos) {
     const angle=j*tau/count+o.n.x*52+elapsed*12
     const dir=add(mul(axis,Math.cos(angle)),side,Math.sin(angle))
     const slow=opt["Reduced motion"]
+    // A dash has already crossed the cluster even if its fragments land
+    // out of reach. Keep the normal ballistic arc, bounce and pickup delay.
+    if (!heal && o.t === "ore" && struck.has(o) && dashing > 0) a.inReach = true;
     a.last.copy(o.pos)
     a.pos=add(origin,dir,.055)
     a.vel=add(mul(dir,slow?.75:1.65+.55*Math.sin(angle*3)),o.n,slow?2:4.45+.82*Math.cos(angle))
@@ -791,7 +796,11 @@ function damage(
     damage(boss, Math.round(boss.max * 0.13), false, undefined, true);
   } else if (o.t == "ore") {
     mined++;
-    if (mined === 1 && !slide) pip(dashing > 0 ? "dash" : "mine");
+    if (mined === 1 && !slide) {
+      if (dashing > 0) pip("dash");
+      else if (w.id === 0) pendingMineLine = true;
+      else pip("mine");
+    }
     link();
     w.alarm += [6, 9, 14][o.i];
 
@@ -823,6 +832,10 @@ function damage(
     if (!o.script || !w.paid.has(o.slot)) {
       link();
       if (o.opening && ++bounty === 2) {
+        if (pendingMineLine) {
+          pip("mine");
+          pendingMineLine = false;
+        }
         earn(30);
         say(currentLesson() === "launch" ? "First clearance   +30 M" :
           "First clearance   +30 M   /   Visit the supply station", 3);
@@ -1078,8 +1091,9 @@ function drawCast(o:Item){
   ctx.restore();
 }
 function drawPowers(){
+  const foes = rifts.length ? w.list("enemy").map(o=>o.pos) : [];
   for(const field of rifts) {
-    if(clearLine(eye,field.center))drawRift(ctx,field,eye,aim,right,project,opt["Reduced motion"],opt.Flashes);
+    if(clearLine(eye,field.center))drawRift(ctx,field,eye,aim,right,project,opt["Reduced motion"],opt.Flashes,foes);
   }
   for(const a of w.items){
     if(a.hp<=0||a.t!=="enemy"||a.age<1)continue;
@@ -2412,6 +2426,8 @@ type TrailState = TrailTarget & {
   nextUpdate: number;
 };
 let guidePath: TrailState | undefined;
+let lessonDestination: "terminal" | "pad" | undefined;
+let pendingMineLine = false;
 function clearGuide() {
   guidePath?.arrows?.destroy();
   guidePath = undefined;
@@ -2459,6 +2475,12 @@ function routeTargets() {
     else offer("enemy", "Defender");
     return options;
   }
+  if (currentLesson() === "fight") {
+    const targets = w.list("enemy").filter(o=>o.opening)
+      .sort((a,b)=>a.pos.distance(eye)-b.pos.distance(eye));
+    for (const item of targets) options.push({item,name:"Skitter"});
+    if (options.length) return options;
+  }
   if (userWaypoint) offer("pad", launchName());
   if (w.heart && !w.done) {
     if (w.list("tendril").length) offer("tendril", "Tendril");
@@ -2502,18 +2524,19 @@ function scanRoute() {
   chartRoute(options[(index + 1) % options.length], elapsed + 9);
   playCue("ring", 0.45, 0, 1.1 + index * 0.09);
 }
-// A player-selected scan or map waypoint always takes priority.
+// Map waypoints persist. Scans override a lesson until the next objective.
 function guideLesson() {
-  if (guidePath && !guidePath.tutorial) return;
   const step = currentLesson();
   const goal = userWaypoint ? undefined :
     step === "upgrade" && money >= 30 ? "terminal" :
     step === "launch" ? "pad" : undefined;
+  const changed = goal !== lessonDestination;
+  lessonDestination = goal;
   if (!goal) {
     if (guidePath?.tutorial) clearGuide();
     return;
   }
-  if (guidePath?.item.t === goal) return;
+  if (!changed && guidePath && (!guidePath.tutorial || guidePath.item.t === goal)) return;
   const item = w.list(goal)[0];
   if (item) chartRoute({ item, name: goal === "pad" ? "Launch" : "Upgrade", tutorial: true }, Infinity);
 }
@@ -2538,7 +2561,7 @@ function trackRoute() {
   )
     chartRoute(path, path.expires);
 }
-function drawRoute() {
+function drawRoute(compact: boolean) {
   const path = guidePath;
   if (!path) return;
   let nearest = 0,
@@ -2559,10 +2582,11 @@ function drawRoute() {
   const dist = Math.round(n.distance(path.item.n) * w.r);
   ctx.save();
   ctx.globalAlpha = Math.min(1, (path.expires - elapsed) * 3);
-  const title = path.name.toUpperCase() + "   " + dist + " M";
+  const title = (compact && path.item.t !== "enemy" ? "" : path.name.toUpperCase() + "   ") + dist + " M";
   ctx.font = "bold 13px Space Grotesk";
   const width = ctx.measureText(title).width + 51;
-  ctx.translate(fx.width / 2, fx.height * 0.32);
+  ctx.translate(compact ? fx.width - width / 2 - 16 : fx.width / 2,
+    compact ? Math.max(105, fx.height * (touch ? .42 : .33)) : fx.height * .32);
   ctx.fillStyle = "#041326eb";
   ctx.strokeStyle = "#86ffed";
   ctx.lineWidth = 1;
@@ -2834,7 +2858,7 @@ window.addEventListener("pointerdown",()=>{
   keyboardMenu=false
   if(state!=="play"&&state!=="opening")gamepad.reset()
 },true)
-const menuControls="button:enabled,input:enabled,select:enabled"
+const menuControls="button:enabled:not([hidden]),input:enabled,select:enabled"
 function screen(id: string, title: string, body: () => string, wide = false) {
   clear();
   if (id !== "results") radioTick(0, false);
@@ -2851,8 +2875,15 @@ function screen(id: string, title: string, body: () => string, wide = false) {
     (title ? "<h2>" + title + "</h2>" : "") +
     body() +
     "</section>";
+  if (id === "help") {
+    const section = menu.querySelector("section")!;
+    const nav = section.querySelector(".guide-nav")!;
+    section.insertBefore(nav, section.firstChild);
+    section.tabIndex = 0;
+  }
   menu.setAttribute("aria-label", title || "SPOREFALL");
-  if (keyboardMenu && id !== "map") {
+  if (keyboardMenu && id === "help") menu.querySelector("section")!.focus();
+  else if (keyboardMenu && id !== "map") {
     menu.querySelector<HTMLElement>(id === "brief" ? "button.prime" : menuControls)?.focus();
   }
   menu.querySelectorAll("button").forEach(
@@ -2882,6 +2913,7 @@ function btn(
 function title() {
   tricks.clear();
   starting = false;
+  document.body.classList.remove("acquiring");
   document.body.classList.add("orbit");
   const receiver=$(".receiver");
   if(!receiver.querySelector("svg"))receiver.querySelector(".signal")!.outerHTML=waveform;
@@ -3016,16 +3048,50 @@ function denied() {
     "Enable mouse capture and click Resume. If embedded, allow pointer lock.",
   );
 }
+const nextPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+async function prepareDescent() {
+  if (root && builtSeed === seed) return reset();
+  root?.destroy();
+  builtSeed = "";
+  const pending = new pc.Entity();
+  app.root.addChild(pending);
+  const steps = buildBelt(seed, pending, opt.Quality);
+  const bar = menu.querySelector("progress")!;
+  const label = menu.querySelector("output")!;
+  let applied = false;
+  try {
+    for (;;) {
+      if (state !== "descent") return;
+      if (document.hidden || (!touch && !gamepad.active() && document.pointerLockElement !== canvas)) {
+        state = "lock";
+        denied();
+        return;
+      }
+      const step = steps.next();
+      if (step.done) {
+        reset({root: pending, worlds: step.value});
+        applied = true;
+        return;
+      }
+      bar.value = step.value;
+      label.textContent = step.value === names.length ? "Linking launch pads…" :
+        "Mapped " + names[step.value - 1] + "  ·  " + step.value + " / " + names.length;
+      await nextPaint();
+    }
+  } finally {
+    if (!applied) pending.destroy();
+  }
+}
 function play() {
   if (starting) {
-    // Resolve capture before any synchronous world construction. Give the
+    // Resolve capture before world construction. Give the
     // browser a paint opportunity with the descent notice still visible.
     state = "descent";
     menu.className = "descent";
     menu.innerHTML =
-      '<section role="status"><header>LAST LIGHT &nbsp; / &nbsp; 07</header><h2>Descending to Safehaven</h2><div></div></section>';
+      '<section role="status"><header>LAST LIGHT &nbsp; / &nbsp; 07</header><h2>Descending to Safehaven</h2><progress aria-label="Worlds mapped" max="' + names.length + '" value="0"></progress><output>Charting the belt…</output></section>';
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
+      requestAnimationFrame(async () => {
         if (state !== "descent") return;
         if (
           (!touch && !gamepad.active() && document.pointerLockElement !== canvas) ||
@@ -3036,16 +3102,23 @@ function play() {
           return;
         }
         try {
-          reset();
+          await prepareDescent();
+          if (state !== "descent") return;
           starting = false;
           paused = true;
+          // Keep the orbital art underneath the canvas through shader
+          // compilation. A slow first frame should never reveal a blank sky.
+          document.body.classList.add("acquiring");
           document.body.classList.remove("orbit");
+          app.once("postrender",()=>requestAnimationFrame(()=>
+            document.body.classList.remove("acquiring")
+          ));
           if (teaching) setTutorial("learning");
           else if (guideStatus !== "complete") setTutorial("skipped");
           save("played", 1);
           const retry = runs++ > 0;
           pip(retry ? "retry" : "intro");
-          if (!retry && !captureMode) beginOpening();
+          if (!retry && !captureMode && opt["Story scenes"]) beginOpening();
           else enterPlay();
         } catch (e) {
           console.error(e);
@@ -3382,6 +3455,42 @@ function settings() {
       }) + "</nav>",
     true,
   );
+  const options = menu.querySelector<HTMLElement>(".grid")!;
+  const more = document.createElement("button");
+  more.className = "settings-scroll";
+  menu.querySelector("h2")!.append(more);
+  const scrollCue = () => {
+    more.hidden = options.scrollHeight <= options.clientHeight + 1;
+    const end = options.scrollTop + options.clientHeight >= options.scrollHeight - 2;
+    more.textContent = end ? "↑ Back to top" : "↓ More settings";
+    more.onclick = () => options.scrollTo(0, end ? 0 : options.scrollTop + options.clientHeight * .8);
+  };
+  const syncMotion = () => {
+    const reduced = opt["Reduced motion"];
+    const labels = options.querySelectorAll("label");
+    for (const name of ["Shake", "Bob"] as const) {
+      const row = labels[Object.keys(opt).indexOf(name)];
+      const input = row.querySelector("input")!;
+      input.disabled = reduced;
+      input.checked = !reduced && opt[name];
+      row.classList.toggle("suppressed", reduced);
+      const reason = row.querySelector("small");
+      if (reduced && !reason) {
+        const note = document.createElement("small");
+        note.textContent = "Off while motion is reduced";
+        note.id = "motion-" + name;
+        input.setAttribute("aria-describedby",note.id);
+        input.setAttribute("aria-label",name);
+        row.insertBefore(note, input);
+      } else if (!reduced) {
+        input.removeAttribute("aria-describedby");
+        reason?.remove();
+      }
+    }
+  };
+  syncMotion();
+  options.onscroll = scrollCue;
+  scrollCue();
   menu
     .querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")
     .forEach(
@@ -3396,6 +3505,7 @@ function settings() {
                   ? e.checked
                   : +e.value,
           });
+          if (k === "Reduced motion") syncMotion();
           if (e.nextElementSibling) e.nextElementSibling.textContent = e.value;
           apply();
         }),
@@ -3432,7 +3542,7 @@ function bestiary() {
         .join("") +
       "<p><strong>Choirmouth</strong> · Watch the mint pipes. Interrupt the call to stop a heal and a spread of spores.</p><p><strong>Bellback</strong> · The amber bells send a ring along the ground. Jump it or dash in during the windup.</p>"+
       "<p><strong>Rootcaller</strong> · Leave the orange circle or interrupt its call. <strong>Veilkeeper</strong> · Break either shoulder to cut the cyan ward protecting its pack.</p>" +
-      btn("Field guide", help, true),
+      '<nav class="guide-nav">' + btn("Field guide", help, true) + "</nav>",
     true,
   );
 }
@@ -3441,15 +3551,19 @@ function help() {
     "help",
     "Field guide",
     () =>
-      (touch
+      "<p><strong>Your contract</strong> · Harvest three hearts and reach Last Light. Start by breaking a blue crystal on Safehaven.</p>" +
+      (gamepad.active() ? "<p><strong>Left stick</strong> move · Right stick aim · Hold LT to mine · RT fire · RB use · View map</p>" :
+        touch ? "<p><strong>Drag</strong> to move and aim · Hold Mine on blue · Fire at enemies · Use to interact</p>" :
+        keyText("<p><strong>WASD</strong> move · Mouse aim · Hold RMB to mine · LMB fire · E use · Tab map</p>")) +
+      (touch && !gamepad.active()
         ? "<p>Drag on the left to move. Push farther to sprint. Drag on the right or slide your finger on Fire or Mine to aim. Use two fingers to move and aim together.</p><p>Hold Mine and tap Fire when the white mark crosses gold. Press Swap to cycle owned equipment. Find a floating diamond on each world. At a station, open Oddities to buy tools and Tune to fit parts or buy a signature upgrade. Tap Reload again in the cyan band for a fast refill.</p><p>Dash into enemies or incoming spores. Slide on the ground or slam in the air. Jump during a slide to vault. Tap Route for guidance or Map for a waypoint.</p><p>Tap Use near stations and launch pads. Destroy both tendrils at each heart. Tap Use to begin, then hold Use after the waves to harvest. Collect all three hearts and board at Last Light.</p>"
-        : "<p>Controller · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the sticks to sprint or scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>" + keyText(
-            "<p><strong>WASD</strong> move · Mouse aim · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p>Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p>Hold <strong>RMB</strong> on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade. Oddities sells experimental gear. Cycle F to find the floating part on each world. Tune fits one reusable part and one signature upgrade per weapon.</p><p><strong>LMB</strong> fire · R reload · 1–5 equipment · 6–0 Oddities (tap again for the paired tool) · Wheel cycles owned gear · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p>Press <strong>E</strong> at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
-          )) +
-      "<p><strong>Outer belt</strong> · Defeat the local pack to draw out its guardian. Break either gold crown during a warning to cancel it. If both survive to half health, they guard the next cast. Each victory earns 90 M and a bonus for this run.</p>"+realms.map(a=>"<p><b>"+a.name+" · "+a.boss+"</b> · "+a.description+" Reward · "+a.perk+"</p>").join("")+
+        : keyText(
+            "<p><strong>Movement</strong> · Shift sprint · Space jump · Q dash through ore or enemies · F shows a route for nine seconds. Tap F again to cycle destinations.</p><p>Tap C to slide through crystals. Jump during a slide or dash to vault. Tap C in the air to slam enemies within 4.5 m. Tap Space as you land to rebound.</p><p><strong>Combat</strong> · Dash into an incoming spore to send it back and refresh your dash. Red arrows warn of attacks from behind. Dash into a cyan Q warning to interrupt an attack, recover up to 12 shield and refresh your dash. Tap R again in the cyan reload zone for an instant refill.</p><p>Chain three breaks or kills within 7 seconds of each other. Overdrive grants six seconds of rapid fire, free ammo and faster mining. Breaks and kills refresh your dash while powered.</p><p><strong>Mining</strong> · Hold RMB on crystals within 9 m. Tap LMB once as the white mark enters gold to split the crystal instantly, gain 4 extra Mycelite and restore up to 8 shield. The burst strips armour and staggers nearby enemies in sight within 6 m. Bosses and enemies mid-charge or mid-leap resist it. A miss leaves the beam running. Approach the shards to collect Mycelite. Press E by a cyan supply station to upgrade. Oddities sells experimental gear. Cycle F to find the floating part on each world. Tune fits one reusable part and one signature upgrade per weapon.</p><p><strong>Equipment</strong> · R reload · 1–5 equipment · 6–0 Oddities (tap again for the paired tool) · Wheel cycles owned gear · G gravity grenade · Tab map · Esc or "+keyName(bindings.KeyP)+" pause · "+keyName(bindings.KeyH)+" toggle HUD</p><p><strong>Travel</strong> · Press E at a gold springcap to travel. Follow the pink links from a heart and shoot both tendrils. Check the map to choose which power to earn first. Start the harvest with E, clear the waves and hold E at the core. Each heart clears a piece of the signal. At Last Light, inspect the winch. Cutting the roots kills the colony. Bypassing them takes longer. Each relay job saves four seconds on the bypass. Complete both to avoid the extra wave. Defend the lift and hold E at the beacon to board.</p>",
+          ) + "<p><strong>Controller</strong> · Left stick moves, right stick aims. A jumps, B slides, X reloads and Y swaps. LT mines, RT fires, LB dashes and RB interacts. Click the left stick to sprint or the right to scan. View opens the map. Start pauses. D-pad down hides the HUD.</p>") +
+      "<p><strong>Outer belt</strong> · Defeat the local pack to draw out its guardian. Break either gold crown during a warning to cancel it. If both survive to half health, they guard the next cast. Each victory earns 90 M and a bonus for this run.</p>"+realms.map(a=>"<p class='region'><strong>"+a.name+" · "+a.boss+"</strong>"+a.description+" <em>Reward · "+a.perk+"</em></p>").join("")+
       "<p><strong>Gravity grenades</strong> · "+keyText("G")+" casts a rift. It pulls enemies in, eats incoming spores and collapses. Carry two. One returns every 16 seconds. Thorn Choir blooms on three quick hits. Rift Loom opens smaller wells.</p>" +
-      btn("Wildlife and weaknesses", bestiary) +
-      btn("Back", back, true),
+      '<nav class="guide-nav">' + btn("Wildlife and weaknesses", bestiary) +
+      btn("Back", back, true) + "</nav>",
     true,
   );
 }
@@ -3618,7 +3732,8 @@ function map() {
       const [x,y]=chart[i];
       return `<div style="left:${x/10}%;top:${y/5}%" class="orbital ${w===a?"here":a.visited?"visited":""}">`+
         btn(destinationArt(i,w===a,a.done||a.cleared)+
-          '<span class="planet-label">'+names[i]+'</span><small>'+ (w===a?"Current world · ":a.visited?"Visited · ":"")+role(i)+'</small>',()=>{
+          '<span class="planet-label">'+names[i]+'</span>'+
+          (a===w || i===destination ? '<span class="pin">'+(a===w?"You are here":"Target")+'</span>' : "")+'<small>' + (w===a?"Current world · ":a.visited?"Visited · ":"")+role(i)+'</small>',()=>{
           destination=i;
           userWaypoint=w.id!==i;
           clearGuide();
@@ -3776,7 +3891,7 @@ window.onkeydown = (e) => {
   let k = e.code;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   keyboardMenu=true
-  if (e.repeat) {
+  if (e.repeat && !(state === "help" && ["ArrowUp","ArrowDown"].includes(k))) {
     if(state==="play" && (k==="Tab"||k==="Space"||k.startsWith("Arrow")))e.preventDefault()
     return
   }
@@ -3789,6 +3904,13 @@ window.onkeydown = (e) => {
       e.preventDefault();
       endOpening();
     }
+    return;
+  }
+  if (state === "help" && ["ArrowUp","ArrowDown","PageUp","PageDown"].includes(k)) {
+    const section = menu.querySelector("section")!;
+    const amount = k.startsWith("Page") ? section.clientHeight * .7 : 56;
+    section.scrollBy(0, k.endsWith("Up") ? -amount : amount);
+    e.preventDefault();
     return;
   }
   if (state === "controls") {
@@ -4026,6 +4148,11 @@ const gamepad=controller({
       return
     }
     const sign=action==="up"||action==="left"?-1:1
+    if (state === "help" && (action === "up" || action === "down")) {
+      const section = menu.querySelector("section")!;
+      section.scrollBy(0, sign * section.clientHeight * .55);
+      return;
+    }
     if(i>=0&&(action==="left"||action==="right")){
       if(current instanceof HTMLInputElement){
         if(current.type==="checkbox")current.checked=sign===1
@@ -4105,6 +4232,7 @@ function marker(a: Item, s: string, c: string) {
     y = q.y;
   if (
     d.dot(aim) < 0 ||
+    (a.t === "pad" && hud.classList.contains("engaged")) ||
     x < 85 ||
     x > fx.width - 85 ||
     y < 90 ||
@@ -4113,8 +4241,17 @@ function marker(a: Item, s: string, c: string) {
     let left = d.dot(right) < 0;
     x = left ? 100 : fx.width - 100;
     y = fx.height * (a.t == "pad" ? 0.54 : a.t === "enemy" ? 0.34 : 0.4);
+    if (a.t==="pad" && hud.classList.contains("engaged")) {
+      y = Math.max(106, fx.height * (touch ? .42 : .33));
+      x = left ? 72 : fx.width - 72;
+      if (d.dot(aim)>0) s = "↑ " + s;
+    }
     s = left ? "‹ " + s : s + " ›";
   }
+  // Keep a projected marker clear of the active route strip.
+  if (guidePath && !hud.classList.contains("engaged") &&
+      Math.abs(x-fx.width*.5)<200 && Math.abs(y-fx.height*.32)<32)
+    x = x < fx.width*.5 ? 98 : fx.width-98;
   const text = s.toUpperCase() + "   " + dist + " M";
   ctx.save();
   ctx.translate(x, y);
@@ -4184,6 +4321,10 @@ function prompt() {
   )
     return "Q into a spore to return it";
   if (lesson === "crystal" || (lesson === "upgrade" && money < 30)) {
+    if (!mine && w.items.some(o=>o.t==="loot" && o.hp>0 && !o.inReach && !o.magnet && o.pos.distance(eye)<13))
+      return "Move near the blue shards to collect";
+    if (lesson==="crystal" && w.items.some(o=>o.deposit && o.hp>0 && !o.deposit.health[0]))
+      return "Hold RMB on the remaining shards";
     if (mine) return "Stay on blue · Tap LMB in gold";
     return touch && !gamepad.active() ? "Hold Mine on blue" : "WASD move · Hold RMB to mine";
   }
@@ -4194,7 +4335,8 @@ function prompt() {
   }
   if (lesson && guidePath?.tutorial)
     return lesson === "upgrade" ? "Follow the trail to the station" : "Follow the trail to the launch pad";
-  if (guidePath && !mine && battle < 0) return "F   /   Cycle route";
+  if (guidePath && !mine && battle < 0 && !w.items.some(o=>o.t==="enemy"&&o.hp>0&&o.pos.distance(eye)<8))
+    return "F   /   Cycle route";
   if (!mined && !w.id && !w.list("enemy").length)
     return touch
       ? mine
@@ -4424,7 +4566,8 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
   if (!flight) {
-    drawRoute();
+    const close = w.items.some(o=>o.t==="enemy" && o.hp>0 && o.pos.distance(eye)<8);
+    hud.classList.toggle("engaged",close);
     drawPowers();
   }
   if(!flight)drawDust(ctx,eye,aim,project)
@@ -4445,6 +4588,9 @@ function draw() {
           "italic 800 " + Math.round(21 + f * 8) + "px Barlow Condensed";
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#230b1e";
+        if (guidePath && !hud.classList.contains("engaged") &&
+            Math.abs(x0+26-W*.5)<146 && Math.abs(y0-28-H*.32)<34)
+          x0 = W*.5 + (x0+26<W*.5 ? -1 : 1)*153 - 26;
         ctx.strokeText(a.s, x0 + 26, y0 - 28);
         ctx.fillStyle = a.c;
         ctx.fillText(a.s, x0 + 26, y0 - 28);
@@ -4534,7 +4680,20 @@ function draw() {
       let q = project(add(a.pos, a.n, a.rad + 0.35));
       if (a.wind > 0 || a.stun > 0) {
         q.y = Math.max(q.y, H * 0.27);
-        q.x = clamp(q.x, 97, W - 97);
+        // Radio and touch controls are DOM overlays above the canvas.
+        // Reserve their columns for critical cues, even in rotated layouts.
+        const withRadio = !!hud.querySelector(".radio");
+        const left = withRadio && q.y > H*.31 ? W*(touch ? .27 : .33)+63 : 97;
+        const right = hud.classList.contains("engaged") && q.y < H*.53 ? W-169 : W-97;
+        const cue = clamp(q.x, Math.min(left,W*.49), Math.max(right,W*.51));
+        if (Math.abs(q.x-cue)>24 && q.x>0 && q.x<W) {
+          ctx.strokeStyle = "#c9ffff80";
+          ctx.beginPath();
+          ctx.moveTo(q.x,q.y+13);
+          ctx.lineTo(cue,q.y+3);
+          ctx.stroke();
+        }
+        q.x = cue;
       }
       ctx.fillStyle = "#250b26";
       ctx.fillRect(q.x - 21, q.y, 42, 4);
@@ -4577,12 +4736,12 @@ function draw() {
     }
     if (a && (battle < 0 || ready() || battle === 3))
       marker(a, a.t == "heart" ? " Core" : "Beacon", "#ffa3c0");
-    if (
-      battle < 0 &&
-      !w.items.some(
-        (o) => o.t === "enemy" && o.hp > 0 && o.pos.distance(eye) < 6,
-      )
-    ) {
+    const danger = w.items.some(o=>o.t==="enemy" && o.hp>0 && o.pos.distance(eye)<6);
+    if (danger && !w.id && !guidePath && !flight && currentLesson() !== "fight") {
+      const pad = w.list("pad")[0];
+      if (pad) marker(pad,"Launch","#ffd081");
+    }
+    if (battle < 0 && !danger && currentLesson() !== "fight") {
       marker(w.list("pad")[0], "Launch", "#ffd081");
       const find=w.list("part")[0];
       if(find&&opt.Hints&&sub(find.pos,eye).dot(aim)>2&&clearLine(eye,find.pos))
@@ -4633,7 +4792,8 @@ function draw() {
       let value = (obj.bloomTime>0?("✦".repeat(obj.bloomCount)+"  "):"") + Math.ceil(obj.hp) + " / " + obj.max;
       if(shard>=0&&obj.deposit){
         const remaining=Math.ceil(obj.deposit.health[shard])
-        value=(shard?"Shard ":"Core ")+remaining+"  ·  "+value
+        value=(shard?"Shard ":"Core ")+remaining+"/"+obj.deposit.maximum[shard]+
+          "   ·   Cluster "+Math.ceil(obj.hp)+"/"+obj.max
       }
       ctx.save();
       ctx.font = "500 13px Space Grotesk";
@@ -4645,7 +4805,7 @@ function draw() {
               ? "Mine "
               : keyText("RMB   Mine ")
             : "Move closer  •  "
-          : "") + t;
+          : "") + (ore && shard>=0 ? "" : t);
       if (
         ore &&
         mine &&
@@ -4688,7 +4848,7 @@ function draw() {
         ctx.textAlign = "left";
       }
       const width = ctx.measureText(caption + "     " + value).width + 26;
-      const labelScale = Math.min(touch && W < 660 ? .78 : 1, W*.4/width);
+      const labelScale = Math.min(touch && W < 660 ? .84 : 1, W*(ore ? .48 : .4)/width);
       ctx.translate(
         x - (width * labelScale) / 2,
         y + Math.max(58, H * (enemy ? 0.17 : 0.103)),
@@ -4828,6 +4988,11 @@ function draw() {
       "%;background:" +
       c +
       '"></div></div>';
+  // Composite navigation after floating damage. Nearby attacks still get
+  // centre stage, with the bearing parked under the resource counter.
+  if (!flight) drawRoute(hud.classList.contains("engaged"));
+  const incoming = w.items.reduce((sum,o)=>sum+
+    (o.hp>0 && o.t==="loot" && (o.inReach || o.magnet) ? o.i : 0),0);
   const gem =
     '<svg viewBox="0 0 32 32"><path d="M16 1L28 10V23L16 31L4 23V10Z" fill="#0cc4ea" stroke="white"/><path d="M16 2L11 14L16 29L22 14Z" fill="#7fffff"/><path d="M4 10L11 14L4 22M28 10L22 14L28 22" fill="#1493b8"/></svg>';
   const spore =
@@ -4879,7 +5044,7 @@ function draw() {
   let html =
     caption() +
     bossBar +
-    (lesson ? lessonCard(lesson, bounty, money) :
+    (lesson ? lessonCard(lesson, bounty, money, lesson === "fight" && w.items.some(o => o.opening && o.broken && o.hp>0)) :
     '<aside class="obj"><strong>◎ &nbsp; OBJECTIVES</strong><div>' +
     (tier == 3 ? "✓" : "□") +
     " &nbsp; Fungal hearts &nbsp; (" +
@@ -4920,6 +5085,7 @@ function draw() {
     gem +
     " Mycelite <b>" +
     money +
+    (incoming ? '<span class="incoming" aria-label="Incoming Mycelite"> +' + incoming + '</span>' : "") +
     "</b></div><div><span>◈</span> " +
     names[w.id] +
     " <b>" +
@@ -5480,6 +5646,7 @@ try {
   window.onresize = () => {
     if (touch) clear();
     resize();
+    if (state === "settings") menu.querySelector(".grid")?.dispatchEvent(new Event("scroll"));
   };
   title();
   app.autoRender = false;
@@ -5885,6 +6052,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
         reset()
         return
       }
+      if (cmd === "geometryAudit") return { worlds, move };
       if (cmd === "sceneAudit")
         return worlds.map((world) => ({
           id: world.id,

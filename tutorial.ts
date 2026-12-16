@@ -13,10 +13,10 @@ export function lessonStep(mined: number, bounty: number, ranks: number[]): Less
   return ranks.some((rank, slot) => slot !== 11 && rank > 0) ? "launch" : "upgrade";
 }
 
-export function lessonCard(step: Lesson, bounty: number, money: number) {
+export function lessonCard(step: Lesson, bounty: number, money: number, exposed = false) {
   const [number, task, detail] = {
-    crystal: [1, "Break a blue crystal", "Keep mining to the core"],
-    fight: [2, "Clear the Skitters · " + bounty + "/2", "Break a shoulder plate"],
+    crystal: [1, "Break a blue cluster", "Mine the core and shards"],
+    fight: [2, "Clear the Skitters · " + bounty + "/2", exposed ? "Hit the teal core · 2.25×" : "Break a shoulder plate"],
     upgrade: [3, "Buy an upgrade", money < 30 ? "Collect " + (30 - money) + " more Mycelite" : "Find the supply station"],
     launch: [4, "Launch from the pad", "Choose your next world"],
   }[step];
