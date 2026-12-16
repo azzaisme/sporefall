@@ -1,0 +1,107 @@
+/* SPOREFALL • itch.io game page. Set the banner and background in Edit theme. */
+#wrapper {
+  background-color: #050812;
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+  color: #fff4e6;
+}
+#wrapper #inner_column {
+  color: #fff4e6;
+  background-color: rgba(6, 10, 25, .94);
+  box-shadow: 0 0 68px #02040dcc, 0 0 0 1px #67ffda30;
+}
+#wrapper #header img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+#wrapper .html_embed_widget .game_frame {
+  box-shadow: 0 1px 0 #69ffdd99, 0 -1px 0 #fe639754;
+}
+#wrapper .html_embed_widget .play_btn {
+  background: #69ffdd;
+  color: #041724;
+  border: 1px solid #b6fff0;
+  border-radius: 24px 5px 24px 5px;
+  box-shadow: 0 0 23px #53fed442;
+  text-shadow: none;
+  font-weight: 800;
+}
+#wrapper .html_embed_widget .play_btn:hover,
+#wrapper .html_embed_widget .play_btn:focus-visible {
+  background: #fff4e6;
+  color: #041724;
+  box-shadow: 0 0 24px #63ffd969;
+}
+#wrapper .html_embed_widget .play_btn svg {
+  fill: currentColor;
+}
+#wrapper .formatted_description {
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  color: #e4e6f3;
+  overflow-wrap: anywhere;
+}
+#wrapper .formatted_description p {
+  margin: 0 0 1em;
+}
+#wrapper .formatted_description h2 {
+  font-family: inherit;
+  color: #fff4e6;
+  font-size: 1.44em;
+  font-style: italic;
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+  margin: 1.5em 0 .65em;
+}
+#wrapper .formatted_description h2:first-child {
+  font-size: 1.8em;
+  margin-top: .2em;
+}
+#wrapper .formatted_description h2:before {
+  content: "";
+  display: block;
+  width: 152px;
+  height: 8px;
+  margin-bottom: 12px;
+  background: radial-gradient(circle at 4px 50%, #fff4e6 2px, #ff6298 3px, transparent 4px),
+    linear-gradient(90deg, #ff6298, #69ffdd 50%, transparent) left center / 100% 1px no-repeat;
+}
+#wrapper .formatted_description h2:first-child + p {
+  font-style: italic;
+  color: #ff9abd;
+  padding-left: .85em;
+  border-left: 2px solid #ff6298;
+}
+#wrapper .formatted_description strong,
+#wrapper .formatted_description a {
+  color: #75ffdf;
+}
+#wrapper .formatted_description ul {
+  padding-left: 1.1em;
+  margin-bottom: 1em;
+}
+#wrapper .formatted_description li {
+  margin-bottom: .5em;
+}
+#wrapper .formatted_description li::marker {
+  color: #ff81ac;
+}
+#wrapper .screenshot_list img {
+  border-radius: 12px 2px;
+  box-shadow: 0 0 0 1px #7dfee646;
+}
+#wrapper .screenshot_list a:hover img,
+#wrapper .screenshot_list a:focus-visible img {
+  box-shadow: 0 0 0 2px #6dffdf, 0 0 16px #6dffdf36;
+}
+@media (max-width: 780px) {
+  #wrapper { background-attachment: scroll; background-size: 100% auto; }
+  #wrapper .formatted_description h2:first-child { font-size: 1.52em; }
+}

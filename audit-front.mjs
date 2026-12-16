@@ -35,6 +35,16 @@ try {
         const panel = document.querySelector("main section"),
           prime = panel.querySelector(".prime");
         const bounds = (e) => e.getBoundingClientRect();
+        if (panel.closest(".title")) {
+          const label = prime.querySelector("span");
+          const rail = panel.querySelector(".rootrail");
+          if (getComputedStyle(label).color !== getComputedStyle(prime).color)
+            throw new Error("Start contract label must inherit the dark button ink");
+          if (bounds(rail).top < bounds(panel.querySelector("h3")).bottom)
+            throw new Error("Menu filaments encroach on the subtitle");
+          if (bounds(label).right > bounds(prime).left + bounds(prime).width * 0.7)
+            throw new Error("Start contract label extends into the dark leaf tip");
+        }
         const out = [...panel.querySelectorAll("button,select")].filter((b) => {
           const r = bounds(b);
           return (

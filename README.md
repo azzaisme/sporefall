@@ -1,4 +1,6 @@
-# SPOREFALL · 0.45.0
+# SPOREFALL · 0.45.1
+
+[itch.io page art, copy and theme](docs/itch-page/SETUP.txt)
 
 [Cinematic and creature art changes, frame comparisons and verification](docs/sporefall-visuals/README.md)
 
