@@ -878,3 +878,102 @@ test("The combat lesson follows the exposed weak spot and resets for an intact t
   assert.doesNotMatch(lessonCard("fight",1,0,true),/Break a shoulder/);
   assert.match(lessonCard("fight",1,0,false),/Break a shoulder/);
 });
+
+import {
+  Motion,
+  ImpactClock,
+  spring,
+  recoverKick,
+  severity,
+  travelCm,
+} from "./feel.ts";
+import { springProperties } from "./.agents/skills/opengame-game-feel/helpers/spring.js";
+
+test("local flinch settles at mixed frame lengths and recoil leaves no offset", () => {
+  assert.deepEqual(springProperties(spring), []);
+  for (const fps of [30, 60, 144]) {
+    const axis = { x: 0, v: -164 };
+    let kick = 0.23;
+    for (let frame = 0; frame < fps; frame++) {
+      const dt = frame === 2 ? 0.1 : 1 / fps;
+      spring(axis, 0, 31, dt);
+      assert(axis.x <= 0 && axis.x >= -2);
+      kick = recoverKick(kick, dt);
+    }
+    assert.deepEqual(axis, { x: 0, v: 0 });
+    assert.equal(kick, 0);
+  }
+  assert(severity(6, false) < severity(28, false));
+  assert.equal(severity(40, true), 1);
+  assert(Math.abs(travelCm(1) - 9.068) < 0.01);
+});
+
+test("rare impacts preserve the remainder, respect slow time and never chain", () => {
+  for (const scale of [1, 0.25])
+    for (const hz of [30, 60, 144]) {
+      const clock = new ImpactClock();
+      clock.accent();
+      let elapsed = 0;
+      for (let i = 0; i < (hz * 0.5) / scale; i++) {
+        clock.accent();
+        elapsed += clock.step(scale / hz);
+      }
+      assert(Math.abs(elapsed - 0.456) < 1e-8);
+      assert.equal(clock.remaining, 0);
+      clock.step(0.2);
+      clock.accent();
+      assert.equal(clock.remaining, 0.044);
+    }
+});
+
+test("stride follows contact and local motion settles even after a hitch", () => {
+  const rig = new Motion();
+  const dt = 1 / 60;
+  for (let i = 0; i < 36000; i++) {
+    rig.step(dt, 12.5 * dt, 1, true, false, true, false);
+    assert(Math.abs(rig.lateral.x) < 0.005 && Math.abs(rig.rise.x) < 0.005);
+  }
+  const distance = rig.distance;
+  assert(Math.abs(distance - 7500) < 0.001);
+  assert(Math.abs(rig.zoom - 6) < 1e-6);
+  rig.turn(3, -2);
+  rig.strike(1, 1);
+  for (let i = 0; i < 120; i++)
+    rig.step(i === 1 ? 0.1 : dt, 0, 0, true, false, true, false);
+  assert.equal(rig.distance, distance);
+  assert(rig.zoom < 1e-6);
+  for (const axis of [
+    rig.lean,
+    rig.lateral,
+    rig.rise,
+    rig.lag,
+    rig.pitch,
+    rig.roll,
+  ])
+    assert(axis.x === 0 && axis.v === 0);
+});
+
+test("presentation at 30, 60 and 144 Hz agrees across a 100 ms hitch", () => {
+  const tracks = [];
+  for (const hz of [30, 60, 144]) {
+    const m = new Motion(),
+      track = [];
+    let tick = 0;
+    for (let frame = 1; frame <= hz * 2; frame++) {
+      const time = frame / hz + (frame >= hz ? 0.1 : 0);
+      while (tick < Math.floor(time * 60 + 1e-8)) {
+        const speed = tick < 25 ? 0 : tick < 55 ? 8.5 : tick < 95 ? 12.5 : 0;
+        m.step(1 / 60, speed / 60, 0, speed > 10, false, true, false);
+        tick++;
+      }
+      const pose = m.sample(time * 60 - tick);
+      if (frame % (hz / 6) === 0) track.push(pose);
+    }
+    tracks.push(track);
+  }
+  for (let i = 0; i < tracks[0].length; i++)
+    for (const key in tracks[0][i]) {
+      const values = tracks.map((t) => t[i][key]);
+      assert(Math.max(...values) - Math.min(...values) < 1e-8);
+    }
+});

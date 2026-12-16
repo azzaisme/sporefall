@@ -1,3 +1,4 @@
+import { Motion, ImpactClock, mouseScale, bufferSeconds, recoverKick, handFov, travelCm, severity } from "./feel.ts";
 import {soles} from "./fauna"
 import {lobe} from "./sculpt";
 import {oddities,keySlot,keyLabel,tint,signatures,album,tuning,parts,level,partEffect} from "./collection.ts";
@@ -178,6 +179,8 @@ window.addEventListener(
 let state = "load",
   app!: pc.Application,
   cam: pc.Entity,
+  hands: pc.Entity,
+  handLayer: pc.Layer,
   root: pc.Entity,
   models: pc.Entity[] = [],
   worlds: World[],
@@ -206,7 +209,7 @@ let rank: number[] = [],
   snapTried = false,
   bonusTime = 0,
   bonus = "",
-  stride = 0,
+  tapLife = 0,
   landing = 0,
   finish = 0,
   reload = 0,
@@ -233,6 +236,12 @@ let n = up.clone(),
   right = v(),
   destination = 3;
 let userWaypoint = false;
+let movement = new Motion(), accent = new ImpactClock();
+function equipment(index: number) {
+  const model = make("gun", index, hands);
+  model.render!.layers = [handLayer.id];
+  return model;
+}
 const equipmentPose = new Float32Array(4);
 let guideStatus: TutorialStatus = read("tutorial", "new");
 let teaching = false;
@@ -274,6 +283,9 @@ let particles: {
   c: string;
   s: string;
   deposit?: Item;
+  foe?: Item;
+  total?: number;
+  last?: number;
 }[] = [];
 const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x)),
   flat = (a: Vec, u = n) => add(a, u, -a.dot(u)),
@@ -407,7 +419,7 @@ function reset(prepared?: { root: pc.Entity, worlds: World[] }) {
   impactsThisTick.clear();
   clearImpacts();
   drive = new Drive();
-  bonusTime = stride = landing = finish = 0;
+  bonusTime = tapLife = landing = finish = acc = 0;
   snapTried = false;
   bounty = collected = payoutTime = 0;
   struck.clear();
@@ -586,15 +598,19 @@ const warningArcs: {
   shield: boolean;
   loss: number;
   depleted: boolean;
+  weight: number;
 }[] = [];
 let hitLog = new DamageLog();
 function hurt(d: number, source: Vec, cause: Threat) {
   if (flight || dashing > 0 || since < 0.29 || ending) return;
   hitLog.record(cause, elapsed, d, shield, hp);
+  const weight = severity(Math.min(d, hp + shield), shield > 0 && shield <= d);
   if (source) {
+    const dir = unit(flat(sub(source, eye)));
+    if (opt.Shake && !opt["Reduced motion"]) movement.strike(dir.dot(right), weight);
     if (warningArcs.length >= 4) warningArcs.shift();
     warningArcs.push({
-      dir: unit(flat(sub(source, eye))),
+      dir, weight,
       life: 0.84,
       shield: shield >= d,
       loss: Math.ceil(Math.min(d, hp + shield)),
@@ -603,11 +619,11 @@ function hurt(d: number, source: Vec, cause: Threat) {
   }
   if (shield > 0 && shield <= d) pip("shield");
   since = hold = 0;
-  flash = 0.45;
+  flash = 0.15 + 0.35 * weight;
   taken += Math.min(d, hp + shield);
   hp = Math.max(0, hp - Math.max(0, d - shield));
   shield = Math.max(0, shield - d);
-  playCue("shield", 0.92);
+  playCue("shield", 0.56 + weight * 0.38, source ? unit(sub(source,eye)).dot(right)*0.68 : 0, 1.14 - weight*.24);
 }
 let weakHit = 0;
 // A scatter volley generates one readable total for each creature it hits.
@@ -642,7 +658,7 @@ function damage(
   slot = -1,
   shard = -1,
 ) {
-  if (!isFinite(o.hp) || o.hp <= 0) return;
+  if (!isFinite(o.hp) || o.hp <= 0 || !(d>0)) return;
   if(o.t==="enemy"&&!counter&&keeperFor(o))d*=.53;
   const power = d,
     breach = exposed(o.broken, slot);
@@ -667,7 +683,8 @@ function damage(
         puff(o.pos, "#ff57c6");
       }
     }
-    if (crit) weakHit = 0.15;
+    if (crit) weakHit = .165;
+    else if (!impactsThisTick.has(o)) weakHit = 0;
     if (!impactsThisTick.has(o))
       impact(
         contact ?? o.pos,
@@ -689,7 +706,8 @@ function damage(
           ? clamp(sub(o.pos, contact).dot(o.e.right) / o.rad, -1, 1)
           : 0;
     o.recoil = 1;
-    hit = 0.12;
+    hit = weakHit > 0 ? .165 : .13;
+    d = Math.min(d, o.hp);
   }
   const previous = o.hp;
   const strike=o.deposit?.hit(shard,d)
@@ -718,15 +736,27 @@ function damage(
     prior.sum += d;
     if (prior.label) {
       prior.label.s = String(Math.round(prior.sum));
+      prior.label.total = prior.sum;
       if (crit) prior.label.c = "#ffd377";
     }
   } else {
     const index = particles.length;
     // A continuous beam keeps one running total until the readout fades.
-    const beam = o.t === "ore" && particles.find((p) => p.deposit === o);
+    const beam = particles.find(p => o.t === "ore" ? p.deposit === o :
+      o.t === "enemy" && p.foe === o && elapsed - (p.last ?? 0) < .2);
+    const sum = d + (beam ? beam.total ?? Number(beam.s) : 0);
     if (beam) {
-      beam.s = String(Number(beam.s) + Math.round(d));
-      beam.t = beam.max;
+      beam.s = String(Math.round(sum));
+      beam.last = elapsed;
+      beam.total = sum;
+      if (crit) beam.c = "#ffd377";
+      // Re-anchor a burst to its moving target without restarting the rise.
+      if (beam.foe) {
+        beam.a.copy(o.pos);
+        beam.b.copy(add(o.pos,o.n,1.45));
+      }
+      if (beam.foe) beam.t = Math.max(beam.t,.28);
+      else beam.t = beam.max;
     } else if (opt["Damage numbers"])
       spark(
         o.pos,
@@ -736,8 +766,11 @@ function damage(
         0.46,
       );
     if (o.t === "ore" && particles[index]) particles[index].deposit = o;
+    if (o.t === "enemy" && particles[index]) {
+      Object.assign(particles[index],{foe:o,last:elapsed,total:d});
+    }
     impactsThisTick.set(o, {
-      sum: beam ? Number(beam.s) : d,
+      sum,
       label: beam || particles[index],
     });
   }
@@ -814,7 +847,8 @@ function damage(
       );
     }
   } else if (o.t == "enemy") {
-    finish = 0.22;
+    finish = 0.24;
+    if ((crit || counter || o.strain >= 8) && !opt["Reduced motion"] && !flight) accent.accent();
     kills[o.i]++;
     if(o.strain>=8&&!w.cleared){
       w.cleared=true;
@@ -1119,6 +1153,8 @@ function drawPowers(){
 
 function loadGun() {
   if (!drive.active && !reload && ammo[gun] < cap()) {
+    trigger = false;
+    tapLife = 0;
     snapTried = false;
     reloadLength = reload = (oddities[gun-5]?.load??[1.15, 1.35, 1.5, 1.28, 1.68][gun])*mods(gun).load * (1 - rank[3] * 0.18);
     playCue("load", 0.33);
@@ -1144,7 +1180,9 @@ function reloadPressed() {
 }
 function equip(i: number) {
   if (owned(i)) {
-    if(!models[i]){models[i]=make("gun",i,cam);models[i].enabled=false}
+    if(!models[i]){models[i]=equipment(i);models[i].enabled=false}
+    trigger = false;
+    tapLife = 0;
     gun = i;
     reload = 0;
     kick = 0.17;
@@ -1218,7 +1256,7 @@ function beamRay(range=9){
 function shoot() {
   const tap = cut;
   cut = undefined;
-  if (hold || flight) return;
+  if (flight || (hold && mine)) return;
   if (tap && tap.ore.w === w) {
     const { ore, point } = tap;
     const outcome = takeCut(ore);
@@ -1268,6 +1306,7 @@ function shoot() {
   if (!drive.active && !ammo[gun]) loadGun();
   if (reload || cool > 0 || !(trigger || (fire && (gun === 0 || gun === 3 || gun===11)))) return;
   trigger = false;
+  tapLife = 0;
   const mod=mods(gun),power=(1+rank[0]*.2)*mod.power*(ammo[gun]===cap()&&!drive.active?mod.opener:1),special=evolved.has(gun);
   if (!drive.active) ammo[gun]--;
   dash=Math.max(0,dash-mod.slip/Math.max(1,(oddities[gun-5]?.rate??[8,1.45,2.5,7.4,1.25][gun])*.4));
@@ -1310,7 +1349,8 @@ function shoot() {
       obj?.t !== "enemy" &&
       obj?.t !== "ore"
     )
-      impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed);
+      impact(p, obj?.n ?? n, eye, right, false, true, gun === 2, elapsed,
+        obj?.t==="trunk" || obj?.t==="tendril" || obj?.t==="pod");
     if(doubleShot){spark(add(muzzle,right,-.12),p,"#60faff","",.13);playCue("weak",.38,0,1.4)}
     if(gun===4) newRift(obj?.t==="enemy" ? obj.pos : add(p,d,-.18),false,power);
     if (!obj) continue;
@@ -2334,6 +2374,8 @@ function pulseDust(pos:Vec,normal:Vec,kind:Parameters<typeof scatter>[2]){
 function resetMoves() {
   slamRing.clear();
   cutRing.clear();
+  movement = new Motion();
+  accent = new ImpactClock();
   slide = low = slideWait = slamWait = rebound = shock = pulseLife = jump = 0;
   dive = carry = false;
 }
@@ -2648,7 +2690,7 @@ function tick(dt: number) {
   flash -= dt;
   messageTime -= dt;
   // End the animation deterministically instead of accumulating subpixel drift.
-  kick = kick < 0.0002 ? 0 : kick * 0.84;
+  kick = recoverKick(kick,dt);
   laser = Math.max(-0.001, laser - dt);
   cool = Math.max(-0.001, cool - dt);
   if (reload > 0) {
@@ -2724,16 +2766,22 @@ function tick(dt: number) {
     carry = false;
     airDash = false;
     if (vy < -4){
+      movement.land = clamp(-vy / 12, .32, 1.1);
       landing=.26
       pulseDust(w.point(n),n,slammed?"slam":"land")
     }
-    if(vel.length()>6&&footstep(vel.length()*dt,slide>0))
-      pulseDust(w.point(n),n,slide?"slide":"run")
     vy = 0;
-    stride += vel.length() * dt * 1.45;
   }
   let next = move(n, vel, dt, 0.42, w, alt),
     rot = new pc.Quat().setFromDirections(n, next);
+  // Count ground actually crossed. Blocked velocity must not drive the rig or throw dust.
+  const travel = next.distance(n) * w.r;
+  const side = travel > .001 ? sub(next,n).dot(right)*w.r/travel : 0;
+  movement.step(dt, travel, side, running, slide>0, !alt && dashing<=0, carry);
+  if (!alt && dashing<=0 && travel > 6*dt && footstep(travel,slide>0)) {
+    pulseDust(w.point(next),next,slide?"slide":"run");
+    if (!slide) playCue("land",.075, Math.cos(movement.phase)*.15, running?1.34:1.16);
+  }
   forward = unit(flat(rot.transformVector(forward), next));
   vel = rot.transformVector(vel);
   n = next;
@@ -2802,6 +2850,7 @@ function tick(dt: number) {
     }
   }
   shoot();
+  if (tapLife > 0 && (tapLife -= dt) <= 0) trigger = false;
   tickRifts(dt);
   tricks.tick(dt,w,eye,opt["Reduced motion"]);
   updateItems(dt);
@@ -2818,7 +2867,6 @@ function tick(dt: number) {
     dt,
     !!(
       keys.has("KeyE") &&
-      !fire &&
       !mine &&
       since > 0.15 &&
       (board ? near("beacon", 2.5) : ready() && near("heart"))
@@ -2850,6 +2898,7 @@ function clear() {
   keys.clear();
 
   fire = mine = trigger = false;
+  jump = tapLife = 0;
   cut = undefined;
   spaceTime = 0;
 }
@@ -3465,6 +3514,11 @@ function settings() {
     more.textContent = end ? "↑ Back to top" : "↓ More settings";
     more.onclick = () => options.scrollTo(0, end ? 0 : options.scrollTop + options.clientHeight * .8);
   };
+  const sensitivity = (value:number) => value.toFixed(1) + "× · " + travelCm(value).toFixed(1) + " cm/360° @800 CPI";
+  const scale = options.querySelectorAll("label")[Object.keys(opt).indexOf("Sensitivity")];
+  scale.classList.add("sensitivity");
+  scale.querySelector("input")!.setAttribute("aria-label", "Sensitivity");
+  scale.querySelector("output")!.textContent = sensitivity(opt.Sensitivity);
   const syncMotion = () => {
     const reduced = opt["Reduced motion"];
     const labels = options.querySelectorAll("label");
@@ -3506,7 +3560,7 @@ function settings() {
                   : +e.value,
           });
           if (k === "Reduced motion") syncMotion();
-          if (e.nextElementSibling) e.nextElementSibling.textContent = e.value;
+          if (e.nextElementSibling) e.nextElementSibling.textContent = k==="Sensitivity" ? sensitivity(+e.value) : e.value;
           apply();
         }),
     );
@@ -4067,9 +4121,13 @@ function mouseDown(button: number) {
         return;
       }
       fire = true;
-      trigger = !reload && !mine && !flight && cool < 0.12;
+      trigger = !flight && Math.max(reload,cool) <= bufferSeconds;
+      tapLife = trigger ? bufferSeconds : 0;
     }
-    if (button == 2) mine = true;
+    if (button == 2) {
+      trigger = false;
+      mine = true;
+    }
   }
 }
 window.onmouseup = (e) => {
@@ -4078,10 +4136,11 @@ window.onmouseup = (e) => {
 function mouseUp(button: number) {
   if (!button) {
     fire = false;
-    if (reload || mine || flight) trigger = false;
+    if (mine || flight) trigger = false;
   }
   if (button == 2){mine=false}
 }
+window.addEventListener("pointercancel", () => { if(!touch) clear(); });
 canvas.onwheel = (e) => {
   if (state == "play") {
     e.preventDefault();
@@ -4096,7 +4155,8 @@ window.onmousemove = (e) => {
 };
 function look(dx: number, dy: number) {
   if (state == "play") {
-    let s = 0.0022 * opt.Sensitivity;
+    const s = mouseScale * opt.Sensitivity;
+    if (!flight && !opt["Reduced motion"]) movement.turn(dx*s,dy*s*(opt["Invert Y"]?-1:1));
     forward = unit(
       add(mul(forward, Math.cos(dx * s)), cross(forward, n), Math.sin(dx * s)),
     );
@@ -4206,6 +4266,12 @@ function resize() {
   canvas.style.width = canvas.style.height = "100%";
   fx.width = width;
   fx.height = height;
+}
+function muzzlePixel() {
+  const tip=hands.camera!.worldToScreen(models[gun].getWorldTransform().transformPoint(v(0,.016,-.923)));
+  tip.x *= fx.width/canvas.clientWidth;
+  tip.y *= fx.height/canvas.clientHeight;
+  return tip;
 }
 function project(p: Vec) {
   let a = cam.camera!.worldToScreen(p, undefined, fx.width, fx.height);
@@ -4436,10 +4502,28 @@ function drawBearing(c: CanvasRenderingContext2D, x: number, y: number) {
       Math.atan2(a.dir.dot(right), a.dir.dot(forward)) - Math.PI / 2;
     c.strokeStyle = a.shield ? "#36dcff" : "#ff4564";
     c.globalAlpha = Math.min(1, a.life * 2);
-    c.lineWidth = 4;
+    const spread = .16 + a.weight * .31;
+    c.lineWidth = (3 + a.weight*6) * Math.max(.8,y/360);
     c.beginPath();
-    c.arc(0, 0, radius, bearing - 0.32, bearing + 0.32);
+    c.arc(0, 0, radius, bearing - spread, bearing + spread);
     c.stroke();
+    c.save();
+    c.rotate(bearing);
+    c.fillStyle = c.strokeStyle;
+    c.beginPath();
+    c.moveTo(radius+13,0);
+    c.lineTo(radius, -9); c.lineTo(radius,9); c.fill();
+    // Short torn bands on the attacked edge. The centre stays unobstructed.
+    const edge = Math.min(x/Math.max(.001,Math.abs(Math.cos(bearing))),y/Math.max(.001,Math.abs(Math.sin(bearing))));
+    c.globalAlpha *= .68;
+    for (let i=0;i<Math.ceil(a.weight*3);i++) {
+      const offset=(i-1)*13;
+      const depth=(.045 + a.weight*.16)*y*(1-i*.16);
+      c.beginPath();c.moveTo(edge+30,offset-9);
+      c.lineTo(edge-depth*.56,offset-4);c.lineTo(edge-depth,offset+6);
+      c.lineTo(edge-depth*.48,offset+2);c.lineTo(edge+30,offset+7);c.fill();
+    }
+    c.restore();
     if (a === warningArcs.at(-1) && (opt["Damage numbers"] || a.depleted)) {
       const text =
         (a.depleted ? "SHIELD DOWN  " : "") +
@@ -4447,7 +4531,9 @@ function drawBearing(c: CanvasRenderingContext2D, x: number, y: number) {
       label(
         text,
         (radius + 28) * Math.cos(bearing),
-        (radius + 28) * Math.sin(bearing) + 5,
+        a.depleted && Math.abs(Math.cos(bearing))>.72
+          ? -Math.max(54, radius*.82)
+          : (radius + 28) * Math.sin(bearing) + 5,
         a.shield ? "#5beaff" : "#ff7386",
       );
     }
@@ -4553,13 +4639,26 @@ function draw() {
     }
     ctx.restore();
   }
+  if (hp/maxHP() < .3 && !flight) {
+    const danger = 1-hp/(.3*maxHP());
+    const beat = opt["Reduced motion"] || !opt.Flashes ? .5 : Math.pow(Math.max(0,Math.cos(elapsed*8)),4);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(x,y);
+    const edge = ctx.createRadialGradient(0,0,.7,0,0,1.1);
+    edge.addColorStop(0,"transparent");
+    edge.addColorStop(1,"rgba(159,8,53,"+(.08+danger*(.14+.1*beat))+")");
+    ctx.fillStyle=edge;
+    ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+  }
   if (flash > 0 && opt.Flashes && !opt["Reduced motion"]) {
     let g = ctx.createRadialGradient(x, y, H * 0.28, x, y, W * 0.58);
     g.addColorStop(0, "transparent");
     g.addColorStop(
       1,
       (warningArcs.at(-1)?.shield ? "rgba(10,170,255," : "rgba(255,20,50,") +
-        flash +
+        flash * (warningArcs.at(-1)?.weight ?? 1) +
         ")",
     );
     ctx.fillStyle = g;
@@ -4567,7 +4666,7 @@ function draw() {
   }
   if (!flight) {
     const close = w.items.some(o=>o.t==="enemy" && o.hp>0 && o.pos.distance(eye)<8);
-    hud.classList.toggle("engaged",close);
+    hud.classList.toggle("engaged", close || warningArcs.length > 0);
     drawPowers();
   }
   if(!flight)drawDust(ctx,eye,aim,project)
@@ -4604,7 +4703,7 @@ function draw() {
     } else {
       ctx.strokeStyle = ctx.shadowColor = a.c;
       ctx.shadowBlur = 9;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(2,H*.003);
       ctx.beginPath();
       ctx.moveTo(u.x, u.y);
       ctx.lineTo(q.x, q.y);
@@ -4900,33 +4999,32 @@ function draw() {
       ctx.translate(x, y);
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle =
-        finish > 0 ? "#ffc864" : weakHit > 0 ? "#ffeb70" : "#fff8ef";
+        finish > 0 ? "#fff3de" : weakHit > 0 ? "#ffcf47" : "#5affe6";
       const gap = opt["Reduced motion"]
         ? 14
         : finish > 0
-          ? 13 + (1 - finish / 0.22) * 11
+          ? 13 + (1 - finish / 0.24) * 11
           : 6 + hit * 55;
       for (let j = 0; j < 4; j++) {
         ctx.fillRect(gap, -1, finish > 0 ? 10 : 5, finish > 0 ? 3 : 2);
+        if (finish > 0 || weakHit > 0) ctx.fillRect(gap+2, -4, 2, 8);
         ctx.rotate(Math.PI / 2);
       }
       ctx.restore();
     }
-    ctx.fillStyle = hit > 0 ? "#ff6060" : "white";
+    ctx.fillStyle = "white";
     for (let i of [-1, 1]) {
       ctx.fillRect(x + i * 10 - 3, y - 1, 6, 2);
       ctx.fillRect(x - 1, y + i * 10 - 3, 2, 6);
     }
     ctx.fillRect(x - 1, y - 1, 2, 2);
     if (burst > 0 && opt.Flashes && !opt["Reduced motion"]) {
-      const tip = project(
-        models[gun].getWorldTransform().transformPoint(v(0, 0.016, -0.923)),
-      );
+      const tip = muzzlePixel();
       let u = tip.x,
         b = tip.y;
       ctx.save();
       ctx.translate(u, b);
-      const flare = (0.6 + (0.4 * burst) / 0.07) * ([1, 1.34, 0.85, .71, .84][gun]??.73);
+      const flare = Math.min(1,H/760) * (.4 + .6*clamp(burst/.07)) * ([1, 1.34, 0.85, .71, .84][gun]??.73);
       ctx.scale(flare, flare);
       let g = ctx.createRadialGradient(0, 0, 1, 0, 0, 87);
       g.addColorStop(0, "#fffde1");
@@ -4936,17 +5034,20 @@ function draw() {
       ctx.fillStyle = g;
       ctx.fillRect(-87, -87, 174, 174);
       ctx.beginPath();
+      // One silhouette per shot. Refreshing random spokes at monitor rate strobes.
+      let sequence = shots + 17;
+      const noise = () => ((sequence = Math.imul(1664525,sequence)+1013904223 >>> 0) / 4294967296);
       for (let j = 0; j < 24; j++) {
         let a = (j * tau) / 24,
-          r = j % 2 ? 12 : 22 + 37 * Math.random();
+          r = j % 2 ? 12 : 22 + 37 * noise();
         ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
       }
       ctx.fill();
       for (let j = 0; j < 19; j++) {
-        let a = Math.random() * tau,
-          r = 25 + Math.random() * 70;
+        let a = noise() * tau,
+          r = 25 + noise() * 70;
         ctx.strokeStyle = gun === 2 ? "#68faff" : j % 3 ? "#ff822b" : "#ffe5b5";
-        ctx.lineWidth = 1 + Math.random() * 2;
+        ctx.lineWidth = 1 + noise() * 2;
         ctx.beginPath();
         ctx.moveTo(r * Math.cos(a), r * Math.sin(a));
         ctx.lineTo(r * 1.14 * Math.cos(a), r * 1.14 * Math.sin(a));
@@ -5348,7 +5449,16 @@ function render(dt: number) {
   if (intro && !document.hidden) adjustResolution(dt);
   if (active && !document.hidden) {
     adjustResolution(dt);
-    acc += Math.min(0.15, dt);
+    const frame = Math.min(.15,dt);
+    const advance = opt["Reduced motion"] || flight ? frame : accent.step(frame);
+    const held = frame - advance;
+    if (held > 0) {
+      tickImpacts(held);
+      tickDust(held);
+      burst -= held;
+      for (const a of particles) if(!a.s) a.t = Math.max(0,a.t-held);
+    }
+    acc += advance;
     while (acc >= 1 / 60 && state == "play") {
       tick(1 / 60);
       acc -= 1 / 60;
@@ -5389,9 +5499,14 @@ function render(dt: number) {
   }
   ctx.clearRect(0, 0, fx.width, fx.height);
   models.forEach((m, i) => (m.enabled = active && !flight && gun == i));
+  hands.camera!.enabled = active && !flight;
+  // Interpolate only the local presentation between simulation samples. Look
+  // input still drives the world camera immediately, including during a hold.
+  const blend = captureMode ? 1 : clamp(acc*60);
+  const pose = movement.sample(blend);
   cam.camera!.fov =
     opt.FOV +
-    (opt["Reduced motion"] ? 0 : low * 5 + (carry ? 2 : 0)) +
+    (opt["Reduced motion"] ? 0 : pose.zoom) +
     (!opt["Reduced motion"] && dashing > 0
       ? 6 * Math.sin((Math.PI * dashing) / 0.19)
       : 0);
@@ -5510,10 +5625,10 @@ function render(dt: number) {
     );
   } else {
     const motion = opt["Reduced motion"] ? 0 : 1;
-    const step =
-      opt.Bob && !alt && !slide ? clamp(vel.length() / 12) * motion : 0;
-    const sway = Math.sin(stride * 2) * step * 0.012;
-    const dip = Math.sin((Math.PI * landing) / 0.26) * motion;
+    const step = opt.Bob ? motion : 0;
+    const turn = motion * Math.tanh(pose.lag*2.4);
+    const pitchLag = motion * Math.tanh(pose.pitch*3.2);
+    const dip = Math.sin((Math.PI * landing) / 0.26) * motion * movement.land;
     const rush =
       dashing > 0 ? Math.sin((Math.PI * dashing) / 0.19) * motion : 0;
     const tilt = reload
@@ -5522,24 +5637,24 @@ function render(dt: number) {
       : 0;
     cam.setPosition(eye);
     cam.lookAt(add(eye, aim), n);
-    cam.rotateLocal(0, 0, motion * low * 2.3);
+    cam.rotateLocal(0, 0, motion * (low * 2.3 + (opt.Shake ? movement.roll.x : 0)));
     let m = models[gun];
     const progress = reload ? 1 - reload / reloadLength : 0;
     equipmentPose[0] = motion * Math.sin(Math.PI * progress) ** 2;
     m.render!.meshInstances[0].setParameter("pose", equipmentPose);
     m.setLocalPosition(
-      0.294 + Math.cos(stride) * step * 0.019 - 0.075 * tilt,
-      -0.259 + sway - 0.062 * tilt - 0.047 * dip - 0.085 * rush,
+      0.294 + pose.lateral * step - turn*.014 - 0.075 * tilt,
+      -0.259 + pose.rise * step - pitchLag*.012 - 0.062 * tilt - 0.029 * dip - 0.085 * rush,
       -0.439 + kick * 0.37 * motion - 0.085 * tilt,
     );
     m.setLocalEulerAngles(
       (opt.Shake && !opt["Reduced motion"] ? kick * 36 : 0) -
-        (dip * 6 + rush * 11 + tilt * 8),
-      10 + tilt * 11,
+        (dip * 3 + rush * 11 + tilt * 8 + pitchLag*3),
+      10 + tilt * 11 + turn*3.1,
       -motion * (low * 24 + (dive ? 18 : 0)) -
         tilt * 32 -
         rush * 15 -
-        vel.dot(right) * 0.38 * step,
+        pose.lean * step,
     );
   }
   slamRing.update(
@@ -5641,7 +5756,14 @@ try {
   cam.camera!.renderSceneColorMap=true
   optics = new Optics(app, cam);
   cam.camera!.postEffects.addEffect(optics);
-  models = guns.slice(0,5).map((_, i) => make("gun", i, cam));
+  // Draw equipment on a fresh depth buffer after the world has been composited.
+  handLayer = new pc.Layer({name:"Suit equipment"});
+  app.scene.layers.pushOpaque(handLayer);
+  hands = new pc.Entity("Suit lens");
+  cam.addChild(hands);
+  hands.addComponent("camera", {priority: 5, layers:[handLayer.id], fov:handFov,
+    clearColorBuffer:false, clearDepthBuffer:true, nearClip:.012, farClip:8});
+  models = guns.slice(0,5).map((_, i) => equipment(i));
   apply();
   window.onresize = () => {
     if (touch) clear();
@@ -5918,10 +6040,10 @@ if (import.meta.env.DEV && location.search == "?qa") {
           pos.set(positions[i],positions[i+1],positions[i+2]);
           local.transformPoint(pos,pos);
           near=Math.min(near,-pos.z);
-          if(-pos.z<=cam.camera!.nearClip)clipped++;
+          if(-pos.z<=hands.camera!.nearClip)clipped++;
         }
         return {state, gun, name:guns[gun], active:models.flatMap((x,i)=>x.enabled?[i]:[]),
-          near,clipped,vertices:positions.length/3,transform:Array.from(local.data),ambient:opt.Quality,
+          near,clipped,lens:hands.camera!.fov,worldFov:cam.camera!.fov,tip:muzzlePixel().toArray(),vertices:positions.length/3,transform:Array.from(local.data),ambient:opt.Quality,
           hp,ammo:ammo[gun],reload,flight,id:w.id,elapsed};
       }
       if (cmd === "sunStats") return optics.sunlight.stats();
@@ -6120,6 +6242,8 @@ if (import.meta.env.DEV && location.search == "?qa") {
           dust:dustCount(),
           shards:w.list("ore")[0]?.deposit?.health,
           pickups:w.list("loot").map(o=>[o.i,o.groundedAt,o.magnet,o.age,o.pos.distance(eye)]),
+          feel: { direction: aim.toArray(), distance:movement.distance, roll:movement.roll.x,
+            zoom:movement.zoom, kick, hit, weakHit, finish, accent:accent.remaining, pop:particles.filter(a=>a.foe).map(a=>a.s) },
           recentHit: warningArcs.at(-1),
           ammo: ammo[gun],
           reload,
@@ -6634,6 +6758,32 @@ if (import.meta.env.DEV && location.search == "?qa") {
             money === 16,
           "fragment cleanup and payout",
         );
+      }
+      if (cmd === "feelReduced") opt["Reduced motion"] = true;
+      if (cmd.startsWith("feelHit:")) {
+        const [,side,strength] = cmd.split(":");
+        since = 2;
+        hurt(Number(strength), add(eye,right,Number(side)*4),"bite");
+      }
+      if (cmd === "feelChannel") {
+        w = worlds[3];
+        land();
+        n = w.list("heart")[0].n.clone();
+        forward = unit(flat(X));
+        view();
+        battle = 0;
+        wave = waves[0].length;
+        since = 1;
+      }
+      if (cmd === "feelWall") {
+        const block = w.list("rock")[0];
+        n = unit(add(block.n, unit(flat(X,block.n)), (block.rad+.52)/w.r));
+        forward = unit(flat(block.n));
+        view();
+      }
+      if (cmd.startsWith("feelFov:")) {
+        opt.FOV = Number(cmd.slice(8));
+        app.renderNextFrame = true;
       }
       if (cmd === "shieldHit" || cmd === "healthHit") {
         for (let i = 0; i < 20; i++) step();
