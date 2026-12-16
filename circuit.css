@@ -1,0 +1,108 @@
+/* Mycelial Circuitry. The two full-screen views use their actual container
+   dimensions so rotated phones share the same layout as desktop. */
+body{--a:#63ffdb;--ivory:#fff4e6;--ink:#070a1a;--fungus:#ff6097;--signal:#7bffe8;color:var(--ivory)}
+main.title,main.map{container-type:size;overflow:hidden;color:var(--ivory)}
+body main.title section,body main.map.wide section{
+  margin:0;position:relative;box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;
+  overflow:hidden;background:none;border:0;padding:0;box-shadow:none!important;clip-path:none
+}
+main.title{background:linear-gradient(90deg,#020514aa 0%,#05091670 33%,transparent 57%),linear-gradient(0deg,#01091c87,transparent 24%);isolation:isolate}
+body main.title section{--unit:min(1cqw,1.93cqh);--indent:8.2cqw;padding-left:var(--indent);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+main:is(.title,.map) header{display:flex!important;text-transform:uppercase;font:600 clamp(10px,1.02cqw,21px) "Space Grotesk";letter-spacing:.25em;gap:1em;color:var(--ivory);white-space:nowrap}
+main:is(.title,.map) header i{background:var(--a);clip-path:polygon(0 0,33% 0,51% 50%,69% 0,100% 0,60% 100%,42% 100%);width:1.61em;height:1.23em}
+main:is(.title,.map) header em{color:var(--a);font-style:normal}
+main:is(.title,.map) header:after{content:"";background:linear-gradient(90deg,#a5fdf977,transparent);width:11cqw;height:1px}
+body main.title h1{width:calc(var(--unit)*45);margin:5.3cqh 0 .55cqh -1.5cqw;transform:none;filter:none;background:none;line-height:0}
+.title .logo{display:block;width:100%;overflow:visible;filter:drop-shadow(0 0 .54cqw #ffa9b22b)}
+.logo text{font:800 135px "Barlow Condensed";letter-spacing:-2px}
+body main.title h3{margin:0 0 5.1cqh .42cqw;font:500 clamp(9px,1.03cqw,21px) "Space Grotesk";text-transform:uppercase;color:#ffabbf;letter-spacing:.42em;white-space:nowrap}
+main.title h3:before{background:#ff87aa;box-shadow:0 0 8px #ff85ae;width:2.1em}
+.title .branches{position:relative;display:flex;flex-direction:column;gap:1.95cqh;width:calc(30*var(--unit));margin-left:.5cqw}
+.branches .rootrail{position:absolute;pointer-events:none;top:-21%;width:92%;height:130%;color:#fe82a6;overflow:visible;filter:drop-shadow(0 0 4px #ff3674)}
+.branches .rootrail path{vector-effect:non-scaling-stroke}
+body main.title .branches button{position:relative;display:flex;align-items:center;box-sizing:border-box;
+  isolation:isolate;border:none;background:none;color:var(--ivory);font:800 max(14px,calc(1.65*var(--unit)))/1 "Barlow Condensed";
+  width:100%;height:7.5cqh;min-height:0;flex-shrink:0;letter-spacing:.1em;box-shadow:none;clip-path:none;
+  padding:0 0 0 calc(var(--unit)*2.65);margin:0;overflow:visible;transition:color .2s}
+body main.title .branches button::before{content:"";display:block;position:absolute;inset:auto auto auto 0;width:.66em;height:.66em;border-radius:50%;box-shadow:0 0 9px var(--a),inset 0 0 7px #54ecbd98;background:#0b413e;border:1.4px solid var(--a);transform:translateX(-50%)}
+body main.title .branches button::after{content:"";position:absolute;inset:auto auto 4% -1%;width:87%;height:95%;pointer-events:none;z-index:-1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 300 40' preserveAspectRatio='none'%3E%3Cpath stroke='%236bffdf' d='M2 20Q25 45 86 35T180 30Q219 37 235 17Q259 5 279 13M160 30Q211 30 234 38M223 26Q235 29 247 22'/%3E%3Ccircle cx='279' cy='13' r='2' fill='%23fff7e9'/%3E%3C/svg%3E") center/100% 100%;clip-path:inset(0 100% 0 0);transform:none;border:0;transition:clip-path .4s ease-out}
+body main.title .branches button:is(:hover,:focus-visible):after{clip-path:inset(0);filter:drop-shadow(0 0 4px var(--a))}
+body main.title .branches button:not(.prime):is(:hover,:focus-visible){color:var(--a);text-shadow:0 0 .55em #42fcd9a3}
+body main.title .branches button.prime{font-size:max(15px,calc(1.91*var(--unit)));font-style:italic;color:#031c24}
+body main.title .branches button:is(.prime,:hover,:focus-visible):before{background:var(--a);border:2px solid ivory;box-shadow:0 0 16px 4px #56ffdf}
+.title .leaf{position:absolute;inset:0;width:100%;height:100%;z-index:-2;overflow:visible;color:var(--a);filter:drop-shadow(0 0 .45em #28fbce59)}
+.branches button:hover .leaf{filter:drop-shadow(0 0 .46em #28fbce94) brightness(1.18)}
+body main.title footer{margin:4.4cqh 0 0 2.65cqw;padding:0;border:none;color:#d3dedf;letter-spacing:.15em;font-size:clamp(9px,.78cqw,16px)}
+body #orbit .receiver{font-weight:500;padding:0;bottom:8%;background:none;border:0;right:4vw;letter-spacing:.18em;text-align:right;color:var(--a);font-size:clamp(10px,1.05vw,21px)}
+#orbit .ping{display:none}
+.receiver .waveform{display:block;color:var(--a);width:30vw;height:3.7vw;filter:drop-shadow(0 0 5px #3fffe5)}
+.knock{transform-box:fill-box;transform-origin:center;animation:knock 5.9s ease-out infinite}
+@keyframes knock{0%,15%,100%{transform:scaleY(.36)}4%{transform:scaleY(1)}}
+@container (max-width:760px){body main.title .branches{width:39cqw}body main.title .branches button{padding-left:4cqw}body main.title h1{width:52cqw}body main.title footer{letter-spacing:.04em}}
+@container (max-aspect-ratio:1/1){body main.title .branches{width:62cqw}body main.title h1{width:84cqw}body main.title .branches button{padding-left:6cqw;font-size:5cqw}}
+/* The illustrated chart. Its routes use the same coordinate space as its buttons. */
+body main.map.wide{background:#070a1a url("/deep.webp") center/100% 100%;backdrop-filter:none}
+body main.map.wide section{--orb:min(9.15cqw,15.3cqh);isolation:isolate}
+main.map.wide section>header,body main.map.wide section>h2{position:absolute;left:3.25cqw;top:4.1cqh;margin:0;z-index:2;pointer-events:none}
+main.map.wide section>header:after{display:none}
+body main.map.wide section>header{font-size:clamp(8px,.92cqw,21px);letter-spacing:.19em}
+body main.map.wide section>h2{font:italic 800 min(4.9cqw,9cqh)/1 "Barlow Condensed";top:8cqh;letter-spacing:.02em;color:#fff9f0}
+body main.map.wide svg{display:block;pointer-events:none}
+.map-etching{position:absolute;width:100%;height:100%;color:#f9ccd0;opacity:.66}
+body main.map.wide section div.map{position:absolute;display:block;top:0;left:0;width:100%;height:87%;max-width:none;max-height:none;aspect-ratio:auto;padding:0;margin:0;overflow:visible}
+div.map svg.routes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.routes .strand{color:#ff82ad;filter:drop-shadow(0 0 3px #fe468e)}
+.routes .chosen{color:#5dffdc;filter:drop-shadow(0 0 3px #46ffcc)}
+.routes .courier{color:#fffceb}
+body main.map.wide div.map>div.orbital{position:absolute;width:10.85%;height:var(--orb);transform:translate(-50%,-45%);margin:0;padding:0}
+body main.map.wide div.map button{display:flex;flex-direction:column;align-items:center;position:relative;width:100%;height:calc(100% + 2.6cqh);margin:0;padding:0;clip-path:none;border:none;background:none;color:var(--ivory);text-shadow:0 1px 4px #060415,0 1px 9px #060415;box-shadow:none;font:600 clamp(11px,1.04cqw,24px)/1 "Space Grotesk";overflow:visible;outline-offset:3px}
+.orbital button:after,.orbital button:before{display:none}
+.world-art{display:block;height:var(--orb);width:var(--orb);position:relative;flex-shrink:0;color:var(--a)}
+.rock-icon{position:absolute;inset:0;background:url("/worlds.webp") 0 0/400% 300% no-repeat;transition:transform .32s ease;filter:drop-shadow(0 0 .6em #e2639561)}
+.world-art::before,.world-art::after{content:"";position:absolute;inset:-9%;border-radius:50%;opacity:0;transition:opacity .25s}
+.world-art::before{background:repeating-conic-gradient(#66ffdd 0 1deg,transparent 1deg 4deg);mask:radial-gradient(closest-side,transparent 93%,black 94%);filter:drop-shadow(0 0 5px #6cffec)}
+.world-art::after{inset:-5%;border-radius:50%;border:solid 2px var(--a);clip-path:polygon(0 0,15% 0,24% 48%,79% 46%,89% 0,100% 0,100% 100%,88% 100%,74% 65%,24% 66%,9% 100%,0 100%);filter:drop-shadow(0 0 6px #13ffca)}
+.orbital :is(.prime,button:hover,button:focus-visible) .world-art::before,.orbital :is(.prime,button:hover,button:focus-visible) .world-art::after{opacity:1}
+.orbital .prime .rock-icon,.orbital button:hover .rock-icon{transform:scale(1.085);filter:drop-shadow(0 0 .69em #3bf8d587)}
+.home-pin{position:absolute;top:15%;left:0;color:var(--a);font-size:1.26em;text-shadow:0 0 7px #31ffdd,0 0 3px black}
+.orbital .planet-label{color:inherit;white-space:nowrap;letter-spacing:.13em;padding:.26em .48em;background:radial-gradient(ellipse,#060919e6 30%,transparent 72%);margin-top:-.12em}
+.orbital :is(.prime,button:hover,button:focus-visible) .planet-label{color:var(--a)}
+.orbital.visited .planet-label:before{content:"· ";color:var(--a)}
+body main.map.wide .orbital small,.map .path>span{clip-path:inset(50%);position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap}
+main.map.wide .chart-footer{position:absolute;width:95%;bottom:0;left:2.5%;height:12.2%;border-top:1px solid #f5dedc59;background:linear-gradient(90deg,transparent,#070b1bf0 8% 92%,transparent);display:grid;align-items:center;grid-template-columns:35fr 47fr 16fr;gap:1%;font-size:clamp(10px,.95cqw,19px)}
+body main.map.wide .chart-footer p{margin:0;color:var(--ivory);text-transform:uppercase;line-height:1.35;font-size:1em;letter-spacing:.09em}
+.chart-footer p b{color:var(--a);float:none}
+body main.map.wide .chart-footer .report{font-size:.78em;letter-spacing:.025em;color:#ffb5cb;text-transform:none;margin-top:.28em}
+body main.map.wide .powers{display:grid;grid-template-columns:1fr 1fr 1.21fr;gap:0;margin:0;line-height:1.25}
+body main.map.wide .powers div{background:none;text-align:left;border:none;padding:0;margin:0;letter-spacing:.03em;font-size:1em}
+body main.map.wide .powers>div{display:flex;align-items:center;gap:.6em;border-left:1px solid #ffe0e059;padding:0 .7em;text-transform:uppercase;font-size:.8em}
+.powers strong{display:block;color:var(--heart);margin-bottom:.2em}
+.map .seed-heart{width:2.32em;height:2.32em;flex-shrink:0;color:var(--heart);opacity:.86}
+.map .earned .seed-heart{filter:drop-shadow(0 0 .38em var(--heart));opacity:1}
+body main.map.wide .chart-footer>button{margin:0;width:100%;height:58%;padding:0 8%;text-align:center;background:linear-gradient(105deg,#12e4c0,#8afce0);font:italic 800 1.72em "Barlow Condensed";clip-path:polygon(7% 0,100% 0,100% 57%,94% 100%,0 100%,0 50%);color:#001c2a}
+.chart-footer>button:after{content:" ››";margin-left:1em;opacity:.6}
+body main.map.wide .chart-footer>button:is(:hover,:focus-visible){background:#fff9e9}
+@container (max-width:960px){
+ .orbital .planet-label{letter-spacing:.035em}
+ body main.map.wide .chart-footer{grid-template-columns:34fr 52fr 12fr}
+ body main.map.wide .powers>div{padding:0 .39em;font-size:9px;letter-spacing:0}
+ body main.map.wide .powers .seed-heart{display:none}
+ body main.map.wide .chart-footer p{letter-spacing:.01em;line-height:1.16}
+ body main.map.wide .chart-footer .report{font-size:9px}
+ .chart-footer>button:after{display:none}
+ body main.map.wide .chart-footer>button{font-size:14px}
+ body main.map.wide section>header{letter-spacing:.08em;gap:.6em}
+}
+@container (max-height:430px){
+ body main.map.wide .chart-footer{height:15%}
+ body main.map.wide section div.map{height:82%}
+ body main.map.wide section{--orb:13cqh}
+ body main.map.wide section>h2{top:8.4cqh}
+ body main.map.wide .orbital button .planet-label{font-size:10px}
+}
+
+
+body main.opening button:not(:hover):not(:focus-visible){background:none;border-color:transparent;box-shadow:none}
+body main.opening button{right:2%;top:0;height:max(32px,5.6vmin);padding:0 3px;letter-spacing:.1em;font:500 clamp(13px,2.14vmin,22px)/1 "Barlow Condensed";color:#c7fff4;text-transform:uppercase;min-width:0}
+body main.opening button:before,body main.opening button:after{display:none}
+

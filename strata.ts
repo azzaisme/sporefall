@@ -31,8 +31,8 @@ export function strataMap(d:pc.GraphicsDevice){
  tex.unlock();return tex
 }
 // Fixed belt lighting allows one directional bake per generated planet.
-export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterable<{p:number[],uv:number[],indices?:number[]}>){
- const side=1024,data=new Uint16Array(side*side)
+export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterable<{p:number[],uv:number[],indices?:number[]}>,side=1024){
+ const data=new Uint16Array(side*side)
  const right=new pc.Vec3().cross(sun,pc.Vec3.UP).normalize()
  const top=new pc.Vec3().cross(right,sun),point=new pc.Vec3()
  const x=new Float64Array(3),y=x.slice(),z=x.slice()
@@ -41,7 +41,7 @@ export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterab
  for(let j=0;j<3;j++){
  const k=3*(indices?indices[i+j]:i+j)
  point.set(p[k],p[k+1],p[k+2]).sub(center)
- x[j]=511.5+16*point.dot(right);y[j]=511.5+16*point.dot(top);z[j]=32768+1024*point.dot(sun)
+ x[j]=(side-1)*.5+side/64*point.dot(right);y[j]=(side-1)*.5+side/64*point.dot(top);z[j]=32768+1024*point.dot(sun)
  }
  const ax=x[1]-x[0],ay=y[1]-y[0],bx=x[2]-x[0],by=y[2]-y[0],det=ax*by-ay*bx
  if(Math.abs(det)<.0001)continue
@@ -50,6 +50,7 @@ export function shadowAtlas(device:pc.GraphicsDevice,center:pc.Vec3,parts:Iterab
  for(let u=Math.ceil(Math.min(x[0],x[1],x[2]));u<=endX;u++){
  const dx=u-x[0],dy=v-y[0],a=(by*dx-bx*dy)/det,b=(ax*dy-ay*dx)/det
  if(a<0||b<0||a+b>1)continue
+ if(u<0||v<0||u>=side||v>=side)continue
  const k=u+v*side
  data[k]=Math.max(data[k],z[0]+a*(z[1]-z[0])+b*(z[2]-z[0]))
  }

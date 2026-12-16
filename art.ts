@@ -1,3 +1,8 @@
+import {cuticleMap} from "./cuticle"
+import {visibility} from './occlusion'
+import {animal,flower,wings} from "./fauna"
+import {rescueShip,transmitter} from "./hardware"
+import {lathe} from "./sculpt"
 import {curiosity,mascot} from "./curios";
 import {oddities} from "./collection.ts";
 import {realms} from "./outer.ts";
@@ -26,7 +31,7 @@ export function lodMaterial(blend:boolean){return blend?crossing:mat}
 let shared: pc.ShaderMaterial[];
 let app: pc.Application,
   mat: pc.ShaderMaterial,
-  creature: pc.ShaderMaterial,
+  membrane:pc.ShaderMaterial,plume:pc.ShaderMaterial,creature: pc.ShaderMaterial,
   crystal: pc.ShaderMaterial,
   distant: pc.ShaderMaterial;
 export function init(a: pc.Application) {
@@ -45,13 +50,18 @@ export function init(a: pc.Application) {
  attribute vec4 colA,colB,colC,colD;
  #endif
  attribute vec2 aSurface; varying vec2 surface; attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
- uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
- varying vec3 n,p; varying vec4 c; varying vec3 local;
+ uniform vec4 feet[2]; uniform float thrust; uniform float unfurl; uniform vec4 pose; uniform float rupture;uniform vec4 gait; uniform float crawl; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+ varying vec3 wingBase; varying float openness; varying vec3 n,p; varying vec4 c; varying vec3 local;
  #ifdef CRYSTAL
  uniform vec4 mineralWear[3];
  varying float fracture;
  #endif
- void main(){surface=aSurface;local=aPosition;
+ void main(){surface=aSurface;local=aPosition;wingBase=aPosition;
+ openness=1.;
+ if(surface.y<=-10.&&surface.y>=-11.){
+   openness=-surface.y-10.;
+   surface.y=clamp(local.y/2.1,0.,1.);
+ }
  #ifdef CRYSTAL
  int shard=int(surface.y*.5);
  surface.y-=float(shard)*2.;
@@ -85,7 +95,48 @@ export function init(a: pc.Application) {
  if(surface.x==-22.) local.y+=.031*pose.x;
  if(surface.x==-23.) local.z+=.034*pose.x;
  #endif
+ #ifdef EXHAUST
+ local.y=.19+(local.y-.19)*thrust;
+ #endif
+ if(surface.x==56.)local.xz*=1.+unfurl*smoothstep(-.16,.59,local.y);
  #ifdef CREATURE
+ if(surface.x==82.)local.y+=(.042*sin(crawl*.19+local.z)+.17*gait.z)*smoothstep(.4,2.,abs(local.x));
+ if(surface.x==83.){
+   float endWeight=1.-smoothstep(.05,2.09,local.y);
+   local.x+=endWeight*(.18*sin(crawl*.19-local.y*2.31+local.z*3.)+sign(local.x)*gait.z*.31);
+   local.z+=endWeight*.143*cos(crawl*.137-local.y*2.4+local.x);
+ }
+ if(surface.x>=70.&&surface.x<=75.){
+   float root=mod(surface.x-70.,3.);
+   float span=max(0.,abs(local.x)-(root==2.?.51:.172));
+   float f=crawl*(root==2.?.47:2.86)-root*.72-span*.31;
+   local.y+=sin(f)*span*(root==2.?.071:.087);
+   local.z+=cos(f)*span*.073;
+   local.y+=.041*span*sin(f-.87*span+wingBase.y*3.4);
+ }
+ #ifdef WING
+ if(surface.x==88.){
+    float time=crawl*.427+surface.y*6.283;
+    local.y+=.15*sin(time*2.1+local.x*.51);
+    local.z+=.142*cos(time*1.87);
+    local.x+=.083*sin(time*2.31);
+ }
+ #endif
+ if(surface.x==76.)local.z+=gait.z*.361*(1.-smoothstep(.14,.831,local.y));
+ if(surface.x==77.)local.z-=gait.y*.104*smoothstep(1.2,1.72,local.y);
+ if(surface.x==78.)local.y-=gait.z*.11;
+ if(surface.x==79.)local.x*=1.+.47*gait.z*smoothstep(.9,1.5,local.z);
+ if(surface.x>=60.&&surface.x<68.){
+   int foot=int(surface.x-60.);
+   float offset=feet[foot/4][foot%4];
+   float w=1.-smoothstep(.05,1.01,local.y);
+   float phase=gait.x+3.141593*mod(surface.x+floor(surface.x*.5),2.)+float(foot/2)*.24;
+   float lift=max(0.,sin(phase))*gait.y;
+   local.y+=offset*w+.238*lift*w;
+   local.z+=cos(phase)*.246*w*gait.y;
+   local.x*=1.-.32*pose.y*w;
+   local.y+=.24*pose.y*w;
+ }
  // Pose channels follow simulation events. Keep the contact roots fixed.
  if(surface.x==34.){
    local.y-=pose.x*.19;
@@ -126,9 +177,9 @@ export function init(a: pc.Application) {
  #endif
  p=(transform*vec4(local,1.)).xyz;n=normalize(mat3(transform)*aNormal);c=aColor;
  c.rgb=mix(c.rgb/12.92,pow((c.rgb+.055)/1.055,vec3(2.4)),step(.04045,c.rgb));
- // The integer above 35 is the guide arrow index along the geodesic.
- if(surface.x>=36.){
-   float pulse=max(0.,cos((surface.x-36.)*.88-crawl*.42));
+ // The integer from 100 is the guide arrow index along the geodesic.
+ if(surface.x>=100.){
+   float pulse=max(0.,cos((surface.x-100.)*.88-crawl*.42));
    c.rgb=mix(c.rgb,vec3(1.,.92,.49),pulse*pulse*pulse*pulse);
  }
  c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);
@@ -141,7 +192,7 @@ export function init(a: pc.Application) {
  #ifdef SOLAR_PASS
  void main(){gl_FragColor=vec4(1.);}
  #else
- varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
+ varying vec3 wingBase; varying float openness; varying vec3 n,p; varying vec4 c; varying vec3 local; varying vec2 surface;
  uniform vec3 view_position;uniform vec3 solarDir; uniform vec3 giantDir;uniform vec3 giantTint;
  uniform float crawl;uniform vec2 plateWear;varying float fracture; uniform float lightCount; uniform float vulnerable; uniform float rupture; uniform float beat; uniform float rounds;
  uniform samplerCube reflections;
@@ -149,8 +200,9 @@ export function init(a: pc.Application) {
  uniform sampler2D uSceneColorMap;
  uniform mat4 matrix_view;
  #endif
+ uniform float debugSurface; uniform float signal;
  uniform float pressure;uniform float lodFade;uniform float tierDetail;
- uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
+ uniform sampler2D cuticle;uniform sampler2D faults;uniform sampler2D shadowTile;uniform vec4 bakedCenter;
  uniform sampler2D grit;uniform sampler2D contacts;
  uniform vec4 lamps[13];
  uniform vec3 glows[13];
@@ -190,7 +242,14 @@ export function init(a: pc.Application) {
  #endif
  vec3 t=rock?coord*scale:local*scale;
  vec3 tex=texture2D(grit,t.yz).rgb*w.x+texture2D(grit,t.xz).rgb*w.y+texture2D(grit,t.xy).rgb*w.z;
- vec3 dust=texture2D(grit,t.xz*5.6+t.y*.71).rgb;
+ vec3 dust=texture2D(grit,t.xz*5.6+t.y*.71, .83).rgb;
+ // Leave the original noise in the rupture branch, preserving its
+ // clipping schedule. Only damp colour and normal modulation.
+ vec3 damageGrain=tex,damageDust=dust;
+ if(!rock){
+    tex=mix(vec3(.48,.5,.5),tex,alloy?.68:.43);
+    dust=mix(vec3(.5),dust,.43);
+ }
  float strata=smoothstep(.09,.59,tex.r*.78+tex.b*.22);
  vec3 N=normalize(n+(tex-.5)*(rock?.62:alloy?.078:.15)+(dust-.5)*.11);
  float cavity=1.,bed=.5,oxide=0.,vein=0.,fine=.5;
@@ -206,9 +265,9 @@ export function init(a: pc.Application) {
  vec3 q=pos*4.31;
  vec4 a=texture2D(faults,q.zy),b=texture2D(faults,q.xz),f=texture2D(faults,q.xy);
  float nearDetail=1.-smoothstep(6.,17.,dist);
- slope+=(vec3(0.,a.g-.5,a.r-.5)*w.x+vec3(b.r-.5,0.,b.g-.5)*w.y+vec3(f.rg-.5,0.)*w.z)*.44*nearDetail;
+ slope+=(vec3(0.,a.g-.5,a.r-.5)*w.x+vec3(b.r-.5,0.,b.g-.5)*w.y+vec3(f.rg-.5,0.)*w.z)*.31*nearDetail;
  fine=mix(.5,dot(vec3(a.a,b.a,f.a),w),nearDetail);
- layer.b*=mix(1.,dot(vec3(a.b,b.b,f.b),w),nearDetail*.62);
+ layer.b*=mix(1.,dot(vec3(a.b,b.b,f.b),w),nearDetail*.41);
  }
  N=normalize(n+.84*(slope-n*dot(n,slope))+(tex-.5)*.09);
  cavity=.25+.75*layer.b;bed=layer.a;
@@ -298,11 +357,11 @@ export function init(a: pc.Application) {
  vec3 lightPool=vec3(0.);
  #ifndef DISTANT
  if(bakedCenter.w>0.&&tierDetail>.5&&dist<32.){
- vec3 axis=normalize(cross(light,vec3(0.,1.,0.)));vec3 q=p-bakedCenter.xyz+n*.061;
+ vec3 axis=normalize(cross(light,vec3(0.,1.,0.)));vec3 q=p-bakedCenter.xyz+n*.043;
  vec2 uv=.5+vec2(dot(q,axis),dot(q,cross(axis,light)))/64.;
- float depth=dot(q,light)+32.087;float mask=0.;
- for(int j=0;j<4;j++){vec2 tap=vec2(j%2,j/2)-.5;float z=dot(texture2D(shadowTile,uv+tap/1024.).rg,vec2(63.75,.24902344));mask+=smoothstep(.0,.144,z-depth);}
- occ*=1.-.189*mask*(1.-smoothstep(23.,32.,dist));
+ float depth=dot(q,light)+32.052;float mask=0.;
+ for(int j=0;j<4;j++){vec2 tap=vec2(j%2,j/2)-.5;float z=dot(texture2D(shadowTile,uv+tap/vec2(textureSize(shadowTile,0))).rg,vec2(63.75,.24902344));mask+=smoothstep(.0,.092,z-depth);}
+ occ*=1.-.208*mask*(1.-smoothstep(23.,32.,dist));
  }
  if(ground && radial.y>.57){
   vec2 uv=(p.xz-planet.xz)/24.+.5;
@@ -355,24 +414,24 @@ ${Array.from(
  vec2 uv=local.zy+vec2(local.x*.61,local.x*.19);
  vec4 scratches=texture2D(faults,uv*vec2(1.64,8.23));
  float scratch=(1.-scratches.b)*smoothstep(.57,.85,tex.r);
- wear=clamp(.6*scratch+smoothstep(.06,.29,roll)*smoothstep(.42,.76,tex.r),0.,1.);
- metal=mix(c.r>c.b*1.55?.055:.63,.95,wear);
+ wear=clamp(.25*scratch+smoothstep(.06,.29,roll)*smoothstep(.42,.76,tex.r),0.,1.);
+ metal=mix(c.r>c.b*1.55?.035:(max(c.r,c.b)<.14?.74:.055),.95,wear);
  rough=clamp(.48+.21*(tex.r-.5)+.15*(scratches.a-.5)-.16*wear,.24,.68);
  }
  vec3 base=c.rgb*grain;
- if(alloy)base=mix(base,vec3(.32,.31,.29),wear*.72);
+ if(alloy)base=mix(base,vec3(.32,.31,.29),wear*.32);
  if(organic)base*=.72+.46*tex.r;
  if(rock){
- vec3 basalt=mix(vec3(.026,.023,.034),c.rgb,.33);
- base=mix(basalt,vec3(.107,.083,.075),bed*.61);
- base=mix(base,vec3(.137,.128,.154),vein*.62);
- base=mix(base,vec3(.144,.028,.098),oxide*.8);
+ vec3 basalt=mix(vec3(.024,.018,.03),min(c.rgb,vec3(.16)),.27);
+ base=mix(basalt,vec3(.068,.048,.062),bed*.61);
+ base=mix(base,vec3(.095,.085,.123),vein*.62);
+ base=mix(base,vec3(.09,.021,.062),oxide*.55);
  base=mix(base,vec3(.33,.103,.018),smoothstep(.64,.88,fine)*oxide*.84);
  base*=cavity*(.5+.61*fine+.26*tex.r+.19*dust.r);
  #ifdef SCATTER
  base*=vec3(.73,.76,.87)*(.32+.68*smoothstep(-.018,.12,local.y));vein+=.14;
  #endif
- rough=mix(.86,.39,vein)*(.92+.13*fine);
+ rough=mix(.89,.65,vein)*(.92+.13*fine);
  }
  float nv=max(.04,abs(dot(N,eye)));
  vec3 H=normalize(light+eye);
@@ -398,7 +457,10 @@ ${Array.from(
    float canopy=pow(max(0.,dot(R,normalize(vec3(-.56,.61,.5)))),9.);
    tone+=vec3(.32,.083,.019)*fleck*(.24+.76*occ);
    tone+=vec3(.22,.072,.038)*canopy*(.21+.79*vein)*(.22+.78*fine)*occ;
-   tone=(tone+lightPool*.018)*(.28+.72*cavity);
+   float bedding=1.-smoothstep(.017,.08,abs(fract(length(coord)*24.+bed*1.7)-.5));
+   float face=abs(dot(n,normalize(coord)));
+   tone=(tone+lightPool*.016)*(.16+.84*cavity)*(.71+.18*face-.21*bedding*(1.-face));
+   tone+=vec3(.25,.034,.06)*pow(1.-cavity,5.)*vein;
  }
  if(organic)tone+=vec3(.41,.032,.134)*pow(max(0.,dot(N,normalize(eye+vec3(-.48,.72,.13)))),28.)*.55;
  if(alloy)tone+=vec3(.22,.29,.46)*pow(max(0.,dot(N,normalize(eye+vec3(-.5,.66,-.29)))),35.)*.44;
@@ -409,22 +471,67 @@ ${Array.from(
     float glaze=pow(max(0.,dot(N,H)),22.);
     if(kind==41.){
       float frost=smoothstep(.24,.77,tex.b*.55+fine*.22+bed*.32);
-      result=mix(result*vec3(.5,1.,1.6),vec3(.48,.76,.94)*(.35+.55*occ),.69*frost*cavity);
-      result+=vec3(.28,.82,1.)*(vein*.14+glaze*.42+speck*.13);
+      result=mix(result*vec3(.5,1.,1.6),vec3(.48,.76,.94)*(.35+.55*occ),.20*frost*cavity);
+      result+=vec3(.28,.82,1.)*(vein*.061+glaze*.3+speck*.056);
     }else if(kind==42.){
       result=result*vec3(1.46,.95,.47)+vec3(.76,.29,.019)*cavity*(pow(vein,2.)*.51+glaze*.62+.085*bed);
     }else{
-      result=result*vec3(.67,1.41,.75)+vec3(.28,.46,.09)*(vein*.35+speck*.2);
+      result=result*vec3(.67,1.41,.75)+vec3(.28,.46,.09)*(vein*.15+speck*.06);
     }
+ }
+ // Keep emission and ore out of the stone adjustment. Preserve vein highlights.
+ if(rock){
+   float charcoal=kind==41.?.386:kind==42.?.68:.554;
+   result*=mix(charcoal,1.,smoothstep(.17,.79,max(result.r,result.b))*.63);
+   result*=mix(.44,1.12,smoothstep(.06,.96,cavity)*smoothstep(.21,.78,bed)*.66+.34*fine);
+   float bedGlow=pow(max(0.,dot(N,normalize(eye+vec3(-.32,.63,-.74)))),26.);
+   float cracks=pow(max(0.,1.-cavity),3.);
+   result*=.59+.39*bed+.21*vein;
+   result+=vec3(.086,.049,.087)*bedGlow*cavity+vec3(.19,.001,.029)*cracks*oxide;
+   result+=vec3(.43,.082,.167)*bedGlow*vein*pow(tex.r,4.);
+   // Thin mineral inclusions on the high points, lit by the neighbouring colony.
+   float silica=smoothstep(.66,.86,dust.r+.17*tex.r)*smoothstep(.26,.8,vein+.44*fine);
+   vec3 glint=mix(vec3(.81,.26,.09),vec3(.21,.57,1.2),bed);
+   result+=glint*silica*silica*occ*(.11+.61*bedGlow+.39*rim);
+   result+=vec3(.09,.018,.062)*pow(max(0.,dot(N,normalize(eye+vec3(.46,.64,-.352)))),14.)*cavity;
+ 
+ 
  }
  if(kind==44.){
     vec3 gleam=textureLod(reflections,R,1.6).rgb;
-    result+=vec3(.04,.32,.56)*(.28+.48*tex.b)+vec3(.61,.97,1.)*(.52*rim+.7*gloss)+gleam*.49;
+    float edge=pow(1.-abs(dot(N,eye)),5.);
+    vec2 subface=vec2(dot(coord,vec3(1.,.61,.3)),dot(coord,vec3(-.3,.67,1.)));
+    float cleave=(1.-texture2D(faults,subface*.18).b)*smoothstep(.4,.75,tex.r);
+    result=result*.21+vec3(.001,.07,.23)*(.27+tex.r)+vec3(.005,.31,.55)*pow(max(0.,.5+.5*dot(n,normalize(vec3(.4,.6,.21)))),3.);
+    vec3 penetration=coord*.56+refract(-eye,normalize(n),.71)*.94;
+    vec2 internal=fract(vec2(dot(penetration,vec3(.35,.16,.91)),dot(penetration,vec3(-.54,.61,.57))));
+    float foil=abs(internal.x-internal.y);
+    float fractureLine=exp(-foil*49.);
+    result*=vec3(.19,.61,1.32)*(.38+.78*internal.y+.39*internal.x);
+    result+=vec3(.24,.87,1.)*(.94*edge+.74*gloss+.28*cleave+.41*fractureLine+.21*internal.x*internal.y)+gleam*.083;
  }
- if(kind==45.)result+=vec3(.9,.37,.04)*(.21*rim+.18*tex.r*tex.r+.73*gloss);
- if(kind==46.)result+=vec3(.26,.48,.10)*(.28*rim+.16*dust.r);
+ if(kind==45.){
+    // Layers of amber under the wax, with luminous thin rims.
+    vec2 uv=vec2(local.x+.617*local.z+.38*local.y,local.y-.818*local.z);
+    vec4 pores=texture2D(cuticle,uv*.243);
+    vec4 resinLayer=texture2D(cuticle,uv*.44+pores.rg*.14-refract(-eye,N,.71).xy*.018);
+    float wax=clamp(.55*pores.a+.6*resinLayer.a+.27*(1.-resinLayer.b),0.,1.);
+    float gleam=pow(max(0.,dot(normalize(N+(pores.rgb-.5)*.15),H)),44.);
+    float thin=smoothstep(.095,.71,c.a);
+    float edgeWax=pow(clamp(1.-abs(dot(eye,normalize(n))),0.,1.),3.);
+    result=mix(result*vec3(.52,.32,.17)*(.49+.73*wax),c.rgb*vec3(.491,.323,.196)*(.36+.87*wax),.44);
+    result+=vec3(1.92,.43,.008)*(.037+wax*wax*.46+1.47*edgeWax)*(.21+1.23*thin);
+    result+=vec3(1.9,1.04,.16)*(gleam+.18*thin+.38*pow(wax,6.));
+ }
+ if(kind==46.){
+    vec2 marrow=vec2(local.y*.274+local.x*.106,local.z*.45+local.x*.47);
+    vec4 pitting=texture2D(faults,marrow);
+    float pit=smoothstep(.53,.83,pitting.a+.32*(tex.r-.5));
+    result*=vec3(.79,.62,.49)*(.51+.62*pitting.b)*(.87-.7*pit);
+    result+=vec3(.31,.55,.044)*(.34*rim+.079*dust.r)*pitting.b;
+ }
  if(kind==-7.){
-   float mottling=texture2D(faults,local.xz*.76+local.y*.17).a;
+   float mottling=texture2D(cuticle,local.xz*.76+local.y*.17).a;
    float spores=smoothstep(.68,.89,tex.r+.11*dust.r);
    if(fiber>1.2){
      float thin=clamp(fiber-2.,0.,1.);
@@ -437,15 +544,20 @@ ${Array.from(
      float solar=(.42+1.46*forwardScatter)*(.24+.76*backLight);
      vec3 filtered=vec3(1.55,.07+.36*thin*thin,.048+.051*thin);
 
-     result=result*(.61+.51*mottling+.34*tex.r)+vec3(.14,.003,.029)*spores;
+     float pore=texture2D(cuticle,local.xz*4.2+local.y*.5).b;
+     result=result*(.24+.48*mottling+.38*tex.r)*(.66+.34*pore)+vec3(.14,.003,.029)*spores;
+     result+=vec3(.48,.18,.23)*smoothstep(.73,.91,dust.g)*pore*(.27+.73*backLight);
      result+=vec3(.24,.032,.084)*rim+vec3(.55,.17,.21)*gloss;
      // Warm gill light also leaks through the lip when the sun is behind the viewer.
-     result+=filtered*passage*(.32+.68*solar)+vec3(.32,.022,.086)*thin*rim;
+     result*=vec3(.79,.221,.90)*(.24+.79*mottling);
+     float wetness=smoothstep(.86,.998,pore*tex.r+.13*dust.r);
+     result+=vec3(1.35,.13,.27)*wetness*(.16+.72*rim);
+     result+=filtered*passage*(.138+1.08*solar)+vec3(.57,.028,.095)*thin*rim;
    }else if(fiber<0.){
      float a=atan(local.z,local.x);
-     float ridge=40.*a+length(local.xz)*7.;
+     float ridge=88.*a+length(local.xz)*7.;
      float striation=mix(.25,pow(max(0.,cos(ridge)),2.),1.-smoothstep(.7,3.,fwidth(ridge)));
-     result=vec3(.12,.008,.012)*(.46+.59*tex.r)+vec3(.6,.112,.008)*striation*smoothstep(1.,2.,-fiber);
+     result=vec3(.12,.008,.012)*(.46+.59*tex.r)+vec3(1.3,.31,.012)*striation*smoothstep(1.,2.,-fiber);
    }else{
      float thread=pow(max(fiber,0.),3.)*smoothstep(.31,.69,tex.r);
      result=result*(.68+.63*tex.r)+vec3(.235,.024,.062)*rim;
@@ -464,12 +576,12 @@ ${Array.from(
    float thinTip=edge*edge*edge*edge;
    vec3 amber=c.rgb*vec3(1.58,.76,.5)*(.66+.58*tex.r);
    // A translucent crest catches the light. The thick root stays in shadow.
-   result=amber*(.066+edge*(1.03+.34*back+.07*beat))+vec3(.22,.037,.003)*edge*rim+vec3(.38,.26,.053)*smoothstep(.78,.99,edge)*pow(c.g,2.);
-   result+=vec3(1.34,.58,.12)*thinTip*(.21+.61*back)*(.4+.6*tex.r);
+   result=amber*(.023+edge*(1.81+.71*back+.08*beat))+vec3(.22,.037,.003)*edge*rim+vec3(.38,.26,.053)*smoothstep(.78,.99,edge)*pow(c.g,2.);
+   result+=vec3(1.34,.58,.12)*thinTip*(.38+.78*back)*(.4+.6*tex.r);
  }
  if(kind==9.){
   float folds=smoothstep(.29,.81,tex.r+.07*tex.g);
-  float skin=texture2D(faults,local.xz*.83+local.y*.29).a;
+  float skin=texture2D(cuticle,local.xz*.83+local.y*.29).a;
   folds*=.61+.69*skin;
   float gill=smoothstep(.48,.97,c.a);
   float wrap=clamp(.52-.48*dot(N,light),.0,1.);
@@ -494,7 +606,7 @@ ${Array.from(
    float pulse=pow(.5+.5*sin(3.4*branch-crawl*.23),9.);
    // Longitudinal striations, dark pits, thin luminous marrow.
    vec2 tissueUV=vec2(branch*.45,c.a*.17+.021*sin(4.3*branch));
-   vec3 skin=texture2D(faults,tissueUV).rgb;
+   vec3 skin=texture2D(cuticle,tissueUV).rgb;
    float fibre=sin(c.a*43.+branch*2.6+skin.r*1.8+tex.g*2.);
    float grain=kind==-12.?(.43+.7*tex.r):(.32+.46*skin.b+.29*tex.g+.16*fibre);
    vec3 fleshy=normalize(N+.16*(skin-.5)+.1*(dust-.5));
@@ -515,10 +627,10 @@ ${Array.from(
    result=c.rgb*grain*(.31+vec3(1.12,.62,.51)*d*occ+.56*lightPool)*(.47+.53*facing);
    result+=tissue(fleshy,eye,path,occ)*(.12+.25*facing)*(.33+c.r)*grain;
    result+=scatterLight*(.24+.54*c.r)*(.35+.65*facing);
-   result+=radiance*(.024+.96*living*living)*(.54+.46*facing)*sap*(.45+.55*c.r);
+   result+=radiance*(.024+1.28*living*living)*(.54+.46*facing)*sap*(.45+.55*c.r);
    result+=vec3(.18,.008,.05)*exp(-width*16.)*pulse;
    result+=vec3(.92,.019,.26)*c.r*(.054+pulse*.37)*(.24+.76*facing)*grain;
-   result+=vec3(.74,.42,.36)*wet*occ+vec3(.26,.124,.17)*shine*grain+rim*vec3(.064,.016,.03);
+   result*=vec3(.72,.245,.555)*(.28+.79*grain);result+=vec3(.95,.46,.36)*wet*occ+vec3(.26,.124,.17)*shine*grain+rim*vec3(.064,.016,.03);
  }
  if(kind==17.)result+=vec3(.018,.08,.34)*(.82+.18*sin(crawl*.42)+rim);
  if(kind==-9.||kind==-2.||kind==7.||(kind==0.&&surface.y>1.)){
@@ -553,16 +665,308 @@ ${Array.from(
  }
  if(kind==17.)result=c.rgb*(1.15+.32*beat)+vec3(.0,.29,.21)*rim;
  if(rupture>0.){
- float seam=.14+.55*tex.r+.16*dust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
+ float seam=.14+.55*damageGrain.r+.16*damageDust.r+.06*sin(local.y*9.+local.x*4.)-rupture;
  if(seam<0.) discard;
  result+=vec3(1.,.14,.025)*(1.-smoothstep(.0,.095,seam));
  }
  #endif
  #endif
+ #ifdef WING
+ // The deformation is evaluated from the undeformed wing at the vertex.
+ vec2 uvWing=vec2(abs(wingBase.x)+wingBase.z*.18,wingBase.y);
+ vec2 warp=sin(uvWing.yx*vec2(8.,6.3)+uvWing*1.74)*vec2(.153,.22);
+ vec2 tile=uvWing*vec2(4.75,8.86)+warp+vec2(.037*sin(uvWing.x*16.),.081*cos(uvWing.y*12.));
+ vec2 grid=vec2(1.,1.732);
+ vec2 aa=mod(tile,grid)-.5*grid,bb=mod(tile+.5*grid,grid)-.5*grid;
+ vec2 nearCell=abs(dot(aa,aa)<dot(bb,bb)?aa:bb);
+ float side=max(nearCell.x,dot(nearCell,vec2(.5,.866)));
+ float wall=abs(side-.5);
+ float aaWidth=max(.007,fwidth(side)*.79);
+ float band=(1.-smoothstep(.0,.018+aaWidth,wall))*min(1.,.038/aaWidth);
+ float resin=kind>72.5?1.:band*(1.-smoothstep(7.,19.,dist));
+ // Distinct optical paths for the clear window, rim and raised resin.
+ vec3 filmN=normalize(n);
+ if(dot(filmN,eye)<0.)filmN=-filmN;
+ float tiltFilm=1.-clamp(dot(filmN,eye),0.,1.);
+ vec4 optic=texture2D(cuticle,uvWing*.81);
+ float blush=smoothstep(.31,1.62,uvWing.x);
+ float bend=.5+.5*cos(uvWing.x*6.8-uvWing.y*11.+optic.g+.54*optic.r);
+ float glow=exp(-wall*23.)*(1.-smoothstep(8.,21.,dist));
+ float lilac=blush*(.29+.56*bend)+.12*tiltFilm;
+ vec3 film=mix(vec3(1.,.24,.003),vec3(.72,.074,.34),lilac);
+ float amberRoot=1.-smoothstep(.18,.98,uvWing.x);
+ float gleam=pow(max(0.,dot(filmN,normalize(eye+light))),26.);
+ vec3 pigment=film*(.43+.39*optic.a+.67*amberRoot)+vec3(1.,.429,.009)*glow*.63;
+ pigment+=vec3(1.46,.84,.39)*(gleam*.39+.61*resin);
+ pigment+=vec3(.63,.16,.84)*tiltFilm*blush*bend;
+ float coverage=.138+.139*optic.a+.158*amberRoot+.09*tiltFilm+.088*glow+.47*resin;
+ if(kind>72.5){
+   pigment=mix(vec3(.64,.009,.089),vec3(2.46,.93,.381),.096+.46*tiltFilm+.31*gleam+.78*c.a*c.a);
+   coverage=.94;
+ }
+ if(kind==88.){
+   float blink=.5+.5*sin(surface.y*28.+crawl*.714);
+   pigment=vec3(2.9,1.36,.19);
+   coverage=blink*blink*.78*(1.-smoothstep(5.,9.,dist));
+ }
+ if(debugSurface==0.){gl_FragColor=vec4(pigment,min(.985,coverage));return;}
+ #endif
+ #ifdef CREATURE
+ if(kind!=17.&&kind!=53.&&kind>=0.){
+   vec2 uv=vec2(local.x+.46*local.z,local.y+.57*local.z);
+   vec4 shellMap=texture2D(cuticle,uv*.72);
+   vec3 bump=normalize(n+vec3(shellMap.rg-.5,tex.r-.5)*.29);
+   float edge=pow(max(0.,1.-abs(dot(eye,bump))),2.);
+   float crown=pow(max(0.,dot(bump,normalize(eye+vec3(.22,.68,-.72)))),24.);
+   float polish=pow(max(0.,dot(bump,normalize(eye+vec3(-.68,.73,-.11)))),47.);
+   float fleck=smoothstep(.52,.79,dust.r)*smoothstep(.45,.8,shellMap.a);
+   float visibility=clamp(openness,0.,1.);
+   vec2 growth=uv*1.72+vec2(tex.r,tex.g)*.028;
+   vec4 facets=texture2D(cuticle,growth);
+   float cracked=.53*(1.-facets.b)+.47*(1.-shellMap.b);
+   float polishMask=smoothstep(.6,.85,facets.a+.117*tex.r);
+   vec3 fractureN=normalize(bump+.37*vec3(facets.rg-.5,(dust.r-.5)*.37));
+   float edgeGlow=pow(max(0.,dot(fractureN,normalize(eye+vec3(.88,.74,-.6)))),32.);
+   float cavityGlow=smoothstep(.52,.91,cracked)*polishMask;
+   float socket=.09+.91*pow(visibility,1.65);
+   vec4 grainMap=texture2D(cuticle,uv*vec2(2.27,1.76)+shellMap.rg*.023);
+   float variation=.674+.141*shellMap.b+.24*grainMap.a+.083*tex.r;
+   float bevel=pow(max(0.,1.-abs(dot(eye,normalize(n)))),3.);
+   float tilt=clamp(dot(bump,normalize(vec3(.61,.66,-.38)))*.5+.5,0.,1.);
+   vec3 kicker=mix(vec3(.18,.42,.95),vec3(1.9,.53,.21),tilt);
+   float grazing=pow(.5+.5*dot(normalize(n),normalize(solarDir-eye*.48)),4.);
+   float enamel=pow(max(0.,dot(bump,normalize(eye+normalize(vec3(-.48,.64,.32))))),76.);
+   float lum=smoothstep(.15,.87,c.a);
+   result*=mix(variation*socket,1.,lum);
+   result+=vec3(.93,.38,.129)*(crown*.63+fleck*.061)*socket+vec3(.42,.57,1.)*polish*.61*socket;
+   result+=kicker*(.53*bevel+.086*edge+.41*grazing+enamel*.33)*visibility;
+   result+=c.rgb*(.32*edge+.48*crown)*visibility;
+   float hard=smoothstep(.02,.16,c.b+c.r+c.g);
+   float surfaceLight=(.51+.49*visibility)*hard;
+   result*=mix(1.,.68+.48*facets.a+.32*tex.r-.28*cracked,hard);
+   result+=surfaceLight*(vec3(.83,.33,.079)*cavityGlow*.49+vec3(.79,.47,.63)*edgeGlow*(.21+.86*polishMask));
+   if(kind==9.){
+     if(c.a<.4){
+        float deposit=smoothstep(.36,.77,shellMap.a+.16*tex.r);
+        result=result*vec3(.053,.31,.88)*(.25+.65*deposit)+vec3(.01,.27,.72)*pow(deposit,4.)*polishMask+vec3(.02,.29,.67)*rim;
+     }else result=result*vec3(1.81,.52,.088)+vec3(.85,.117,.003)*bevel;
+   }
+   // Pigment is continuous across each shield. Smooth the material
+   // transitions too, otherwise the red channel cuts bands through gradients.
+   if(kind==2.){
+     float pollen=smoothstep(.8,.94,c.r)*smoothstep(.085,.17,c.g)*(1.-smoothstep(.018,.042,c.b))*smoothstep(.75,.85,c.a);
+     result+=vec3(2.1,.71,.06)*c.a*pollen;
+     float warm=smoothstep(.048,.112,c.g)*smoothstep(.32,.5,c.r);
+     result+=vec3(.86,.24,.004)*min(c.a,1.)*(.28+1.39*cavityGlow+.68*facets.a)*warm;
+     float berry=smoothstep(.07,.19,c.r)*(1.-smoothstep(.016,.073,c.g))*smoothstep(.006,.033,c.b);
+     result*=mix(vec3(1.),vec3(1.28,.56,.91),berry);
+     result+=vec3(.921,.083,.274)*openness*(.25*shellMap.a+.92*bevel)*c.r*berry;
+   }
+   if(kind==82.){
+      float lace=pow(1.-shellMap.b,2.);
+      if(c.g>c.b){
+        result=result*vec3(.57,1.38,.69)+vec3(.092,.284,.031)*lace*facets.a+vec3(.11,.18,.008)*bevel;
+      }
+      else result+=vec3(.67,.001,.093)*(.27+lace)*smoothstep(.011,.15,c.a);
+   }
+   if(kind==83.)result+=vec3(.64,.13,.036)*edge*(.18+.82*facets.a);
+   if(kind==80.||kind==81.){
+      float rings=sin(uv.y*63.+tex.r*7.+4.*shellMap.r);
+      float boneAO=pow(.28+.72*openness,1.31);
+      result*=vec3(.95,.83,.62)*(.42+.48*shellMap.b+.16*rings+.24*grainMap.a)*(.56+.74*boneAO);
+      result+=vec3(.53,.26,.012)*bevel*boneAO*.26;
+      result+=vec3(.93,.71,.48)*(.18*bevel+.16*enamel)*visibility;
+   }
+ }
+ #endif
+ if(kind==53.){
+   float lens=max(0.,dot(normalize(n),eye));
+   float gleam=pow(max(0.,dot(n,normalize(eye+vec3(-.42,.86,.31)))),88.);
+   float iris=.5+.5*sin(atan(n.y,n.x)*53.+tex.r*6.);
+   float ring=pow(max(0.,1.-abs(lens-.75)*9.),2.);
+   float facet=.76+.24*iris+.38*ring;
+   result=c.rgb*(.074+2.14*pow(lens,4.)+.19*tex.r)*facet+vec3(.11,.27,.34)*rim+vec3(2.8,2.47,2.16)*gleam;
+   if(c.g>c.r&&c.g>c.b)result+=vec3(.31,.42,.22)*pow(lens,11.);
+   if(c.r>c.b)result+=vec3(.24,.092,.012)*pow(lens,7.);
+ }
+ if(kind==53.&&c.r>c.b){
+  vec2 q=vec2(abs(wingBase.x)+wingBase.z*.69,wingBase.y)*62.;
+  vec2 grid=vec2(1.,1.732);
+  vec2 a=mod(q,grid)-.5*grid,b=mod(q+.5*grid,grid)-.5*grid;
+  vec2 cell=abs(dot(a,a)<dot(b,b)?a:b);
+  float wall=max(cell.x,dot(cell,vec2(.5,.866)));
+  float facet=1.-smoothstep(.33,.51,wall);
+  float front=clamp(dot(eye,normalize(n)),0.,1.);
+  result*=vec3(1.,.66,.37)*(.42+.54*facet+.26*tex.r);
+  result+=vec3(.67,.311,.017)*pow(front,8.)*facet;
+  result+=vec3(2.66,1.92,.98)*pow(max(0.,dot(eye,normalize(n+vec3(.27,-.23,0.)))),86.);
+ 
+ }
+ if(kind==54.||kind==55.){
+  vec3 caustic=kind==54.?vec3(.004,.53,1.07):vec3(.329,.001,.993);
+  vec3 mirrored=textureLod(reflections,reflect(-eye,n),1.).rgb;
+  vec3 s=local+refract(-eye,n,.65)*.19;
+  vec2 planes=fract(vec2(s.x*3.+s.z*1.5+s.y*.68,s.y*1.3-s.x*1.85+s.z*3.21));
+  float split=abs(planes.x-planes.y);
+  float seam=exp(-split*53.);
+  float shard=pow(max(0.,dot(normalize(n),normalize(vec3(-.53,.72,.31)))),5.);
+  float b=kind==55.?.98:1.57;
+  result=(result*.17+caustic*(.044+1.57*rim+.86*gloss+.23*tex.r+.34*planes.y*planes.x+shard+.35*seam)*b+mirrored*.55+vec3(.54,.69,.71)*rim)*(.49+.83*openness);
+  result+=vec3(.57,.9,1.)*(.39*seam+.54*shard)*openness;
+  if(kind==55.){
+    float cut=smoothstep(.16,.94,fract(planes.y*1.73+.18*tex.r));
+    result*=vec3(.78,.49,1.06)*(.47+.73*openness);
+    result+=vec3(.319,.019,.76)*cut*cut*openness+vec3(1.7,.54,.98)*pow(rim,3.)*seam;
+  }
+ }
+ if(kind==87.){
+    float depth=smoothstep(.076,.65,c.a);
+    vec3 viewN=normalize(n);
+    float edge=pow(1.-abs(dot(viewN,eye)),2.);
+    vec2 uvHoney=local.xy*1.5+local.z*.18;
+    vec4 mapHoney=texture2D(cuticle,uvHoney);
+    float combGleam=pow(max(0.,dot(viewN,normalize(eye+vec3(.53,.56,.16)))),66.);
+    vec3 sap=mix(vec3(.38,.035,.001),vec3(1.82,.411,.003),depth);
+    float aperture=.18+.82*openness;
+    result=aperture*(sap*(.12+mapHoney.a+.44*tex.r)+vec3(1.67,.35,.008)*(edge+.64*pow(1.-mapHoney.b,2.)));
+    result+=vec3(2.72,1.58,.56)*(combGleam+.59*edge*depth);
+    result+=vec3(1.23,.445,.027)*smoothstep(.191,.269,c.a)*(1.-smoothstep(.286,.422,c.a));
+    result*=.61+.69*pow(max(0.,dot(viewN,eye)),2.);
+    if(local.y>2.6&&c.a<.262)result*=.31;
+ 
+ }
+ if(kind==84.){
+  float gold=pow(.5+.5*sin(local.y*44.+24.*tex.r+local.z*6.),6.);
+  result+=vec3(.219,.238,.012)*(gold*.82*tex.r+.77*rim);
+ }
+ if(alloy&&kind==3.){
+   vec2 uv=local.xy*.83+local.z*vec2(.73,.28);
+   vec3 etch=texture2D(faults,uv*vec2(1.3,3.5)).rgb;
+   float grime=(1.-etch.b)*(.24+.55*tex.r);
+   float freckle=pow(smoothstep(.55,.86,dust.r),2.);
+   float varnish=pow(max(0.,dot(N,normalize(eye+vec3(-.32,.73,.55)))),47.);
+   float ao=.16+.84*openness;
+   result*=mix((.86-.23*grime-.32*freckle)*ao*ao,1.,smoothstep(.22,.77,c.a));
+   result+=vec3(1.,.71,.51)*(.43*varnish+.265*rim+.046*freckle)*ao;
+ }
+ if(kind==50.){
+  float f=fract(atan(local.z,local.x)*2.865+local.y*.32);
+  float filament=smoothstep(.89,.98,f);
+  vec2 arc=vec2(atan(local.z,local.x)*2.23,local.y*1.81);
+  vec4 inner=texture2D(faults,arc+.085*tex.r);
+  float spark=pow(1.-inner.b,3.);
+  vec2 mesh=abs(fract(vec2(arc.x*1.12+arc.y*1.86,arc.x*1.12-arc.y*1.86))-.5);
+  float weave=exp(-min(mesh.x,mesh.y)*35.);
+  float pool=exp(-4.7*abs(local.y-.69));
+  result=c.rgb*(.065+inner.a*.21+tex.r*.19+filament*.51+signal*.416+1.44*pool+spark*.62)+rim*.15;
+  result+=vec3(1.,.39,.045)*pow(max(0.,.5+.5*sin(arc.x*16.+tex.r*3.)),13.)*(pool+.13);
+  if(c.r>c.b){
+     result*=vec3(1.18,.42,.16)*(.47+.7*inner.a);
+     result+=vec3(3.1,1.68,.416)*(weave*.71+spark*.33+smoothstep(.73,.91,dust.r)*inner.a);
+  }
+ }
+ if(kind==86.){
+   vec3 hairN=normalize(n);
+   float scatter=pow(1.-abs(dot(eye,hairN)),2.);
+   float loft=clamp(.5+.5*dot(hairN,normalize(vec3(-.25,.91,.36))),0.,1.);
+   float sunward=clamp((local.y-.737)*1.86,0.,1.);
+   float fiberLight=(.36+.53*openness)*(.38+.62*loft+.42*sunward);
+   result=c.rgb*vec3(1.78,1.196,1.03)*fiberLight;
+   result+=vec3(1.4,.321,.123)*(.052+.526*scatter)*(.32+.68*openness)*(.21+.97*sunward);
+   result+=vec3(.29,.23,.39)*pow(loft,6.)*openness*sunward;
+ }
+ if(kind==76.){
+    float hot=smoothstep(.21,.45,c.a);
+    vec2 q=vec2(abs(local.x)+local.z*.63,local.y)*21.;
+    vec2 grid=vec2(1.,1.732);
+    vec2 a=mod(q,grid)-.5*grid,b=mod(q+.5*grid,grid)-.5*grid;
+    vec2 cell=abs(dot(a,a)<dot(b,b)?a:b);
+    float wall=max(cell.x,dot(cell,vec2(.5,.866)));
+    float facet=smoothstep(.379,.498,wall);
+    float edge=pow(clamp(1.-abs(dot(n,eye)),0.,1.),2.);
+    vec3 core=vec3(1.48,.355,.002)*(.296+.51*tex.r+.62*facet+.725*edge);
+    result=mix(result*vec3(.54,.16,.125)+vec3(.16,.041,.013)*edge,core,hot);
+    result+=vec3(1.56,.54,.024)*hot*(1.-smoothstep(.09,.31,local.y));
+ }
+ if(kind==78.)result*=vec3(.64,.24,.18);
+ if(kind==77.){
+    float dew=pow(max(0.,dot(normalize(n),normalize(eye+vec3(-.27,.47,.32)))),78.);
+    result=result*vec3(.86,.61,.27)+vec3(1.31,.526,.013)*rim+vec3(3.,2.38,1.63)*dew;
+ }
+ if(kind==85.){
+   float gleam=pow(max(0.,dot(N,normalize(eye+vec3(-.27,.65,.27)))),46.);
+   float internal=pow(max(0.,dot(normalize(n),eye)),3.);
+   float rind=texture2D(cuticle,local.xy*1.76+local.z*.551).b;
+   result=mix(vec3(.46,.027,.009),vec3(1.88,.83,.027),internal)*(.91+tex.r*.31);
+   result+=vec3(1.83,.36,.011)*(1.-rind)*.39+vec3(2.17,1.,.46)*gleam+vec3(.41,.031,.004)*rim;
+ }
+ if(kind==56.){
+    float seed=pow(.5+.5*sin(atan(local.x,local.z)*7.+2.*local.y),4.);
+    result*=vec3(.75,.56,.69)*(.27+.89*tex.r);
+    result+=vec3(1.47,.126,.038)*(seed*.21+rim)*(.23+.75*openness);
+ }
+ if(kind==51.)result=c.rgb*(.91+2.*signal)+vec3(2.9,1.76,.67)*smoothstep(.71,.998,abs(dot(eye,n)));
+ #ifdef EXHAUST
+ float jet=smoothstep(-2.26,.17,local.y);
+ float core=pow(clamp(abs(dot(eye,n)),0.,1.),4.);
+ core*=.38+.94*tex.r+.16*sin(local.y*41.-crawl*4.);
+ gl_FragColor=vec4(vec3(.04,1.,.86)*jet*core*(1.63+3.6*jet)*(.92+.08*sin(crawl*2.1+local.y*13.+local.x)),0.);
+ return;
+ #endif
+ // Backlight is driven by the sun in world space. Grazing rays run
+ // through the cuticle and thin mineral edges, die off in covered creases.
+ if(tierDetail>1.5&&dist<38.){
+    vec3 surf=normalize(n);
+    vec3 dv=normalize(vec3(.29,.91,-.06)-eye*.57);
+    float fres=pow(max(0.,1.-abs(dot(surf,eye))),2.71);
+    vec3 sunRim=normalize(light-.23*eye);
+    float top=pow(max(0.,dot(surf,dv)),3.);
+    float hot=pow(max(0.,dot(surf,sunRim)),2.26);
+    float glossEdge=pow(max(0.,dot(surf,normalize(vec3(-.58,.31,.21)-eye*.23))),6.);
+    float rimScatter=.17+.83*clamp(dot(-eye,light),0.,1.);
+    vec3 edgeFlux=vec3(2.52,1.05,.33)*hot*rimScatter+vec3(.87,.31,.64)*top+vec3(.29,.53,.95)*glossEdge;
+    float pass=1.-smoothstep(19.,38.,dist);
+    float scale=kind==44.||kind==54.||kind==55.||kind==4.?1.6:kind==45.?1.48:kind==-7.?.76:kind==3.?.26:kind==-11.?.26:rock?.023:.12;
+    #ifdef CREATURE
+    scale=kind==86.?.24:.66;
+    #endif
+    float detail=.55+.7*tex.r+.32*dust.g;
+    result+=scale*pass*openness*detail*edgeFlux*(.019+1.187*fres);
+    if(kind==54.||kind==55.||kind==44.){
+       vec2 uv=vec2(dot(local,vec3(1.,-.418,.63)),dot(local,vec3(.51,.91,-.51)));
+       vec4 fractureMap=texture2D(faults,uv*vec2(.44,.71)+vec2(tex.r*.083));
+       float crack=(1.-fractureMap.b)*(.082+.62*tex.r*tex.r);
+       float facetLight=smoothstep(.35,.81,fractureMap.a);
+       vec3 glint=kind==45.?vec3(1.75,.676,.166):kind==55.?vec3(.73,.39,1.13):vec3(.26,.95,1.46);
+       result*=.59+.61*facetLight+.17*tex.r;
+       result+=glint*pass*(.39*crack+.13*facetLight+.29*fres);
+    }
+    #ifdef CREATURE
+    if(kind!=17.&&kind!=53.&&kind!=86.){
+      vec2 plateUV=vec2(dot(local,vec3(.8,.2,-.49)),dot(local,vec3(.37,1.,.45)));
+      vec4 scaleMap=texture2D(cuticle,plateUV*vec2(3.7,1.85)+tex.r*.062);
+      float fleck=pow(smoothstep(.63,.94,dust.r+.06*tex.r),4.);
+      float pit=smoothstep(.62,.89,scaleMap.a)*(1.-scaleMap.b);
+      vec3 microN=normalize(surf+.42*vec3(scaleMap.rg-.5,dust.r-.5));
+      float wet=pow(max(0.,dot(microN,normalize(eye+normalize(vec3(-.43,.79,-.36))))),31.);
+      result*=.908+.19*tex.r+.19*(scaleMap.a-.5)-pit*.25;
+      result+=openness*(vec3(.91,.55,.36)*fleck*(.026+.25*hot)+vec3(.91,.57,.69)*wet*.146);
+    }
+    #endif
+ }
+ if(debugSurface>0.){
+    if(debugSurface>2.5){gl_FragColor=vec4(vec3(.0001),1.);return;}
+    if(debugSurface>1.5) result=vec3(.16)*(.32+d);
+    else result=c.rgb*(.26+vec3(1.3,.82,.65)*d);
+    gl_FragColor=vec4(result,1./(1.+dist*.15));return;
+ }
+ // Keep half-float highlights finite before spatial filtering.
+ if(any(isnan(result)))result=c.rgb*.34;
+ result=clamp(result,0.,32.);
  if(dist>7.){
   float sunward=max(.0,dot(-eye,light));sunward*=sunward;sunward*=sunward;sunward*=sunward;
   float mist=(dist-7.)/(dist+28.);
-  vec3 haze=vec3(.046,.021,.095)+vec3(.15,.046,.007)*sunward;
+  vec3 haze=vec3(.024,.01,.054)+vec3(.15,.046,.007)*sunward;
   result=mix(result,haze,.29*mist);
   result+=vec3(.11,.014,.069)*rim*mist*.39;
  }
@@ -570,7 +974,13 @@ ${Array.from(
  float fill=max(0.,dot(N,giantDir)*.72+.28);
  result+=giantTint*(.002+.026*fill*fill+.045*rim*fill)*(.49+.51*c.rgb);
  #ifdef CRYSTAL
- result+=textureLod(reflections,reflect(-eye,n),0.).rgb*.035+giantTint*.075*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
+ float facets=texture2D(faults,local.xy*.52+local.z*.36).b;
+ result=result*vec3(.69,.87,1.04)+vec3(.008,.16,.23)*(1.-facets)*smoothstep(.31,.68,tex.r);
+ float fissure=pow(max(0.,1.-facets),2.);
+ vec3 facetN=normalize(n);
+ float prismLight=pow(max(0.,dot(facetN,normalize(eye+vec3(-.65,.51,.12)))),16.);
+ result+=vec3(.36,.72,1.)*(prismLight+.071*pow(tex.r,3.));
+ result=result*vec3(.42,1.16,1.22)*(.48+.756*tex.r)+vec3(.24,.78,.98)*(.27*fissure+.32*rim); result+=vec3(.001,.26,.37)*facets*facets*rim+textureLod(reflections,reflect(-eye,n),0.).rgb*.035+giantTint*.075*pow(max(0.,dot(reflect(-eye,n),giantDir)),9.);
  gl_FragColor=vec4(result,1./(1.+dist*.15));
  #else
  // Compress reflected light and purple haze on backlit silhouettes.
@@ -593,6 +1003,7 @@ ${Array.from(
     height: 512,
     format: pc.PIXELFORMAT_RGBA8,
     mipmaps: true,
+    minFilter:pc.FILTER_LINEAR_MIPMAP_LINEAR, anisotropy:4,
   });
   const data = texture.lock() as Uint8Array,
     rand = random("grit"),
@@ -635,18 +1046,27 @@ ${Array.from(
   crystal.depthWrite=true
   distant=new pc.ShaderMaterial(mat.shaderDesc!);distant.setDefine("DISTANT",true)
   gear=new pc.ShaderMaterial(mat.shaderDesc!);gear.setDefine("EQUIPMENT",true)
+  const cuticle=cuticleMap(a.graphicsDevice)
   const faults=strataMap(a.graphicsDevice),probe=skyProbe(a.graphicsDevice)
   crossing=new pc.ShaderMaterial(mat.shaderDesc!);crossing.setDefine("CROSSING",true)
   scatter=new pc.ShaderMaterial({...mat.shaderDesc!,attributes:{...mat.shaderDesc!.attributes,colA:pc.SEMANTIC_ATTR11,colB:pc.SEMANTIC_ATTR12,colC:pc.SEMANTIC_ATTR14,colD:pc.SEMANTIC_ATTR15}})
   scatter.setDefine("SCATTER",true)
-  shared=[crossing,scatter,gear,creature,mat,crystal,distant]
-  a.once("destroy",()=>{probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
+  plume=new pc.ShaderMaterial(mat.shaderDesc!);plume.setDefine("EXHAUST",true)
+  plume.blendType=pc.BLEND_ADDITIVE;plume.depthWrite=false
+  membrane=new pc.ShaderMaterial(mat.shaderDesc!);membrane.setDefine("CREATURE",true)
+  membrane.setDefine("WING",true)
+  membrane.blendType=pc.BLEND_NORMAL;membrane.depthWrite=false
+  // Preserve reciprocal distance in the alpha channel for post processing.
+  membrane.alphaWrite=false
+  shared=[membrane,plume,crossing,scatter,gear,creature,mat,crystal,distant]
+  a.once("destroy",()=>{cuticle.destroy();probe.destroy();texture.destroy();faults.destroy();for(const m of shared)m.destroy()})
   for (const mat of shared) {
     mat.setParameter("solarDir", [
       sunDirection.x,
       sunDirection.y,
       sunDirection.z,
     ]);
+    mat.setParameter("feet[0]",new Float32Array(8));mat.setParameter("unfurl",0);mat.setParameter("thrust",1);mat.setParameter("signal",0);mat.setParameter("debugSurface", 0);
     mat.setParameter("vulnerable", 0);
     mat.setParameter("rupture", 0);
     mat.setParameter("plateWear", [0, 0]);
@@ -654,7 +1074,7 @@ ${Array.from(
     mat.setParameter("pose", [0, 0, 0, 0]);
     mat.setParameter("gait", [0, 0, 0, 0]);
     mat.setParameter("grit", texture);mat.setParameter("reflections",probe)
-    mat.setParameter("faults",faults);mat.setParameter("lodFade",0)
+    mat.setParameter("cuticle",cuticle);mat.setParameter("faults",faults);mat.setParameter("lodFade",0)
     mat.setParameter("shadowTile",texture);mat.setParameter("bakedCenter",[0,0,0,0]);
     mat.setParameter("contacts", texture);
     mat.cull = pc.CULLFACE_BACK;
@@ -663,6 +1083,7 @@ ${Array.from(
   }
 }
 // Bake static contact footprints once per belt, separate from moving point lights.
+export function reviewSurface(mode:number){for(const m of shared)m.setParameter("debugSurface",mode)}
 export function contactMap(data: Uint8Array) {
   const tex = new pc.Texture(app.graphicsDevice, {
     width: 256,
@@ -719,6 +1140,7 @@ export function illuminate(
 export class Shape {
   // Planet geometry spans the entire horizon. Separate local batches let the
   // camera reject distant terrain and flora before vertex processing.
+  coarse=false;
   chunks = new Map<number, Shape>();
   constructor(
     private origin?: Vec,
@@ -737,6 +1159,7 @@ export class Shape {
     sides = 7,
     flute = 0.035,
   ) {
+    if(this.coarse)sides=Math.max(3,Math.ceil(sides*.55))
     let x: Vec | undefined,
       prev: Vec[] = [],
       norms: Vec[] = [];
@@ -906,7 +1329,7 @@ export class Shape {
       this.p.push(t.x, t.y, t.z);
       const nn = normals ? normals[j++] : n;
       this.n.push(nn.x, nn.y, nn.z);
-      this.c.push(red, green, blue, 255 * light);
+      this.c.push(red, green, blue, 255 * Math.min(1,light));
     }
   }
   tube(a: Vec, b: Vec, r: number, s: number, col: number, l = 0, h = 7) {
@@ -973,7 +1396,7 @@ export class Shape {
     return m;
   }
 }
-const nonOccluding = new Set([
+const nonOccluding = new Set(["exhaust","wing",
   "distant",
   "shot",
   "ring",
@@ -994,7 +1417,7 @@ export function entity(mesh: pc.Mesh, parent = app.root, type = "") {
     meshInstances: [
       new pc.MeshInstance(
         mesh,
-        type === "gun"?gear:type === "enemy"
+        type==="wing"?membrane:type==="exhaust"?plume:type === "gun"?gear:type === "enemy"
           ? creature
           : type === "ore" || type === "chip"
             ? crystal
@@ -1083,6 +1506,9 @@ export function model(t: string, i = 0) {
   let g = new Shape(),
     p = (y: number) => v(0, y);
   g.kind = t == "rock" ? 1 : t == "gun" ? 3 : t == "ore" ? 4 : 2;
+  if(t==="remoteEnemy"){
+    t="enemy";g.coarse=true
+  }
   if(t==="part"){
     for(let j=0;j<2;j++){
       const at=(a:number)=>v(.448*Math.cos(a)*Math.cos(j*1.571),1+.448*Math.sin(a),.448*Math.cos(a)*Math.sin(j*1.571));
@@ -1193,6 +1619,8 @@ export function model(t: string, i = 0) {
     g.kind=3
     for(let j=0;j<16;j++){
       const a=j*tau/16, at=(r:number,y:number,t=a)=>v(r*Math.sin(t),y,r*Math.cos(t))
+      lathe(g,v(),[[1.918,.13],[1.982,.27],[2.271,.27],[2.315,.19],[2.315,.13]],0x533844,0,6,a,.389)
+      lathe(g,v(),[[2.058,.276],[2.226,.276]],gold,1,6,a+.014,.369)
       g.tube(at(2.03,-.26),at(2.03,.17),.28,.215,ink,0,7)
        .tube(at(2.17,.18),at(2.17,.18,a+.35),.132,.132,j%2?0x68483f:0x303044,0,6)
        .tube(at(2.16,.306),at(2.16,.306,a+.21),.035,.022,gold,.83,5)
@@ -1203,46 +1631,11 @@ export function model(t: string, i = 0) {
       for (let s of [-1, 1])
         g.tube(v(s * 0.45, y), p(y + 0.28), 0.08, 0.08, gold, 1);
   } else if (t == "terminal" || t == "beacon") {
-    let c = t == "terminal" ? cyan : gold;
-    g.kind=3
-    for(let j=0;j<14;j++){
-      const a=j*tau/14, at=(r:number,y:number,t=a)=>v(r*Math.sin(t),y,r*Math.cos(t))
-      for(const y of [.51,1.64,1.88]){
-        g.tube(at(.72,y),at(.72,y,a+.414),.108,.108,j%4?0x484856:0x93532c,0,8)
-        g.tube(at(.81,y),at(.848,y),.031,.026,j%3?ink:gold,j%3?0:.58,6)
-      }
-      g.tube(at(.87,-.18),at(.77,.42),.155,.092,0x393848,0,6)
-      if(j%2===0)g.tube(at(.786,.53),at(.72,1.64),.032,.046,ink,0,6)
-      if(j%3===0)g.sweep([at(.83,.49),at(1.1,.37),at(1.35,.09),at(1.51,-.11,a+.27)],[.075,.063,.067,.11],[0xe5752a,0x423344],0,8)
-    }
-    g.tube(p(-0.2), p(0.32), 1.2, 0.96, ink)
-      .tube(p(0.32), p(1.9), 0.7, 0.54, 0x405169, 0, 6)
-      ;g.kind=-3
-      g.tube(p(.6),p(1.57),.75,.716,c,.37,28)
-      g.kind=3;g
-      .ring(p(2), 0.65, 0.06, c)
-      .tube(p(2), p(10), 0.039, 0.014, c, 1);
-    for (let s of [-1, 1])
-      g.tube(v(0.77 * s), v(0.82 * s, 2.5), 0.12, 0.12, bone);
-  } else if (t === "crown") {
-    g.orb(v(), 0.32, 0.4, 0xff8214, 1, 12);
-    g.orb(v(0, 0.1, 0.21), 0.16, 0.17, 0xffffa6, 1, 8);
-    for (let k = 0; k < 7; k++) {
-      const a = (k * tau) / 7,
-        dir = v(Math.sin(a), 0, Math.cos(a));
-      g.sweep(
-        [
-          p(-0.43),
-          add(p(-0.1), dir, 0.37),
-          add(p(0.26), dir, 0.33),
-          add(p(0.53), dir, 0.12),
-        ],
-        [0.025, 0.095, 0.051, 0.003],
-        [0x47103f, 0xec2a61, 0xffcc45],
-        0.27,
-        6,
-      );
-    }
+    transmitter(g,t==="beacon");visibility(g,0)
+  } else if(t==="wing"){
+    g.coarse=i>=20;wings(g,i%20===9)
+  } else if(t==="crown"){
+    flower(g);visibility(g,2)
   } else if (t == "heart" || t == "husk") {
     if (t === "heart") g.kind = 7;
     for (let j = 0; j < 10; j++) {
@@ -1318,105 +1711,25 @@ export function model(t: string, i = 0) {
       }
       g.ring(p(0.13), 2.88, 0.02, pink, 44);
     }
-  } else if (t == "ship") {
-    // Rescue cradle. A pressurised cabin sits above the docking collar.
-    g.kind = 3;
-    const ceramic = 0xced5df,
-      frame = 0x24304a;
-    g.tube(p(1.21), p(2.1), 1.58, 2.52, frame, 0, 16)
-      .tube(p(2.1), p(3.13), 2.55, 2.33, ceramic, 0, 16)
-      .tube(p(3.13), p(3.88), 2.34, 1.43, frame, 0, 16)
-      .tube(p(3.88), p(4.14), 1.47, 1.08, ceramic, 0, 16)
-      .ring(p(1.24), 1.59, 0.057, cyan, 32)
-      .ring(p(3.13), 2.36, 0.037, 0xff8535, 32);
-    for (let k = 0; k < 16; k++) {
-      const port = (angle: number, r: number, y: number) =>
-        v(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      const angle = (tau * k) / 16;
-      g.tube(
-        port(angle, 2.57, 2.08),
-        port(angle, 2.35, 3.13),
-        0.069,
-        0.084,
-        frame,
-        0,
-        5,
-      );
-      g.tube(
-        port(angle + 0.059, 2.05, 3.37),
-        port(angle + 0.334, 2.05, 3.37),
-        0.101,
-        0.101,
-        k % 4 ? cyan : gold,
-        0.86,
-        6,
-      );
-    }
-    for (const side of [-1, 1])
-      for (const end of [-1, 1]) {
-        const at = (y: number) => v(2.25 * side, y, 1.58 * end);
-        g.tube(p(2.26), at(2.5), 0.38, 0.48, frame)
-          .tube(at(0.86), at(2.89), 0.53, 0.64, 0xee661d, 0, 10)
-          .tube(at(2.88), at(3.38), 0.65, 0.41, ceramic, 0, 10)
-          .tube(at(0.58), at(1.45), 0.52, 0.59, frame, 0, 10);
-        for (const y of [0.64, 0.93, 1.31, 2.71])
-          g.ring(at(y), 0.57, 0.049, y < 1 ? cyan : gold, 10);
-        g.tube(at(0.59), at(0.29), 0.45, 0.29, 0x86ffff, 1, 10);
-        g.kind = 35;
-        g.tube(at(0.31), at(-1.4), 0.307, 0.008, 0x21d5ff, 1, 8);
-        g.kind = 3;
-      }
+  } else if(t==="ship"||t==="exhaust"){
+    rescueShip(g,t==="exhaust");if(t==="ship")visibility(g,1)
   } else if (t === "carapace") {
     carapace(g, i % 5, Math.floor(i / 5), v());
   } else if (t == "enemy") {
     const strain=Math.floor(i/20),mask=Math.floor((i%20)/5);
     i %= 5;
+    if(strain>=5&&strain<=10){
+      animal(g,strain,i,mask)
+      if(strain===5)mushroom(g,v(0,.925,-.156),up,1.747,0x1569bf,true)
+      return g.mesh()
+    }
     let c = [0xff660e, 0x9fe920, 0xfd2a88, 0xff9834, 0xff293b][i],
       h = heights[i],
       r = sizes[i];
-    const family=strain>=5?(strain-5)%3:-1;
-    const body = family>=0?[0x314d93,0x963419,0x486342][family]:[0x762054, 0x344636, 0x772263, 0x5f363a, 0x681035][i],
+    const body = [0x762054, 0x344636, 0x772263, 0x5f363a, 0x681035][i],
       shell = i === 3 ? 0xeab885 : body;
     const at = (x: number, y: number, z: number) => v(x * r, h + y * r, z * r);
     const widths = (...a: number[]) => a.map((x) => x * r);
-    if(family>=0){
-      const boss=strain>=8;
-      if(boss)g.kind=7;
-      c=realms[family].hue;
-      for(const side of [-1,1]){
-        if(family===0){
-          // Split crystal wings around the vulnerable crown.
-          const count=boss?10:5;
-          for(let j=0;j<count;j++){
-            const t=j/count;
-            const p=at(side*(.31+.44*t),.15,-.6);
-            const b=at(side*(.46+1.78*t),(.53+1.85*Math.cos(1.45*t))*(boss?1:.75),-.86);
-            g.tube(p,b,r*(boss?.19:.12),.005,j%2?0x8cbfff:0x88efff,.28,6);
-            g.tube(p,add(b,up,.07*r),.037*r,.001,0xf7ffff,.86,4);
-          }
-        }else if(family===1){
-          // Wax sails with honey cells and long feelers.
-          for(let k=0;k<(boss?3:1);k++){
-            const center=at(side*(1.13+.42*k),1.03-k*.48,-.69);
-            const rad=r*(.48-.08*k);
-            g.tube(add(center,Z,-.17*r),center,rad,rad,0xd66618,.12,6);
-            g.tube(center,add(center,Z,.03*r),rad*.8,rad*.76,c,.92,6);
-            g.orb(add(center,Z,.1*r),rad*.45,rad*.55,0x651738,.04,7);
-          }
-          g.sweep([at(.34*side,.48,.1),at(.53*side,1.45,.24),at(1.06*side,1.81,.56)],widths(.12,.065,.024),[body,0xf9a440],.16,7);
-          g.orb(at(1.06*side,1.81,.56),.14*r,.14*r,c,.97);
-        }else{
-          // Forked antlers and curved cheek tusks.
-          const horn=0xffdeb0;
-          for(const k of (boss?[0,1,2]:[0])){
-            const s=side*(1-.18*k);
-            g.sweep([at(.49*s,.27,-.54),at(1.21*s,.89,-.51),at(1.66*s,1.5+.28*k,-.4),at(1.39*s,1.91+.28*k,-.19)],widths(.24,.19,.114,.004),[body,horn,horn],.07,8);
-            g.tube(at(1.41*s,1.2+.17*k,-.46),at(2*s,1.7+.33*k,-.33),.14*r,.001,c,.42,7);
-          }
-          g.sweep([at(.59*side,-.1,.49),at(.97*side,-.33,1),at(.86*side,.59,1.26)],widths(.21,.14,.001),[body,horn],.12,8);
-        }
-      }
-    }
     g.kind=2;
     if(strain===3){
       // Rootcaller — splayed orange pitcher flowers.
@@ -1652,7 +1965,7 @@ export function model(t: string, i = 0) {
       g.kind = 2;
     }
     if (i == 1) mushroom(g, p(h), up, 1.48, c, true);
-    if (i === 4&&family<0) {
+    if (i === 4) {
       g.kind = 7;
       for (let j = 0; j < 17; j++) {
         const angle = (j * tau) / 17;
@@ -1675,7 +1988,7 @@ export function model(t: string, i = 0) {
       }
       g.kind = 2;
     }
-    if (family<0&&(i == 2 || i == 3 || i == 4))
+    if (i == 2 || i == 3 || i == 4)
       for (let j = 0; j < (i == 4 ? 13 : 5); j++) {
         let a = i == 4 ? (j * tau) / 13 : (j - 2) * 0.45;
         const base = v(Math.sin(a), 0, -Math.cos(a));

@@ -846,3 +846,27 @@ test("twin cards quote the fitted effect",()=>{
    assert.equal(partEffect(i,1),parts[i][1]);
  }
 });
+
+import {caption,knocks,filmFrame} from "./intercom.ts";
+test("the five knock times and caption boundaries remain in sync",()=>{
+  assert.deepEqual(knocks,[1.9,2.1,2.31,2.84,3.06])
+  for(const t of knocks)assert.equal(caption(t),"[Three knocks, then two.]")
+  assert.equal(caption(5.25),"I’d know that daft little knock anywhere.")
+  assert.equal(caption(7.45),"")
+  assert.equal(caption(9.06),"")
+})
+test("film frame fits native and compact landscape surfaces, with and without captions",()=>{
+ for(const [width,height] of [[640,360],[1280,720],[1672,941],[812,375],[480,260]]){
+   for(const t of [3.18,5.92,9.06]){
+     const texts=[],ticks=[]
+     const ctx=new Proxy({canvas:{width,height},createLinearGradient:()=>({addColorStop(){}}),measureText:s=>({width:s.length*height*.016}),
+       fillText:(...a)=>texts.push(a),fillRect:(...a)=>ticks.push(a)
+     },{get:(obj,key)=>obj[key]??(()=>{})})
+     filmFrame(ctx,t,caption(t),true)
+     assert.equal(ticks.filter(rect=>Math.abs(rect[2]-.012*width)<.01).length,t<4?5:0)
+     assert.equal(texts.slice(1).map(row=>row[0]).join(" "),caption(t))
+     for(const [,x,y] of texts)assert(x>=0&&x<=width&&y>=0&&y<=height)
+   }
+ }
+})
+

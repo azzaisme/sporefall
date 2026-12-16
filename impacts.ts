@@ -266,6 +266,7 @@ class Collapse {
     o.gait.set([0, 0, spring, (1 - spring) * 0.65 * strength]);
     const scale = 1 + 0.12 * spring - 0.38 * fall;
     o.e.setLocalScale(scale, scale * (1 - 0.6 * fall), scale);
+    o.wing?.render!.meshInstances[0].setParameter("rupture",clamp((t-.12)/.65));
     o.e.render!.meshInstances[0].setParameter(
       "rupture",
       clamp((t - 0.16) / 0.75),

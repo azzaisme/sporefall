@@ -1,3 +1,5 @@
+import {soles} from "./fauna"
+import {lobe} from "./sculpt";
 import {oddities,keySlot,keyLabel,tint,signatures,album,tuning,parts,level,partEffect} from "./collection.ts";
 import {createTricks} from "./tricks";
 import {chart,realm,realms,cast,tell} from "./outer.ts";
@@ -75,6 +77,8 @@ import * as pc from "playcanvas";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/space-grotesk/latin-500.css";
 import "./style.css";
+import "./circuit.css";
+import {rootRail,selectLeaf,wordmark,waveform,mapCorners,strands,destinationArt,heart} from "./circuit.ts";
 import {
   Drive,
   windup,
@@ -100,7 +104,7 @@ import {
   entity,
   illuminate,
   planetLight,
-  init,
+  init, reviewSurface,
   beat,
   v,
   up,
@@ -414,7 +418,7 @@ function reset() {
     app.root.addChild(root);
     optics.planet = planetFor(seed);
     planetLight(optics.planet.direction, optics.planet.tint);
-    worlds = universe(seed, root);
+    worlds = universe(seed, root,opt.Quality);
     optics.sunlight.worlds = worlds;
     builtSeed = seed;
   } else {
@@ -743,7 +747,7 @@ function damage(
     if (o.broken !== before) {
       pip("armour");
       o.e.render!.meshInstances[0].mesh = cachedMesh(
-        "enemy",
+        o.distantBody?"remoteEnemy":"enemy",
         o.i + 5 * o.broken+20*o.strain,
       );
       for (const side of [0, 1])
@@ -1408,6 +1412,11 @@ function spawn(group: string, script = false, opening = false) {
       o.strain=w.id-9+(char==="B"?8:5);
       o.expedition=true;
       o.e.render!.meshInstances[0].mesh=cachedMesh("enemy",i+20*o.strain);
+      if(o.strain===6||o.strain===9){
+        const wing=make("wing",o.strain,o.e)
+        wing.render!.meshInstances[0].setParameter("gait",o.gait)
+        o.wing=wing
+      }
     }else if(!opening && slot===group.indexOf(char)){
       if(i===1&&(w.id===7||script&&tier>=1&&difficulty>0))o.strain=1
       if(i===0&&(w.id===8||script&&tier>=2&&difficulty>0))o.strain=2
@@ -1621,6 +1630,17 @@ function enemy(o: Item, dt: number) {
     d = o.n.distance(n) * w.r,
     dir = unit(flat(n, o.n)),
     r = o.rad;
+  if(o.strain>=5){
+    // Hysteresis in metres along the surface. All rig channels and damage
+    // sockets remain on the same entity when swapping the shared mesh.
+    const distance=[8,11,16,21][opt.Quality]*(o.i===4?1.37:1)
+    const far=d>(o.distantBody?distance*.83:distance)
+    if(far!==o.distantBody){
+      o.distantBody=far
+      o.e.render!.meshInstances[0].mesh=cachedMesh(far?"remoteEnemy":"enemy",i+5*o.broken+20*o.strain)
+      if(o.wing)o.wing.render!.meshInstances[0].mesh=cachedMesh("wing",o.strain+(far?20:0))
+    }
+  }
   o.bloomTime=Math.max(0,o.bloomTime-dt);
   o.timer -= dt;
   if(crownGuard(o)&&!o.furious&&!o.wind){
@@ -1790,7 +1810,9 @@ function enemy(o: Item, dt: number) {
     (Math.sin(o.age * 3.5) * 0.023 + Math.sin(gait[0] * 2) * 0.05 * gait[1]) *
     motion;
   o.place(y);
-  o.e.translateLocal(0, bob, 0);
+  // Preserve the anchor used by collision and the venom pool.
+  const floatHeight = o.strain===6 ? (.075+.043*motion*Math.sin(o.age*4.4))*(1-brace)*(1-strike) : 0
+  o.e.translateLocal(0, bob+floatHeight, 0);
   if (!o.heading.lengthSq()) o.heading = dir.clone();
   if (!o.wind && !o.stage && !o.exposed && !o.stun) {
     if (i === 3) {
@@ -1818,6 +1840,17 @@ function enemy(o: Item, dt: number) {
         brace * (i === 2 ? 0.31 : i === 3 ? 0.17 : 0.22) -
         o.stun * 0.18);
   o.e.setLocalScale(1 / Math.sqrt(stretch), stretch, 1);
+  const anchors=soles(o.strain)
+  if(anchors&&d<25){
+    const frame=o.e.getWorldTransform()
+    let k=0
+    for(const [x,z] of anchors)for(const s of [-1,1]){
+      const sole=frame.transformPoint(v(s*x,0,z))
+      const beneath=w.point(unit(sub(sole,w.c)))
+      const delta=Math.max(-.52,Math.min(.48,sub(beneath,sole).dot(o.n)/stretch))
+      o.feet[k]+=(delta-o.feet[k])*.48;k++
+    }
+  }
   const tell =
     o.i === 1 && (o.wind > 0 || o.volley > 0)
       ? 2
@@ -1838,13 +1871,14 @@ function orbitBud(b: Item) {
     return;
   }
   b.e.enabled = host.age >= 1;
-  if (!b.e.enabled) return;
+  if (host.age<1) return;
   const sway = opt["Reduced motion"] ? 0 : Math.sin(host.age * 2.4) * 0.22;
   b.n = host.n;
   b.pos = host.e
     .getWorldTransform()
     .transformPoint(v(b.i * (2.12 + sway), 2.62 + b.i * sway, 0.73));
   b.e.setPosition(b.pos);
+  b.e.render!.meshInstances[0].setParameter("unfurl",host.wind>0?.79:Math.abs(sway)*.42);
   b.e.setRotation(rotation(b.n));
   if (!opt["Reduced motion"]) b.e.rotateLocal(0, host.age * 85 * b.i, 0);
 }
@@ -2392,7 +2426,7 @@ function routeMesh(points: Vec[]) {
     const center = w.point(q, 0.21);
     const tip = add(center, dir, 0.17),
       notch = add(center, dir, 0.038);
-    mesh.kind = 36 + i;
+    mesh.kind = 100 + i;
     for (const s of [-1, 1]) {
       const wing = add(add(center, dir, -0.05), across, 0.23 * s);
       const edge = add(wing, dir, -0.125);
@@ -2849,6 +2883,8 @@ function title() {
   tricks.clear();
   starting = false;
   document.body.classList.add("orbit");
+  const receiver=$(".receiver");
+  if(!receiver.querySelector("svg"))receiver.querySelector(".signal")!.outerHTML=waveform;
   clearGuide();
   resetRadio();
   clearImpacts();
@@ -2857,13 +2893,13 @@ function title() {
     "title",
     "",
     () =>
-      "<h1>SPORE<span>FALL</span></h1><h3>LAST LIGHT IS CALLING</h3>" +
-      btn("Start contract <b>›</b>", brief, true) +
+      '<h1 aria-label="SPOREFALL">'+wordmark+'</h1><h3>Last Light is calling</h3><div class="branches">'+rootRail+
+      btn(selectLeaf+'<span>Start contract</span>', brief, true) +
       btn("Settings", settings) +
       btn("How to play", help) +
       (archive.size || reports.size ? btn("Crew archive", comms) : "") +
       btn("Credits", credits) +
-      "<footer>PERSONAL BEST &nbsp; " +
+      "</div><footer>PERSONAL BEST &nbsp; " +
       String(Math.max(...best)).padStart(6, "0") +
       " &nbsp; / &nbsp; V " +
       version +
@@ -3570,92 +3606,43 @@ function role(i: number) {
         : "Supply station";
 }
 function map() {
-  let route = path(worlds, w.id, destination);
-  const coords=chart;
-  screen(
-    "map",
-    "Belt map",
-    () =>
-      '<div class="map"><svg viewBox="0 0 700 350">' +
-      worlds
-        .map((a, i) =>
-          a.links
-            .map(
-              (j) =>
-                '<line x1="' +
-                coords[i][0] +
-                '" x2="' +
-                coords[j][0] +
-                '" y1="' +
-                coords[i][1] +
-                '" y2="' +
-                coords[j][1] +
-                '" stroke="' +
-                (route.includes(i) && route.includes(j)
-                  ? "#56fff2"
-                  : "#48546b") +
-                '" stroke-width="2"/>',
-            )
-            .join(""),
-        )
-        .join("") +
-      "</svg>" +
-      worlds
-        .map(
-          (a, i) =>
-            '<div style="left:' +
-            coords[i][0] / 7 +
-            "%;top:" +
-            coords[i][1] / 3.5 +
-            '%">' +
-            btn(
-              (w == a ? "* " : a.visited ? "● " : "○ ") +
-                names[i] +
-                "<small>" +
-                role(i) +
-                "</small>",
-              () => {
-                destination = i;
-                userWaypoint = w.id !== i;
-                clearGuide();
-                if (userWaypoint && !flight && battle < 0) guideToPad();
-                map();
-              },
-              i == destination,
-            ) +
-            "</div>",
-        )
-        .join("") +
-      "</div><p>" +
-      (realm(destination)&&!worlds[destination].cleared
-        ? "Optional boss · "+realm(destination)!.boss+" · 90 M + "+realm(destination)!.perk
-        : signals[tier]) +
-      "</p><p>Choose waypoint &nbsp; / &nbsp; " +
-      route.map((i) => names[i]).join(" → ") +
-      "</p>" +
-      powerGuide() +
-      btn("Resume", resume, true),
-    true,
-  );
+  const route=path(worlds,w.id,destination);
+  const goal=realm(destination);
+  const motion=!opt["Reduced motion"]&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const summary=goal&&!worlds[destination].cleared?
+    "Optional boss · "+goal.boss+" · 90 M + "+goal.perk :
+    destination>=7 || jobFor(destination) ? role(destination) : signals[tier];
+  screen("map","Belt map",()=>
+    mapCorners+'<div class="map">'+strands(worlds,route,motion)+
+    worlds.map((a,i)=>{
+      const [x,y]=chart[i];
+      return `<div style="left:${x/10}%;top:${y/5}%" class="orbital ${w===a?"here":a.visited?"visited":""}">`+
+        btn(destinationArt(i,w===a,a.done||a.cleared)+
+          '<span class="planet-label">'+names[i]+'</span><small>'+ (w===a?"Current world · ":a.visited?"Visited · ":"")+role(i)+'</small>',()=>{
+          destination=i;
+          userWaypoint=w.id!==i;
+          clearGuide();
+          if(userWaypoint&&!flight&&battle<0)guideToPad();
+          map();
+          if(keyboardMenu)menu.querySelector<HTMLButtonElement>(".orbital .prime")?.focus({preventScroll:true});
+        },i===destination)+'</div>';
+    }).join("")+
+    '</div><div class="chart-footer"><div class="voyage"><p class="path"><span>Choose waypoint</span>'+
+    route.map(i=>names[i]).join(" <b>→</b> ")+'</p><p class="report">'+summary+'</p></div>'+
+    powerGuide()+btn("Resume",resume,true)+'</div>',true);
+  const note=menu.querySelector(".report")!;
+  menu.querySelectorAll<HTMLButtonElement>(".orbital button").forEach((button,i)=>{
+    button.setAttribute("aria-pressed",String(i===destination));
+    const preview=()=>note.textContent=names[i]+" · "+role(i);
+    const restore=()=>note.textContent=summary;
+    button.onmouseenter=button.onfocus=()=>{if(i!==destination)preview()};
+    button.onmouseleave=button.onblur=restore;
+  });
 }
-function powerGuide() {
-  return (
-    '<div class="powers">' +
-    powers
-      .map(
-        (p, i) =>
-          '<div><strong style="color:' +
-          p.color +
-          '">' +
-          (worlds[i + 3].done ? "✓ " : "") +
-          names[i + 3] +
-          "</strong><br>" +
-          p.detail +
-          "</div>",
-      )
-      .join("") +
-    "</div>"
-  );
+function powerGuide(){
+  return '<div class="powers">'+powers.map((p,i)=>
+    `<div style="--heart:${p.color}" class="${worlds[i+3].done?"earned":""}">${heart(true)}<div><strong>${worlds[i+3].done?"✓ ":""}${names[i+3]}</strong>${p.detail}</div></div>`
+  ).join("")+"</div>";
 }
 function lastHits() {
   const end = hitLog.entries.at(-1);
@@ -5017,7 +5004,12 @@ function draw() {
   }
 }
 // The five impulses in pip/intro.mp3 also drive the visible distress signal.
-const knocks = [1.9, 2.1, 2.31, 2.84, 3.06];
+import {knocks,caption as filmCaption,filmFrame} from "./intercom";
+import "@fontsource/barlow-condensed/latin-500.css";
+let lockedLens:{at:number[],rot:number[],fov:number}|undefined
+let reviewAngle=0
+let reviewHits=false
+let portrait:{at:Vec,target:Vec,up:Vec}|undefined;
 let filmTime = 0,
   filmStart = 0,
   cradle: pc.Entity | undefined,
@@ -5052,8 +5044,9 @@ function beginOpening() {
 }
 function endOpening(interrupted = false) {
   if (state !== "opening") return;
+  if(cradle)worlds[6].list("beacon")[0].e.render!.meshInstances[0].setParameter("signal",0)
   cradle?.destroy();
-  cradle = undefined;
+  cradle = undefined;shotTime=undefined;reviewAngle=0;
   if(transmission){
     transmission.destroy();transmission=undefined;shotTime=undefined;hud.innerHTML=""
     menu.removeAttribute("aria-label")
@@ -5076,56 +5069,60 @@ function filmOpening() {
   const reduced =
     opt["Reduced motion"] ||
     matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const t = (filmTime = introTime((performance.now() - filmStart) / 1000));
+  const t = (filmTime = import.meta.env.DEV && shotTime !== undefined ? shotTime : introTime((performance.now() - filmStart) / 1000));
   const W = fx.width,
     H = fx.height;
-  const bar = Math.max(37, H * 0.105);
+
   const ease = (x: number) => x * x * (3 - 2 * x);
   const count = knocks.filter((k) => k <= t).length;
   const pulse = count ? clamp(1 - (t - knocks[count - 1]) / 0.38) : 0;
+  worlds[6].list("beacon")[0].e.render!.meshInstances[0].setParameter("signal",t<4&&!reduced&&opt.Flashes?pulse:0)
   cradle!.enabled = t >= 4 && t < 7.45;
   if (t < 4) {
     const beacon = worlds[6].list("beacon")[0];
-    const focus = add(beacon.e.getPosition(), beacon.n, 1.5);
+    const focus = add(beacon.e.getPosition(), beacon.n, .853);
     const progress = reduced ? 0.68 : ease(t / 4);
     const tangent = cross(X, beacon.n);
     cam.setPosition(
       add(
-        add(add(focus, tangent, 13 - 6 * progress), X, -5 + 7 * progress),
+        add(add(focus, tangent, 13.55 - 6.26 * progress), X, -5 + 7.25 * progress),
         beacon.n,
-        5 - 4 * progress,
+        4.75 - 2.97 * progress,
       ),
     );
     cam.lookAt(focus, beacon.n);
     cam.camera!.fov = 48;
-    if (!reduced && pulse) {
-      const radius = H * (0.04 + 0.24 * (1 - pulse));
-      ctx.beginPath();
-      ctx.arc(W / 2, H / 2, radius, 0, tau);
-      ctx.strokeStyle = "rgba(255,218,133," + pulse * 0.7 + ")";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
   } else if (t < 7.45) {
     const u = reduced ? 0.45 : ease((t - 4) / 3.45);
-    const pos = add(add(eye, up, 26 - 12 * u), Z, 7 - 5 * u);
+    const pos = add(add(eye, up, 18.51 - 9.34 * u), Z, 5.6 - 4.43 * u);
+    const drive=cradle!.children[0] as pc.Entity
+    drive.render!.meshInstances[0].setParameter("thrust",reduced?.85:.73+.27*Math.sin(u*Math.PI))
+    cradle!.setLocalScale(1,.882,1);
     cradle!.setPosition(pos);
-    cradle!.setEulerAngles(0, 32 * u, 0);
+    cradle!.setEulerAngles(0, 18 * u - 4, 0);
     const focus = add(pos, up, 1.6);
     cam.setPosition(
-      add(add(add(focus, X, 10 - 14 * u), Z, 12 + 4 * u), up, 8 + 3 * u),
+      add(add(add(focus, X, 7.58 - 17 * u), Z, 23.4 + 3 * u), up, 10.921 + 2 * u),
     );
-    cam.lookAt(add(focus, up, -1), up);
-    cam.camera!.fov = 52;
+    cam.lookAt(add(focus, up, -2.68), up);
+    cam.camera!.fov = 31;
   } else {
     if (!dropStarted) {
       dropStarted = true;
       playCue("plunge", 0.42);
     }
     const u = reduced ? 1 : ease(clamp((t - 7.45) / 2.65));
-    cam.setPosition(add(eye, up, 16 * (1 - u)));
-    cam.lookAt(add(eye, aim, 5), up);
-    cam.camera!.fov = 55 + (opt.FOV - 55) * u;
+    cam.setPosition(add(add(eye,up,14.81*(1-u)),right,.12*Math.sin(u*Math.PI)));
+    cam.lookAt(add(add(eye, aim, 5),right,.25*Math.sin(u*Math.PI)), up);
+    cam.camera!.fov = 55 + (opt.FOV - 55) * u - 4.3*Math.sin(u*Math.PI);
+  }
+  if(import.meta.env.DEV&&shotTime!==undefined&&reviewAngle){
+    const beacon=worlds[6].list("beacon")[0]
+    const axis=t<4?beacon.n:up
+    const target=t<4?add(beacon.e.getPosition(),axis,1.16):t<7.45?add(cradle!.getPosition(),up,1.03):add(eye,aim,5)
+    const orbit=new pc.Quat().setFromAxisAngle(axis,reviewAngle*180/Math.PI)
+    cam.setPosition(add(target,orbit.transformVector(sub(cam.getPosition(),target))))
+    cam.lookAt(target,axis)
   }
   ctx.save();
   const fade = clamp(
@@ -5134,50 +5131,7 @@ function filmOpening() {
   ctx.fillStyle = "rgba(1,3,12," + (1 - fade) + ")";
   ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = clamp((10.1 - t) / 0.55);
-  ctx.fillStyle = "#030612";
-  ctx.fillRect(0, 0, W, bar);
-  ctx.fillRect(0, H - bar, W, bar);
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#7fffea";
-  ctx.font = "800 " + Math.max(14, H * 0.03) + "px Barlow Condensed";
-  ctx.fillText(
-    t < 4
-      ? "LAST LIGHT    /    DISTRESS SIGNAL"
-      : t < 7.45
-        ? "VANTA    /    SEARCH CALLED OFF"
-        : "SAFEHAVEN    /    DESCENT",
-    W * 0.04,
-    bar * 0.5,
-  );
-  if (t < 4)
-    for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = i < count ? "#ffd07c" : "#394156";
-      ctx.fillRect(
-        W * 0.55 + (i + (i > 2 ? 0.65 : 0)) * W * 0.026,
-        bar * 0.42,
-        W * 0.018,
-        bar * 0.16,
-      );
-    }
-  if (opt.Subtitles) {
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.font = "500 " + Math.max(14, H * 0.033) + "px Space Grotesk";
-    ctx.fillText(
-      t < 1.88
-        ? "Wait. Listen."
-        : t < 3.83
-          ? "[Three knocks, then two.]"
-          : t < 5.25
-            ? "That’s Mara."
-            : t < 7.48
-              ? "I’d know that daft little knock anywhere."
-              : "",
-      W * 0.5,
-      H - bar * 0.5,
-      W * 0.92,
-    );
-  }
+  filmFrame(ctx,t,opt.Subtitles?filmCaption(t):"",reduced);
   ctx.restore();
   if (t >= 10.1) endOpening();
 }
@@ -5187,18 +5141,18 @@ let acc = 0;
 // Keep transient impact lights separate so a burst cannot evict a nearby
 // source or its contact shadow. Fade between candidates only during play.
 const localColors: Record<string, number[]> = {
-  rock:[0,0,0], trunk:[2.22,.29,.065], ore:[.01,.93,1.61],
+  rock:[0,0,0], beacon:[2.1,.47,.012], trunk:[2.22,.29,.065], ore:[.01,.93,1.61],
   terminal:[.01,.93,1.61], loot:[.01,.16,.72], heal:[.01,.16,.72],
   heart:[5,.1,.53], enemy:[1.3,.07,.12], tendril:[1.3,.07,.12], pad:[1.3,.07,.12],
 }
 let lighting:ReturnType<typeof createLightPool>|undefined
 let litWorld:World|undefined
 const previousView=v()
-function localLights(center:Vec,dt:number){
+function localLights(center:Vec,dt:number,w:World){
   const size=[4,7,10,10][opt.Quality]
   const sources=[]
   for(const a of w.items){
-    const color=w.id>=9&&(a.t==="trunk"||a.t==="enemy"||a.t==="spike")?[[.13,1.24,2.76],[2.56,.94,.08],[.8,1.64,.15]][w.id-9]:localColors[a.t]
+    const color=w.id>=9&&(a.t==="trunk"||a.t==="enemy"||a.t==="spike")?[[.06,.51,1.23],[1.36,.46,.043],[.41,.76,.08]][w.id-9]:localColors[a.t]
     if(!color||a.hp<=0||a.pos.distance(center)>=24)continue
     const p=a.t==="trunk"?w.point(a.n,a.rad*7):a.pos
     sources.push({id:a,x:p.x,y:p.y,z:p.z,range:24,color,intensity:1})
@@ -5438,10 +5392,17 @@ function render(dt: number) {
     pulseLife,
     opt["Reduced motion"],
   );
+  if(import.meta.env.DEV && portrait&&active){
+    models.forEach(m=>m.enabled=false);
+    cam.setPosition(portrait.at);
+    cam.lookAt(portrait.target,portrait.up);
+    cam.camera!.fov=43;
+    if(specimen){ctx.fillStyle="#fff";ctx.fillRect(8,8,24,24)}
+  }
   const center = cam.getPosition();
   for (const world of worlds) world.show(center,opt.Quality,cam);
   illuminate(
-    [...rifts.slice(-2).map(f=>({p:f.center,r:0,c:[.3,.14,.94].map(x=>x*clamp((f.age-f.travel)*5)*clamp(1-(f.age-f.travel-f.span)*2.5))})), ...localLights(center, dt), ...impactLights()],
+    [...rifts.slice(-2).map(f=>({p:f.center,r:0,c:[.3,.14,.94].map(x=>x*clamp((f.age-f.travel)*5)*clamp(1-(f.age-f.travel-f.span)*2.5))})), ...localLights(center, dt,intro&&filmTime<4?worlds[6]:w), ...impactLights()],
     add(add(eye, aim, 1.12), right, 0.16),
     active && burst > 0 && opt.Flashes && !opt["Reduced motion"] ? 0.69 : 0,
     opt["Reduced motion"] ? 0 : elapsed,
@@ -5449,6 +5410,37 @@ function render(dt: number) {
     intro && filmTime < 4 ? worlds[6].c : w.c,
     opt.Quality,tier,
   );
+  if(import.meta.env.DEV&&lockedLens){
+    const {at,rot,fov}=lockedLens
+    cam.setPosition(at[0],at[1],at[2])
+    cam.setRotation(rot[0],rot[1],rot[2],rot[3])
+    cam.camera!.fov=fov
+  }
+  if(import.meta.env.DEV&&portrait&&reviewHits){
+    ctx.save()
+    // Apparent contour of each sphere from the eye, in the collider's own space.
+    function outline(o:Vec,r:number,color:string,m?:pc.Mat4){
+      const localEye=m?new pc.Mat4().invert(m).transformPoint(center):center
+      const ray=sub(localEye,o),d=ray.length()
+      if(r>=d)return
+      const dir=unit(ray),u=unit(cross(dir,Math.abs(dir.y)>.95?X:up)),l=cross(dir,u)
+      const pivot=add(o,dir,r*r/d),rim=r*Math.sqrt(1-r*r/(d*d))
+      ctx.lineWidth=1.65;ctx.strokeStyle=color;ctx.beginPath()
+      for(let j=0;j<=96;j++){
+        const t=j*tau/96,p=add(add(pivot,u,rim*Math.cos(t)),l,rim*Math.sin(t))
+        const q=project(m?m.transformPoint(p):p)
+        if(!j)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y)
+      }
+      ctx.stroke()
+    }
+    for(const a of w.list("enemy")){
+      outline(a.pos,a.rad,"#42ffee")
+      if(a.i===1)outline(capCenter(a),.57,"#42ffee")
+      for(const side of [0,1])outline(v(...shoulder(a.i,side)),sizes[a.i]*(exposed(a.broken,side)?.28:.405),"#ffd45e",a.e.getWorldTransform())
+      for(const b of a.buds)if(b.e.enabled)outline(b.pos,b.rad,"#fff")
+    }
+    ctx.restore()
+  }
   if (state == "play" && !specimen && !rootView) {
     if(opt["Hide HUD"]){if(hud.firstChild)hud.replaceChildren()}
     else draw()
@@ -5569,6 +5561,116 @@ if (import.meta.env.DEV && location.search == "?qa") {
         caller.goal=unit(add(n,right,5/w.r));since=3;
         attack(caller);check(shield===hitShield,"roots followed player");
         return info();
+      }
+      if(cmd.startsWith("lens:")){
+        lockedLens=cmd==="lens:auto"?undefined:JSON.parse(cmd.slice(5))
+        app.renderNextFrame=true;return
+      }
+      if(cmd.startsWith("grade:")){
+        const mode=cmd.slice(6);reviewHits=mode==="hits";
+        // Bloom and hit overlays must preserve the shaded membrane shader.
+        reviewSurface(mode==="ink"||mode==="clay"?2:mode==="unlit"?1:0);
+        // Hold the environment at neutral clay while testing the actor alone.
+        if(portrait)for(const a of w.list("enemy")){
+          for(const e of [a.e,a.wing,...a.buds.map(b=>b.e)]){
+            for(const m of e?.render?.meshInstances??[]){
+              if(mode==="ink")m.setParameter("debugSurface",3)
+              else m.deleteParameter("debugSurface")
+            }
+          }
+        }
+        opt.Bloom=mode==="normal"||mode==="noAO"||reviewHits;
+        optics.ao=mode!=="noAO";app.renderNextFrame=true;return
+      }
+      if(cmd.startsWith("lab:")){
+        const [,angle,mode]=cmd.split(":");
+        opt["Hide HUD"]=true;opt["Sun shafts"]=false;
+        root.enabled=false;
+        specimen?.destroy();specimen=new pc.Entity();app.root.addChild(specimen)
+        const pivot=v(0,132,0),side=unit(cross(up,sunDirection));
+        const ray=angle==="front"?sunDirection:angle==="edge"?side:mul(sunDirection,-1);
+        const horizontal=unit(cross(up,ray));
+        const kit=new Shape()
+        const swatches=[[0,0x777777],[3,0x333746],[1,0x302739],[45,0xffab39],[44,0x46dff4],[-6,0xffae42],[46,0xfff3de],[-7,0xa92165]];
+        swatches.forEach(([id,c],j)=>{
+          const center=add(add(pivot,horizontal,(j%4-1.5)*1.7),up,j<4?.86:-.86);
+          kit.kind=id;
+          const begin=kit.uv.length;
+          lobe(kit,center,.76,.76,.76,c,0,0,40);
+          for(let k=begin+1;k<kit.uv.length;k+=2)kit.uv[k]=id===-7?2.63:.89;
+        });
+        entity(kit.mesh(),specimen)
+        portrait={at:add(pivot,ray,5.5),target:pivot,up};
+        opt.Bloom=mode!=="noBloom";optics.ao=mode!=="noAO";reviewSurface(mode==="unlit"?1:0)
+        app.renderNextFrame=true;return
+      }
+      if(cmd==="rigAudit"){
+        const rows=[]
+        app.timeScale=0
+        for(const id of [9,10,11]){
+          for(const group of ["B","N","N","B"]){
+            reset();w=worlds[id];land();spawn(group)
+            const a=w.list("enemy")[0]
+            const key=a.i+20*a.strain
+            const m=a.e.render!.meshInstances[0]
+            const check=(b:boolean,msg:string)=>{if(!b)throw Error(id+" "+group+" "+msg)}
+            check(a.strain===id-(group==="B"?1:4),"strain")
+            check(a.buds.length===(group==="B"?2:0),"bud owner")
+            check(!!a.wing===(id===10),"wing owner")
+            const near=cachedMesh("enemy",key),far=cachedMesh("remoteEnemy",key)
+            const count=(x:pc.Mesh)=>x.primitive[0].count/3
+            check(count(near)>count(far),"detail")
+            check(m.mesh===near,"reset mesh")
+            const at=(angle:number)=>{
+              a.n=unit(v(0,Math.cos(angle),-Math.sin(angle)))
+              a.age=2; a.timer=3; a.place();enemy(a,1/60)
+              check(a.feet.every(Number.isFinite),"radial contacts")
+            }
+            at(2.7);check(m.mesh===far,"far turn")
+            a.broken=1
+            at(.174);check(m.mesh===cachedMesh("enemy",key+5),"wear persisted")
+            at(2.72);check(m.mesh===cachedMesh("remoteEnemy",key+5),"remote wear persisted")
+            rows.push({world:id,group,strain:a.strain,near:count(near),far:count(far),pods:a.buds.length})
+          }
+        }
+        reset();return rows
+      }
+      if(cmd==="fixture"){
+        document.body.classList.remove("orbit");app.timeScale=0;paused=true;enterPlay();app.renderNextFrame=false;return;
+      }
+      if(cmd==="record"){
+        const c=cam.camera!,g=app.graphicsDevice,st=app.stats;
+        return {seed,activeWorld:w.id,tick:Math.round(elapsed*60),timeScale:app.timeScale,encounter:{battle,tier,wave},clip:state==="opening"?[filmTime<4?"signal":filmTime<7.45?"search":"descent",filmTime<4?filmTime/4:filmTime<7.45?(filmTime-4)/3.45:(filmTime-7.45)/2.65]:null,vfx:opt["Reduced motion"]?0:elapsed,scale:g.width/innerWidth,world:state==="opening"&&filmTime<4?6:w.id,state,filmTime,elapsed,player:eye.toString(),normal:n.toString(),camera:cam.getPosition().toString(),rotation:cam.getRotation().toString(),fov:c.fov,horizontal:c.horizontalFov,near:c.nearClip,far:c.farClip,projection:c.projection,sky:optics.planet.direction.toString(),exposure:app.scene.exposure,quality:opt.Quality,bloom:opt.Bloom,hud:state==="play"&&!opt["Hide HUD"],width:g.width,height:g.height,dpr:devicePixelRatio,device:g.deviceType,draws:st.drawCalls.total,primitives:st.primitiveCount,shaders:st.shaders.linked,cast:st.drawCalls.shadow,enemies:w.list("enemy").map(a=>[a.i,a.strain,a.age,a.wind,a.buds.length,a.n.toString(),a.e.getPosition().toString(),a.e.getRotation().toString(),a.rad,Array.from(a.pose),Array.from(a.gait),a.wind?1-a.wind/windTime(a):0]),ao:optics.ao,shafts:optics.sunlight.enabled};
+      }
+      if(cmd.startsWith("stillIntro:")){
+        app.timeScale=0;
+        if(!cradle){portrait=undefined;beginOpening();hud.innerHTML=""}
+        reviewAngle=Number(cmd.split(":")[2]||0);shotTime=Number(cmd.split(":")[1]);app.renderNextFrame=true;return
+      }
+      if(cmd.startsWith("portrait:")){
+        app.timeScale=0;
+        if(cradle)endOpening();
+        clear();reset();state="play";paused=true;menu.className="off";opt["Hide HUD"]=true;hud.innerHTML="";
+        const [,world,tag,pan,range,altitude,focus,ticks="0",yaw="0"]=cmd.split(":");
+        const boss=tag==="B";
+        w=worlds[+world];land();
+        spawn(tag);
+        const actor=w.list("enemy")[0];
+        const depth=boss?6.8:4.6;
+        actor.n=unit(v(0,w.r,-depth));
+        w.root.enabled=true;actor.age=2.6;actor.timer=1.8;actor.place();
+        for(let j=0;j<8;j++)enemy(actor,1/60);
+        if(boss){
+          actor.timer=0;
+          for(let j=0;j<16;j++)enemy(actor,1/60);
+          for(const bud of actor.buds)orbitBud(bud);
+        }
+        for(let j=0;j<+ticks;j++){enemy(actor,1/60);for(const bud of actor.buds)orbitBud(bud)}
+        const front=unit(flat(up,actor.n)),side=unit(cross(actor.n,front));
+        const face=add(mul(front,Math.cos(+yaw)),side,Math.sin(+yaw)),perp=unit(cross(actor.n,face));
+        const footing=actor.e.getPosition();
+        portrait={at:add(add(add(footing,face,+range),perp,+pan),actor.n,+altitude),target:add(footing,actor.n,+focus),up:actor.n};
+        elapsed=2.3+Number(ticks)/60;app.renderNextFrame=true;return actor.strain
       }
       if(cmd==="catalogue"){
         app.timeScale=0;earn(5200);shop(0);return info();
@@ -6077,6 +6179,7 @@ if (import.meta.env.DEV && location.search == "?qa") {
       if(cmd.startsWith("preset:")){opt.Quality=Number(cmd.slice(7));apply();return}
       if(cmd==="advance"){for(let j=0;j<30;j++)step();return}
       if(cmd.startsWith("specimen-")){
+        portrait=undefined;if(cradle)endOpening()
         app.timeScale=0
         const [,name,form]=cmd.split("-")
         specimenView=name;sampleForm=Number(form||0)

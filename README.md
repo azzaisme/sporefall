@@ -1,6 +1,6 @@
-# SPOREFALL · 0.41.0
+# SPOREFALL · 0.45.0
 
-[Surface and orbit release notes, asset manifest and verification](VISUAL-OVERHAUL.md)
+[Cinematic and creature art changes, frame comparisons and verification](docs/sporefall-visuals/README.md)
 
 A WebGL 2 game built with standalone PlayCanvas 2.24.4, TypeScript and Vite. Play with a mouse and keyboard on desktop or hold your phone sideways for touch controls. Enable hardware acceleration.
 
@@ -295,9 +295,9 @@ For an embedded build check, serve this source directory locally after building,
 
 The runtime archive contains all shaders, geometry generators and fonts. No screenshots are rendered inside the game. The sky module implements the camera-oriented background, depth-based contact shading, bloom and final color pass. Art handles surface shading, local light sources and mesh construction. World builds detailed and distant planet geometry.
 
-Use `W=1280 ALL=1 node capture.mjs` with Vite on port 5173 to capture controlled states in Chromium. The developer driver pauses frame advancement during still capture. The production build removes the driver. The evidence folder includes the updated views and a before folder with the five corresponding 0.9 captures. The two builds have slightly different camera pitch, prop layouts and capture timings.
+The current nine-scene review is documented in [the visual verification log](docs/sporefall-visuals/README.md). Extract sporefall-visual-review.zip to release/review and open its index.html. Drag across the image to compare the 0.44 and 0.45 meshes with matched camera settings. The 06 Stingbud view also includes full-resolution Ultra High captures.
 
-Run `npm run pack`, then `node make-review.mjs` to recreate the comparison page with both archives. Use `python3 -m http.server 3000 --directory release/review` to serve it locally. With the server running, `node preview-test.mjs` checks all five scenes and the keyboard slider.
+The development driver in visual.mjs controls the scene, time and camera. The production build excludes these controls. To validate the extracted review and its image records run `node review-test.mjs`. Chromium is required. The earlier make-review.mjs utility belongs to the five-scene review and will overwrite the current gallery if run in this folder.
 
 ## Deploy to itch.io
 

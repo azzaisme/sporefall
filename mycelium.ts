@@ -199,6 +199,12 @@ export class Mantle {
           false,
         );
     }
+    // Fine horizontal runners join established colonies across the crown.
+    // Generate after the original branches so their placements stay stable.
+    for(let j=0;j<5;j++){
+      const s=j%2?1:-1
+      this.grow(pole(-s*(3.68+.56*rand()),.13-j*1.814),v(s,0,.55*(rand()-.5)),6.67+1.221*rand(),.042+.035*rand(),1,true)
+    }
   }
   private grow(
     start: Vec,
@@ -243,7 +249,7 @@ export class Mantle {
           0.32 * Math.pow(0.5 + 0.5 * Math.cos(t * 5.7), 6)) *
         taper *
         clearance *
-        0.84;
+        (.57+.151*Math.sin(phase*7.12));
       const tests = [skin.probe(n)];
       for (const sign of [-1, 1]) {
         tests.push(skin.probe(unit(add(n, s, (sign * r * 0.78) / body.r))));
@@ -452,11 +458,28 @@ class Patch {
   cable(center: Vec, { path, sides, order }: Cord) {
     // Ease sharp slope transitions while keeping the rock-facing side
     // anchored. Only raise the centre when smoothing across a step.
+    if(sides===10){
+      // Subdivide the visible runner with a cubic Hermite curve. Preserve
+      // terrain crests and original anchors. Limit inward sag at cliff edges.
+      const dense:Ring[]=[]
+      const pt=path.map(o=>mul(o.n,o.h))
+      for(let i=0;i<path.length-1;i++){
+        const a=path[i],b=path[i+1]
+        dense.push(a)
+        const first=pt[Math.max(0,i-1)], last=pt[Math.min(pt.length-1,i+2)]
+        const mid=add(add(mul(add(pt[i],pt[i+1]),9/16),first,-1/16),last,-1/16)
+        const floor=.5*(a.h+b.h)
+        dense.push({n:unit(mid),s:unit(add(a.s,b.s)),r:(a.r+b.r)*.5,
+          h:Math.max(floor,Math.min(mid.length(),floor+.05)),phase:(a.phase+b.phase)*.5,tests:[]})
+      }
+      dense.push(path[path.length-1])
+      path=dense
+    }
     const at = path.map((o) => add(center, o.n, o.h));
     const strands =
       sides === 10 ? [0, 1, -1, 2] : sides === 7 && order === 1 ? [0, 1] : [0];
     for (const strand of strands) {
-      const count = strand ? 5 : sides;
+      const count = sides===10 ? (strand?7:16) : strand ? 5 : sides;
       for (let i = 0; i < path.length; i++) {
         const { s, n, r, phase } = path[i];
         const axis = unit(
@@ -489,7 +512,8 @@ class Patch {
           const a = (tau * j) / count + 0.32 * Math.sin(phase * 3.4);
           const x = Math.cos(a),
             y = Math.sin(a);
-          const norm = unit(add(mul(side, x), top, y * 1.26));
+          const slope=.459*Math.cos(3*a+phase*2.3)/(1+.153*Math.sin(3*a+phase*2.3))
+          const norm = unit(add(mul(side, x+slope*y), top, (y-slope*x)/.84));
           const fluting = scale * (1 + 0.153 * Math.sin(3 * a + phase * 2.3));
           const point = add(
             add(core, side, r * x * fluting),
@@ -504,7 +528,7 @@ class Patch {
                 : strand === -1
                   ? 0xff8061
                   : order === 2
-                    ? j === 2
+                    ? j === Math.round(count*.2)
                       ? 0xea4269
                       : 0x852142
                     : order === 1
@@ -525,7 +549,30 @@ class Patch {
       }
     }
     if (order < 2) return;
-    const stride = sides === 10 ? 19 : 24;
+    // Small clusters of pinheads break the outline of the larger runners.
+    // Each stem shares the sampled surface frame of its living host.
+    if(sides===10)for(let i=12;i+4<path.length;i+=26){
+      const {n,s,r,phase}=path[i]
+      if(r<.028)continue
+      const d=cross(n,s)
+      for(let j=0;j<4;j++){
+        const a=j*2.4+phase*2
+        const along=add(mul(s,Math.cos(a)),d,Math.sin(a))
+        const base=add(add(at[i],along,r*.55),n,r*.42)
+        const h=.054+.126*(.5+.5*Math.cos(a*4))
+        const width=.005+.008*(.5+.5*Math.sin(phase+j))
+        for(const [k,q,size] of [[0,0,.42],[1,.57,.27],[2,.93,.29],[3,.958,1],[4,1.04,.93],[5,1.07,.03]]){
+          const center=add(add(base,n,h*q),along,h*.46*q*q)
+          for(let m=0;m<6;m++){
+            const radial=add(mul(s,Math.cos(m*tau/6)),d,Math.sin(m*tau/6))
+            const normal=unit(add(radial,n,k>3?1.12:0))
+            this.vertex(add(center,radial,size*width),normal,k<3?0xd22c62:j%3?0xff4a85:0xffbf64,1,phase+q,-12,.46,width*size)
+          }
+          if(k)this.band(6)
+        }
+      }
+    }
+    const stride = sides === 10 ? 38 : 24;
     for (let i = 4; i < path.length - 2; i += stride) {
       const { n, s, r, phase } = path[i];
       if (r < 0.064) continue;
