@@ -183,9 +183,7 @@ export function init(a: pc.Application) {
    c.rgb=mix(c.rgb,vec3(1.,.92,.49),pulse*pulse*pulse*pulse);
  }
  c.rgb+=vec3(1.,.62,.36)*gait.w; c.a+=gait.w*.44;gl_Position=matrix_viewProjection*vec4(p,1.);
- #ifdef EQUIPMENT
- gl_Position.z=gl_Position.z*.25-gl_Position.w*.75;
- #endif
+
  }`,
     // Generate constant lamp indices so drivers can skip unused lights without dynamic array lookups.
     fragmentGLSL: `
@@ -992,7 +990,13 @@ ${Array.from(
    result=mix(result,vec3(.0018,.0012,.0027)+min(result,vec3(1.))*.003,eclipse*(1.-smoothstep(29.,55.,dist)));
  }
  #endif
+ #ifdef EQUIPMENT
+ // Fixed-lens pass draws after world tonemapping. Preserve the same display transfer.
+ vec3 suitRGB=clamp((result*(2.51*result+.03))/(result*(2.43*result+.59)+.14),0.,1.);
+ gl_FragColor=vec4(mix(12.92*suitRGB,1.055*pow(suitRGB,vec3(1./2.4))-.055,step(.0031308,suitRGB)),1.);
+ #else
  gl_FragColor=vec4(result,1./(1.+dist*.15));
+ #endif
  #endif
  }
  #endif

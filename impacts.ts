@@ -31,21 +31,22 @@ export function impact(
   stone: boolean,
   electric: boolean,
   time: number,
+  fibrous = false,
 ) {
   const audible = lastImpact !== time;
   lastImpact = time;
   const delta = sub(p, eye);
   if (audible)
     playCue(
-      stone ? "stone" : weak ? "weak" : "shell",
+      fibrous ? "splinter" : stone ? "stone" : weak ? "weak" : "shell",
       stone ? 0.36 : weak ? 0.8 : 0.6,
       unit(delta).dot(right),
     );
   spray(
     p,
     n,
-    electric ? "#6cffff" : stone ? "#ffbd82" : weak ? "#ffdc47" : "#ff6839",
-    stone ? 0.58 : weak ? 1.3 : 0.92,
+    fibrous ? "#ff6594" : electric ? "#6cffff" : stone ? "#ffbd82" : weak ? "#ffdc47" : "#ff6839",
+    fibrous ? .78 : stone ? 0.58 : weak ? 1.3 : 0.92,
   );
 }
 function spray(p: Vec, n: Vec, color: string, scale: number) {
@@ -371,7 +372,7 @@ export function drawImpacts(
     const point = project(p),
       fade = 1 - age / 0.32;
     const size = Math.min(
-      78,
+      Math.min(96,ctx.canvas.height*.106),
       (ctx.canvas.height * scale * 0.38) / delta.length(),
     );
     if (prefs.Flashes && !prefs["Reduced motion"] && age < 0.13) {
