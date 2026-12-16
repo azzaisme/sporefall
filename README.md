@@ -1,4 +1,4 @@
-# SPOREFALL · 0.45.1
+# SPOREFALL · 0.45.2
 
 [itch.io page art, copy and theme](docs/itch-page/SETUP.txt)
 

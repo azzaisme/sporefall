@@ -77,7 +77,14 @@ try {
   await p.keyboard.press("Escape");
   await p.getByText("Resume", { exact: true }).click();
   await p.locator("main.off").waitFor({ state: "attached" });
+  await p.screenshot({ path: dir + "/resumed.jpg" });
+  console.log("After resume", await p.evaluate(()=>({
+    locked: document.pointerLockElement?.id,
+    size:[innerWidth,innerHeight],
+    hint:document.querySelector(".hint")?.textContent,
+  })));
   await p.mouse.down({ button: "right" });
+  await p.screenshot({ path: dir + "/beam.jpg" });
   await p
     .locator("#hud")
     .filter({ hasText: /Mycelite [1-9]/ })

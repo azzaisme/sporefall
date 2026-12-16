@@ -23,6 +23,7 @@ export function drawRift(
   project: (v: Vec) => Vec,
   reduced: boolean,
   flashes: boolean,
+  foes: readonly Vec[],
 ) {
   const { center, source, up, age, travel, span, radius } = field;
   const t = (age - travel) / span,
@@ -54,9 +55,19 @@ export function drawRift(
       ctx.canvas.height * 0.068,
     ),
   );
+  // Compare in screen space so an overlapping silhouette stays visible
+  // even if it lies in front of the implosion.
+  let opacity = 1;
+  for (const foe of foes) {
+    if (sub(foe, eye).dot(aim) <= .1) continue;
+    const screen = project(foe);
+    const separation = Math.hypot(q.x-screen.x,q.y-screen.y);
+    const radius = Math.max(2*core, unit*.7);
+    opacity = Math.min(opacity, .19 + .81*Math.min(1,Math.max(0,separation/radius-.8)));
+  }
   ctx.save();
   ctx.translate(q.x, q.y);
-  ctx.globalAlpha = fade;
+  ctx.globalAlpha = fade * opacity;
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, core * 3.8);
   glow.addColorStop(0, "#92ecff");
   glow.addColorStop(0.26, "#8854ffaf");
@@ -78,7 +89,7 @@ export function drawRift(
       const a = i * 2.39996 + (reduced ? 0 : age * 3.3 + phase * 2.5);
       ctx.strokeStyle = i % 3 ? "#b188ff" : "#8effff";
       ctx.lineWidth = i % 5 ? 1 : 2;
-      ctx.globalAlpha = (1 - phase * 0.68) * 0.85;
+      ctx.globalAlpha = (1 - phase * 0.68) * 0.85 * (.4 + .6 * opacity);
       ctx.beginPath();
       ctx.moveTo(r * Math.cos(a), r * Math.sin(a) * 0.82);
       ctx.lineTo(
@@ -92,10 +103,12 @@ export function drawRift(
     ctx.globalAlpha = 1;
   }
   if (tail < 0) {
+    ctx.globalAlpha = opacity;
     ctx.fillStyle = "#060317";
     ctx.beginPath();
     ctx.arc(0, 0, core, 0, tau);
     ctx.fill();
+    ctx.globalAlpha = .4 + opacity*.6;
     ring(core, core, "#f8eaff", 1.7);
     ring(core * 1.92, core * 0.43, "#64faff", 2.4);
   } else {

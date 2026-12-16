@@ -46,7 +46,7 @@ const tap=i=>page.evaluate(async i=>{
 await wait("title")
 await key("ArrowDown");await key("ArrowDown");await key("Enter")
 await wait("settings")
-assert(await page.getByLabel("Reduced motion").isChecked())
+assert(await page.getByLabel("Reduced motion",{exact:true}).isChecked())
 assert(await page.getByLabel("Hide HUD").evaluate(n=>document.activeElement===n))
 assert(await page.locator(".settings-actions button").evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().bottom<=innerHeight)))
 await shot("settings")

@@ -870,3 +870,11 @@ test("film frame fits native and compact landscape surfaces, with and without ca
  }
 })
 
+
+test("The combat lesson follows the exposed weak spot and resets for an intact target",async()=>{
+  const {lessonCard}=await import("./tutorial.ts");
+  assert.match(lessonCard("fight",0,0),/Break a shoulder/);
+  assert.match(lessonCard("fight",0,0,true),/teal core/);
+  assert.doesNotMatch(lessonCard("fight",1,0,true),/Break a shoulder/);
+  assert.match(lessonCard("fight",1,0,false),/Break a shoulder/);
+});

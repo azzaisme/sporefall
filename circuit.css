@@ -110,3 +110,12 @@ body main.opening button:not(:hover):not(:focus-visible){background:none;border-
 body main.opening button{right:2%;top:0;height:max(32px,5.6vmin);padding:0 3px;letter-spacing:.1em;font:500 clamp(13px,2.14vmin,22px)/1 "Barlow Condensed";color:#c7fff4;text-transform:uppercase;min-width:0}
 body main.opening button:before,body main.opening button:after{display:none}
 
+
+/* Keep current location and intended destination legible without hover. */
+.orbital .pin {position:absolute;top:-.3em;left:50%;transform:translateX(-50%);padding:.16em .46em;white-space:nowrap;background:#091021;color:#ffda83;border:1px solid currentColor;border-radius:3px;font:700 clamp(9px,1.21cqh,16px)/1.12 "Barlow Condensed";letter-spacing:.08em}
+.orbital.here .pin {background:var(--a);color:#051c27;border-color:var(--a)}
+body:not(.touch) #hud.engaged .radio {bottom:max(21%,112px);width:min(31vw,360px);background:linear-gradient(110deg,#050d1ddd,#0a091ab8)}
+body:not(.touch) #hud.engaged .radio b {display:none}
+@media(max-height:500px) {
+ body:not(.touch) #hud.engaged .radio {bottom:106px;width:31vw;font-size:11px;line-height:1.23}
+}
