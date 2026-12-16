@@ -1,0 +1,17 @@
+SPOREFALL    /    ITCH.IO PAGE KIT    /    0.45
+
+Edit game
+1. Upload assets/cover.jpg as the cover image (630 × 500). Paste short.txt into the short description.
+2. In the description editor, switch to HTML source and paste the contents of description.html. For a plain text editor use description.txt.
+3. Add assets/screens in number order. The first image shows the actual HUD. The second is a cinematic. The last three are in-engine creature portraits.
+4. Suggested tags include FPS, Singleplayer, Sci-fi, Space, 3D, Atmospheric and Action. Use the closest available itch.io tags.
+5. Complete the generative AI disclosure accurately. The cover, banner and background are AI-generated promotional illustrations. The cover references an in-engine Stingbud capture. The five gallery images are game captures. The game credits also list ElevenLabs for Pip’s voice, music and effects.
+
+Edit theme
+1. Upload assets/banner.jpg as the header (960 × 320). Hide the separate title text if your theme shows it alongside the wordmark.
+2. Upload assets/background.jpg as the page background. Centre it at the top, cover the viewport and turn repeat off. Use a fixed position on desktop if available.
+3. Use #050812 for the page, #060A19 for the content, #FFF4E6 for text, #75FFDF for links and #69FFDD for buttons with dark #041724 text.
+4. Save a copy of any existing custom CSS. Paste theme.css in the Custom CSS panel. Check text, gallery and launch controls in the itch.io preview before saving. The selectors are scoped to #wrapper. No extra font hosting or image URLs are required.
+5. For a 16:9 game embed use 960 × 540 with fullscreen and click to launch enabled. On a phone use landscape. Check the game starts, responds to taps and fills the screen.
+
+The release workflow uploads the playable build separately. Edit the page in itch.io to apply this artwork, copy and theme.

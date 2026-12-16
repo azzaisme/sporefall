@@ -1305,23 +1305,6 @@ dialog.benchmark::backdrop {
 .touch main.wide section {
   width: min(94%, 820px);
 }
-.touch main.title section {
-  width: 75%;
-  margin-left: 6vmax;
-}
-.touch .title h1 {
-  font-size: min(10vmax, 16vmin);
-  margin: 1vmin 0;
-}
-.touch .title h3,
-.touch .title footer {
-  margin: 2vmin 0;
-}
-.touch .title button {
-  margin: 5px 0;
-  padding: 5px 12px;
-  width: clamp(212px, 34vmax, 346px);
-}
 .touch main:not(.title) h2 {
   font-size: clamp(25px, 7vmin, 46px);
 }
@@ -1558,7 +1541,7 @@ main.settings .grid {min-height:0;overflow-y:auto;padding:5px 9px 8px 5px;scroll
   .brief-actions label {margin:0}
 }
 @media(max-height:410px) {
-  .title section, .touch main.title section {max-height:100%; overflow-y:auto; padding:8px 6px}
+  .title section {max-height:100%; overflow-y:auto; padding:8px 6px}
   main.title h1 {font-size:min(10vw,16vh);margin:.08em 0}
   main.title h3,main.title footer {margin:1.5vh 0}
   main.title button {margin:5px 0; min-height:34px}
