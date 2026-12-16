@@ -1,0 +1,1 @@
+10 matched comparisons, original PNGs, local links and wipe control passed in Chromium

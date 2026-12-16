@@ -31,12 +31,15 @@ import {
 import { belt, random } from "./rules.ts";
 const cache = new Map<string, pc.Mesh>();
 export function make(t: string, i = 0, parent?: pc.Entity) {
-  return entity(cachedMesh(t, i), parent, t);
+  const e=entity(cachedMesh(t,i),parent,t)
+  if(t==="ship")make("exhaust",0,e)
+  return e
 }
 export function cachedMesh(t: string, i: number) {
   let key = t + i;
   if (!cache.has(key)) {
     let m = model(t, i);
+    if(t==="wing"||t==="remoteEnemy"||t==="enemy"&&i>=100)m.aabb.halfExtents.add(v(.47,.64,.42))
     m.incRefCount();
     cache.set(key, m);
   }
@@ -51,6 +54,9 @@ export class Item {
   returned = false;
   attempted = false;
   buds: Item[] = [];
+  distantBody=false;
+  wing?:pc.Entity;
+  feet = new Float32Array(8);
   gait = new Float32Array(4);
   pose = new Float32Array(4);
   reactionSide = 0;
@@ -134,7 +140,7 @@ export class Item {
     if(t==="rock")this.e.render!.meshInstances[0].setParameter("bakedCenter",[w.c.x,w.c.y,w.c.z,1])
     if (t === "enemy") {
       const mesh = this.e.render!.meshInstances[0];
-      mesh.setParameter("gait", this.gait);
+      mesh.setParameter("gait", this.gait);mesh.setParameter("feet[0]",this.feet);
       mesh.setParameter("pose", this.pose);
     }
     this.pos = v();
@@ -216,7 +222,7 @@ export class World {
     const now=performance.now()
     for(const cell of this.hyphae){
       const {center,extent}=cell.bundle
-      const visible=center.distance(camera)<[5,9,14,19][quality]+extent.length()&&!behindPlanet(camera,this.c,this.r-.72,center,extent)
+      const visible=center.distance(camera)<[5,9,14,19][quality]+extent.length()+(cell.mi?.visible?.7:0)&&!behindPlanet(camera,this.c,this.r-.72,center,extent)
       if(visible)cell.lastVisible=now
       // Keep recently seen mesh buffers for turns, then release them even
       // when the player stays on one planet for the entire run.
@@ -231,7 +237,7 @@ export class World {
         if(!patch.indices.length)continue
         const mesh=Object.assign(new Shape(),patch).mesh()
         const mi=new pc.MeshInstance(mesh,lodMaterial(false),this.root)
-        mi.castShadow=false
+        mi.castShadows=false
         mi.setParameter("shadowTile",this.shadow)
         mi.setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
         this.surfaceLayer.addMeshInstances([mi],true)
@@ -311,6 +317,7 @@ export class World {
     data: ReturnType<typeof belt>[number],
     seed: string,
     parent: pc.Entity,
+    shadowSize=1024,
   ) {
     parent.addChild(this.root);
     this.root.addChild(this.actors);
@@ -881,7 +888,7 @@ export class World {
     const patches=mantle.bake(low)
     this.far = entity(low.mesh(), parent, "distant");
     this.far.render!.meshInstances[0].setParameter("bakedCenter",[this.c.x,this.c.y,this.c.z,1])
-    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),proxy,this.grove.shadow(),patches.shadow])
+    const atlas=shadowAtlas(pc.Application.getApplication()!.graphicsDevice,this.c,[...g.chunks.values(),proxy,this.grove.shadow(),patches.shadow],shadowSize)
     this.shadow=atlas
     for(const rock of this.list("rock"))rock.e.render!.meshInstances[0].setParameter("shadowTile",atlas)
     for(const shelf of this.shelves)shelf.setParameter("shadowTile",atlas)
@@ -950,8 +957,8 @@ export class World {
     return this.items.filter((o) => o.t == t && o.hp > 0);
   }
 }
-export function universe(seed: string, root: pc.Entity) {
-  let worlds = belt(seed).map((d, i) => new World(i, d, seed, root)),
+export function universe(seed: string, root: pc.Entity,quality=1) {
+  let worlds = belt(seed).map((d, i) => new World(i, d, seed, root,quality>=2?2048:1024)),
     g = new Shape(v(), 140);
   for (let w of worlds)
     for (let i of w.links)

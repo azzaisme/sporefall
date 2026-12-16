@@ -1,0 +1,42 @@
+Menu 33035
+Control 84763 FIELD GUIDE
+1 / 4
+Break a blue crystal
+Keep mining to the core
+FUNGAL HOSTILITY
+DORMANT   /   LOCAL ALARM 0%
+Mycelite
+0
+◈
+Safehaven
+0:00
+✚   100
+/ 100
+SH
+  40  
+Q   SMASH   READY
+C   SLIDE READY
+1
+2
+LOCKED
+3
+LOCKED
+4
+LOCKED
+5
+LOCKED
+Rivet Carbine   24 / 24
+G · RIFT 2/2
+W A S D move · Hold RMB to mine
+Received 61 matching files. Stale index rejected. [
+  [
+    'assets/index-WHN_fqwg.js',
+    '43c999d59867a52a51b2689247b6d6c8115534b47b70d1dd9d9b3d59f8329c58'
+  ]
+]
+Restart VANTA   /   EXTRACTION  
+07
+RESTART BELT?
+CONFIRM
+CANCEL
+Production first play, shot, reload, skip and retry passed

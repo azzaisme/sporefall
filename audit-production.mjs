@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 const b = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
-  args: [
+  headless:!process.env.MESA,
+  args: process.env.MESA?["--use-gl=angle","--use-angle=gl","--ignore-gpu-blocklist","--no-sandbox","--disable-background-timer-throttling","--disable-renderer-backgrounding"]:[
     "--no-sandbox",
     "--enable-unsafe-swiftshader",
     "--autoplay-policy=user-gesture-required",
@@ -48,6 +49,7 @@ try {
     p.screenshot({ path: folder + "/" + name + ".jpg", quality: 91 });
   const click = (name) => p.getByRole("button", { name }).first().click();
   const start = Date.now();
+  await p.addInitScript(()=>localStorage.setItem("sporefall-prefs",JSON.stringify({Quality:0,"Adaptive resolution":false})))
   await p.goto(url);
   await click("Start contract");
   console.log("Menu", Date.now() - start);

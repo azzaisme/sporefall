@@ -1,0 +1,58 @@
+skip [
+  [
+    0.35,
+    '[3.6334666260518134, 13.373389581486087, 115.01419201586396]'
+  ],
+  [
+    2.6,
+    '[3.6334666260518134, 13.373389581486087, 115.01419201586396]'
+  ],
+  [
+    3.12,
+    '[3.6334666260518134, 13.373389581486087, 115.01419201586396]'
+  ],
+  [
+    6.12,
+    '[3.6334666260518134, 13.373389581486087, 115.01419201586396]'
+  ],
+  [
+    8.6,
+    '[3.6334666260518134, 13.373389581486087, 115.01419201586396]'
+  ]
+]
+rigs [{"world":9,"group":"B","strain":8,"near":724148,"far":56998,"pods":2},{"world":9,"group":"N","strain":5,"near":276752,"far":29604,"pods":0},{"world":9,"group":"N","strain":5,"near":276752,"far":29604,"pods":0},{"world":9,"group":"B","strain":8,"near":724148,"far":56998,"pods":2},{"world":10,"group":"B","strain":9,"near":746644,"far":69630,"pods":2},{"world":10,"group":"N","strain":6,"near":204360,"far":18688,"pods":0},{"world":10,"group":"N","strain":6,"near":204360,"far":18688,"pods":0},{"world":10,"group":"B","strain":9,"near":746644,"far":69630,"pods":2},{"world":11,"group":"B","strain":10,"near":383364,"far":58640,"pods":2},{"world":11,"group":"N","strain":7,"near":390012,"far":36126,"pods":0},{"world":11,"group":"N","strain":7,"near":390012,"far":36126,"pods":0},{"world":11,"group":"B","strain":10,"near":383364,"far":58640,"pods":2}]
+routes [
+  11, 18, 18, 18, 18,
+  18, 12, 18, 18, 18,
+  18, 18
+]
+restarts [
+  233.09999999962747,
+  283.59999999962747,
+  91,
+  93.09999999962747,
+  179.5
+] [
+  117.5,
+  91.79999999888241,
+  105.79999999888241,
+  64.30000000074506,
+  97.60000000149012
+]
+9 patterns true undefined
+9 arrive undefined false
+9 boss 0 false
+9 finish undefined true
+10 patterns true undefined
+10 arrive undefined false
+10 boss 2 false
+10 finish undefined true
+11 patterns true undefined
+11 arrive undefined false
+11 boss 4 false
+11 finish undefined true
+radial lap play
+mining, three hearts, travel lift
+extraction ending
+returned to menu, loss results
+PASS

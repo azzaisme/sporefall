@@ -1,3 +1,5 @@
+import {cell} from "./sculpt"
+import {mul} from "./vectors"
 import { type Shape } from "./art";
 import { type Vec, add, unit, cross, X, Z, tau } from "./vectors";
 import { realm } from "./outer.ts";
@@ -57,47 +59,46 @@ export function formation(
     }
   } else if (id === 10) {
     // Sections of open honeycomb, with alternating wax lips and resin drops.
-    g.tube(at(0, -0.1), at(0, 0.78), h * 0.13, h * 0.09, 0x703219, 0.04, 9);
+    g.tube(at(0, -0.1), at(0, 0.78), h * 0.13, h * 0.09, 0x602111, 0.04, 14);
     const width = far ? 1 : 2;
     for (let x = -width; x <= width; x++)
       for (let y = -width; y <= width; y++) {
         if (Math.abs(x + y) > width) continue;
         const a = x * 0.117,
           b = 0.68 + (y + x * 0.5) * 0.136;
-        const depth = 0.14 + 0.055 * Math.sin(x * 7 + y * 2 + base.x);
+        const depth = .082 + .035 * Math.sin(x * 7 + y * 2 + base.x);
         const p = (t: number) => at(a, b, t);
-        g.tube(p(-0.115), p(depth), h * 0.087, h * 0.079, 0xd37824, 0.13, 6);
-        g.tube(
-          p(depth),
-          p(depth + 0.012),
-          h * 0.079,
-          h * 0.071,
-          0xffde6c,
-          0.41,
-          6,
-        );
-        g.tube(
-          p(depth + 0.012),
-          p(depth + 0.014),
-          h * 0.056,
-          h * 0.056,
-          (x + y) % 3 ? 0x883119 : 0xffb211,
-          (x + y) % 3 ? 0.04 : 0.97,
-          6,
-        );
-        if (!far && y === -width && x >= 0) {
-          g.tube(
-            p(depth),
-            at(a, b - 0.19, depth),
-            h * 0.012,
-            h * 0.005,
-            0xf8951e,
-            0.44,
-            6,
-          );
-          g.orb(at(a, b - 0.19, depth), h * 0.017, h * 0.03, c, 0.68, 7);
+        cell(g,p(-.045),h*.079,h*(depth+.045),0xf68c1a,(x+y)%3?0x722006:0xf9960a,(x+y)%3?.072:.613,z,n,far?0:h*.095)
+        if(!far){
+          if(!(x%2))g.orb(at(a+.035,b+.019,depth-.009),.006*h,.008*h,c,.49,9)
+        }
+        if (far) continue;
+        const seed=x*41+y*73+base.x;
+        // Sculpt a rolled wax edge and a ridge around the back of the shelf.
+        const run=(k:number,t:number)=>at(a+.079*Math.cos(t),b+.079*Math.sin(t),k)
+        for(let k=0;k<6;k++){
+          const angle=k*tau/6
+          const arc=[0,.17,.61,1].map(f=>add(run(depth,angle),add(run(depth,angle+tau/6),run(depth,angle),-1),f))
+          arc[1]=add(arc[1],z,h*.005*Math.sin(seed+k))
+          g.sweep(arc,[.004,.005,.0036,.004].map(v=>v*h),[0xff9135,0xffbd40,0xff921a],.39,5)
+        }
+        if(y===-width || (x<0&&x+y===-width)){
+          const length=.112+.079*(1+Math.sin(seed)),d=depth-.016;
+          const path=[0,.1,.31,.73,.81,.93,1,1.07,1.102].map(t=>at(a+.011*Math.sin(seed)*t,b-.058-t*length,d))
+          g.sweep(path,[.018,.009,.003,.0021,.006,.013,.015,.011,.0004].map(r=>r*h),[0xff9412,0xffa20a,0xff8e01],.61,12,.009)
+          g.orb(add(add(path[6],z,h*.012),u,h*.006),.0027*h,.004*h,0xffefc2,1,6)
         }
       }
+    if(!far){
+      // Independent deterministic scatter keeps the world's placement RNG stable.
+      for(let j=0;j<23;j++){
+        const phase=j*2.39996+base.x,r=.123+.076*Math.sin(j*1.7)**2
+        const x=r*Math.sin(phase),y=r*Math.cos(phase),height=.052+.089*Math.cos(phase*7)**2
+        const tip=at(x*1.14,height,y*1.11)
+        g.sweep([at(x,-.056,y),at(x*.99,.026,y),tip],[.005*h,.0021*h,.0011*h],[0xaf1e29,0xff7307],.24,4)
+        g.orb(tip,.0044*h,.006*h,j%3?0xffbd2c:0xfd597a,.93,6)
+      }
+    }
   } else {
     // A pair of curved ribs with knuckles, teeth and a green marrow seam.
     const dir = n.x > 0 ? 1 : -1;
@@ -115,6 +116,13 @@ export function formation(
       g.tube(a, b, radius, radius * 0.77, 0xdac1a1, 0.045, 8);
       if (!far) {
         g.orb(a, radius * 1.09, radius * 0.95, 0x99877c, 0.035, 7);
+        g.tube(add(a,n,-radius*.23),add(a,n,.41*radius),radius*1.124,radius*.897,0xab886d,.01,11)
+        for(let k=0;k<5;k++){
+          const angle=k*tau/5, axis=add(mul(z,Math.cos(angle)),u,Math.sin(angle))
+          const rim=add(a,axis,radius)
+          g.orb(rim,radius*.19,radius*.23,0x42362e,.027,6)
+          if(k%2)g.tube(rim,add(add(rim,n,.86*radius),axis,.52*radius),.219*radius,.007,0xd0bc94,.025)
+        }
         g.tube(
           add(a, z, radius),
           add(b, z, radius * 0.78),
